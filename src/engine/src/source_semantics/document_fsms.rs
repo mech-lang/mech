@@ -97,11 +97,19 @@ pub(crate) struct DeclaredFsm {
     suspends: bool,
 }
 
+// A local statement has its own receiver. The enclosing state, guard
+// or return supplies the receiver for each other operand.
+type MachineOperand<'a> = dyn FnMut(
+        &SyntaxNode,
+        Option<(&crate::draft16::Kind, crate::draft16::Destination)>,
+    ) -> crate::draft16::CheckResult<()>
+    + 'a;
+
 impl DeclaredFsm {
-    fn check_next_state(
+    fn state_operands(
         &self,
-        arm: &mut crate::draft16::MachineArm<'_, '_>,
         value: Option<FsmValueSyntax>,
+        visit: &mut MachineOperand<'_>,
     ) -> crate::draft16::CheckResult<()> {
         let pattern = value
             .and_then(|v| v.pattern())
@@ -116,10 +124,9 @@ impl DeclaredFsm {
             .into());
         }
         for (item, port) in items.iter().zip(&state.fields) {
-            arm.receive(
+            visit(
                 item.syntax(),
-                port.kind()?,
-                crate::draft16::Destination::Argument,
+                Some((port.kind()?, crate::draft16::Destination::Argument)),
             )?;
         }
         Ok(())
@@ -139,7 +146,9 @@ impl DeclaredFsm {
             .map(|(name, param)| Ok((name.clone(), param.port.kind()?.clone())))
             .collect::<Result<BTreeMap<_, _>, String>>()?;
         let mut start = MachineArm::new(module, &self.name, parameters.clone(), values)?;
-        self.check_next_state(&mut start, self.implementation.start())?;
+        self.state_operands(self.implementation.start(), &mut |node, receiver| {
+            start.operand(node, receiver)
+        })?;
         start.finish(requests)?;
         for arm in self.control_arms()? {
             let (_, state, items) = self.state(&arm.pattern, true)?;
@@ -182,41 +191,68 @@ impl DeclaredFsm {
                 checked.receive(guard.syntax(), &Kind::Bool, Destination::Operand)?;
             }
             checked.select_payloads(&payloads)?;
-            for step in arm.transitions {
-                match step {
-                    FsmBodyTransitionSyntax::State(t) => {
-                        self.check_next_state(&mut checked, t.value())?
-                    }
-                    FsmBodyTransitionSyntax::Async(t) => {
-                        self.check_next_state(&mut checked, t.value())?
-                    }
-                    FsmBodyTransitionSyntax::Output(t) => {
-                        let pattern = t
-                            .value()
-                            .and_then(|v| v.pattern())
-                            .ok_or("missing machine output")?;
-                        checked.receive(
-                            pattern.syntax(),
-                            self.output.kind()?,
-                            Destination::Return,
-                        )?;
-                    }
-                    FsmBodyTransitionSyntax::Statement(t) => {
-                        let node = t
-                            .statement()
-                            .and_then(|s| s.syntax().children().next())
-                            .ok_or("missing machine statement")?;
-                        checked.statement(&node)?;
-                    }
-                    FsmBodyTransitionSyntax::Block(t) => {
-                        for item in t.items() {
-                            checked
-                                .statement(&item.value().ok_or("missing machine block item")?)?;
-                        }
+            self.transition_operands(arm.transitions, &mut |node, receiver| {
+                checked.operand(node, receiver)
+            })?;
+            checked.finish(requests)?;
+        }
+        Ok(())
+    }
+
+    fn transition_operands(
+        &self,
+        transitions: Vec<FsmBodyTransitionSyntax>,
+        visit: &mut MachineOperand<'_>,
+    ) -> crate::draft16::CheckResult<()> {
+        for step in transitions {
+            match step {
+                FsmBodyTransitionSyntax::State(t) => self.state_operands(t.value(), visit)?,
+                FsmBodyTransitionSyntax::Async(t) => self.state_operands(t.value(), visit)?,
+                FsmBodyTransitionSyntax::Output(t) => {
+                    let pattern = t
+                        .value()
+                        .and_then(|v| v.pattern())
+                        .ok_or("missing machine output")?;
+                    visit(
+                        pattern.syntax(),
+                        Some((self.output.kind()?, crate::draft16::Destination::Return)),
+                    )?;
+                }
+                FsmBodyTransitionSyntax::Statement(t) => {
+                    let node = t
+                        .statement()
+                        .and_then(|s| s.syntax().children().next())
+                        .ok_or("missing machine statement")?;
+                    visit(&node, None)?;
+                }
+                FsmBodyTransitionSyntax::Block(t) => {
+                    for item in t.items() {
+                        visit(&item.value().ok_or("missing machine block item")?, None)?;
                     }
                 }
             }
-            checked.finish(requests)?;
+        }
+        Ok(())
+    }
+
+    /// Visit retained use sites independently of the records that survived
+    /// checking. Neither local scope reconstruction nor inference is needed.
+    pub(crate) fn operand_sites(
+        &self,
+        visit: &mut MachineOperand<'_>,
+    ) -> crate::draft16::CheckResult<()> {
+        self.state_operands(self.implementation.start(), visit)?;
+        for arm in self.control_arms()? {
+            if let Some(guard) = arm.guard {
+                visit(
+                    guard.syntax(),
+                    Some((
+                        &crate::draft16::Kind::Bool,
+                        crate::draft16::Destination::Operand,
+                    )),
+                )?;
+            }
+            self.transition_operands(arm.transitions, visit)?;
         }
         Ok(())
     }
@@ -493,15 +529,10 @@ fn standalone_atom(expression: &ExpressionSyntax) -> Option<IdentifierSyntax> {
     find(expression.syntax(), expression.syntax().range())
 }
 
-// The control builder owns pattern matching, captures, suspension and
-// publication for both document entry points. A resolved module supplies
-// the ordinary checked expression emitter for its retained occurrences.
-type MachineEmitter<'a> = Option<
-    &'a mut dyn FnMut(
-        &mut SemanticBuilder,
-        &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError>,
->;
+// A machine cannot emit its own source operands. Every value, guard and
+// statement uses the verified occurrence supplied by the common emitter.
+type MachineEmitter<'a> =
+    dyn FnMut(&mut SemanticBuilder, &SyntaxNode) -> Result<PendingValue, SourceSemanticError> + 'a;
 
 impl SemanticBuilder {
     pub(super) fn declare_document_fsm_input_annotations(
@@ -916,60 +947,7 @@ impl SemanticBuilder {
         ) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
         self.check_machine_context(machine, syntax)?;
-        self.emit_machine(machine, values, syntax, &mut Some(&mut emit))
-    }
-
-    pub(in crate::source_semantics) fn inline_document_fsm(
-        &mut self,
-        pipe: &FsmPipeSyntax,
-    ) -> Result<Option<PendingValue>, SourceSemanticError> {
-        let instance = self.required(pipe.instance(), pipe.syntax(), "an FSM instance")?;
-        let name = self.required(instance.name(), instance.syntax(), "an FSM name")?;
-        let name = node_text(name.syntax())?;
-        let Some(machine) = self.local_fsms.get(&name).cloned() else {
-            if pipe.stages().is_empty() {
-                return Err(SourceSemanticError::unknown_machine(
-                    &name,
-                    instance.syntax(),
-                ));
-            }
-            return Ok(None);
-        };
-        if !pipe.stages().is_empty() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/declared-fsm-pipe-stages",
-                message: "a declared FSM invocation cannot append an undeclared pipe".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
-            });
-        }
-        self.check_machine_context(&machine, pipe.syntax())?;
-        let (labels, expressions) = ordered_arguments(
-            instance.arguments().into_iter().flat_map(|a| a.arguments()),
-            false,
-        )?;
-        let order = crate::source_semantics::ArgumentOrder::machine(
-            &name,
-            machine.parameters.iter().map(|p| Some(p.name.as_str())),
-            &labels,
-        )
-        .map_err(|(code, message)| SourceSemanticError {
-            code,
-            message,
-            anchor: SourceSemanticAnchor::for_node(instance.syntax()),
-        })?;
-        let mut values = Vec::with_capacity(expressions.len());
-        for (i, expression) in expressions.iter().enumerate() {
-            let value = self.expression(expression)?.0;
-            values.push(self.conform_schema_draft(
-                value,
-                &machine.parameters[order.parameter(i)].port.schema,
-                expression.syntax(),
-                "source-semantics/incompatible-fsm-argument",
-                "FSM argument does not satisfy its declared kind",
-            )?);
-        }
-        self.emit_machine(&machine, order.bind(values), pipe.syntax(), &mut None)
-            .map(Some)
+        self.emit_machine(machine, values, syntax, &mut emit)
     }
 
     fn check_machine_context(
@@ -1006,8 +984,7 @@ impl SemanticBuilder {
                 PendingValue::Input(index) => PendingValue::LexicalInput(index),
                 value => value,
             };
-            self.bindings
-                .insert(parameter.clone(), PendingBinding::Value(value));
+            self.bindings.insert(parameter.clone(), value);
         }
         self.active_fsms.push(machine.name.clone());
         let result = (|| {
@@ -1026,255 +1003,6 @@ impl SemanticBuilder {
         result
     }
 
-    fn lower_declared_fsm_value(
-        &mut self,
-        pattern: &PatternSyntax,
-        expected: &SchemaDraft,
-        incompatible_code: &'static str,
-        incompatible_message: &'static str,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let invalid = |message: String| SourceSemanticError {
-            code: incompatible_code,
-            message,
-            anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-        };
-        let body = self.required(pattern.value(), pattern.syntax(), "an FSM value")?;
-        match body {
-            PatternValueSyntax::Expression(expression) => {
-                let value = self
-                    .expression_with_expected(
-                        &expression,
-                        Some(ExpectedSchema::CallArgument(expected)),
-                    )?
-                    .0;
-                self.conform_schema_draft(
-                    value,
-                    expected,
-                    expression.syntax(),
-                    incompatible_code,
-                    incompatible_message,
-                )
-            }
-            PatternValueSyntax::Tuple(tuple) => {
-                let items = tuple.items();
-                if let [item] = items.as_slice() {
-                    return self.lower_declared_fsm_value(
-                        item,
-                        expected,
-                        incompatible_code,
-                        incompatible_message,
-                    );
-                }
-                let SchemaBody::Tuple(fields) = &expected.body else {
-                    return Err(invalid(
-                        "FSM tuple value does not satisfy its declared kind".to_owned(),
-                    ));
-                };
-                if fields.len() != items.len() {
-                    return Err(invalid(format!(
-                        "FSM tuple value requires {} items, received {}",
-                        fields.len(),
-                        items.len()
-                    )));
-                }
-                let values = items
-                    .iter()
-                    .zip(fields)
-                    .map(|(item, field)| {
-                        self.lower_declared_fsm_value(
-                            item,
-                            &schema_component(expected, field),
-                            incompatible_code,
-                            incompatible_message,
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(self.emit_with_schema_draft(
-                    "core/composite-pack",
-                    values,
-                    expected.clone(),
-                    pattern.syntax(),
-                    "fsm-structured-value",
-                    None,
-                ))
-            }
-            PatternValueSyntax::Array(array) => {
-                let SchemaBody::Matrix { element, .. } = &expected.body else {
-                    return Err(invalid(
-                        "FSM array value does not satisfy its declared kind".to_owned(),
-                    ));
-                };
-                let element = schema_component(expected, element);
-                let values = array
-                    .elements()
-                    .iter()
-                    .map(|item| {
-                        if item.spread().is_some() || item.rest().is_some() {
-                            return Err(invalid(
-                                "FSM array values cannot contain a spread or rest item".to_owned(),
-                            ));
-                        }
-                        let item =
-                            self.required(item.pattern(), item.syntax(), "an FSM array value")?;
-                        self.lower_declared_fsm_value(
-                            &item,
-                            &element,
-                            incompatible_code,
-                            incompatible_message,
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let Some((inputs, output)) =
-                    self.resolve_maintained_call("matrix/horzcat", values, pattern.syntax())?
-                else {
-                    return Err(invalid(
-                        "FSM array value has no maintained matrix construction".to_owned(),
-                    ));
-                };
-                let value = self.emit_with_schema_draft(
-                    "matrix/horzcat",
-                    inputs,
-                    output,
-                    pattern.syntax(),
-                    "fsm-array-value",
-                    None,
-                );
-                self.conform_schema_draft(
-                    value,
-                    expected,
-                    pattern.syntax(),
-                    incompatible_code,
-                    incompatible_message,
-                )
-            }
-            PatternValueSyntax::AtomStruct(value) => {
-                let name = self.required(value.name(), value.syntax(), "an FSM value name")?;
-                self.lower_declared_fsm_structured_value(
-                    node_text(name.syntax())?,
-                    value.items(),
-                    pattern.syntax(),
-                    expected,
-                    incompatible_code,
-                    incompatible_message,
-                )
-            }
-            PatternValueSyntax::TupleStruct(value) => {
-                let name = self.required(value.name(), value.syntax(), "an FSM value name")?;
-                self.lower_declared_fsm_structured_value(
-                    node_text(name.syntax())?,
-                    value.items(),
-                    pattern.syntax(),
-                    expected,
-                    incompatible_code,
-                    incompatible_message,
-                )
-            }
-            PatternValueSyntax::Wildcard(_) => {
-                Err(invalid("wildcards cannot construct FSM values".to_owned()))
-            }
-        }
-    }
-
-    fn lower_declared_fsm_structured_value(
-        &mut self,
-        name: String,
-        items: Vec<PatternSyntax>,
-        syntax: &SyntaxNode,
-        expected: &SchemaDraft,
-        incompatible_code: &'static str,
-        incompatible_message: &'static str,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let invalid = |message: String| SourceSemanticError {
-            code: incompatible_code,
-            message,
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        let SchemaBody::Enum { variants, .. } = &expected.body else {
-            return Err(invalid(
-                "FSM structured value does not satisfy its declared kind".to_owned(),
-            ));
-        };
-        let (ordinal, variant) = variants
-            .iter()
-            .enumerate()
-            .find(|(_, variant)| variant.name == name)
-            .ok_or_else(|| invalid(format!("declared kind has no variant {name}")))?;
-        let payload = match (&variant.payload, items.as_slice()) {
-            (None, []) => None,
-            (Some(payload), [item]) => Some(self.lower_declared_fsm_value(
-                item,
-                &schema_component(expected, payload),
-                incompatible_code,
-                incompatible_message,
-            )?),
-            (Some(payload @ SchemaBody::Tuple(fields)), items) if fields.len() == items.len() => {
-                let payload_schema = schema_component(expected, payload);
-                let values = items
-                    .iter()
-                    .zip(fields)
-                    .map(|(item, field)| {
-                        self.lower_declared_fsm_value(
-                            item,
-                            &schema_component(&payload_schema, field),
-                            incompatible_code,
-                            incompatible_message,
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                Some(self.emit_with_schema_draft(
-                    "core/composite-pack",
-                    values,
-                    payload_schema,
-                    syntax,
-                    "fsm-structured-payload",
-                    Some(name.clone()),
-                ))
-            }
-            (None, _) => {
-                return Err(invalid(format!(
-                    "FSM variant {name} does not accept a payload"
-                )));
-            }
-            (Some(_), _) => {
-                return Err(invalid(format!(
-                    "FSM variant {name} received an incompatible payload"
-                )));
-            }
-        };
-        let ordinal = u32::try_from(ordinal)
-            .map_err(|_| invalid("FSM variant identity is exhausted".to_owned()))?;
-        let Some(payload) = payload else {
-            return Ok(self.constant_draft(
-                expected.clone(),
-                ValueDataDraft::Enum(EnumDraft {
-                    ordinal,
-                    payload: None,
-                }),
-            ));
-        };
-        if let PendingValue::Constant(payload) = payload {
-            return Ok(self.constant_draft(
-                expected.clone(),
-                ValueDataDraft::Enum(EnumDraft {
-                    ordinal,
-                    payload: Some(Box::new(self.constants[payload].data.clone())),
-                }),
-            ));
-        }
-        let ordinal = self.constant(
-            BuiltinSchema::Index,
-            ValueDataDraft::Index(u64::from(ordinal) + 1),
-        );
-        Ok(self.emit_with_schema_draft(
-            "core/enum-pack",
-            vec![ordinal, payload],
-            expected.clone(),
-            syntax,
-            "fsm-structured-value",
-            Some(name),
-        ))
-    }
-
     fn machine_payload(
         &mut self,
         emit: &mut MachineEmitter<'_>,
@@ -1283,12 +1011,8 @@ impl SemanticBuilder {
         code: &'static str,
         message: &'static str,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(checked) = emit {
-            let edge = checked(self, pattern.syntax())?;
-            self.conform_schema_draft(edge, expected, pattern.syntax(), code, message)
-        } else {
-            self.lower_declared_fsm_value(pattern, expected, code, message)
-        }
+        let edge = emit(self, pattern.syntax())?;
+        self.conform_schema_draft(edge, expected, pattern.syntax(), code, message)
     }
 
     fn fsm_declared_state_value(
@@ -1489,10 +1213,7 @@ impl SemanticBuilder {
                         scrutinee,
                         &mut inputs,
                         &mut captures,
-                        |builder| match emit {
-                            Some(checked) => checked(builder, condition.syntax()),
-                            None => Ok(builder.expression(condition)?.0),
-                        },
+                        |builder| emit(builder, condition.syntax()),
                     )?;
                     if schema.body != SchemaBody::Bool {
                         return Err(SourceSemanticError {
@@ -1674,7 +1395,7 @@ impl SemanticBuilder {
                         statement.syntax(),
                         "an FSM transition statement body",
                     )?;
-                    self.lower_fsm_code_item(&item, emit)?;
+                    emit(self, &item)?;
                     continue;
                 }
                 FsmBodyTransitionSyntax::Block(transition) => {
@@ -1692,7 +1413,7 @@ impl SemanticBuilder {
                             item.syntax(),
                             "an FSM transition block item",
                         )?;
-                        self.lower_fsm_code_item(&value, emit)?;
+                        emit(self, &value)?;
                     }
                     continue;
                 }
@@ -1805,53 +1526,5 @@ impl SemanticBuilder {
             message: "FSM arm requires a state or output transition".to_owned(),
             anchor: SourceSemanticAnchor::for_node(syntax),
         })
-    }
-
-    fn lower_fsm_code_item(
-        &mut self,
-        item: &SyntaxNode,
-        emit: &mut MachineEmitter<'_>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(checked) = emit {
-            return checked(self, item);
-        }
-        let value = match item.kind() {
-            mech_syntax::document::SyntaxKind::Statement => {
-                let child = self.required(
-                    item.children().next(),
-                    item,
-                    "an FSM transition statement body",
-                )?;
-                return self.lower_fsm_code_item(&child, emit);
-            }
-            mech_syntax::document::SyntaxKind::VariableDefine => {
-                self.definition(
-                    &mech_syntax::document::VariableDefineSyntax::cast(item.clone()).unwrap(),
-                )?
-                .0
-            }
-            mech_syntax::document::SyntaxKind::TupleDestructure => {
-                self.document_tuple_destructure(item)?.0
-            }
-            mech_syntax::document::SyntaxKind::Expression => {
-                self.expression(
-                    &mech_syntax::document::ExpressionSyntax::cast(item.clone()).unwrap(),
-                )?
-                .0
-            }
-            mech_syntax::document::SyntaxKind::OpAssign
-            | mech_syntax::document::SyntaxKind::VariableAssign => {
-                self.document_assignment(item)?.0
-            }
-            _ => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unsupported-fsm-transition-statement",
-                    message: "FSM transition code requires a definition, assignment, or expression"
-                        .to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(item),
-                });
-            }
-        };
-        value.resolved()
     }
 }

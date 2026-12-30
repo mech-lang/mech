@@ -166,75 +166,6 @@ impl SemanticBuilder {
         Ok((value, AssignmentPlace::field(base, selector)))
     }
 
-    pub(in super::super) fn map_replace_call(
-        &mut self,
-        receiver: Option<PendingValue>,
-        arguments: &[ExpressionSyntax],
-        names: &[String],
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let error = |code, message: &str| SourceSemanticError {
-            code,
-            message: message.to_owned(),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        let (map, key, value) = match (receiver, arguments) {
-            (Some(map), [key, value]) => (map, key, value),
-            (None, [map, key, value]) => (self.expression(map)?.0, key, value),
-            _ => return Err(error(
-                "source-semantics/incompatible-call-arity",
-                "map replacement takes a map, a key, and a value",
-            )),
-        };
-        if names.iter().any(|name| !name.is_empty()) {
-            return Err(error(
-                "source-semantics/invalid-call-argument",
-                "map replacement takes positional arguments",
-            ));
-        }
-        let map_schema = self.schema_draft_of(map)?;
-        let SchemaBody::Map { key: key_kind, .. } = &map_schema.body else {
-            return Err(error(
-                "source-semantics/incompatible-replacement-kind",
-                "map replacement requires a map",
-            ));
-        };
-        let key_kind = comprehension::canonical_component_schema_draft(&map_schema, key_kind, key.syntax())?;
-        let key = self.expression_with_expected(key, Some(ExpectedSchema::CallArgument(&key_kind)))?.0;
-        let (_, selected, place) =
-            self.document_assignment_selection(map, vec![Some(key)], syntax, false)?;
-        let replacement = self.expression_with_expected(value, Some(ExpectedSchema::CallArgument(&selected)))?.0;
-        let replacement = self.conform_assignment_value(replacement, selected, value.syntax())?;
-        self.emit_addressed_update(place, replacement, syntax)
-    }
-
-    fn emit_indexed_compound(
-        &mut self,
-        place: AssignmentPlace,
-        replacement: PendingValue,
-        arithmetic: &str,
-        selected_schema: SchemaDraft,
-        statement: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        // A gather followed by arithmetic and replacement loses repeated
-        // selector occurrences. Carry the update into the addressed RMW
-        // owner so each occurrence reads the current candidate value.
-        let declaration = self.source_type_declaration(arithmetic).map_err(|_| {
-            internal(
-                SourceSemanticAnchor::for_node(statement),
-                format!("assignment operation {arithmetic} has no maintained type declaration"),
-            )
-        })?;
-        let (inputs, _) = self.resolve_declared_call_with_destination(
-            arithmetic,
-            vec![place.base, replacement],
-            statement,
-            declaration,
-            Some(selected_schema),
-        )?;
-        self.emit_resolved_indexed_compound(place, inputs[1], arithmetic, statement)
-    }
-
     /// Both callers have resolved the operand representations. Re-running
     /// overload resolution here could change an already checked store.
     pub(in super::super) fn emit_resolved_indexed_compound(
@@ -266,186 +197,6 @@ impl SemanticBuilder {
         Ok(self.emit_with_schema_draft(operation, inputs, schema, syntax, "state-update", None))
     }
 
-    /// A transition-local mutable binding is an SSA value, not retained
-    /// document state. Each write consumes the preceding local version.
-    pub(super) fn document_local_assignment(
-        &mut self,
-        name: &str,
-        current: PendingValue,
-        target: &SliceRefSyntax,
-        expression: &ExpressionSyntax,
-        arithmetic: Option<CanonicalOperator>,
-        statement: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let expected = self.schema_draft_of(current)?;
-        let mut value = if let Some(subscripts) = target.subscripts() {
-            self.document_selected_update(
-                current,
-                &subscripts.items(),
-                expression,
-                arithmetic,
-                statement,
-            )?
-        } else {
-            self.place_expression(current, expression, &expected, arithmetic, statement)?
-        };
-        value = self.conform_schema_draft(
-            value,
-            &expected,
-            expression.syntax(),
-            "source-semantics/incompatible-assignment-kind",
-            "assignment value does not satisfy the local binding's schema",
-        )?;
-        self.bindings
-            .insert(name.to_owned(), PendingBinding::MutableLocal(value));
-        Ok(value)
-    }
-
-    pub(super) fn document_selected_update(
-        &mut self,
-        base: PendingValue,
-        items: &[SubscriptItemSyntax],
-        expression: &ExpressionSyntax,
-        arithmetic: Option<CanonicalOperator>,
-        statement: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        // Descend with the unevaluated RHS. Each selector is lowered once
-        // and only the selected place can guide its replacement.
-        let Some((item, remaining)) = items.split_first() else {
-            let expected = self.schema_draft_of(base)?;
-            let replacement =
-                self.place_expression(base, expression, &expected, arithmetic, statement)?;
-            return self.conform_assignment_value(
-                replacement,
-                expected.into(),
-                expression.syntax(),
-            );
-        };
-        let schema = self.schema_draft_of(base)?;
-        if !matches!(
-            schema.body,
-            SchemaBody::Matrix { .. }
-                | SchemaBody::Record(_)
-                | SchemaBody::Table { .. }
-                | SchemaBody::Tuple(_)
-                | SchemaBody::Map { .. }
-        ) {
-            return Err(SourceSemanticError::assignment_selection(item.syntax()));
-        }
-        if items.len() > 1
-            && arithmetic.is_some()
-            && matches!(&schema.body, SchemaBody::Matrix { element, .. }
-                if !matches!(element.as_ref(), SchemaBody::Matrix { .. } | SchemaBody::Record(_) | SchemaBody::Table { .. } | SchemaBody::Tuple(_) | SchemaBody::Map { .. }))
-            && items.iter().all(|item| {
-                matches!(
-                    item,
-                    SubscriptItemSyntax::Bracket(_) | SubscriptItemSyntax::Brace(_)
-                )
-            })
-        {
-            let mut destination = MatrixAssignment::new(self, base)?;
-            for item in items {
-                let values = match item {
-                    SubscriptItemSyntax::Bracket(bracket) => bracket.values(),
-                    SubscriptItemSyntax::Brace(brace) => brace.values(),
-                    _ => unreachable!("only bracket and brace selectors"),
-                };
-                let selectors = self.subscript_values_with(&values, |builder| {
-                    Ok(Some(destination.view(builder)))
-                })?;
-                destination.push(self, selectors, item.syntax())?;
-            }
-            let replacement = self.store_input(expression, &destination.schema, true)?;
-            return self.emit_indexed_compound(
-                destination.place,
-                replacement,
-                operator_name(arithmetic.unwrap()).0,
-                destination.schema.into_owned(),
-                statement,
-            );
-        }
-        let read_selection = !remaining.is_empty()
-            || (arithmetic.is_some() && !matches!(schema.body, SchemaBody::Matrix { .. }));
-        let (selected, selected_schema, place) = match item {
-            SubscriptItemSyntax::Bracket(bracket) => {
-                let selectors = self.subscript_values(base, &bracket.values())?;
-                self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
-            }
-            SubscriptItemSyntax::Brace(brace) => {
-                let selectors = self.subscript_values(base, &brace.values())?;
-                self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
-            }
-            SubscriptItemSyntax::Dot(dot) => {
-                let field = self.required(dot.identifier(), dot.syntax(), "a selected field")?;
-                let name = node_text(field.syntax())?;
-                let (selected, place) = self.addressed_field(base, &name, item.syntax())?;
-                (
-                    Some(selected),
-                    self.schema_draft_of(selected)?.into_owned(),
-                    place,
-                )
-            }
-            SubscriptItemSyntax::DotInteger(dot) => {
-                let integer = self.required(dot.integer(), dot.syntax(), "a selected ordinal")?;
-                let text = canonical_numeric_text(integer.syntax())?;
-                let suffix = integer_literal_suffix(&integer)?;
-                let (schema, data) = decode_number(&text, None, suffix)
-                    .ok_or_else(|| missing_kind_child(dot.syntax(), "a valid selected ordinal"))?;
-                let selector = self.constant(schema, data);
-                self.document_assignment_selection(
-                    base,
-                    vec![Some(selector)],
-                    item.syntax(),
-                    read_selection,
-                )?
-            }
-            SubscriptItemSyntax::Swizzle(swizzle) => {
-                let names = swizzle
-                    .identifiers()
-                    .map(|name| node_text(name.syntax()))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let selected = self.select_fields(base, &names, item.syntax())?;
-                let replacement = self.document_selected_update(
-                    selected, remaining, expression, arithmetic, statement,
-                )?;
-                return self.replace_fields(base, &names, replacement, item.syntax(), statement);
-            }
-        };
-        if remaining.is_empty()
-            && let Some(arithmetic) = arithmetic
-            && matches!(schema.body, SchemaBody::Matrix { .. })
-            && matches!(
-                place.operation,
-                "core/assign/indexed-axis"
-                    | "core/assign/indexed-rows"
-                    | "core/assign/indexed-columns"
-                    | "core/assign/indexed-rectangle"
-            )
-        {
-            let replacement = self.store_input(expression, &selected_schema, true)?;
-            return self.emit_indexed_compound(
-                place,
-                replacement,
-                operator_name(arithmetic).0,
-                selected_schema,
-                statement,
-            );
-        }
-        let replacement = if remaining.is_empty() && arithmetic.is_none() {
-            let replacement = self.store_input(expression, &selected_schema, false)?;
-            self.conform_assignment_value(replacement, selected_schema, expression.syntax())?
-        } else {
-            self.document_selected_update(
-                selected.expect("nested and arithmetic assignments retain the selected read"),
-                remaining,
-                expression,
-                arithmetic,
-                statement,
-            )?
-        };
-        self.emit_addressed_update(place, replacement, statement)
-    }
-
     /// Read all replacements from the same tuple before rebuilding the
     /// record. A swap must observe the original values of both fields.
     pub(in super::super) fn replace_fields(
@@ -466,29 +217,6 @@ impl SemanticBuilder {
             base = self.emit_addressed_update(place, value, statement)?;
         }
         Ok(base)
-    }
-
-    fn conform_assignment_value(
-        &mut self,
-        replacement: PendingValue,
-        mut expected: SchemaDraft,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        // Maintained matrix assignment broadcasts scalar replacement values.
-        if !matches!(
-            self.schema_draft_of(replacement)?.body,
-            SchemaBody::Matrix { .. }
-        ) && let SchemaBody::Matrix { element, .. } = &expected.body
-        {
-            expected.body = *element.clone();
-        }
-        self.conform_schema_draft(
-            replacement,
-            &expected,
-            syntax,
-            "source-semantics/incompatible-assignment-kind",
-            "assignment value does not satisfy the selected binding's schema",
-        )
     }
 
     pub(in super::super) fn document_assignment_selection(
@@ -569,14 +297,10 @@ fn field_assignment_reuses_the_projection_selector() {
         .pack_record(vec![("flag".to_owned(), initial)], syntax)
         .unwrap();
     let before = builder.nodes.len();
+    let (_, place) = builder.addressed_field(base, "flag", syntax).unwrap();
+    let replacement = builder.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
     let PendingValue::Node(result) = builder
-        .document_selected_update(
-            base,
-            &update.target().unwrap().subscripts().unwrap().items(),
-            &update.value().unwrap(),
-            None,
-            syntax,
-        )
+        .emit_addressed_update(place, replacement, syntax)
         .unwrap()
     else {
         panic!("field update must produce a new version");

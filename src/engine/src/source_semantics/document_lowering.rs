@@ -2,10 +2,9 @@
 //! slots as expression compilation. Each mutable binding retains one writer.
 
 use mech_syntax::document::{
-    ActivationScopeSyntax, CanonicalOpAssign, CodeBlockSyntax, CodeFencePresentation,
-    CodeFenceScope, EvalInlineMechCodeSyntax, ExportDeclarationSyntax, InvariantDefineSyntax,
-    OpAssignSyntax, SliceRefSyntax, TupleDestructureSyntax, VariableAssignSyntax,
-    VariableDefineSyntax,
+    ActivationScopeSyntax, CodeBlockSyntax, CodeFencePresentation, CodeFenceScope,
+    EvalInlineMechCodeSyntax, ExportDeclarationSyntax, InvariantDefineSyntax, OpAssignSyntax,
+    TupleDestructureSyntax, VariableAssignSyntax, VariableDefineSyntax,
 };
 
 use super::*;
@@ -2103,20 +2102,9 @@ impl SemanticBuilder {
     /// committed value from the previous turn.
     pub(super) fn read_document_binding(
         &mut self,
-        binding: PendingBinding,
+        value: PendingValue,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let value = match binding {
-            PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
-            // After the sole handler writer there can be no later version
-            // in this turn. A consumer can read the retained slot directly.
-            PendingBinding::MutableState(state)
-                if self.activation_publications.contains_key(&state) =>
-            {
-                return Ok(PendingValue::State(state));
-            }
-            PendingBinding::MutableState(state) => self.current_state_value(state),
-        };
         if let PendingValue::State(state) = value {
             // A derived read preserves the value's source-order version even
             // when it is exported after the final state writer publishes.
@@ -2192,131 +2180,8 @@ impl SemanticBuilder {
         for constraint in &mut self.constraints {
             remap(&mut constraint.value);
         }
-        for binding in self.bindings.values_mut() {
-            if let PendingBinding::Value(value) | PendingBinding::MutableLocal(value) = binding {
-                remap(value);
-            }
-        }
-    }
-
-    pub(super) fn current_state_value(&self, state: u32) -> PendingValue {
-        if self.activation_publications.contains_key(&state) {
-            return PendingValue::State(state);
-        }
-        let writer = self.states[state as usize].producer_node as usize;
-        self.nodes[writer].inputs[0]
-    }
-
-    pub(super) fn document_assignment(
-        &mut self,
-        syntax: &SyntaxNode,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        let (target, expression, operation) = match syntax.kind() {
-            SyntaxKind::OpAssign => {
-                let assignment = OpAssignSyntax::cast(syntax.clone()).unwrap();
-                let operator =
-                    self.required(assignment.operator(), syntax, "an assignment operator")?;
-                let selected = self.required(
-                    operator.selected(),
-                    operator.syntax(),
-                    "an assignment primitive",
-                )?;
-                let operation = match self.required(
-                    selected.semantic(),
-                    selected.syntax(),
-                    "assignment semantics",
-                )? {
-                    CanonicalOpAssign::Add => CanonicalOperator::Add,
-                    CanonicalOpAssign::Sub => CanonicalOperator::Subtract,
-                    CanonicalOpAssign::Mul => CanonicalOperator::Multiply,
-                    CanonicalOpAssign::Div => CanonicalOperator::Divide,
-                    CanonicalOpAssign::Exp => CanonicalOperator::Power,
-                };
-                (
-                    self.required(assignment.target(), syntax, "an assignment target")?,
-                    self.required(assignment.value(), syntax, "an assignment value")?,
-                    Some(operation),
-                )
-            }
-            SyntaxKind::VariableAssign => {
-                let assignment = VariableAssignSyntax::cast(syntax.clone()).unwrap();
-                (
-                    self.required(assignment.target(), syntax, "an assignment target")?,
-                    self.required(assignment.value(), syntax, "an assignment value")?,
-                    None,
-                )
-            }
-            _ => unreachable!("the document collector selects assignment statements"),
-        };
-        if let Some(SliceStemSyntax::Context(path)) = target.stem() {
-            if operation.is_some() || target.subscripts().is_some() {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unsupported-resource-assignment",
-                    message: "resource assignment requires a direct addressed target".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            let key = format!("={}", self.context_path(&path)?);
-            let value = self.emit_resource_write(
-                &key,
-                mech_core::ResourceIntent::Assign,
-                path.syntax(),
-                &expression,
-                syntax,
-            )?;
-            return Ok((value, syntax.clone()));
-        }
-        let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;
-        let name = node_text(stem.syntax())?;
-        if let Some(PendingBinding::MutableLocal(current)) = self.bindings.get(&name).copied() {
-            return self
-                .document_local_assignment(&name, current, &target, &expression, operation, syntax)
-                .map(|value| (value, syntax.clone()));
-        }
-        let state = self.assignment_state(&target)?;
-        self.claim_ordinary_state(state, syntax)?;
-        let expected = self.schema_draft_of(PendingValue::State(state))?;
-        if let Some(subscripts) = target.subscripts() {
-            let value = self.document_selected_update(
-                self.current_state_value(state),
-                &subscripts.items(),
-                &expression,
-                operation,
-                syntax,
-            )?;
-            let writer = self.states[state as usize].producer_node as usize;
-            self.nodes[writer].inputs[0] = value;
-            return Ok((value, syntax.clone()));
-        }
-        let mut value = self.place_expression(
-            self.current_state_value(state),
-            &expression,
-            &expected,
-            operation,
-            syntax,
-        )?;
-        value = self.conform_schema_draft(
-            value,
-            &expected,
-            expression.syntax(),
-            "source-semantics/incompatible-assignment-kind",
-            "assignment value does not satisfy the mutable binding's schema",
-        )?;
-        let writer = self.states[state as usize].producer_node as usize;
-        self.nodes[writer].inputs[0] = value;
-        Ok((value, syntax.clone()))
-    }
-
-    fn assignment_state(&self, target: &SliceRefSyntax) -> Result<u32, SourceSemanticError> {
-        let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;
-        let name = node_text(stem.syntax())?;
-        match self.bindings.get(&name) {
-            Some(PendingBinding::MutableState(state)) => Ok(*state),
-            binding => Err(SourceSemanticError::assignment_target(
-                stem.syntax(),
-                &name,
-                binding.is_some(),
-            )),
+        for value in self.bindings.values_mut() {
+            remap(value);
         }
     }
 }
@@ -2408,54 +2273,6 @@ impl SemanticBuilder {
             self.constraints.len(),
             self.outputs.len(),
         )
-    }
-
-    pub(super) fn document_tuple_destructure(
-        &mut self,
-        syntax: &SyntaxNode,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        let destructure =
-            mech_syntax::document::TupleDestructureSyntax::cast(syntax.clone()).unwrap();
-        let expression = self.required(destructure.value(), syntax, "a destructuring value")?;
-        let value = self.expression(&expression)?.0;
-        let schema = self.schema_draft_of(value)?;
-        let SchemaBody::Tuple(items) = &schema.body else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/destructure-requires-tuple",
-                message: "tuple destructuring requires a tuple value".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-            });
-        };
-        let names = destructure.names();
-        if names.len() > items.len() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/destructure-arity",
-                message: "tuple destructuring has more names than tuple elements".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let mut declared = BTreeSet::new();
-        for name in &names {
-            let text = node_text(name.syntax())?;
-            if self.scope_definitions.contains(&text) || !declared.insert(text.clone()) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/variable-already-defined",
-                    message: format!("variable {text} is already defined"),
-                    anchor: SourceSemanticAnchor::for_node(name.syntax()),
-                });
-            }
-        }
-        for (ordinal, name) in names.iter().enumerate() {
-            let text = node_text(name.syntax())?;
-            let external = self
-                .external_definitions
-                .contains(&text)
-                .then_some(text.as_str());
-            let selected = self.destructured_member(value, ordinal, name.syntax(), external)?;
-            self.scope_definitions.insert(text.clone());
-            self.bindings.insert(text, PendingBinding::Value(selected));
-        }
-        Ok((value, syntax.clone()))
     }
 }
 

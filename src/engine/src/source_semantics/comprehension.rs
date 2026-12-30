@@ -83,11 +83,6 @@ impl PendingComprehension {
 }
 pub(super) type SourcePattern = CollectionPattern<PendingValue, PendingValue>;
 
-pub(super) enum CollectionYield {
-    Expression(Option<ExpressionSyntax>),
-    MapEntry(MapEntrySyntax),
-}
-
 impl SourceSemanticNode {
     fn collection(syntax: &SyntaxNode, operation: &str) -> Self {
         Self {
@@ -982,115 +977,6 @@ impl SemanticBuilder {
         )))
     }
 
-    pub(super) fn comprehension(
-        &mut self,
-        syntax: &SyntaxNode,
-        result: CollectionYield,
-        qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
-        operation: &'static str,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let id = self.collection_block_id(syntax)?;
-        let saved = self.bindings.clone();
-        let saved_definitions = core::mem::take(&mut self.scope_definitions);
-        let start = self.nodes.len();
-        self.control_depth += 1;
-        self.comprehension_depth += 1;
-        let compiled =
-            self.collection_body(syntax, result, qualifiers, operation, id, start, expected);
-        self.control_depth -= 1;
-        self.comprehension_depth -= 1;
-        self.bindings = saved;
-        self.scope_definitions = saved_definitions;
-        compiled
-    }
-
-    fn known_unsigned_comparison_peer(&self, name: &str, factor: &FactorSyntax) -> Option<bool> {
-        let schema = match self.bindings.get(name) {
-            Some(PendingBinding::Value(value) | PendingBinding::MutableLocal(value)) => {
-                self.schema_draft_of(*value).ok()?
-            }
-            Some(PendingBinding::MutableState(state)) => self
-                .schema_draft_of(self.current_state_value(*state))
-                .ok()?,
-            None => self
-                .input_schema_overrides
-                .get(name)
-                .or_else(|| self.input_declarations.get(name))
-                .cloned()
-                .map(PendingSchema::from)
-                .or_else(|| {
-                    self.input_by_name
-                        .get(name)
-                        .map(|id| self.inputs[*id as usize].schema.clone())
-                })?,
-        };
-        let mut suffixes = factor.member_suffixes();
-        let Some(suffix) = suffixes.next() else {
-            return Some(builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
-        };
-        let MemberSuffixSyntax::Member(member) = suffix else {
-            return None;
-        };
-        if member.arguments().is_some() || suffixes.next().is_some() {
-            return None;
-        }
-        let name = node_text(member.name()?.syntax()).ok()?;
-        let selected = self
-            .select_receiver_member(&schema, &name, member.syntax(), None)
-            .ok()?;
-        Some(selected.unary_result() == Some(&BuiltinScalarKind::U64.kind_expr()))
-    }
-
-    /// A numeric binding over a String matrix tests the fallible cast.
-    /// Reuse the optional matrix conversion and the existing refutable
-    /// binding so parse failures never become numeric values.
-    fn numeric_text_generator(
-        &mut self,
-        source: PendingValue,
-        pattern: &PatternSyntax,
-        names: &BTreeMap<String, PendingValue>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let schema = self.schema_draft_of(source)?;
-        let SchemaBody::Matrix { element, dimensions } = &schema.body else {
-            return Ok(source);
-        };
-        if element.as_ref() != &SchemaBody::String {
-            return Ok(source);
-        }
-        let Some(PatternValueSyntax::Expression(expression)) = pattern.value() else {
-            return Ok(source);
-        };
-        let Some(variable) = standalone_pattern_variable(&expression) else {
-            return Ok(source);
-        };
-        let Some(name) = lexical_variable_name(&variable) else {
-            return Ok(source);
-        };
-        let Some(annotation) = variable.annotation().filter(|_| !names.contains_key(&name)) else {
-            return Ok(source);
-        };
-        let number = self.annotation_schema_draft(&annotation)?;
-        if mech_core::TextNumberKind::from_schema(&number.body).is_none() {
-            return Ok(source);
-        }
-        let target = SchemaDraft {
-            body: SchemaBody::Matrix {
-                dimensions: dimensions.clone(),
-                element: Box::new(SchemaBody::Option(Box::new(number.body))),
-            },
-            dimension_parameters: schema.dimension_parameters.clone(),
-        };
-        Ok(self.emit_with_schema_draft(
-            "convert/kind",
-            vec![source],
-            target,
-            pattern.syntax(),
-            "generator-conversion",
-            None,
-        ))
-    }
-
     // A full 1..=length generator and a single mask read over the same
     // index expose the cardinality without evaluating the yield. Anything
     // else retains the ordinary executed-geometry check.
@@ -1167,225 +1053,6 @@ impl SemanticBuilder {
                     _ => None,
                 })
         })
-    }
-
-    fn collection_body(
-        &mut self,
-        syntax: &SyntaxNode,
-        result: CollectionYield,
-        qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
-        operation: &'static str,
-        id: crate::ControlBlockId,
-        start: usize,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let qualifiers = comprehension_order::schedule(qualifiers, |name| {
-            self.bindings.contains_key(name)
-                || self.input_schema_overrides.contains_key(name)
-                || self.input_declarations.contains_key(name)
-                || self.input_by_name.contains_key(name)
-        })?;
-        let mut events = Vec::new();
-        let mut names = BTreeMap::new();
-        for (index, qualifier) in qualifiers.iter().enumerate() {
-            match self.required(
-                qualifier.value(),
-                qualifier.syntax(),
-                "a collection qualifier",
-            )? {
-                ComprehensionQualifierValueSyntax::Generator(generator) => {
-                    let source = self.required(
-                        generator.source(),
-                        generator.syntax(),
-                        "a generator source",
-                    )?;
-                    let pattern = self.required(
-                        generator.pattern(),
-                        generator.syntax(),
-                        "a generator pattern",
-                    )?;
-                    if self.fuse_enumerate_generator(&source, &pattern, start, &mut names, &mut events)? {
-                        continue;
-                    }
-                    let source = if let Some(ExpressionBodySyntax::Range(range)) = source.body()
-                        && source.match_arms().is_empty()
-                        && range.bounds().iter().all(|bound| bare_unsigned_decimal(bound.syntax()).is_some())
-                        && unsigned_range_filter(
-                            &pattern,
-                            qualifiers[index + 1..].iter(),
-                            |name| names.contains_key(name),
-                            |annotation| self.annotation_schema_draft(annotation).is_ok_and(|schema|
-                                builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)),
-                            |name, factor| self.known_unsigned_comparison_peer(name, factor) == Some(true),
-                        ) == Some(true)
-                    {
-                        self.range(&range, true)?
-                    } else {
-                        self.expression(&source)?.0
-                    };
-                    let source = self.numeric_text_generator(source, &pattern, &names)?;
-                    let element = self.generator_element(source, generator.syntax())?;
-                    let pattern = self.collection_pattern(&pattern, &element, start, &mut names)?;
-                    // Pattern expressions are ordinary pure lexical operations. Place
-                    // their executable steps before this generator so each value is
-                    // evaluated in the current outer binding before candidate matching.
-                    // Newly declared pattern bindings remain private to the generator
-                    // and are omitted from the step stream below.
-                    events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
-                }
-                ComprehensionQualifierValueSyntax::Definition(definition) => {
-                    if definition.mutability_marker().is_some() {
-                        return Err(unsupported(
-                            definition.syntax(),
-                            "collection definitions are immutable lexical values",
-                        ));
-                    }
-                    let (value, _) = self.definition(&definition)?;
-                    let variable = self.required(
-                        definition.variable(),
-                        definition.syntax(),
-                        "a lexical definition",
-                    )?;
-                    let stem =
-                        self.required(variable.stem(), variable.syntax(), "a lexical name")?;
-                    names.insert(node_text(stem.syntax())?, value);
-                }
-                ComprehensionQualifierValueSyntax::Filter(filter) => {
-                    let value = self.expression(&filter)?.0;
-                    let value = self.require_boolean_operand(value, filter.syntax())?;
-                    events.push((self.nodes.len(), Qualifier::Filter(value)));
-                }
-            }
-        }
-        let constant_yields = self.constant_yields(&events);
-        let yield_context = expected
-            .and_then(|context| match context {
-                ExpectedSchema::MatrixElement(schema) => Some(Ok(schema.clone())),
-                ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => {
-                    match match &schema.body {
-                        SchemaBody::Option(payload) => payload.as_ref(),
-                        body => body,
-                    } {
-                        SchemaBody::Matrix { element, .. } => {
-                            Some(canonical_component_schema_draft(schema, element, syntax))
-                        }
-                        _ => None,
-                    }
-                }
-            })
-            .transpose()?;
-        let complete_context = matches!(
-            expected,
-            Some(ExpectedSchema::Value(_)) | Some(ExpectedSchema::CallArgument(_))
-        );
-        // A Matrix element context is ambiguous between complete nested value
-        // and the leaf of a horizontal block. Infer that complete yield once
-        // before using a genuine conversion plan to choose Elements.
-        let inference_context = yield_context.as_ref().filter(|schema| {
-            !(complete_context && matches!(schema.body, SchemaBody::Matrix { .. }))
-        });
-        let mut result = match result {
-            CollectionYield::Expression(expression) => {
-                let expression = self.required(expression, syntax, "a collection yield")?;
-                self.expression_with_expected(
-                    &expression,
-                    inference_context.map(|schema| match expected {
-                        Some(ExpectedSchema::MatrixElement(_)) => ExpectedSchema::MatrixElement(schema),
-                        _ => ExpectedSchema::Value(schema),
-                    }),
-                )?.0
-            }
-            CollectionYield::MapEntry(entry) => {
-                self.map_entry_yield(&entry, expected.and_then(|schema| match schema {
-                    ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => Some(schema),
-                    ExpectedSchema::MatrixElement(_) => None,
-                }))?
-            }
-        };
-        // An explicit nested result may independently constrain the complete
-        // yielded Matrix (including its live axes). Use the normal checked
-        // conversion; never cast a Matrix block to the outer scalar element.
-        let inferred = self.schema_draft_of(result)?;
-        let nested_target = complete_context
-            .then(|| yield_context.as_ref())
-            .flatten()
-            .and_then(|schema| {
-                if !matches!(inferred.body, SchemaBody::Matrix { .. })
-                    || !matches!(schema.body, SchemaBody::Matrix { .. })
-                {
-                    return None;
-                }
-                // Match normal annotation conformance's dimension specialization
-                // before asking whether this is a genuine complete-value cast.
-                let target = if !schema.dimension_parameters.is_empty() {
-                    specialize_annotation_dimensions(&inferred, schema, syntax).ok()?
-                } else {
-                    schema.clone()
-                };
-                let actual =
-                    ResolvedType::from_schema_body(&inferred.body, &inferred.dimension_parameters)
-                        .ok()?;
-                let expected =
-                    ResolvedType::from_schema_body(&target.body, &target.dimension_parameters)
-                        .ok()?;
-                let plan = plan_explicit_cast(&actual, &expected).ok()?;
-                (!cast_requires_annotation(&plan.step)).then_some(target)
-            });
-        let explicit_nested = nested_target.is_some();
-        if let Some(target) = nested_target {
-            result = self.conform_schema_draft(
-                result,
-                &target,
-                syntax,
-                "source-semantics/incompatible-comprehension-element-kind",
-                "yielded matrix does not satisfy the explicitly nested element kind",
-            )?;
-        }
-        let element = self.schema_draft_of(result)?;
-        let explicit_elements = explicit_nested
-            || complete_context
-                && yield_context.as_ref().is_some_and(|expected| {
-                    expected
-                        .finalize_ref()
-                        .ok()
-                        .zip(element.finalize_ref().ok())
-                        .is_some_and(|(expected, actual)| expected.key() == actual.key())
-                });
-        let axes = expected.and_then(|context| {
-            let schema = match context {
-                ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => schema,
-                ExpectedSchema::MatrixElement(_) => return None,
-            };
-            let body = match &schema.body {
-                SchemaBody::Option(payload) => payload.as_ref(),
-                body => body,
-            };
-            match body {
-                SchemaBody::Matrix { dimensions, .. } => Some(dimensions.as_ref()),
-                _ => None,
-            }
-        });
-        let fixed = |axis: usize| match axes.and_then(|d| d.get(axis)) {
-            Some(DimensionExpr::Constant(n)) => Some(*n),
-            _ => None,
-        };
-        let shape = CollectionShape {
-            blocks: operation != "set/comprehension"
-                && !explicit_elements
-                && matches!(element.body, SchemaBody::Matrix { .. }),
-            rows: fixed(0),
-            columns: axes.filter(|d| d.len() == 2).and_then(|_| fixed(1)),
-        };
-        self.assemble_collection(
-            syntax,
-            operation,
-            id,
-            start,
-            events,
-            result,
-            shape,
-            constant_yields,
-        )
     }
 
     fn assemble_collection(
@@ -2436,7 +2103,7 @@ impl SemanticBuilder {
                         syntax,
                     )?;
                     scope.names.insert(name.clone(), value);
-                    self.bindings.insert(name, PendingBinding::Value(value));
+                    self.bindings.insert(name, value);
                     pattern
                 }
             } else if let Some(samples) = &mut scope.samples
@@ -2464,14 +2131,21 @@ impl SemanticBuilder {
                     _ => None,
                 };
                 let expected = payload.as_ref().unwrap_or(expected);
-                let value = if matches!(expected.body, SchemaBody::Enum { .. }) {
-                    self.expression_with_expected(
-                        expression,
-                        Some(ExpectedSchema::Value(expected)),
-                    )?
-                    .0
+                // The checker binds computed comparisons as inputs above.
+                // A structural comparison can only introduce a literal here.
+                let context = matches!(expected.body, SchemaBody::Enum { .. }).then_some(expected);
+                let value = if let Some(literal) = pattern_atom::<LiteralSyntax>(syntax) {
+                    self.literal(&literal, context)?
+                } else if let Some(negate) =
+                    pattern_atom::<mech_syntax::document::NegateFactorSyntax>(syntax)
+                    && let Some(value) = self.negated_number_literal(&negate, context)?
+                {
+                    value
                 } else {
-                    self.expression(expression)?.0
+                    return Err(unsupported(
+                        syntax,
+                        "a computed comparison needs a checked pattern input",
+                    ));
                 };
                 if !is_dynamic_schema_draft(expected) {
                     self.conform_dynamic_to_schema(value, expected, syntax)?;
@@ -3882,7 +3556,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
         builder
             .input_schema_overrides
             .insert("sample".into(), schema.clone());
-        let raw = builder.input_for_node(syntax).unwrap();
+        let raw = builder.input_for_name("sample".into(), syntax).unwrap();
         let filtered = builder
             .resolved_collection(syntax, false, Default::default(), |b, start, events| {
                 let retained = crate::draft16::GeneratorPattern {
@@ -3900,14 +3574,27 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
                 let item =
                     b.resolved_generator(raw, &pattern, &layout, &[], start, events)?["item"];
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
-                let valid =
-                    b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;
+                let valid = b.emit_checked_operation(
+                    operator_name(CanonicalOperator::LessThanEqual).0,
+                    vec![item, limit],
+                    builtin_schema_draft(BuiltinSchema::Bool),
+                    syntax,
+                    "operator",
+                    None,
+                )?;
                 events.push((b.nodes.len(), Qualifier::Filter(valid)));
                 let value = if fold {
                     item
                 } else {
                     let factor = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(1));
-                    b.emit_operator(CanonicalOperator::Multiply, item, factor, syntax)?
+                    b.emit_checked_operation(
+                        operator_name(CanonicalOperator::Multiply).0,
+                        vec![item, factor],
+                        builtin_schema_draft(BuiltinSchema::U16),
+                        syntax,
+                        "operator",
+                        None,
+                    )?
                 };
                 Ok(value)
             })

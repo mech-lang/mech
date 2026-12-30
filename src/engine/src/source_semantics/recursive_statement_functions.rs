@@ -123,10 +123,8 @@ impl SemanticBuilder {
                         anchor: SourceSemanticAnchor::for_node(body),
                     },
                 });
-                self.bindings.insert(
-                    parameter.clone(),
-                    PendingBinding::Value(PendingValue::Node(index)),
-                );
+                self.bindings
+                    .insert(parameter.clone(), PendingValue::Node(index));
                 bindings.insert(index, local);
                 frame_values.push(PendingValue::Node(index));
                 fields.push(crate::CollectionPattern::Bind {

@@ -3,10 +3,7 @@
 //! canonical iteration body; neither route reparses source or dispatches names
 //! during execution.
 use super::*;
-use mech_syntax::document::{
-    ApplicationCountError, ApplicationExpressionSyntax, ApplicationStageSyntax,
-    ExpressionBodySyntax,
-};
+use mech_syntax::document::{ApplicationCountError, ApplicationStageSyntax, ExpressionBodySyntax};
 
 /// Positional and named arguments have the same interpretation as at a
 /// direct call. A single bare empty literal occupies the carrier position.
@@ -161,90 +158,6 @@ fn generalized_carrier(schema: &SchemaDraft) -> SchemaDraft {
                 upper_bound: None,
             })
             .collect(),
-    }
-}
-
-impl SemanticBuilder {
-    fn application_callable(
-        &mut self,
-        name: &str,
-        arguments: &StageArguments,
-        stage: &SyntaxNode,
-        syntax: &SyntaxNode,
-    ) -> Result<CatalogCall, SourceSemanticError> {
-        document_lowering::document_imports::admit_catalog_call(
-            &self.resolved_source_modules,
-            name,
-            syntax,
-        )?;
-        let (name, declaration) = self.named_call_declaration(name, syntax)?;
-        CatalogCall::resolve(name, declaration, &arguments.names, stage)
-    }
-
-    fn apply_callable(
-        &mut self,
-        callable: &CatalogCall,
-        input: PendingValue,
-        arguments: &StageArguments,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let actuals = arguments.values.iter().map(|argument| match argument {
-            Some(expr) => CallArgument::Expression(expr),
-            None => CallArgument::Value(input),
-        });
-        self.emit_catalog_call(callable, actuals, syntax, None, None)
-    }
-
-    pub(super) fn application(
-        &mut self,
-        application: &ApplicationExpressionSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let stages = application.stages();
-        let mut resolved = Vec::with_capacity(stages.len());
-        for stage in &stages {
-            let function = self.required(stage.function(), stage.syntax(), "a unary callable")?;
-            let name = node_text(function.syntax())?;
-            let arguments = application_arguments(stage)?;
-            let callable =
-                self.application_callable(&name, &arguments, stage.syntax(), function.syntax())?;
-            let count = application_count(stage)?;
-            resolved.push((callable, count, stage, arguments));
-        }
-        let seed = self.required(
-            application.seed(),
-            application.syntax(),
-            "an application seed",
-        )?;
-        // The seed is lowered once. A concrete common numeric argument context
-        // follows normal call contextual typing; explicit literal suffixes and
-        // annotations keep their existing authority.
-        let seed_context = resolved.first().and_then(|(call, _, _, arguments)| {
-            call.contexts[call.order.parameter(arguments.carrier)].clone()
-        });
-        let mut value = self.expression_body_with_expected(
-            &seed,
-            seed_context.as_ref().map(ExpectedSchema::CallArgument),
-        )?;
-        for (callable, count, stage, arguments) in resolved {
-            let syntax = stage.syntax();
-            value = match count {
-                None => self.apply_callable(&callable, value, &arguments, syntax)?,
-                Some(count) => {
-                    let count = count.try_map(|x| self.expression_body_with_expected(&x, None))?;
-                    self.counted_application(
-                        value,
-                        count,
-                        None,
-                        None,
-                        syntax,
-                        |builder, carrier| {
-                            builder.apply_callable(&callable, carrier, &arguments, syntax)
-                        },
-                    )?
-                }
-            };
-        }
-        Ok(value)
     }
 }
 

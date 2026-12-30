@@ -1938,6 +1938,42 @@ impl Verify<'_> {
             }
         }
         let globals = Some((m, m.global_requirements()));
+        let mut expected = 0;
+        for (machine, _) in m.machines.values() {
+            let mut source = None;
+            machine
+                .operand_sites(&mut |node, receiver| {
+                    source = Some(node.clone());
+                    let key = crate::SourceSemanticAnchor::for_node(node);
+                    let operand = m
+                        .machine_values
+                        .get(&key)
+                        .ok_or("missing checked machine operand")?;
+                    let site = &operand.statement.checked;
+                    if site
+                        .source
+                        .as_ref()
+                        .map(crate::SourceSemanticAnchor::for_node)
+                        != Some(key)
+                        || receiver.is_some_and(|(kind, dest)| {
+                            !site
+                                .get()
+                                .is_some_and(|record| &record.kind == kind && record.site == dest)
+                        })
+                    {
+                        return Err("misbound machine operand".into());
+                    }
+                    expected += 1;
+                    Ok(())
+                })
+                .map_err(|error| Failure(source, error.to_string()))?;
+        }
+        if expected != m.machine_values.len() {
+            return Err(Failure(
+                Some(m.source.clone()),
+                "orphan machine operand".into(),
+            ));
+        }
         for operand in m.machine_values.values() {
             self.block(std::slice::from_ref(&operand.statement), None, globals)?;
         }
@@ -3571,6 +3607,31 @@ fix"#
                 _ => selection.outputs = Box::default(),
             }
             assert!(call.verify(1).unwrap_err().contains("catalog"), "{missing}");
+        }
+    }
+
+    #[test]
+    fn machine_operands_require_their_own_decisions_before_emission() {
+        let source = "#Wait(i<u64>) => <u64>\n  | :Ready(i<u64>).\n#Wait(i) -> :Ready(i)\n  :Ready(j) => j.\nout := #Wait(3u64)\n";
+        let base = Module::compile("app", source, &[]).unwrap();
+        assert_eq!(base.machine_values.len(), 2);
+        for key in base.machine_values.keys() {
+            for swapped in [false, true] {
+                let mut module = Module::compile("app", source, &[]).unwrap();
+                module.machine_values.remove(key).unwrap();
+                if swapped {
+                    let other = module.machine_values.values().next().unwrap().clone();
+                    module.machine_values.insert(*key, other);
+                }
+                let mut program = Program::default();
+                program.link(module).unwrap();
+                let (span, message) = program
+                    .verify_checked(|node, message| (node.unwrap().range(), message))
+                    .err()
+                    .expect("invalid machine operand");
+                assert_eq!(span, key.range);
+                assert!(message.contains("machine operand"), "{message}");
+            }
         }
     }
 

@@ -1,53 +1,9 @@
 //! An ordered fold expands to a lexical loop with one statically bound step.
 use super::*;
 
-const FOLD: &str = "sequence/fold";
 pub(crate) const PARAMETERS: [&str; 3] = ["values", "seed", "step"];
 
 impl SemanticBuilder {
-    pub(super) fn is_sequence_fold(&self, name: &str) -> bool {
-        name == FOLD
-            || (name == "fold"
-                && self
-                    .function_environment
-                    .as_ref()
-                    .and_then(|env| env.resolve_name(name))
-                    .is_none())
-    }
-
-    /// A standalone expression has no lexical function declarations.
-    /// Validate the argument labels before reporting the missing step.
-    pub(super) fn unbound_fold_step(
-        receiver: Option<PendingValue>,
-        values: &[ExpressionSyntax],
-        names: &[String],
-        syntax: &SyntaxNode,
-    ) -> SourceSemanticError {
-        let order = match crate::source_semantics::ArgumentOrder::resolve(
-            FOLD,
-            PARAMETERS.into_iter().map(Some),
-            names,
-        ) {
-            Ok(order) => order,
-            Err((code, message)) => {
-                return SourceSemanticError {
-                    code,
-                    message,
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                };
-            }
-        };
-        let step = values
-            .iter()
-            .enumerate()
-            .find(|(i, _)| order.parameter(*i + usize::from(receiver.is_some())) == 2);
-        SourceSemanticError {
-            code: "source-semantics/expected-named-function",
-            message: "a function argument requires a named Mech function".into(),
-            anchor: SourceSemanticAnchor::for_node(step.map_or(syntax, |(_, e)| e.syntax())),
-        }
-    }
-
     /// Carry the previous result and a one-based ordinal through the same
     /// lexical loop for sequence/fold and checked addressed updates. The
     /// sequence and all captures have been evaluated before loop entry.

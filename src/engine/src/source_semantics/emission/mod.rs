@@ -11,6 +11,11 @@ use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceIntent};
 use sha2::{Digest, Sha256};
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_EMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Clone)]
 enum Operand<'a> {
     // Static magnitude evidence belongs to this exact immutable binding.
@@ -206,6 +211,8 @@ struct Trigger {
 
 impl Emission {
     fn new() -> Self {
+        #[cfg(test)]
+        TEST_EMISSIONS.set(TEST_EMISSIONS.get() + 1);
         Self {
             remaining: numeric_emission::SPECIALIZATION_BUDGET,
             requirements: Vec::new(),
@@ -934,9 +941,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         }
         for (role, owner, edge, kind) in presentation.into_values().flatten() {
             let key = Self::output_identity(kind, owner)?;
-            let value = self
-                .builder
-                .read_document_binding(PendingBinding::Value(edge), owner)?;
+            let value = self.builder.read_document_binding(edge, owner)?;
             let slot = self.builder.publish_document_slot(
                 role,
                 value,
@@ -1120,9 +1125,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 } else {
                     return Err(self.unsupported("missing inline capture"));
                 };
-                let edge = self
-                    .builder
-                    .read_document_binding(PendingBinding::Value(edge), syntax)?;
+                let edge = self.builder.read_document_binding(edge, syntax)?;
                 snapshots.insert((i, name), Operand::Value(edge, kind, None));
             }
             if let Form::Define {

@@ -67,8 +67,18 @@ impl Module {
                         .and_then(|v| v.kind())
                         .is_some_and(|v| v.extended().is_none())
                 {
-                    let kind = self.types.storage_annotation(&annotation)?;
-                    return Ok((Some(Box::new(kind)), Default::default()));
+                    // The retained decoder owns typed dimensions, including
+                    // their exact failing token. Keep name-resolution failures
+                    // with the module that owns the declaration environment.
+                    match self.types.storage_annotation(&annotation) {
+                        Ok(kind) => return Ok((Some(Box::new(kind)), Default::default())),
+                        Err(error)
+                            if error.code == "source-semantics/unsupported-kind-dimension" =>
+                        {
+                            return Err(error.into());
+                        }
+                        Err(_) => {}
+                    }
                 }
                 return Err(SourceSemanticError::unsupported_kind(
                     SourceSemanticAnchor::for_node(node),

@@ -81,7 +81,6 @@ pub(crate) use declarations::{Declarations, Role};
 #[path = "document_lowering.rs"]
 mod document_lowering;
 pub use document_lowering::ProjectionResources;
-use document_lowering::document_functions::CallArgument;
 pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
@@ -115,22 +114,18 @@ use mech_core::{
     plan_numeric_promotion,
 };
 use mech_syntax::document::{
-    AnyCallArgumentSyntax, ArgumentListSyntax, AstNode, CanonicalOperator, ComprehensionQualifierValueSyntax,
-    DocumentId, DocumentScopeId, DocumentSyntax, ExpressionBodySyntax, ExpressionSyntax,
-    FactorSyntax, FactorValueSyntax, FormulaSyntax, FsmPipeSyntax, FsmStageSyntax,
-    IntegerLiteralSyntax, KindAnnotationSyntax, KindSyntax, KindValueSyntax, LiteralSyntax,
-    LiteralValueSyntax, MapEntrySyntax, MapSyntax, MatrixComprehensionSyntax, MatrixSyntax, MemberSuffixSyntax, NodeFlags,
-    ReceiverMemberSyntax,
-    OperatorSyntax, PatternSyntax, PatternValueSyntax, RangeExpressionSyntax, RecordSyntax,
-    RecursiveSyntaxNode, Revision, SetComprehensionSyntax, SetSyntax, SliceStemSyntax, SliceSyntax,
-    StructureSyntax, StructureValueSyntax, SubscriptItemSyntax, SubscriptValueSyntax, SyntaxKind,
-    SyntaxNode, TableSyntax, TableValueSyntax, TextRange, TupleStructSyntax, TupleSyntax,
-    VariableDefineSyntax, VariableStemSyntax, VariableSyntax,
+    AnyCallArgumentSyntax, ArgumentListSyntax, AstNode, CanonicalOperator,
+    ComprehensionQualifierValueSyntax, DocumentId, DocumentScopeId, DocumentSyntax,
+    ExpressionBodySyntax, ExpressionSyntax, FactorSyntax, FactorValueSyntax, FormulaSyntax,
+    FsmPipeSyntax, FsmStageSyntax, IntegerLiteralSyntax, KindAnnotationSyntax, KindSyntax,
+    KindValueSyntax, LiteralSyntax, LiteralValueSyntax, MatrixComprehensionSyntax, NodeFlags,
+    OperatorSyntax, PatternSyntax, PatternValueSyntax, RangeExpressionSyntax, RecursiveSyntaxNode,
+    Revision, SetComprehensionSyntax, SetSyntax, SliceStemSyntax, SliceSyntax, SyntaxKind,
+    SyntaxNode, TableValueSyntax, TextRange, VariableDefineSyntax, VariableStemSyntax,
+    VariableSyntax,
 };
 
-use crate::structural_coverage::{
-    StructuralCoveragePattern, StructuralCoverageSpace, StructuralPatternCoverage,
-};
+use crate::structural_coverage::{StructuralCoveragePattern, StructuralCoverageSpace};
 use crate::{
     ArtifactBuildContext, ArtifactBuildError, ComputeRegionDeclaration, OperationReference,
     ProgramArtifact, SourceInput, SourceNode, SourceNodeOutput, SourceOutput, SourceProgram,
@@ -2180,6 +2175,24 @@ pub(crate) fn singleton_set_item(expression: &ExpressionSyntax) -> Option<Expres
     find(expression.syntax(), expression.syntax().range())
 }
 
+fn pattern_atom<N: AstNode>(node: &SyntaxNode) -> Option<N> {
+    fn find<N: AstNode>(node: &SyntaxNode, range: TextRange) -> Option<N> {
+        if node.range() == range {
+            if let Some(value) = N::cast(node.clone()) {
+                return Some(value);
+            }
+            if let Some(group) =
+                mech_syntax::document::ParentheticalExpressionSyntax::cast(node.clone())
+            {
+                let expression = group.expression()?;
+                return find(expression.syntax(), expression.syntax().range());
+            }
+        }
+        node.children().find_map(|child| find(&child, range))
+    }
+    find(node, node.range())
+}
+
 fn standalone_literal(expression: &ExpressionSyntax) -> Option<LiteralSyntax> {
     fn find(node: &SyntaxNode, range: TextRange) -> Option<LiteralSyntax> {
         if node.range() == range
@@ -2722,33 +2735,13 @@ fn builtin_schema_for_body(body: &SchemaBody) -> Option<BuiltinSchema> {
     })
 }
 
-/// Context carries one canonical schema. A matrix cell may be a scalar or a
-/// concatenated matrix block, whose dimensions must be inferred independently.
-#[derive(Clone, Copy)]
-enum ExpectedSchema<'schema> {
-    Value(&'schema SchemaDraft),
-    MatrixElement(&'schema SchemaDraft),
-    CallArgument(&'schema SchemaDraft),
-}
-
-impl<'schema> ExpectedSchema<'schema> {
-    fn schema(self) -> &'schema SchemaDraft {
-        match self {
-            Self::Value(schema) | Self::MatrixElement(schema) | Self::CallArgument(schema) => {
-                schema
-            }
-        }
-    }
-}
-
-fn literal_numeric_context(expected: Option<ExpectedSchema<'_>>) -> Option<BuiltinSchema> {
+fn literal_numeric_context(expected: Option<&SchemaDraft>) -> Option<BuiltinSchema> {
     // This is guidance for decoding an open literal at its destination.
     // Keep the option itself intact for overload selection and wrapping.
-    let body = match &expected?.schema().body {
+    let body = match &expected?.body {
         SchemaBody::Option(payload) => payload.as_ref(),
         body => body,
     };
-    // Matrix literals receive a MatrixElement expectation per cell.
     if matches!(body, SchemaBody::Matrix { .. }) {
         return None;
     }
@@ -2774,41 +2767,6 @@ fn concrete_call_context_kind(kind: &KindExpr) -> bool {
             concrete_call_context_kind(key) && concrete_call_context_kind(value)
         }
         _ => true,
-    }
-}
-
-/// Parameter contexts are indexed by formal position. The shared argument
-/// order maps both named expressions and an already evaluated carrier.
-struct CatalogCall {
-    name: String,
-    declaration: mech_core::FunctionTypeDeclaration,
-    order: crate::source_semantics::ArgumentOrder,
-    contexts: Vec<Option<SchemaDraft>>,
-}
-
-impl CatalogCall {
-    fn resolve(
-        name: String,
-        declaration: mech_core::FunctionTypeDeclaration,
-        names: &[String],
-        syntax: &SyntaxNode,
-    ) -> Result<Self, SourceSemanticError> {
-        let anchor = SourceSemanticAnchor::for_node(syntax);
-        let (order, _) =
-            crate::source_semantics::ArgumentOrder::catalog(&name, &declaration, names).map_err(
-                |(code, message)| SourceSemanticError {
-                    code,
-                    message,
-                    anchor,
-                },
-            )?;
-        let contexts = declared_call_argument_contexts(&declaration, names.len(), anchor);
-        Ok(Self {
-            name,
-            declaration,
-            order,
-            contexts,
-        })
     }
 }
 
@@ -3847,13 +3805,6 @@ pub(crate) fn unresolved_empty(anchor: SourceSemanticAnchor) -> SourceSemanticEr
     }
 }
 
-#[derive(Clone, Copy)]
-enum PendingBinding {
-    Value(PendingValue),
-    MutableLocal(PendingValue),
-    MutableState(u32),
-}
-
 struct PendingConstant {
     schema: PendingSchema,
     data: ValueDataDraft,
@@ -3993,14 +3944,6 @@ struct PendingMatchArm {
     pattern: crate::MatchPattern<usize, SchemaDraft>,
     guard: Option<PendingControlBlock>,
     body: PendingControlBlock,
-}
-
-#[derive(Clone)]
-struct SourceMatchArm {
-    pattern: PatternSyntax,
-    guard: Option<ExpressionSyntax>,
-    body: ExpressionSyntax,
-    syntax: SyntaxNode,
 }
 
 fn structural_component_schema_draft(
@@ -4353,35 +4296,6 @@ fn structural_coverage_pattern<V>(
             }
         }
         _ => StructuralCoveragePattern::Never,
-    }
-}
-
-fn cover_structural_pattern<V>(
-    coverage: &mut StructuralPatternCoverage,
-    pattern: &crate::CollectionPattern<SchemaDraft, V>,
-    expected: &SchemaDraft,
-    literal_bool: &impl Fn(&V) -> Option<bool>,
-) {
-    coverage.cover(structural_coverage_pattern(pattern, expected, literal_bool));
-}
-impl SourceMatchArm {
-    fn returns_binding(&self) -> bool {
-        let Some(PatternValueSyntax::Expression(pattern)) = self.pattern.value() else {
-            return false;
-        };
-        let result = &self.body;
-        let name = |expression: &ExpressionSyntax| -> Option<String> {
-            let variable = standalone_pattern_variable(expression)?;
-            let VariableStemSyntax::Identifier(id) = variable.stem()? else {
-                return None;
-            };
-            variable
-                .annotation()
-                .is_none()
-                .then(|| node_text(id.syntax()).ok())
-                .flatten()
-        };
-        name(&pattern).is_some_and(|bound| name(result).as_ref() == Some(&bound))
     }
 }
 
@@ -5257,13 +5171,12 @@ struct SemanticBuilder {
     states: Vec<PendingState>,
     outputs: Vec<PendingOutput>,
     constraints: Vec<PendingConstraint>,
-    bindings: BTreeMap<String, PendingBinding>,
+    bindings: BTreeMap<String, PendingValue>,
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
     input_defaults: Option<output_projection::InputDefaults>,
     checked_contexts: Option<Arc<ContextRecords>>,
     local_fsms: BTreeMap<String, document_lowering::document_fsms::DeclaredFsm>,
-    resolved_source_modules: BTreeSet<String>,
     active_fsms: Vec<String>,
     // A callable frame belongs to the comprehension where it was entered.
     // Its own recursion may stay in that body, but cannot jump out of a new
@@ -5276,21 +5189,6 @@ struct SemanticBuilder {
     resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     retained_result: Option<(PendingValue, SyntaxNode)>,
-}
-
-/// An occurrence cast explicitly requests the catalog conversion, including
-/// truncation. A receiving kind can guide inference but requires a whole value.
-#[derive(Clone, Copy)]
-enum ConversionSite {
-    Destination { annotated: bool },
-    Cast,
-}
-
-/// Keep lexical selection across argument evaluation. Neither lowering
-/// nor a later import can reinterpret a resolved name.
-enum DeclaredSourceCall {
-    Export(String, mech_core::FunctionTypeDeclaration),
-    Component(crate::numeric_storage::Component),
 }
 
 impl SemanticBuilder {
@@ -5334,7 +5232,6 @@ impl SemanticBuilder {
             input_defaults: None,
             checked_contexts: None,
             local_fsms: BTreeMap::new(),
-            resolved_source_modules: BTreeSet::new(),
             active_fsms: Vec::new(),
             active_recursive_outputs: Vec::new(),
             activation_owned_states: BTreeSet::new(),
@@ -5360,46 +5257,12 @@ impl SemanticBuilder {
         Ok(builder)
     }
 
-    fn named_call_declaration(
-        &self,
-        name: &str,
-        syntax: &SyntaxNode,
-    ) -> Result<(String, mech_core::FunctionTypeDeclaration), SourceSemanticError> {
-        let Some(catalog) = self.function_catalog.as_ref() else {
-            return isolated_declaration(name).ok_or_else(|| Self::missing_export(name, syntax));
-        };
-        let Some(crate::FunctionBinding::CatalogOperation(operation)) = self
-            .function_environment
-            .as_ref()
-            .and_then(|environment| environment.resolve_name(name))
-        else {
-            return Err(Self::missing_export(name, syntax));
-        };
-        let entry = catalog
-            .specializer(operation)
-            .ok_or_else(|| Self::missing_export(name, syntax))?;
-        let canonical = entry.operation.canonical_name.to_string();
-        let declaration = self.export_declaration(&canonical, syntax)?;
-        Ok((canonical, declaration))
-    }
-
     fn missing_export(name: &str, syntax: &SyntaxNode) -> SourceSemanticError {
         SourceSemanticError {
             code: "source-semantics/unknown-function",
             message: format!("function {name} is not visible with declared source semantics"),
             anchor: SourceSemanticAnchor::for_node(syntax),
         }
-    }
-
-    /// Both direct and previously resolved imports must exist in the selected
-    /// distribution. The language's operator inventory is not an export list.
-    fn export_declaration(
-        &self,
-        canonical: &str,
-        syntax: &SyntaxNode,
-    ) -> Result<mech_core::FunctionTypeDeclaration, SourceSemanticError> {
-        exported_type(self.function_catalog.as_deref(), canonical)
-            .ok_or_else(|| Self::missing_export(canonical, syntax))
     }
 
     fn source_type_declaration(
@@ -5798,192 +5661,6 @@ impl SemanticBuilder {
         required_child(value, syntax, expected)
     }
 
-    fn expression(
-        &mut self,
-        expression: &ExpressionSyntax,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        self.expression_with_expected(expression, None)
-    }
-
-    fn expression_with_expected(
-        &mut self,
-        expression: &ExpressionSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        let body = self.required(expression.body(), expression.syntax(), "an expression body")?;
-        let arms = expression.match_arms();
-        let mut value = self
-            .expression_body_with_expected(&body, if arms.is_empty() { expected } else { None })?;
-        if !arms.is_empty() {
-            self.check_control_depth(expression.syntax())?;
-            let set_result = expected
-                .map(ExpectedSchema::schema)
-                .filter(|schema| matches!(schema.body, SchemaBody::Set { .. }));
-            value = self.match_expression(value, &arms, expression.syntax(), set_result)?;
-        }
-        Ok((value, expression.syntax().clone()))
-    }
-
-    fn expression_body_with_expected(
-        &mut self,
-        body: &ExpressionBodySyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        match body {
-            ExpressionBodySyntax::Application(value) => self.application(value),
-            ExpressionBodySyntax::FsmPipe(pipe) => self.fsm_pipe(pipe),
-            ExpressionBodySyntax::SetComprehension(value) => self.set_comprehension(value),
-            ExpressionBodySyntax::MatrixComprehension(value) => {
-                self.matrix_comprehension(value, expected)
-            }
-            ExpressionBodySyntax::Range(range) => self.range(range, false),
-            ExpressionBodySyntax::Formula(formula) => self.formula_with_expected(formula, expected),
-        }
-    }
-
-    fn formula(&mut self, formula: &FormulaSyntax) -> Result<PendingValue, SourceSemanticError> {
-        self.formula_with_expected(formula, None)
-    }
-
-    fn formula_with_expected(
-        &mut self,
-        formula: &FormulaSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        match formula {
-            FormulaSyntax::Logic(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Comparison(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Additive(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Multiplicative(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Power(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Table(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Set(value) => self.chain(
-                value.syntax(),
-                value.operands(),
-                value.operators(),
-                expected,
-            ),
-            FormulaSyntax::Factor(value) => self.factor_with_expected(value, expected),
-        }
-    }
-
-    fn chain<O: AstNode>(
-        &mut self,
-        syntax: &SyntaxNode,
-        operands: Vec<FormulaSyntax>,
-        operators: Vec<O>,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if operands.len() != operators.len().saturating_add(1) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/invalid-operator-chain",
-                message: format!(
-                    "operator chain has {} operands and {} operators",
-                    operands.len(),
-                    operators.len()
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let mut operands = operands.into_iter();
-        let first = self.required(operands.next(), syntax, "a left operand")?;
-        if operators.is_empty() {
-            return self.formula_with_expected(&first, expected);
-        }
-        // Chains are left associative. In (a / b) * c, the division
-        // is an operand even when its parentheses were omitted.
-        let expected = expected.filter(|_| operators.len() == 1);
-        let mut accumulated = None;
-        for (operator, rhs) in operators.into_iter().zip(operands) {
-            use CanonicalOperator::*;
-            let operator = self.operator(&operator)?;
-            let numeric = matches!(
-                operator,
-                Add | Subtract
-                    | Multiply
-                    | Divide
-                    | Power
-                    | Modulus
-                    | And
-                    | Or
-                    | Xor
-                    | EqualTo
-                    | NotEqual
-                    | GreaterThan
-                    | GreaterThanEqual
-                    | LessThan
-                    | LessThanEqual
-            );
-            let left_literal = accumulated.is_none().then(|| first.syntax());
-            if numeric {
-                let left = match accumulated {
-                    Some(edge) => numeric_boundaries::Operand::derived(edge),
-                    None => self.operand(&first)?,
-                };
-                let right = self.operand(&rhs)?;
-                accumulated =
-                    Some(self.infix_operands(operator, [left, right], expected, syntax)?);
-                continue;
-            }
-            let value = match accumulated {
-                Some(edge) => edge,
-                None => self.formula(&first)?,
-            };
-            let right = self.formula(&rhs)?;
-            accumulated = Some(
-                if let Some(test) = self
-                    .constant_integer_interval(right)
-                    .and_then(|i| IntervalMembership::select(operator, i))
-                {
-                    self.emit_integer_interval_membership(value, left_literal, test, syntax)?
-                } else {
-                    self.emit_operator(operator, value, right, syntax)?
-                },
-            );
-        }
-        Ok(accumulated.expect("nonempty operator chain"))
-    }
-
-    fn operator<O: AstNode>(&self, operator: &O) -> Result<CanonicalOperator, SourceSemanticError> {
-        OperatorSyntax::cast(operator.syntax().clone())
-            .and_then(|operator| operator.semantic())
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unknown-operator",
-                message: "canonical operator has no semantic identity".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(operator.syntax()),
-            })
-    }
-
     /// A checked edge is part of the artifact. No executor override is
     /// needed to enforce the finite domain after loading the bytecode.
     fn require_finite(
@@ -6012,21 +5689,6 @@ impl SemanticBuilder {
         ))
     }
 
-    fn emit_operator(
-        &mut self,
-        operator: CanonicalOperator,
-        lhs: PendingValue,
-        rhs: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.infix_operands(
-            operator,
-            [lhs, rhs].map(numeric_boundaries::Operand::derived),
-            None,
-            syntax,
-        )
-    }
-
     fn emit_string_concatenation(
         &mut self,
         left: PendingValue,
@@ -6050,85 +5712,6 @@ impl SemanticBuilder {
             "operator",
             None,
         )
-    }
-
-    fn emit_catalog_operator(
-        &mut self,
-        operator: CanonicalOperator,
-        mut lhs: PendingValue,
-        mut rhs: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let (mut name, _) = operator_name(operator);
-        let map_membership = matches!(
-            operator,
-            CanonicalOperator::ElementOf | CanonicalOperator::NotElementOf
-        ) && matches!(self.schema_draft_of(rhs)?.body, SchemaBody::Map { .. });
-        if map_membership {
-            name = "map/contains-key";
-            core::mem::swap(&mut lhs, &mut rhs);
-        }
-        if operator == CanonicalOperator::Add
-            && (self.schema_of(lhs)? == Some(BuiltinSchema::String)
-                || self.schema_of(rhs)? == Some(BuiltinSchema::String))
-        {
-            // Only a free operand can take its peer's string schema. Once
-            // both ports are known, concatenation has a single exact scheme.
-            let string = builtin_schema_draft(BuiltinSchema::String);
-            lhs = self.conform_dynamic_to_schema(lhs, &string, syntax)?;
-            rhs = self.conform_dynamic_to_schema(rhs, &string, syntax)?;
-            if self.schema_of(lhs)? == Some(BuiltinSchema::String)
-                && self.schema_of(rhs)? == Some(BuiltinSchema::String)
-            {
-                return self.emit_string_concatenation(lhs, rhs, syntax);
-            }
-            // Preserve normal call diagnostics for incompatible operands.
-            name = STRING_CONCAT;
-        }
-        if let Some(word_operator) = logic_operator(operator, true) {
-            if self.schema_of(lhs)? == Some(BuiltinSchema::U64)
-                && self.schema_of(rhs)? == Some(BuiltinSchema::U64)
-            {
-                name = word_operator;
-            } else {
-                lhs = self.conform_dynamic_operand(lhs, BuiltinSchema::Bool, syntax)?;
-                rhs = self.conform_dynamic_operand(rhs, BuiltinSchema::Bool, syntax)?;
-            }
-        }
-
-        let resolved = self
-            .resolve_maintained_call(name, vec![lhs, rhs], syntax)
-            .map_err(|mut error| {
-                error.code = operator_diagnostic(operator, error.code);
-                error
-            })?;
-        let Some((inputs, output)) = resolved else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unsupported-operator-type-authority",
-                message: format!("operator {name} has no maintained type declaration"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        let result = self.emit_checked_operation(name, inputs, output, syntax, "operator", None)?;
-        if map_membership && operator == CanonicalOperator::NotElementOf {
-            let Some((inputs, output)) =
-                self.resolve_maintained_call("logic/not", vec![result], syntax)?
-            else {
-                return Err(internal(
-                    SourceSemanticAnchor::for_node(syntax),
-                    "map non-membership requires logic/not".to_owned(),
-                ));
-            };
-            return Ok(self.emit_with_schema_draft(
-                "logic/not",
-                inputs,
-                output,
-                syntax,
-                "operator",
-                None,
-            ));
-        }
-        Ok(result)
     }
 
     fn constant_integer_interval(&self, value: PendingValue) -> Option<IntegerInterval> {
@@ -6302,53 +5885,11 @@ impl SemanticBuilder {
         })
     }
 
-    fn require_boolean_operand(
-        &mut self,
-        operand: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        match self.schema_of(operand)? {
-            Some(BuiltinSchema::Bool) => Ok(operand),
-            Some(BuiltinSchema::Dynamic) => self.conform_dynamic_to_schema(
-                operand,
-                &SchemaDraft {
-                    body: SchemaBody::Bool,
-                    dimension_parameters: Box::new([]),
-                },
-                syntax,
-            ),
-            _ => Err(SourceSemanticError {
-                code: "source-semantics/non-boolean-operator-kind",
-                message: "logical binary operators require boolean operands".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            }),
-        }
-    }
-
     fn is_genuinely_dynamic(&self, value: PendingValue) -> Result<bool, SourceSemanticError> {
         Ok(matches!(
             self.schema_draft(value)?.body,
             SchemaBody::Dynamic
         ))
-    }
-
-    fn conform_dynamic_operand(
-        &mut self,
-        value: PendingValue,
-        target: BuiltinSchema,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if self.is_genuinely_dynamic(value)? {
-            self.conform_value(
-                value,
-                target,
-                syntax,
-                "source-semantics/incompatible-operator-kind",
-                "operator operands require compatible concrete kinds",
-            )
-        } else {
-            Ok(value)
-        }
     }
 
     pub(super) fn emit_negation(
@@ -6385,55 +5926,6 @@ impl SemanticBuilder {
         self.emit_checked_operation("math/neg", vec![operand], output, syntax, "unary", None)
     }
 
-    fn factor(&mut self, factor: &FactorSyntax) -> Result<PendingValue, SourceSemanticError> {
-        self.factor_with_expected(factor, None)
-    }
-
-    fn factor_with_expected(
-        &mut self,
-        factor: &FactorSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        // A postfix operation's result kind does not constrain its receiver.
-        let mut suffixes = factor.member_suffixes().peekable();
-        let annotation = factor.annotation();
-        let expected = if annotation.is_none()
-            && factor.transpose().is_none()
-            && suffixes.peek().is_none()
-        {
-            expected
-        } else {
-            None
-        };
-        let value = self.required(factor.value(), factor.syntax(), "a factor value")?;
-        let mut result = self.factor_value_with_expected(value, expected)?;
-        if let Some(annotation) = annotation {
-            let target = self.annotation_schema_draft(&annotation)?;
-            result = self.conform_schema_with_annotation(
-                result, &target, annotation.syntax(),
-                "source-semantics/incompatible-expression-kind",
-                "expression does not satisfy the cast kind",
-                ConversionSite::Cast,
-            )?;
-        }
-        if factor.transpose().is_some() {
-            result = self.transpose_value(result, factor.syntax())?;
-        }
-        for suffix in suffixes {
-            match suffix {
-                MemberSuffixSyntax::Member(member) => {
-                    result = self.receiver_member(result, &member)?;
-                }
-                MemberSuffixSyntax::Selectors(selectors) => {
-                    for item in selectors.items() {
-                        result = self.select(result, &item)?;
-                    }
-                }
-            }
-        }
-        Ok(result)
-    }
-
     fn transpose_value(
         &mut self,
         value: PendingValue,
@@ -6467,292 +5959,6 @@ impl SemanticBuilder {
                 None,
             ),
         )
-    }
-
-    fn factor_value_with_expected(
-        &mut self,
-        value: FactorValueSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        Ok(match value {
-            FactorValueSyntax::Parenthetical(value) => {
-                if let Some(expression) = value.complete_expression() {
-                    self.expression_with_expected(&expression, expected)?.0
-                } else {
-                    let expression = self.required(
-                        value.expression(),
-                        value.syntax(),
-                        "a parenthesized expression",
-                    )?;
-                    self.expression_body_with_expected(&expression, expected)?
-                }
-            }
-            FactorValueSyntax::Negate(value) => {
-                if let Some(literal) = self.negated_number_literal(&value, expected)? {
-                    literal
-                } else {
-                    let operand =
-                        self.required(value.operand(), value.syntax(), "a unary operand")?;
-                    let operand = self.factor(&operand)?;
-                    self.negate_operand(operand, value.syntax())?
-                }
-            }
-            FactorValueSyntax::Not(value) => {
-                let operand = self.required(value.operand(), value.syntax(), "a unary operand")?;
-                let mut operand = self.factor(&operand)?;
-                if self.is_genuinely_dynamic(operand)? {
-                    operand =
-                        self.conform_dynamic_operand(operand, BuiltinSchema::Bool, value.syntax())?;
-                }
-                let Some((inputs, output)) = self
-                    .resolve_maintained_call("logic/not", vec![operand], value.syntax())
-                    .map_err(|mut error| {
-                        if error.code == "source-semantics/incompatible-call-kind" {
-                            error.code = "source-semantics/non-boolean-negation-kind";
-                        }
-                        error
-                    })?
-                else {
-                    return Err(internal(
-                        SourceSemanticAnchor::for_node(value.syntax()),
-                        "logical negation has no maintained type declaration".to_owned(),
-                    ));
-                };
-                self.emit_with_schema_draft(
-                    "logic/not",
-                    inputs,
-                    output,
-                    value.syntax(),
-                    "unary",
-                    None,
-                )
-            }
-            FactorValueSyntax::Structure(value) => self.structure(&value, expected)?,
-            FactorValueSyntax::Literal(value) => self.literal(&value, expected)?,
-            FactorValueSyntax::Call(value) => {
-                let function =
-                    self.required(value.function(), value.syntax(), "a function name")?;
-                let function_name = node_text(function.syntax())?;
-                // Resolve the callable before lowering arguments. A rejected name
-                // must not allocate nested calls or constants in this builder.
-                document_lowering::document_imports::admit_catalog_call(
-                    &self.resolved_source_modules,
-                    &function_name,
-                    function.syntax(),
-                )?;
-                let arguments = self.required(
-                    value.arguments(),
-                    value.syntax(),
-                    "a function argument list",
-                )?;
-                let declaration = if self.is_sequence_fold(&function_name)
-                    || self.is_sequence_enumerate(&function_name)
-                    || function_name == "map/replace"
-                {
-                    None
-                } else {
-                    match self.named_call_declaration(&function_name, function.syntax()) {
-                        Ok((name, decl)) => Some(DeclaredSourceCall::Export(name, decl)),
-                        Err(error)
-                            if self
-                                .function_environment
-                                .as_ref()
-                                .and_then(|env| env.resolve_name(&function_name))
-                                .is_none() =>
-                        {
-                            let (_, op) =
-                                crate::numeric_storage::Component::resolve(&function_name)
-                                    .ok_or(error)?;
-                            Some(DeclaredSourceCall::Component(op))
-                        }
-                        Err(error) => return Err(error),
-                    }
-                };
-                self.invoke_source_call(
-                    &function_name, declaration, None, Some(&arguments), value.syntax(), expected,
-                )?
-            }
-            FactorValueSyntax::MatrixComprehension(value) => {
-                self.matrix_comprehension(&value, expected)?
-            }
-            FactorValueSyntax::SetComprehension(value) => self.set_comprehension(&value)?,
-            FactorValueSyntax::Slice(value) => self.slice(&value)?,
-            FactorValueSyntax::Variable(value) => self.variable(&value)?,
-        })
-    }
-
-    fn invoke_source_call(
-        &mut self,
-        function_name: &str,
-        selected: Option<DeclaredSourceCall>,
-        receiver: Option<PendingValue>,
-        arguments: Option<&ArgumentListSyntax>,
-        syntax: &SyntaxNode,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let (names, values) = call_arguments(arguments, receiver.is_some())?;
-        let actuals = receiver
-            .into_iter()
-            .map(CallArgument::Value)
-            .chain(values.iter().map(CallArgument::Expression));
-        let Some(selected) = selected else {
-            if self.is_sequence_fold(function_name) {
-                return Err(Self::unbound_fold_step(receiver, &values, &names, syntax));
-            }
-            if self.is_sequence_enumerate(function_name) {
-                return self.sequence_enumerate_call(receiver, &values, &names, syntax);
-            }
-            if function_name == "map/replace" {
-                return self.map_replace_call(receiver, &values, &names, syntax);
-            }
-            return Err(SourceSemanticError {
-                code: "source-semantics/unknown-function",
-                message: format!("unknown function {function_name}"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        match selected {
-            DeclaredSourceCall::Export(name, declaration) => {
-                let call = CatalogCall::resolve(name, declaration, &names, syntax)?;
-                self.emit_catalog_call(&call, actuals, syntax, expected, Some(&names))
-            }
-            DeclaredSourceCall::Component(op) => {
-                if names.iter().any(|name| !name.is_empty()) {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/component",
-                        message: format!("{function_name} expects one positional argument"),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                let inputs = actuals
-                    .map(|arg| self.call_value(arg, None))
-                    .collect::<Result<Vec<_>, _>>()?;
-                self.emit_component(op, inputs, None, syntax)
-            }
-        }
-    }
-
-    fn call_value(
-        &mut self,
-        argument: CallArgument<'_>,
-        context: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        match argument {
-            CallArgument::Expression(expr) => self
-                .expression_with_expected(expr, context.map(ExpectedSchema::CallArgument))
-                .map(|value| value.0),
-            CallArgument::Value(value) => Ok(value),
-        }
-    }
-
-    fn emit_catalog_call<'a>(
-        &mut self,
-        call: &CatalogCall,
-        arguments: impl IntoIterator<Item = CallArgument<'a>>,
-        syntax: &SyntaxNode,
-        expected: Option<ExpectedSchema<'_>>,
-        direct: Option<&[String]>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-        let argument_nodes = self.nodes.len();
-        let inputs = call.order.evaluate(arguments, |ordinal, arg| {
-            self.call_value(arg, call.contexts[ordinal].as_ref())
-        })?;
-        // Nullary constructors have no inputs from which to infer their result.
-        let expected_output = if inputs.is_empty() {
-            expected.map(|context| context.schema().clone())
-        } else {
-            None
-        };
-        let (inputs, output) = self.resolve_declared_call_context(
-            &call.name,
-            inputs,
-            syntax,
-            &call.declaration,
-            None,
-            expected_output,
-        )?;
-        #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-        let inputs = if call.name == "text/join" && output.body == SchemaBody::String {
-            self.fuse_private_text_lines(argument_nodes, inputs)
-        } else {
-            inputs
-        };
-        let site = if direct.is_some() {
-            "call"
-        } else {
-            "application"
-        };
-        let detail = direct.map(|names| format!("{}({})", call.name, names.join(",")));
-        self.emit_checked_operation(&call.name, inputs, output, syntax, site, detail)
-    }
-
-    // Both declarations have been resolved by the ordinary call path. Only
-    // remove a private producer just emitted for this argument list. A named
-    // matrix or a matrix used by another argument retains its original value.
-    #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-    fn fuse_private_text_lines(
-        &mut self,
-        argument_nodes: usize,
-        mut inputs: Vec<PendingValue>,
-    ) -> Vec<PendingValue> {
-        use crate::resident::native_collection_semantics::{NativeCollectionPrimitive as P, primitive};
-
-        let [PendingValue::Node(lines_node), separator] = inputs.as_slice() else {
-            return inputs;
-        };
-        let index = *lines_node as usize;
-        if index < argument_nodes
-            || self.nodes.len() != index + 1
-            || *separator == PendingValue::Node(*lines_node)
-        {
-            return inputs;
-        }
-        let lines = &self.nodes[index];
-        let PendingNodeBody::Operation {
-            operation,
-            contract: Some(contract),
-            requirement: None,
-            ..
-        } = &lines.body
-        else {
-            return inputs;
-        };
-        let [source] = lines.inputs.as_slice() else {
-            return inputs;
-        };
-        let SchemaBody::Matrix { element, dimensions } = &lines.schema.body else {
-            return inputs;
-        };
-        let ([DimensionExpr::Constant(1), DimensionExpr::Parameter(columns)], [axis]) =
-            (dimensions.as_ref(), lines.schema.dimension_parameters.as_ref())
-        else {
-            return inputs;
-        };
-        if lines.state.is_some()
-            || element.as_ref() != &SchemaBody::String
-            || axis.id != *columns
-            || axis.lifetime != mech_core::DimensionLifetime::Turn
-            || axis.lower_bound != DimensionExpr::Constant(0)
-            || axis.upper_bound.is_some()
-        {
-            return inputs;
-        }
-        let Some(catalog) = self.function_catalog.as_ref() else {
-            return inputs;
-        };
-        if operation.module_path.as_ref() != ["text"]
-            || operation.operation_name != "lines"
-            || contract.interaction != mech_core::ExternalInteraction::Pure
-            || self.schema_draft(*source).ok().is_none_or(|schema| schema.body != SchemaBody::String)
-            || catalog.resident_factory(&operation.module_path, "lines").and_then(primitive) != Some(P::TextLines)
-            || catalog.resident_factory(&operation.module_path, "join").and_then(primitive) != Some(P::TextJoin)
-        {
-            return inputs;
-        }
-        inputs[0] = *source;
-        self.nodes.pop();
-        inputs
     }
 
     fn resolve_maintained_call(
@@ -6941,7 +6147,7 @@ impl SemanticBuilder {
         // dispatch, just as for an ordinary binding. Candidate values
         // and arguments already read by the caller pass through unchanged.
         for input in &mut inputs {
-            *input = self.read_document_binding(PendingBinding::Value(*input), syntax)?;
+            *input = self.read_document_binding(*input, syntax)?;
         }
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let catalog = operator_catalog(self.function_catalog.as_deref(), name);
@@ -6999,68 +6205,6 @@ impl SemanticBuilder {
             &input_schemas,
             SourceSemanticAnchor::for_node(syntax),
         )
-    }
-
-    fn range(
-        &mut self,
-        range: &RangeExpressionSyntax,
-        infer_unsigned_literals: bool,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let (values, terminal) = self.range_bounds(range, infer_unsigned_literals)?;
-        self.ordinary_range(range, values, terminal)
-    }
-
-    fn range_bounds(
-        &mut self,
-        range: &RangeExpressionSyntax,
-        infer_unsigned_literals: bool,
-    ) -> Result<(Vec<PendingValue>, CanonicalOperator), SourceSemanticError> {
-        let bounds = range.bounds();
-        let operators = range.operators();
-        if !matches!(bounds.len(), 2 | 3) || operators.len() + 1 != bounds.len() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/invalid-range",
-                message: "range requires two or three bounds with matching operators".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(range.syntax()),
-            });
-        }
-        let mut values = bounds
-            .iter()
-            .map(|bound| {
-                if infer_unsigned_literals
-                    && let Some(integer) = bare_unsigned_decimal(bound.syntax())
-                {
-                    Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer)))
-                } else {
-                    self.formula(bound)
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let kinds = values
-            .iter()
-            .map(|value| self.schema_of(*value))
-            .collect::<Result<Vec<_>, _>>()?;
-        if !infer_unsigned_literals && kinds.contains(&Some(BuiltinSchema::U64)) {
-            for ((value, bound), kind) in values.iter_mut().zip(bounds).zip(kinds) {
-                if kind == Some(BuiltinSchema::F64)
-                    && let Some(integer) = bare_unsigned_decimal(bound.syntax())
-                {
-                    *value = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
-                }
-            }
-        }
-        let terminal = self.operator(operators.last().expect("validated range operator"))?;
-        Ok((values, terminal))
-    }
-
-    fn ordinary_range(
-        &mut self,
-        range: &RangeExpressionSyntax,
-        values: Vec<PendingValue>,
-        terminal: CanonicalOperator,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let (values, element) = self.conform_range_bounds(range.syntax(), values)?;
-        self.emit_resolved_range(range.syntax(), values, terminal, element)
     }
 
     /// Both callers supply converted endpoints. Check their physical ports
@@ -7211,169 +6355,6 @@ impl SemanticBuilder {
         Ok((values, element_schema))
     }
 
-    fn check_context_payload(
-        &self,
-        node: &SyntaxNode,
-        value: PendingValue,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(expected) = self
-            .checked_contexts
-            .as_ref()
-            .and_then(|records| records.payloads.get(&SourceSemanticAnchor::for_node(node)))
-            && &*self.schema_draft_of(value)? != expected
-        {
-            return Err(SourceSemanticError {
-                code: "source-semantics/context-payload",
-                message: format!(
-                    "provider payload differs from the declared view of {}",
-                    node_text(node)?
-                ),
-                anchor: SourceSemanticAnchor::for_node(node),
-            });
-        }
-        Ok(value)
-    }
-
-    /// A reference to a sampled path and a value previously bound from
-    /// that sample are different occurrences. Only the former observes a
-    /// preceding assignment. Keep the input and its admission requirement.
-    fn read_context_payload(
-        &mut self,
-        node: &SyntaxNode,
-        value: PendingValue,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.check_context_payload(node, value)?;
-        let PendingValue::Input(index) = value else {
-            return Ok(value);
-        };
-        let name = &self.inputs[index as usize].name;
-        if !name.starts_with('@') || self.resource_writes.is_empty() {
-            return Ok(value);
-        }
-        let address = self
-            .checked_contexts
-            .as_ref()
-            .and_then(|ctx| ctx.observations.get(name))
-            .cloned();
-        if let Some((provider, path)) = address {
-            return self.current_observation(&provider, &path, value, node);
-        }
-        // Some embedding APIs provide only writes and closed input schemas.
-        if let Some(req) = self.resource_writes.get(&format!("={name}")).cloned() {
-            return self.current_observation(&req.base_uri, &req.path, value, node);
-        }
-        Ok(value)
-    }
-
-    fn context_path(
-        &self,
-        path: &mech_syntax::document::PrefixedContextPathSyntax,
-    ) -> Result<String, SourceSemanticError> {
-        let context = self.required(path.context(), path.syntax(), "a resource context")?;
-        let address = self.required(path.address(), path.syntax(), "a resource path")?;
-        let name = node_text(context.syntax())?;
-        Ok(format!("@{name}/{}", node_text(address.syntax())?))
-    }
-
-    fn variable(&mut self, variable: &VariableSyntax) -> Result<PendingValue, SourceSemanticError> {
-        if variable.context_value().is_some() {
-            return Err(context_value_error(variable.syntax()));
-        }
-        let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
-        let (name, syntax) = match stem {
-            VariableStemSyntax::Identifier(value) => {
-                (node_text(value.syntax())?, value.syntax().clone())
-            }
-            VariableStemSyntax::Context(value) => {
-                (self.context_path(&value)?, value.syntax().clone())
-            }
-        };
-        let annotation = variable
-            .annotation()
-            .map(|annotation| self.annotation_schema_draft(&annotation))
-            .transpose()?;
-        if let Some(value) = self.bindings.get(&name).copied() {
-            let value = self.read_document_binding(value, variable.syntax())?;
-            return annotation.map_or(Ok(value), |expected| {
-                self.conform_schema_with_annotation(
-                    value,
-                    &expected,
-                    variable.syntax(),
-                    "source-semantics/incompatible-local-kind",
-                    "local value does not satisfy its occurrence annotation",
-                    ConversionSite::Cast,
-                )
-            });
-        }
-        let schema = annotation.unwrap_or_else(dynamic_schema_draft);
-        let declared = self
-            .input_schema_overrides
-            .get(&name)
-            .or_else(|| self.input_declarations.get(&name))
-            .cloned()
-            .unwrap_or_else(|| schema.clone());
-        let schema =
-            if !schema.dimension_parameters.is_empty() && !is_dynamic_schema_draft(&declared) {
-                specialize_annotation_dimensions(&declared, &schema, variable.syntax())?
-            } else {
-                schema
-            };
-        if !is_dynamic_schema_draft(&schema)
-            && !is_dynamic_schema_draft(&declared)
-            && schema != declared
-        {
-            return Err(SourceSemanticError {
-                code: "source-semantics/conflicting-input-kind",
-                message: format!("input {name} has conflicting kind annotations"),
-                anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-            });
-        }
-        if let Some(index) = self.input_by_name.get(&name).copied() {
-            let existing = &self.inputs[index as usize].schema;
-            if !is_dynamic_schema_draft(&schema)
-                && !is_dynamic_schema_draft(existing)
-                && schema != *existing
-            {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/conflicting-input-kind",
-                    message: format!("input {name} has conflicting kind annotations"),
-                    anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-                });
-            }
-            return self.read_context_payload(&syntax, PendingValue::Input(index));
-        }
-        let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
-            code: "source-semantics/input-identity-exhausted",
-            message: "canonical input count exceeds SourceProgram identity space".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(&syntax),
-        })?;
-        self.input_by_name.insert(name.clone(), index);
-        self.inputs.push(PendingInput {
-            name,
-            schema: declared.into(),
-            anchor: SourceSemanticAnchor::for_node(&syntax),
-        });
-        self.read_context_payload(&syntax, PendingValue::Input(index))
-    }
-
-    fn contextual_expression(
-        &mut self,
-        expression: &ExpressionSyntax,
-        expected: Option<&SchemaDraft>,
-        code: &'static str,
-        message: &str,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let value = self
-            .expression_with_expected(expression, expected.map(ExpectedSchema::Value))?
-            .0;
-        match expected {
-            Some(expected) => {
-                self.conform_schema_draft(value, expected, expression.syntax(), code, message)
-            }
-            None => Ok(value),
-        }
-    }
-
     /// The initializer is a separate edge from the single state writer.
     /// Every declaration, including a mutable callback selector, uses this ABI.
     fn declare_state(
@@ -7493,137 +6474,12 @@ impl SemanticBuilder {
         Ok(PendingValue::Input(index))
     }
 
-    fn definition(
-        &mut self,
-        definition: &VariableDefineSyntax,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        self.definition_with_expected_bindings(definition, &BTreeMap::new())
-    }
-
-    /// A caller may contribute an expected kind for an exact binding in its
-    /// lexical statement scope. A body annotation remains the closest source
-    /// authority; the caller still performs its final result conformance.
-    fn definition_with_expected_bindings(
-        &mut self,
-        definition: &VariableDefineSyntax,
-        expected_bindings: &BTreeMap<String, SchemaDraft>,
-    ) -> Result<(PendingValue, SyntaxNode), SourceSemanticError> {
-        let variable = self.required(
-            definition.variable(),
-            definition.syntax(),
-            "a defined variable",
-        )?;
-        let name = node_text(&Declarations::definition_target(&variable)?)?;
-        if self.scope_definitions.contains(&name) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/variable-already-defined",
-                message: format!("variable {name:?} is already defined in this scope"),
-                anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-            });
-        }
-        let expression = self.required(
-            definition.value(),
-            definition.syntax(),
-            "a definition value",
-        )?;
-        let annotation = variable.annotation();
-        let has_annotation = annotation.is_some();
-        let expected = annotation
-            .as_ref()
-            .map(|annotation| self.annotation_schema_draft(annotation))
-            .transpose()?
-            .or_else(|| expected_bindings.get(&name).cloned());
-        let initializer_nodes = self.nodes.len();
-        let initializer_states = self.states.len();
-        let initializer_constraints = self.constraints.len();
-        let initializer_outputs = self.outputs.len();
-        let mut value = self
-            .expression_with_expected(&expression, expected.as_ref().map(ExpectedSchema::Value))?
-            .0;
-        // A reified value has one physical schema for all kinds. Check
-        // the actual represented kind before that schema can erase it.
-        if let Some(annotation) = annotation
-            && expected
-                .as_ref()
-                .is_some_and(|s| s.body == SchemaBody::ReifiedType)
-            && let (KindExpr::TypeOf(inner), dimensions) =
-                annotation_kind_expr(&annotation, &self.types.kinds)?
-        {
-            let required = Self::reified_data(*inner, dimensions, annotation.syntax())?;
-            if !matches!(value, PendingValue::Constant(i) if self.constants[i].data == required) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/incompatible-definition-kind",
-                    message: "the represented kind does not match its declaration".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                });
-            }
-        }
-        if let Some(expected) = expected {
-            #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
-            let unconverted = value;
-            value = self.conform_schema_with_annotation(
-                value,
-                &expected,
-                definition.syntax(),
-                "source-semantics/incompatible-definition-kind",
-                "definition value does not satisfy the declared kind",
-                ConversionSite::Destination {
-                    annotated: has_annotation,
-                },
-            )?;
-            #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
-            {
-                value = self.fuse_private_grapheme_set(initializer_nodes, unconverted, value);
-            }
-        }
-        value.resolved()?;
-        let local_mutable =
-            definition.mutability_marker().is_some() && self.local_mutation_depth > 0;
-        let bound = if definition.mutability_marker().is_some() && !local_mutable {
-            if self.external_definitions.contains(&name) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/mutable-compute-input",
-                    message: format!("compute input {name} must be an immutable definition"),
-                    anchor: SourceSemanticAnchor::for_node(definition.syntax()),
-                });
-            }
-            self.declare_state(&name, value, definition.syntax())?
-        } else if self.external_definitions.contains(&name) && !local_mutable {
-            self.external_definition(
-                &name,
-                value,
-                definition.syntax(),
-                variable.syntax(),
-                initializer_nodes,
-                initializer_states,
-                initializer_constraints,
-                initializer_outputs,
-            )?
-        } else {
-            value
-        };
-        self.scope_definitions.insert(name.clone());
-        let binding = if local_mutable {
-            PendingBinding::MutableLocal(bound)
-        } else if definition.mutability_marker().is_some() {
-            let PendingValue::State(state) = bound else {
-                unreachable!("mutable definitions allocate a state slot")
-            };
-            PendingBinding::MutableState(state)
-        } else {
-            PendingBinding::Value(bound)
-        };
-        self.bindings.insert(name, binding);
-        Ok((bound, definition.syntax().clone()))
-    }
-
     fn literal(
         &mut self,
         literal: &LiteralSyntax,
-        contextual: Option<ExpectedSchema<'_>>,
+        contextual: Option<&SchemaDraft>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let numeric_context = literal_numeric_context(contextual);
-        let contextual = contextual.map(ExpectedSchema::schema);
         // Source empty has no runtime schema. An explicit optional annotation
         // may resolve it here; otherwise its source anchor travels in compiler IR.
         if let Some(LiteralValueSyntax::Empty(value)) = literal.value() {
@@ -7830,27 +6686,12 @@ impl SemanticBuilder {
     fn negated_number_literal(
         &mut self,
         negate: &mech_syntax::document::NegateFactorSyntax,
-        expected: Option<ExpectedSchema<'_>>,
+        expected: Option<&SchemaDraft>,
     ) -> Result<Option<PendingValue>, SourceSemanticError> {
-        fn find<N: AstNode>(node: &SyntaxNode, range: TextRange) -> Option<N> {
-            if node.range() == range {
-                if let Some(value) = N::cast(node.clone()) {
-                    return Some(value);
-                }
-                if let Some(group) =
-                    mech_syntax::document::ParentheticalExpressionSyntax::cast(node.clone())
-                {
-                    let expression = group.expression()?;
-                    return find(expression.syntax(), expression.syntax().range());
-                }
-            }
-            node.children().find_map(|child| find(&child, range))
-        }
         let Some(operand) = negate.operand() else {
             return Ok(None);
         };
-        let Some(literal) = find::<LiteralSyntax>(operand.syntax(), operand.syntax().range())
-        else {
+        let Some(literal) = pattern_atom::<LiteralSyntax>(operand.syntax()) else {
             return Ok(None);
         };
         let Some(LiteralValueSyntax::Number(number)) = literal.value() else {
@@ -7865,7 +6706,7 @@ impl SemanticBuilder {
         } else if let Some(expected) = expected {
             let source = format!("-{}", canonical_number_source(&number)?);
             if let Some(value) =
-                self.constrained_integer_literal(expected.schema().clone(), &number, source)?
+                self.constrained_integer_literal(expected.clone(), &number, source)?
             {
                 return Ok(Some(value));
             }
@@ -8023,127 +6864,6 @@ impl SemanticBuilder {
         Ok(ValueDataDraft::Type(ReifiedTypeDraft::CanonicalKind(
             reified.canonical_bytes().to_vec().into_boxed_slice(),
         )))
-    }
-
-    fn structure(
-        &mut self,
-        structure: &StructureSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let value = self.required(structure.value(), structure.syntax(), "a structure value")?;
-        // A singleton tuple is grouping and retains the complete context,
-        // including optionality and the matrix-cell/block distinction.
-        if let StructureValueSyntax::Tuple(tuple) = &value {
-            if let [item] = tuple.items().as_slice() {
-                return self
-                    .expression_with_expected(item, expected)
-                    .map(|value| value.0);
-            }
-        }
-        let comprehension_expected = expected;
-        let matrix_element = expected.and_then(|context| match context {
-            ExpectedSchema::MatrixElement(element) => Some(element.clone()),
-            ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => {
-                let body = match &schema.body {
-                    SchemaBody::Option(payload) => payload.as_ref(),
-                    body => body,
-                };
-                match body {
-                    SchemaBody::Matrix { element, .. } => Some(schema_component(schema, element)),
-                    _ => None,
-                }
-            }
-        });
-        let context = expected.map(|context| {
-            let schema = context.schema();
-            schema_component(
-                schema,
-                match &schema.body {
-                    SchemaBody::Option(payload) => payload.as_ref(),
-                    body => body,
-                },
-            )
-        });
-        let expected = context.as_ref();
-        match value {
-            StructureValueSyntax::Matrix(value) => self.matrix(&value, matrix_element.as_ref()),
-            StructureValueSyntax::MatrixComprehension(value) => {
-                self.matrix_comprehension(&value, comprehension_expected)
-            }
-            StructureValueSyntax::Table(value) => self.table(&value, expected),
-            StructureValueSyntax::Map(value) => self.map(&value, expected),
-            StructureValueSyntax::Record(value) => self.record(&value, expected),
-            StructureValueSyntax::Set(value) => self.set(&value, expected),
-            StructureValueSyntax::Tuple(value) => self.tuple(&value, expected),
-            StructureValueSyntax::TupleStruct(value) => self.tuple_struct(&value, expected),
-            StructureValueSyntax::EmptyMap(value) => {
-                let syntax = value.syntax();
-                let schema = empty_map_schema(expected, syntax)?;
-                Ok(self.empty_map(schema, syntax))
-            }
-            StructureValueSyntax::EmptySet(value) => {
-                let Some(
-                    schema @ SchemaDraft {
-                        body: SchemaBody::Set { element, .. },
-                        ..
-                    },
-                ) = expected
-                else {
-                    return Err(unresolved_empty_set(value.syntax()));
-                };
-                let schema = empty_set_schema(schema_component(schema, element), value.syntax())?;
-                Ok(self.empty_set(schema))
-            }
-        }
-    }
-
-    fn matrix(
-        &mut self,
-        matrix: &MatrixSyntax,
-        element: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let rows = matrix.rows();
-        if rows.is_empty()
-            && let Some(element) = element
-        {
-            return Ok(self.constant_draft(
-                SchemaDraft {
-                    dimension_parameters: element.dimension_parameters.clone(),
-                    body: SchemaBody::Matrix {
-                        element: Box::new(element.body.clone()),
-                        dimensions: Box::new([
-                            DimensionExpr::Constant(1),
-                            DimensionExpr::Constant(0),
-                        ]),
-                    },
-                },
-                ValueDataDraft::Matrix(Box::new([])),
-            ));
-        }
-        let mut values = Vec::new();
-        let mut has_matrix_blocks = false;
-        for row in rows {
-            let columns = row.columns();
-            let mut row_values = Vec::with_capacity(columns.len());
-            for column in columns {
-                let value = self.required(column.value(), column.syntax(), "a matrix value")?;
-                let mut lowered = self
-                    .expression_with_expected(&value, element.map(ExpectedSchema::MatrixElement))?
-                    .0;
-                if let Some(element) = element {
-                    lowered = self.conform_matrix_block(lowered, element, value.syntax(), false)?;
-                }
-                let value = lowered;
-                if !matches!(value, PendingValue::UnresolvedEmpty(_)) {
-                    has_matrix_blocks |=
-                        matches!(&self.schema_draft(value)?.body, SchemaBody::Matrix { .. });
-                }
-                row_values
-                    .push((!matches!(value, PendingValue::UnresolvedEmpty(_))).then_some(value));
-            }
-            values.push(row_values);
-        }
-        self.assemble_matrix(values, element, has_matrix_blocks, matrix.syntax())
     }
 
     fn assemble_matrix(
@@ -8443,63 +7163,6 @@ impl SemanticBuilder {
         ))
     }
 
-    fn table(
-        &mut self,
-        table: &TableSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let value = self.required(table.value(), table.syntax(), "a table presentation")?;
-        let syntax = value.syntax().clone();
-        let (headers, rows) = table_parts(&value)?;
-        let mut headers = headers
-            .into_iter()
-            .map(|(name, annotation)| {
-                Ok((
-                    name,
-                    annotation
-                        .map(|a| self.annotation_schema_draft(&a))
-                        .transpose()?,
-                ))
-            })
-            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-        if let Some(schema) = expected {
-            if let SchemaBody::Table { columns, .. } = &schema.body {
-                for (name, header) in &mut headers {
-                    if header.is_none() {
-                        *header = columns
-                            .iter()
-                            .find(|column| column.name == *name)
-                            .map(|column| schema_component(schema, &column.schema));
-                    }
-                }
-            }
-        }
-        let mut compiled_rows = Vec::new();
-        let single_row = rows.len() == 1;
-        for row in rows {
-            compiled_rows.push(
-                row.into_iter()
-                    .enumerate()
-                    .map(|(column, cell)| {
-                        let expected = headers.get(column).and_then(|(_, schema)| schema.as_ref());
-                        if single_row {
-                            return self.expression_with_expected(&cell, expected.map(ExpectedSchema::Value))
-                                .map(|(value, _)| (value, cell.syntax().clone()));
-                        }
-                        self.contextual_expression(
-                            &cell,
-                            expected,
-                            "source-semantics/incompatible-table-field-kind",
-                            "table field does not satisfy its kind annotation",
-                        )
-                        .map(|value| (value, cell.syntax().clone()))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            );
-        }
-        self.assemble_table(headers, compiled_rows, syntax)
-    }
-
     /// Both the document and the linked-module frontend supply cells in
     /// evaluation order. Packing and schema embedding use column order.
     fn assemble_table(
@@ -8603,49 +7266,6 @@ impl SemanticBuilder {
         ))
     }
 
-    fn map(
-        &mut self,
-        map: &MapSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if map.comprehension_bar().is_some() {
-            return self.map_comprehension(map, expected);
-        }
-        let (key_context, value_context) = expected
-            .and_then(|schema| match &schema.body {
-                SchemaBody::Map { key, value, .. } => Some((
-                    schema_component(schema, key),
-                    schema_component(schema, value),
-                )),
-                _ => None,
-            })
-            .map_or((None, None), |(key, value)| (Some(key), Some(value)));
-        let declarations = map.entries();
-        let value_context = value_context.or_else(|| {
-            count_map_literal(&declarations).then(|| builtin_schema_draft(BuiltinSchema::U64))
-        });
-        let mut entries = Vec::new();
-        for entry in declarations {
-            let key = self.required(entry.key(), entry.syntax(), "a map key")?;
-            let value = self.required(entry.value(), entry.syntax(), "a map value")?;
-            entries.push((
-                self.contextual_expression(
-                    &key,
-                    key_context.as_ref(),
-                    "source-semantics/incompatible-map-key-kind",
-                    "map key does not satisfy its declared kind",
-                )?,
-                self.contextual_expression(
-                    &value,
-                    value_context.as_ref(),
-                    "source-semantics/incompatible-map-value-kind",
-                    "map value does not satisfy its declared kind",
-                )?,
-            ));
-        }
-        self.pack_map(entries, map.syntax())
-    }
-
     fn pack_map(
         &mut self,
         mut entries: Vec<(PendingValue, PendingValue)>,
@@ -8716,40 +7336,6 @@ impl SemanticBuilder {
             "map",
             None,
         ))
-    }
-
-    fn record(
-        &mut self,
-        record: &RecordSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let mut members = Vec::new();
-        for binding in record.bindings() {
-            let name = self.required(binding.name(), binding.syntax(), "a record field name")?;
-            let value = self.required(binding.value(), binding.syntax(), "a record field value")?;
-            let name = node_text(name.syntax())?;
-            let context = binding
-                .annotation()
-                .map(|annotation| self.annotation_schema_draft(&annotation))
-                .transpose()?
-                .or_else(|| {
-                    expected.and_then(|schema| match &schema.body {
-                        SchemaBody::Record(fields) => fields
-                            .iter()
-                            .find(|field| field.name == name)
-                            .map(|field| schema_component(schema, &field.schema)),
-                        _ => None,
-                    })
-                });
-            let value = self.contextual_expression(
-                &value,
-                context.as_ref(),
-                "source-semantics/incompatible-record-field-kind",
-                &format!("record field {name} does not satisfy its kind annotation"),
-            )?;
-            members.push((name, value));
-        }
-        self.pack_record(members, record.syntax())
     }
 
     /// A record in a declaration and one assembled from graph edges embed
@@ -8868,28 +7454,6 @@ impl SemanticBuilder {
         self.constant_draft(schema, ValueDataDraft::Set(Box::new([])))
     }
 
-    fn set(
-        &mut self,
-        set: &SetSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let context = expected.and_then(|schema| match &schema.body {
-            SchemaBody::Set { element, .. } => Some(schema_component(schema, element)),
-            _ => None,
-        });
-        let mut values = Vec::new();
-        for item in set.items() {
-            let value = self.contextual_expression(
-                &item,
-                context.as_ref(),
-                "source-semantics/incompatible-set-element-kind",
-                "set element does not satisfy its declared kind",
-            )?;
-            values.push((!matches!(value, PendingValue::UnresolvedEmpty(_))).then_some(value));
-        }
-        self.pack_set(values, set.syntax())
-    }
-
     fn pack_set(
         &mut self,
         values: Vec<Option<PendingValue>>,
@@ -8975,37 +7539,6 @@ impl SemanticBuilder {
         ))
     }
 
-    fn tuple(
-        &mut self,
-        tuple: &TupleSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let source_items = tuple.items();
-        let inputs = source_items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                let context = if source_items.len() == 1 {
-                    expected.cloned()
-                } else {
-                    expected.and_then(|schema| match &schema.body {
-                        SchemaBody::Tuple(items) => {
-                            items.get(index).map(|body| schema_component(schema, body))
-                        }
-                        _ => None,
-                    })
-                };
-                self.contextual_expression(
-                    item,
-                    context.as_ref(),
-                    "source-semantics/incompatible-tuple-item-kind",
-                    "tuple item does not satisfy its declared kind",
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        self.pack_tuple(inputs, tuple.syntax())
-    }
-
     fn pack_tuple(
         &mut self,
         inputs: Vec<PendingValue>,
@@ -9036,79 +7569,6 @@ impl SemanticBuilder {
             "tuple",
             None,
         ))
-    }
-
-    fn map_entry_yield(
-        &mut self,
-        entry: &MapEntrySyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let key = self.required(entry.key(), entry.syntax(), "a map key")?;
-        let value = self.required(entry.value(), entry.syntax(), "a map value")?;
-        let (key_kind, value_kind) = expected
-            .and_then(|schema| match &schema.body {
-                SchemaBody::Map { key, value, .. } => Some((
-                    schema_component(schema, key),
-                    schema_component(schema, value),
-                )),
-                _ => None,
-            })
-            .map_or((None, None), |(key, value)| (Some(key), Some(value)));
-        let value_kind = value_kind.or_else(|| bare_unsigned_decimal(value.syntax())
-            .is_some().then(|| builtin_schema_draft(BuiltinSchema::U64)));
-        let key = self.contextual_expression(
-            &key, key_kind.as_ref(), "source-semantics/incompatible-map-key-kind",
-            "map key does not satisfy its declared kind",
-        )?;
-        let value = self.contextual_expression(
-            &value, value_kind.as_ref(), "source-semantics/incompatible-map-value-kind",
-            "map value does not satisfy its declared kind",
-        )?;
-        self.pack_tuple(vec![key, value], entry.syntax())
-    }
-
-    fn map_comprehension(
-        &mut self,
-        map: &MapSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let syntax = map.syntax();
-        let mut entries = map.entries().into_iter();
-        let entry = self.required(entries.next(), syntax, "a map comprehension entry")?;
-        let row = self.comprehension(
-            syntax,
-            comprehension::CollectionYield::MapEntry(entry),
-            map.qualifiers(),
-            "matrix/comprehension",
-            expected.map(ExpectedSchema::Value),
-        )?;
-        let source = self.schema_draft_of(row)?;
-        let SchemaBody::Matrix { element, .. } = &source.body else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unresolved-map-entry-kind",
-                message: "map comprehension requires concrete entry kinds".into(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        let pair = comprehension::canonical_component_schema_draft(&source, element, syntax)?;
-        let SchemaBody::Tuple(fields) = pair.body else {
-            return Err(internal(SourceSemanticAnchor::for_node(syntax), "map entry is not a pair".into()));
-        };
-        let [key, value] = fields.into_vec().try_into().map_err(|_|
-            internal(SourceSemanticAnchor::for_node(syntax), "map entry is not a pair".into()))?;
-        require_keyable_map_key(&key, &pair.dimension_parameters, syntax)?;
-        let map_kind = SchemaDraft {
-            body: SchemaBody::Map {
-                key: Box::new(key),
-                value: Box::new(value),
-                cardinality: CardinalitySpec::Dynamic { upper_bound: None },
-            },
-            dimension_parameters: pair.dimension_parameters,
-        };
-        self.conform_schema_draft(
-            row, &map_kind, syntax, "source-semantics/incompatible-map-entry-kind",
-            "map entries do not satisfy their declared key and value kinds",
-        )
     }
 
     /// Receive a resolved tag and an already converted payload. The same
@@ -9179,106 +7639,6 @@ impl SemanticBuilder {
             "enum-constructor",
             Some(name.to_owned()),
         ))
-    }
-
-    fn tuple_struct(
-        &mut self,
-        tuple: &TupleStructSyntax,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let name = self.required(tuple.name(), tuple.syntax(), "a tuple-structure name")?;
-        let value = self.required(tuple.value(), tuple.syntax(), "a tuple-structure value")?;
-        let variant_name = node_text(name.syntax())?;
-        let tag = self.types.resolve_tag(
-            &self.imported_enum_qualifiers,
-            &variant_name,
-            expected,
-            tuple.syntax(),
-            true,
-        )?;
-        if let Some(payload) = tag.payload() {
-            let payload_schema = SchemaDraft {
-                body: payload.clone(),
-                dimension_parameters: Box::new([]),
-            };
-            let value = self.contextual_expression(
-                &value,
-                Some(&payload_schema),
-                "source-semantics/incompatible-enum-payload",
-                "enum payload does not satisfy its declared kind",
-            )?;
-            return self.pack_tag(&tag, Some(value), tuple.syntax(), &variant_name);
-        }
-        let context = expected.and_then(|schema| match &schema.body {
-            SchemaBody::Tuple(items) if items.len() == 2 => {
-                Some(schema_component(schema, &items[1]))
-            }
-            _ => None,
-        });
-        let value = self.contextual_expression(
-            &value,
-            context.as_ref(),
-            "source-semantics/incompatible-tuple-struct-kind",
-            "tuple-structure payload does not satisfy its declared kind",
-        )?;
-        self.pack_tag(&tag, Some(value), tuple.syntax(), &variant_name)
-    }
-
-    fn slice(&mut self, slice: &SliceSyntax) -> Result<PendingValue, SourceSemanticError> {
-        let stem = self.required(slice.stem(), slice.syntax(), "a slice stem")?;
-        let stem = match stem {
-            SliceStemSyntax::Identifier(value) => self.value_for_name_node(value.syntax())?,
-            SliceStemSyntax::Context(value) => {
-                let input = self.input_for_name(self.context_path(&value)?, value.syntax())?;
-                self.read_context_payload(value.syntax(), input)?
-            }
-            // The selected result's expectation does not describe its base.
-            // Lower the base once through the ordinary factor/catalog path.
-            SliceStemSyntax::Value(value) => self.factor_value_with_expected(value, None)?,
-        };
-        let subscripts = self.required(slice.subscripts(), slice.syntax(), "subscripts")?;
-        let mut value = stem;
-        for item in subscripts.items() {
-            value = self.select(value, &item)?;
-        }
-        Ok(value)
-    }
-
-    fn select(
-        &mut self,
-        source: PendingValue,
-        item: &SubscriptItemSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let selectors = match item {
-            SubscriptItemSyntax::Bracket(value) => value.values(),
-            SubscriptItemSyntax::Brace(value) => value.values(),
-            SubscriptItemSyntax::Dot(value) => {
-                let field =
-                    self.required(value.identifier(), value.syntax(), "a selected field")?;
-                let name = node_text(field.syntax())?;
-                return self.select_field(source, &name, item.syntax());
-            }
-            SubscriptItemSyntax::DotInteger(value) => {
-                let integer =
-                    self.required(value.integer(), value.syntax(), "a selected ordinal")?;
-                let text = canonical_numeric_text(integer.syntax())?;
-                let suffix = integer_literal_suffix(&integer)?;
-                let (schema, data) = decode_number(&text, None, suffix).ok_or_else(|| {
-                    missing_kind_child(value.syntax(), "a valid selected ordinal")
-                })?;
-                let selector = self.constant(schema, data);
-                return self.select_values(source, vec![Some(selector)], item.syntax());
-            }
-            SubscriptItemSyntax::Swizzle(value) => {
-                let names = value
-                    .identifiers()
-                    .map(|name| node_text(name.syntax()))
-                    .collect::<Result<Vec<_>, _>>()?;
-                return self.select_fields(source, &names, item.syntax());
-            }
-        };
-        let selectors = self.subscript_values(source, &selectors)?;
-        self.select_values(source, selectors, item.syntax())
     }
 
     fn select_fields(
@@ -9775,45 +8135,6 @@ impl SemanticBuilder {
         Some(value)
     }
 
-    fn set_comprehension(
-        &mut self,
-        value: &SetComprehensionSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.comprehension(
-            value.syntax(),
-            comprehension::CollectionYield::Expression(value.value()),
-            value.qualifiers(),
-            "set/comprehension",
-            None,
-        )
-    }
-
-    fn matrix_comprehension(
-        &mut self,
-        value: &MatrixComprehensionSyntax,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.comprehension(
-            value.syntax(),
-            comprehension::CollectionYield::Expression(value.value()),
-            value.qualifiers(),
-            "matrix/comprehension",
-            expected,
-        )
-    }
-
-    fn fsm_pipe(&mut self, pipe: &FsmPipeSyntax) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(value) = self.inline_document_fsm(pipe)? {
-            return Ok(value);
-        }
-        let (layout, expressions) = fsm_operands(pipe)?;
-        let inputs = expressions
-            .iter()
-            .map(|value| self.expression(value).map(|x| x.0))
-            .collect::<Result<Vec<_>, _>>()?;
-        self.emit_fsm(&layout, inputs)
-    }
-
     fn emit_fsm(
         &mut self,
         layout: &FsmLayout,
@@ -9850,14 +8171,6 @@ impl SemanticBuilder {
         Ok(PendingValue::Node(index))
     }
 
-    fn input_for_node(&mut self, node: &SyntaxNode) -> Result<PendingValue, SourceSemanticError> {
-        let name = node_text(node)?;
-        if let Some(value) = self.bindings.get(&name).copied() {
-            return self.read_document_binding(value, node);
-        }
-        self.input_for_name(name, node)
-    }
-
     fn input_for_name(
         &mut self,
         name: String,
@@ -9884,13 +8197,6 @@ impl SemanticBuilder {
             anchor: SourceSemanticAnchor::for_node(node),
         });
         Ok(PendingValue::Input(index))
-    }
-
-    fn value_for_name_node(
-        &mut self,
-        node: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.input_for_node(node)
     }
 
     fn first_concrete_schema(
@@ -10130,14 +8436,7 @@ impl SemanticBuilder {
         code: &'static str,
         message: &str,
     ) -> Result<PendingValue, SourceSemanticError> {
-        self.conform_schema_with_annotation(
-            value,
-            expected,
-            syntax,
-            code,
-            message,
-            ConversionSite::Destination { annotated: false },
-        )
+        self.conform_schema_with_annotation(value, expected, syntax, code, message, false)
     }
 
     fn conform_schema_with_annotation(
@@ -10147,9 +8446,8 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         code: &'static str,
         message: &str,
-        site: ConversionSite,
+        has_annotation: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let has_annotation = !matches!(site, ConversionSite::Destination { annotated: false });
         if let PendingValue::UnresolvedEmpty(anchor) = value {
             if matches!(expected.body, SchemaBody::Option(_)) {
                 return Ok(self.constant_draft(
@@ -10185,15 +8483,28 @@ impl SemanticBuilder {
                 None
             };
             let matrix = self.tuple_matrix(value, fields.len(), &element, unit_axis, syntax)?;
-            return self
-                .conform_schema_with_annotation(matrix, expected, syntax, code, message, site);
+            return self.conform_schema_with_annotation(
+                matrix,
+                expected,
+                syntax,
+                code,
+                message,
+                has_annotation,
+            );
         }
         if matches!(actual.body, SchemaBody::Set { .. })
             && let SchemaBody::Matrix { dimensions, .. } = &expected.body
             && let [_, columns] = dimensions.as_ref()
         {
             let row = self.set_row(value, actual.clone(), columns, syntax)?;
-            return self.conform_schema_with_annotation(row, expected, syntax, code, message, site);
+            return self.conform_schema_with_annotation(
+                row,
+                expected,
+                syntax,
+                code,
+                message,
+                has_annotation,
+            );
         }
         if matches!(&actual.body, SchemaBody::Set { element, .. }
             if crate::artifact::is_u64_row_key(element))
@@ -10240,8 +8551,7 @@ impl SemanticBuilder {
         {
             return Ok(value);
         }
-        if matches!(site, ConversionSite::Destination { .. })
-            && matches!(actual.body, SchemaBody::Complex(_))
+        if matches!(actual.body, SchemaBody::Complex(_))
             && !matches!(expected.body, SchemaBody::Complex(_))
             && let Some(repr) = BuiltinScalarKind::from_schema_body(&expected.body)
                 .and_then(mech_core::type_system::quantity::Repr::from_builtin)
@@ -10282,7 +8592,7 @@ impl SemanticBuilder {
                     syntax,
                     code,
                     message,
-                    site,
+                    has_annotation,
                 )?;
                 return Ok(self.wrap_present(value, expected, syntax));
             }
@@ -10299,12 +8609,7 @@ impl SemanticBuilder {
                 .map_err(|error| {
                     internal(SourceSemanticAnchor::for_node(syntax), error.to_string())
                 })?;
-        let planned = match site {
-            ConversionSite::Destination { .. } => {
-                mech_core::plan_checked_store(&actual_type, &expected_type)
-            }
-            _ => plan_explicit_cast(&actual_type, &expected_type),
-        };
+        let planned = mech_core::plan_checked_store(&actual_type, &expected_type);
         let plan = match planned {
             Ok(plan) if has_annotation || !cast_requires_annotation(&plan.step) => plan,
             _ => {
@@ -10318,11 +8623,7 @@ impl SemanticBuilder {
         // Once a cast plan exists, preserve a concrete conversion failure.
         // Collapsing an out-of-range constant back into the generic annotation
         // mismatch hides the checked-cast contract and its positioned cause.
-        let value = if let ConversionSite::Destination { .. } = site {
-            self.require_whole_store(value, &expected.body, syntax)?
-        } else {
-            value
-        };
+        let value = self.require_whole_store(value, &expected.body, syntax)?;
         // Map entries can have independent cardinalities. Rebuilding their
         // kinds from dimension parameters would impose a shared exact extent.
         let declared_target = plan.step.contains_matrix_to_map().then_some(expected);
@@ -10365,9 +8666,7 @@ impl SemanticBuilder {
         self.conform_schema_with_annotation(
             value, &target, syntax, "source-semantics/incompatible-matrix-element-kind",
             "matrix element does not satisfy its declared kind",
-            ConversionSite::Destination {
-                annotated: has_annotation,
-            },
+            has_annotation,
         )
     }
 
@@ -10559,25 +8858,6 @@ impl SemanticBuilder {
             },
         });
         PendingValue::Node(index)
-    }
-
-    fn emit_resource_write(
-        &mut self,
-        target_name: &str,
-        intent: mech_core::ResourceIntent,
-        path: &SyntaxNode,
-        expression: &ExpressionSyntax,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let request = self
-            .resource_writes
-            .get(target_name)
-            .filter(|request| request.intent == intent)
-            .cloned()
-            .ok_or_else(|| SourceSemanticError::unbound_resource_send(target_name, syntax))?;
-        let (value, _) = self.expression(expression)?;
-        self.check_context_payload(path, value)?;
-        self.emit_resource_effect(target_name, value, syntax, request, None)
     }
 
     fn emit_resource_effect(
@@ -10797,11 +9077,7 @@ impl SemanticBuilder {
         for constraint in &mut self.constraints {
             constraint.value = remapped(constraint.value).expect("constraint keeps its producer");
         }
-        self.bindings.retain(|_, binding| {
-            let value = match binding {
-                PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
-                PendingBinding::MutableState(_) => return true,
-            };
+        self.bindings.retain(|_, value| {
             let Some(retained) = remapped(*value) else {
                 return false;
             };
@@ -10832,10 +9108,7 @@ impl SemanticBuilder {
                     .flat_map(|node| node.inputs.iter().copied()),
             )
             .chain(self.states.iter().map(|state| state.initializer))
-            .chain(self.bindings.values().map(|binding| match *binding {
-                PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
-                PendingBinding::MutableState(state) => PendingValue::State(state),
-            }))
+            .chain(self.bindings.values().copied())
         {
             value.resolved()?;
         }
@@ -12862,10 +11135,6 @@ mod tests {
 
     #[test]
     fn selected_record_preserves_independent_axis_identity() {
-        fn find_expression(node: SyntaxNode) -> Option<ExpressionSyntax> {
-            ExpressionSyntax::cast(node.clone())
-                .or_else(|| node.children().find_map(find_expression))
-        }
         let parsed = mech_syntax::document::parse_canonical_document(
             mech_syntax::document::TextSnapshot::new(
                 DocumentId(86), Revision(1), "(flag<bool>? | true => {nodes: rebuilt.nodes, costs: rebuilt.costs} | false => {nodes: retained.nodes, costs: retained.costs})",
@@ -12873,9 +11142,7 @@ mod tests {
             mech_syntax::document::ParseConfig::default(),
         );
         assert!(parsed.is_strictly_clean());
-        let expression = find_expression(parsed.syntax()).unwrap();
-        let anchor = SourceSemanticAnchor::for_node(expression.syntax());
-        let mut builder = SemanticBuilder::new(anchor);
+        let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
         let record = |origin| SchemaDraft {
             dimension_parameters: (0..2)
                 .map(|id| DimensionParameterDeclaration {
@@ -12917,19 +11184,24 @@ mod tests {
             retained.finalize_ref().unwrap()
         );
         assert!(annotation_shape_identity::equivalent(&rebuilt, &retained));
-        for (name, schema) in [("rebuilt", rebuilt), ("retained", retained)] {
-            let index = builder.inputs.len() as u32;
-            builder.inputs.push(PendingInput {
-                name: name.into(),
-                schema: schema.into(),
-                anchor,
-            });
-            builder.bindings.insert(
-                name.into(),
-                PendingBinding::Value(PendingValue::Input(index)),
-            );
-        }
-        builder.expression(&expression).unwrap();
+        let inputs = BTreeMap::from([("rebuilt".into(), rebuilt), ("retained".into(), retained)]);
+        // A retained port carries live dimensions across turns. A detached
+        // snapshot would require each axis to be closed before admission.
+        let root = CanonicalOrderedDocument {
+            document,
+            identity: 86,
+            input_schemas: inputs,
+            nominal_origin: None,
+            nominal_package_id: None,
+            publish_result: true,
+            resource_writes: Default::default(),
+            imports: Default::default(),
+            resolved_modules: Default::default(),
+        };
+        let catalog = mech_core::FunctionCatalogBuilder::new().build().unwrap();
+        CanonicalSourceFrontend
+            .compile_ordered_documents_with_catalog_schema_drafts(&[root], Arc::new(catalog))
+            .unwrap();
     }
 
     #[test]
@@ -13218,26 +11490,22 @@ mod tests {
             );
             assert!(parsed.is_strictly_clean());
             let expression = find_expression(parsed.syntax()).unwrap();
-            let mut builder =
-                SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-            match builder.expression(&expression) {
-                Ok((value, syntax)) => {
-                    assert!(matches!(value, PendingValue::UnresolvedEmpty(_)));
-                    assert!(builder.nodes.is_empty());
-                    assert!(builder.constants.is_empty());
-                    builder.publish("result", None, value, &syntax);
-                    assert_eq!(
-                        builder.finish().err().unwrap().code,
-                        "source-semantics/unresolved-empty-expression"
-                    );
-                }
-                Err(error) => {
-                    assert_eq!(error.code, "source-semantics/unknown-function");
-                    assert!(builder.nodes.is_empty());
-                    assert!(builder.constants.is_empty());
-                    assert!(builder.outputs.is_empty());
-                }
-            }
+            let before = emission::TEST_EMISSIONS.get();
+            let error = CanonicalSourceFrontend
+                .compile_expression(&expression)
+                .err()
+                .unwrap();
+            let code = if source == "_" {
+                "source-semantics/unresolved-empty-expression"
+            } else {
+                "source-semantics/unknown-function"
+            };
+            assert_eq!(error.code, code, "{source}: {error}");
+            assert_eq!(
+                emission::TEST_EMISSIONS.get(),
+                before,
+                "invalid source must fail before any graph values can be allocated"
+            );
         }
     }
 
@@ -13427,35 +11695,6 @@ impl SemanticBuilder {
         self.resolve_structural_match_pattern(&pattern, bindings, activation, inputs, captures)
     }
 
-    fn match_expression(
-        &mut self,
-        scrutinee: PendingValue,
-        arms: &[mech_syntax::document::MatchArmSyntax],
-        syntax: &SyntaxNode,
-        expected_result: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let arms = arms
-            .iter()
-            .map(|arm| {
-                Ok(SourceMatchArm {
-                    pattern: self.required(arm.pattern(), arm.syntax(), "match pattern")?,
-                    guard: arm.guard(),
-                    body: self.required(arm.value(), arm.syntax(), "match result")?,
-                    syntax: arm.syntax().clone(),
-                })
-            })
-            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-        let source = self.schema_draft_of(scrutinee)?;
-        if let SchemaBody::Matrix {element,..} = &source.body
-            && matches!(element.as_ref(), SchemaBody::Option(_))
-            && arms.iter().any(|arm| matches!(arm.pattern.value(), Some(PatternValueSyntax::Expression(ref e)) if is_absence_pattern(e))) {
-            return self.lift_collection(scrutinee, "match", syntax, |builder, item| {
-                builder.lower_match_expression(item, &arms, syntax, None)
-            });
-        }
-        self.lower_match_expression(scrutinee, &arms, syntax, expected_result)
-    }
-
     /// Artifact block IDs start at zero per root and follow preorder within
     /// that root. A nested expression continues its enclosing block sequence.
     fn begin_control_tree(&mut self) -> u32 {
@@ -13464,387 +11703,6 @@ impl SemanticBuilder {
             self.next_control_block = 0;
         }
         previous
-    }
-
-    fn lower_match_expression(
-        &mut self,
-        scrutinee: PendingValue,
-        arms: &[SourceMatchArm],
-        syntax: &SyntaxNode,
-        expected_result: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.match_depth += 1;
-        let saved_next = self.begin_control_tree();
-        let result = self.lower_match_expression_inner(
-            scrutinee,
-            arms,
-            syntax,
-            expected_result,
-        );
-        if self.control_depth == 0 {
-            self.next_control_block = saved_next;
-        }
-        self.match_depth -= 1;
-        result
-    }
-
-    fn lower_match_expression_inner(
-        &mut self,
-        scrutinee: PendingValue,
-        arms: &[SourceMatchArm],
-        syntax: &SyntaxNode,
-        expected_result: Option<&SchemaDraft>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let error = |message: &str, syntax: &SyntaxNode| SourceSemanticError {
-            code: "source-semantics/unsupported-match",
-            message: message.to_owned(),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        let scrutinee_schema = self.schema_draft_of(scrutinee)?;
-        // A selected scalar can carry unused source-axis declarations in its
-        // draft. Literal compatibility follows the same finalized schema
-        // identity later used by the artifact, not those unused declarations.
-        let literal_scrutinee_schema = scrutinee_schema.finalize_ref().map_err(|error| {
-            internal(SourceSemanticAnchor::for_node(syntax), format!("{error:?}"))
-        })?;
-        let mut inputs = vec![scrutinee];
-        let mut captures = Vec::new();
-        let mut lowered = Vec::<PendingMatchArm>::new();
-        let mut coverage =
-            StructuralPatternCoverage::new(structural_coverage_space(&scrutinee_schema));
-        // An arm returning its own unwrapped binding establishes a concrete
-        // result kind for unsuffixed numeric literals in the absence arm.
-        let identity_payload = match &scrutinee_schema.body {
-            SchemaBody::Option(inner) if arms.iter().any(SourceMatchArm::returns_binding) => {
-                Some(schema_component(&scrutinee_schema, inner))
-            }
-            _ => None,
-        };
-        let mut result_schema = None::<(SchemaDraft, mech_core::Schema)>;
-        let mut open_results = Vec::<String>::new();
-        for arm in arms {
-            let saved = self.bindings.clone();
-            let saved_definitions = self.scope_definitions.clone();
-            let binding_start = self.nodes.len();
-            let constraint_start = self.constraints.len();
-            let lowered_arm = (|| -> Result<PendingMatchArm, SourceSemanticError> {
-                let mut pattern_bindings = BTreeMap::new();
-                let pattern_syntax = &arm.pattern;
-                let pattern = match self.required(
-                    pattern_syntax.value(),
-                    pattern_syntax.syntax(),
-                    "pattern value",
-                )? {
-                    PatternValueSyntax::Wildcard(_) => crate::MatchPattern::Wildcard,
-                    PatternValueSyntax::Expression(expression)
-                        if !matches!(scrutinee_schema.body, SchemaBody::Set { .. })
-                            || singleton_set_item(&expression).is_none() =>
-                    {
-                        if is_absence_pattern(&expression)
-                            && matches!(scrutinee_schema.body, SchemaBody::Option(_))
-                        {
-                            crate::MatchPattern::Structural(self.absence_pattern(&scrutinee_schema))
-                        } else if let Some(variable) = standalone_pattern_variable(&expression) {
-                            let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
-                            else {
-                                return Err(error(
-                                    "match binding requires a lexical identifier",
-                                    variable.syntax(),
-                                ));
-                            };
-                            let mut binding_schema: PendingSchema = match &scrutinee_schema.body {
-                                SchemaBody::Option(payload) => {
-                                    schema_component(&scrutinee_schema, payload).into()
-                                }
-                                _ => scrutinee_schema.clone(),
-                            };
-                            if let Some(annotation) = variable.annotation() {
-                                let mut schema = self.annotation_schema_draft(&annotation)?;
-                                if !schema.dimension_parameters.is_empty() {
-                                    schema = specialize_annotation_dimensions(
-                                        &binding_schema,
-                                        &schema,
-                                        variable.syntax(),
-                                    )
-                                    .or_else(|_| {
-                                        specialize_annotation_dimensions(
-                                            &scrutinee_schema,
-                                            &schema,
-                                            variable.syntax(),
-                                        )
-                                    })?;
-                                }
-                                if schema != binding_schema && schema != scrutinee_schema {
-                                    return Err(error(
-                                        "match binding requires the scrutinee or its optional payload schema",
-                                        variable.syntax(),
-                                    ));
-                                }
-                                binding_schema = schema.into();
-                            }
-                            // Give a lexical binding its own call-local region. Besides
-                            // making ordinary matches explicit, this lets a recursive
-                            // invocation bind the new scrutinee without aliasing the
-                            // caller's frame.
-                            let node = self.collection_binding(
-                                binding_schema.clone(),
-                                variable.annotation().is_none(),
-                                "match-binding",
-                                variable.syntax(),
-                            )?;
-                            let value = PendingValue::Node(node);
-                            self.bindings.insert(
-                                node_text(identifier.syntax())?,
-                                PendingBinding::Value(value),
-                            );
-                            pattern_bindings.insert(node, 0);
-                            crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
-                                local: 0,
-                                schema: binding_schema.into_owned(),
-                            })
-                        } else {
-                            let start = self.nodes.len();
-                            let literal = self
-                                .expression_with_expected(
-                                    &expression,
-                                    Some(ExpectedSchema::Value(&scrutinee_schema)),
-                                )?
-                                .0;
-                            let PendingValue::Constant(index) = literal else {
-                                return Err(error(
-                                    "match literal patterns must be constant",
-                                    expression.syntax(),
-                                ));
-                            };
-                            if self.constants[index].schema != scrutinee_schema
-                                && self.constants[index].schema.finalize_ref().ok().as_ref()
-                                    != Some(&literal_scrutinee_schema)
-                            {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/incompatible-match-pattern",
-                                    message: "match literal pattern must have the scrutinee schema"
-                                        .to_owned(),
-                                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                                });
-                            }
-                            if self.nodes.len() != start {
-                                return Err(error(
-                                    "match literal pattern cannot execute operations",
-                                    expression.syntax(),
-                                ));
-                            }
-                            match &self.constants[index].data {
-                                ValueDataDraft::Enum(EnumDraft {
-                                    ordinal,
-                                    payload: None,
-                                }) if matches!(scrutinee_schema.body, SchemaBody::Enum { .. }) => {
-                                    crate::MatchPattern::Structural(
-                                        crate::CollectionPattern::Enum {
-                                            ordinal: *ordinal,
-                                            payload: None,
-                                        },
-                                    )
-                                }
-                                _ => crate::MatchPattern::Literal(index),
-                            }
-                        }
-                    }
-                    _ => {
-                        let mut names = BTreeMap::new();
-                        let pattern = self.lexical_match_pattern(
-                            pattern_syntax,
-                            &scrutinee_schema,
-                            &mut names,
-                            &mut pattern_bindings,
-                            None,
-                            false,
-                            &mut inputs,
-                            &mut captures,
-                        )?;
-                        crate::MatchPattern::Structural(pattern)
-                    }
-                };
-                if matches!(pattern, crate::MatchPattern::Literal(_))
-                    && !crate::is_control_literal_schema(&literal_scrutinee_schema)
-                {
-                    return Err(error(
-                        "literal patterns require a concrete scalar scrutinee",
-                        syntax,
-                    ));
-                }
-                if (matches!(pattern, crate::MatchPattern::Bind)
-                    || matches!(pattern, crate::MatchPattern::Structural(_)))
-                    && !scrutinee_schema
-                        .finalize_ref()
-                        .is_ok_and(|schema| crate::is_control_pattern_schema(&schema))
-                {
-                    return Err(error(
-                        "match bindings require a supported value schema",
-                        syntax,
-                    ));
-                }
-                let guard = if let Some(guard) = arm.guard.clone() {
-                    let (block, schema) = self.control_block(
-                        &guard,
-                        &pattern,
-                        &pattern_bindings,
-                        scrutinee,
-                        &mut inputs,
-                        &mut captures,
-                        None,
-                    )?;
-                    if schema.body != SchemaBody::Bool {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/non-boolean-operator-kind",
-                            message: "match guard requires Boolean schema".to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(guard.syntax()),
-                        });
-                    }
-                    Some(block)
-                } else {
-                    None
-                };
-                let absent_literal_hint = identity_payload.as_ref().filter(|_| {
-                    numeric_boundaries::open_number(arm.body.syntax())
-                        && matches!(arm.pattern.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e))
-                });
-                // Only a bare decimal in an undeclared match can wait
-                // for another arm to supply the result kind.
-                let open_result = if expected_result.is_none() {
-                    bare_decimal(arm.body.syntax())
-                } else {
-                    None
-                };
-                let peer_hint = open_result
-                    .as_ref()
-                    .filter(|_| lowered.len() > open_results.len())
-                    .and(result_schema.as_ref().map(|(draft, _)| draft))
-                    .filter(|schema| {
-                        builtin_schema_for_body(&schema.body)
-                            .and_then(builtin_kind)
-                            .is_some_and(is_numeric)
-                    });
-                let (mut body, schema) = self.control_block(
-                    &arm.body,
-                    &pattern,
-                    &pattern_bindings,
-                    scrutinee,
-                    &mut inputs,
-                    &mut captures,
-                    expected_result.or(absent_literal_hint).or(peer_hint),
-                )?;
-                // When a typed arm follows open literals, resolve those
-                // literals from their original spelling, never rounded bits.
-                if open_result.is_none()
-                    && !open_results.is_empty()
-                    && open_results.len() == lowered.len()
-                    && let Some(base) = builtin_schema_for_body(&schema.body)
-                    && builtin_kind(base).is_some_and(is_numeric)
-                {
-                    for (prior, source) in lowered.iter_mut().zip(open_results.drain(..)) {
-                        let (_, data) =
-                            decode_number(&source, Some(base), None).ok_or_else(|| {
-                                SourceSemanticError {
-                                    code: "source-semantics/invalid-number-literal",
-                                    message: format!("match result {source} does not fit {base:?}"),
-                                    anchor: SourceSemanticAnchor::for_node(&arm.syntax),
-                                }
-                            })?;
-                        let PendingValue::Constant(index) = self.constant(base, data) else {
-                            unreachable!("numeric literal must be a constant");
-                        };
-                        prior.body.yield_value = PendingControlValue::Constant(index);
-                    }
-                    result_schema = None;
-                } else if let Some(source) = open_result
-                    && open_results.len() == lowered.len()
-                    && matches!(body.yield_value, PendingControlValue::Constant(_))
-                {
-                    open_results.push(source);
-                }
-                self.join_arm_result(
-                    &mut result_schema,
-                    &mut lowered,
-                    &mut body,
-                    schema,
-                    expected_result,
-                    false,
-                    &arm.syntax,
-                )?;
-                Ok(PendingMatchArm {
-                    pattern,
-                    guard,
-                    body,
-                })
-            })();
-            self.bindings = saved;
-            self.scope_definitions = saved_definitions;
-            let lowered_arm = match lowered_arm {
-                Ok(lowered_arm) => {
-                    self.nodes.truncate(binding_start);
-                    lowered_arm
-                }
-                Err(error) => {
-                    self.nodes.truncate(binding_start);
-                    self.constraints.truncate(constraint_start);
-                    return Err(error);
-                }
-            };
-            if lowered_arm.guard.is_none() {
-                match &lowered_arm.pattern {
-                    crate::MatchPattern::Literal(index) => {
-                        if let ValueDataDraft::Bool(value) = self.constants[*index].data {
-                            coverage.cover_bool(value);
-                        }
-                    }
-                    crate::MatchPattern::Wildcard | crate::MatchPattern::Bind => {
-                        coverage.cover_all();
-                    }
-                    crate::MatchPattern::Structural(pattern) => {
-                        cover_structural_pattern(
-                            &mut coverage,
-                            pattern,
-                            &scrutinee_schema,
-                            &|value| match value {
-                                crate::MatchPatternValue::Literal(index) => {
-                                    coverage_literal(&self.constants[*index].data)
-                                }
-                                crate::MatchPatternValue::Binding(_)
-                                | crate::MatchPatternValue::Input(_) => None,
-                            },
-                        );
-                    }
-                }
-            }
-            lowered.push(lowered_arm);
-        }
-        if !coverage.is_complete() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/non-exhaustive-match",
-                message: "match needs an unguarded wildcard/binding or complete finite structural coverage".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let index = self.nodes.len() as u32;
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::Match(PendingMatch {
-                partial: false,
-                captures,
-                arms: lowered,
-            }),
-            inferable_projection: false,
-            inputs,
-            schema: result_schema.expect("exhaustive match has arms").0.into(),
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: "match".to_owned(),
-                role: "match",
-                detail: None,
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
-        });
-        Ok(PendingValue::Node(index))
     }
 
     /// All selected blocks publish a single physical schema. A declared
@@ -13987,38 +11845,6 @@ impl SemanticBuilder {
         });
         body.yield_value = PendingControlValue::Local(index);
         Ok(())
-    }
-
-    fn control_block(
-        &mut self,
-        expression: &ExpressionSyntax,
-        pattern: &crate::MatchPattern<usize, SchemaDraft>,
-        pattern_bindings: &BTreeMap<u32, u32>,
-        scrutinee: PendingValue,
-        inputs: &mut Vec<PendingValue>,
-        captures: &mut Vec<(u16, PendingSchema, bool)>,
-        expected: Option<&SchemaDraft>,
-    ) -> Result<(PendingControlBlock, SchemaDraft), SourceSemanticError> {
-        self.control_block_with(
-            expression.syntax(),
-            pattern,
-            pattern_bindings,
-            scrutinee,
-            inputs,
-            captures,
-            |builder| {
-                let (value, _) = builder.expression_with_expected(expression, expected.map(ExpectedSchema::CallArgument))?;
-                expected.map_or(Ok(value), |expected| {
-                    builder.conform_schema_draft(
-                        value,
-                        expected,
-                        expression.syntax(),
-                        "source-semantics/incompatible-function-output",
-                        "function arm does not satisfy its declared output kind",
-                    )
-                })
-            },
-        )
     }
 
     fn check_control_depth(&self, syntax: &SyntaxNode) -> Result<(), SourceSemanticError> {

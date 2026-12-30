@@ -118,7 +118,14 @@ impl<'m, 'a> MachineArm<'m, 'a> {
         self.record(node, statement)
     }
 
-    pub fn statement(&mut self, node: &SyntaxNode) -> Result<()> {
+    pub fn operand(
+        &mut self,
+        node: &SyntaxNode,
+        receiver: Option<(&Kind, Destination)>,
+    ) -> Result<()> {
+        if let Some((kind, site)) = receiver {
+            return self.receive(node, kind, site);
+        }
         let statement = self
             .frame
             .module

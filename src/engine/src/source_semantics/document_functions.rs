@@ -12,11 +12,6 @@ pub(in super::super) mod context_inputs;
 
 #[path = "recursive_statement_functions.rs"]
 mod recursive_statements;
-pub(in super::super) enum CallArgument<'a> {
-    Expression(&'a ExpressionSyntax),
-    Value(PendingValue),
-}
-
 fn callable_error(syntax: &SyntaxNode, code: &'static str, message: String) -> SourceSemanticError {
     SourceSemanticError {
         code,
@@ -875,7 +870,6 @@ impl SemanticBuilder {
         self.active_recursive_outputs.pop();
         result
     }
-
 }
 
 #[cfg(test)]

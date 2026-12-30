@@ -5,7 +5,6 @@ const SEQUENCE_LENGTH: &str = "sequence/length";
 
 pub(crate) struct SelectedReceiverMember {
     pub(crate) canonical_name: String,
-    declaration: mech_core::FunctionTypeDeclaration,
     pub(crate) unary: Option<(
         mech_core::ResolvedOverload,
         ResolvedOutputSchemaRule,
@@ -16,128 +15,6 @@ pub(crate) struct SelectedReceiverMember {
 impl SelectedReceiverMember {
     pub(crate) fn unary_result(&self) -> Option<&KindExpr> {
         Some(self.unary.as_ref()?.0.outputs.first()?.kind())
-    }
-}
-
-impl SemanticBuilder {
-    pub(super) fn receiver_member(
-        &mut self,
-        receiver: PendingValue,
-        member: &ReceiverMemberSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let syntax = member.syntax();
-        let name = self.required(member.name(), syntax, "a receiver member name")?;
-        let name = node_text(name.syntax())?;
-        let arguments = member.arguments();
-        let arity = arguments.as_ref().map(|args| args.arguments().len() + 1);
-        let schema = self.schema_draft_of(receiver)?;
-        let selection = match self.select_receiver_member(&schema, &name, syntax, arity) {
-            Ok(selection) => selection,
-            Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {
-                let operation = match name.as_str() {
-                    "replace" if matches!(schema.body, SchemaBody::Map { .. }) => "map/replace",
-                    "enumerate" if arguments.is_some() => "sequence/enumerate",
-                    "fold" if arguments.is_some() => "sequence/fold",
-                    _ => return Err(error),
-                };
-                return self.invoke_source_call(
-                    operation,
-                    None,
-                    Some(receiver),
-                    arguments.as_ref(),
-                    syntax,
-                    None,
-                );
-            }
-            Err(error) => return Err(error),
-        };
-        if let Some((resolved, rule, contract)) = selection.unary {
-            let [conversion] = resolved.conversions.as_ref() else {
-                return Err(internal(
-                    SourceSemanticAnchor::for_node(syntax),
-                    "missing unary receiver conversion".into(),
-                ));
-            };
-            let input = if conversion.source == conversion.target {
-                receiver
-            } else {
-                self.apply_resolved_conversion(receiver, conversion, None, syntax)?
-            };
-            let canonical = &selection.canonical_name;
-            return self.emit_resolved_catalog_call(
-                canonical,
-                vec![input],
-                &selection.declaration,
-                &resolved,
-                &rule,
-                &contract,
-                syntax,
-                "call",
-                Some(format!("{canonical}()")),
-            );
-        }
-        self.invoke_source_call(
-            &name,
-            Some(DeclaredSourceCall::Export(
-                selection.canonical_name,
-                selection.declaration,
-            )),
-            Some(receiver),
-            arguments.as_ref(),
-            syntax,
-            None,
-        )
-    }
-
-    pub(super) fn select_receiver_member(
-        &self,
-        schema: &SchemaDraft,
-        name: &str,
-        syntax: &SyntaxNode,
-        call_arity: Option<usize>,
-    ) -> Result<SelectedReceiverMember, SourceSemanticError> {
-        let (Some(catalog), Some(environment)) = (
-            self.function_catalog.as_ref(),
-            self.function_environment.as_ref(),
-        ) else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unavailable-underscore-address",
-                message: format!("member {name} requires a source catalog"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        let excluded = self
-            .resolved_source_modules
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
-        let receiver = if matches!(schema.body, SchemaBody::Dynamic) {
-            None
-        } else {
-            Some(
-                ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
-                    .map_err(|error| {
-                        internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            format!("invalid receiver kind: {error}"),
-                        )
-                    })?,
-            )
-        };
-        environment
-            .select_source_member(
-                catalog,
-                receiver.as_ref(),
-                name,
-                syntax,
-                call_arity,
-                crate::ReceiverMemberQuery {
-                    excluded_module_roots: &excluded,
-                    ..Default::default()
-                },
-                matches!(&schema.body, SchemaBody::String | SchemaBody::Matrix { .. }),
-            )
-            .map(|(_, selection)| selection)
     }
 }
 
@@ -217,10 +94,7 @@ impl crate::FunctionEnvironment {
                 }
                 _ => continue,
             };
-            selections.insert(
-                member.canonical_name,
-                (member.visible_names, member.declaration, unary),
-            );
+            selections.insert(member.canonical_name, (member.visible_names, unary));
         }
         if selections.len() > 1 {
             let names = selections.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -232,9 +106,7 @@ impl crate::FunctionEnvironment {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if let Some((canonical_name, (visible_names, declaration, unary))) =
-            selections.into_iter().next()
-        {
+        if let Some((canonical_name, (visible_names, unary))) = selections.into_iter().next() {
             let local = visible_names.into_vec().into_iter().next().ok_or_else(|| {
                 internal(
                     SourceSemanticAnchor::for_node(syntax),
@@ -245,7 +117,6 @@ impl crate::FunctionEnvironment {
                 local,
                 SelectedReceiverMember {
                     canonical_name,
-                    declaration,
                     unary,
                 },
             ));
@@ -254,13 +125,12 @@ impl crate::FunctionEnvironment {
         if name == "length"
             && call_arity.is_none_or(|arity| arity == 1)
             && allow_length
-            && let Some(declaration) = catalog.source_type_declaration(SEQUENCE_LENGTH)
+            && catalog.source_type_declaration(SEQUENCE_LENGTH).is_some()
         {
             return Ok((
                 SEQUENCE_LENGTH.to_owned(),
                 SelectedReceiverMember {
                     canonical_name: SEQUENCE_LENGTH.to_owned(),
-                    declaration: declaration.clone(),
                     unary: None,
                 },
             ));

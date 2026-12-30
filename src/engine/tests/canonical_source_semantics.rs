@@ -2474,6 +2474,25 @@ fn expression_and_definition_keep_checked_quantity_results_without_a_document_ow
 }
 
 #[test]
+fn unknown_binding_kinds_keep_the_declaration_diagnostic_on_both_roots() {
+    for name in ["month", "stride/period"] {
+        let text = format!("x<{name}> := 1");
+        let frontend = CanonicalSourceFrontend;
+        for result in [
+            frontend.compile(&document(&text)),
+            frontend.compile_definition(&definition(&text)),
+        ] {
+            let error = result.err().expect("unbound kind");
+            assert_eq!(error.code, "source-semantics/unsupported-kind-annotation");
+            assert!(
+                error.message.contains(&format!("unknown kind '{name}'")),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn standalone_reified_outputs_keep_the_document_type_witness_after_decode() {
     let frontend = CanonicalSourceFrontend;
     let mut identities = std::collections::BTreeSet::new();

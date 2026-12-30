@@ -178,8 +178,7 @@ impl Emitter<'_> {
         let edge = if matches!(site, BindingSite::Document(_))
             && matches!(statement.form, Form::Define { .. })
         {
-            self.builder
-                .read_document_binding(PendingBinding::Value(edge), self.syntax)?
+            self.builder.read_document_binding(edge, self.syntax)?
         } else {
             edge
         };

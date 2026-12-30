@@ -374,6 +374,31 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
     return failures
 
 
+def validate_checked_statements(bindings: str, machines: str) -> list[str]:
+    """Document and lexical stores must share the same checked receiver."""
+    statements = {
+        "fn statement(": ("graph.receive_statement(", "BindingSite::Document(initializer)"),
+        "fn lexical_statement<": ("self.receive_statement(", "BindingSite::Local"),
+        "fn receive_statement<": (
+            "statement.checked.get()", "self.checked_value(module,expr,checked)", "Operand::binding(edge,checked)",
+        ),
+    }
+    controls = {
+        "fn checked_machine(": ("self.check_machine_context(", "self.emit_machine("),
+        "fn machine_payload(": ("emit(self,pattern.syntax())?", "self.conform_schema_draft("),
+        "fn lower_declared_fsm_match(": ("emit(builder,condition.syntax())",),
+        "fn lower_synchronous_fsm_transitions(": ("emit(self,&item)?", "emit(self,&value)?"),
+    }
+    failures = validate_shared_owners(bindings, *statements)
+    failures.extend(validate_compiler_owners(bindings, statements, single=(".receive_statement(",)))
+    failures.extend(validate_shared_owners(machines, *controls))
+    failures.extend(validate_compiler_owners(machines, controls))
+    if re.search(r"\b(inline_document_fsm|lower_declared_fsm_value|expression_with_expected)\b",
+                 compiler_code(machines + "\n" + bindings)):
+        failures.append("retained state machine includes an unchecked source path")
+    return failures
+
+
 def validate_graph_emission(emitter: str, outputs: str) -> list[str]:
     """Retained roots verify their module and requested outputs before use."""
     owners = {
@@ -801,6 +826,10 @@ def run(root: Path = ROOT) -> list[str]:
     failures.extend(validate_document_roots(
         (engine / "frontend.rs").read_text(),
         (engine / "document_lowering.rs").read_text(),
+    ))
+    failures.extend(validate_checked_statements(
+        (engine / "emission/bindings.rs").read_text(),
+        (engine / "document_fsms.rs").read_text(),
     ))
     failures.extend(validate_graph_emission(
         (engine / "emission/mod.rs").read_text(),

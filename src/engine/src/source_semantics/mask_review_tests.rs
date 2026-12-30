@@ -21,21 +21,7 @@ fn parse<T: AstNode>(source: &str) -> T {
     syntax
 }
 
-fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
-    let definition: VariableDefineSyntax = parse(definition);
-    let expression: ExpressionSyntax = parse(expression);
-    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-    builder
-        .declare_definition_input_annotations(&definition, &BTreeSet::new())
-        .unwrap();
-    builder.definition(&definition).unwrap();
-    builder
-        .declare_input_annotations(expression.syntax(), &BTreeSet::new())
-        .unwrap();
-    let value = builder.expression(&expression).unwrap().0;
-    builder.publish("result", None, value, expression.syntax());
-    builder.finish().unwrap()
-}
+use super::review_tests::selected;
 
 #[cfg(feature = "resident-artifact")]
 #[test]
@@ -310,16 +296,58 @@ fn masks_must_cover_the_selected_source_axis() {
     let mut catalog = FunctionCatalogBuilder::new();
     crate::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = catalog.build().unwrap();
-    for expression in [
-        "a[[true]]",
-        "a[[true true]]",
-        "a[[true false true]]",
-        "a[[true],:]",
-        "a[:,[true]]",
-        "a[[true],[true false]]",
+    let one = &[true][..];
+    let all = &[][..];
+    for (expression, selectors) in [
+        ("a[[true]]", &[one][..]),
+        ("a[[true true]]", &[&[true, true][..]][..]),
+        ("a[[true false true]]", &[&[true, false, true][..]][..]),
+        ("a[[true],:]", &[one, all][..]),
+        ("a[:,[true]]", &[all, one][..]),
+        ("a[[true],[true false]]", &[one, &[true, false]][..]),
     ] {
-        let compiled = selected("a := [1 2; 3 4]", expression);
-        let artifact = compiled.compile_artifact().unwrap();
+        let source = format!("a := [1 2; 3 4]\n{expression}");
+        let error = CanonicalSourceFrontend
+            .compile(&parse::<DocumentSyntax>(&source))
+            .err()
+            .expect("the checker knows both extents");
+        assert!(
+            error.message.contains("mask length differs"),
+            "{source}: {error}"
+        );
+
+        // Exercise activation independently with a malformed artifact even
+        // though the source compiler now rejects the mismatched axes.
+        let expression_node: ExpressionSyntax = parse(expression);
+        let syntax = expression_node.syntax();
+        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(syntax));
+        let matrix = |width, height| SchemaBody::Matrix {
+            element: Box::new(SchemaBody::Bool),
+            dimensions: Box::new([
+                DimensionExpr::Constant(height),
+                DimensionExpr::Constant(width),
+            ]),
+        };
+        let base = builder.constant_exact(
+            matrix(2, 2),
+            ValueDataDraft::Matrix(vec![ValueDataDraft::Bool(false); 4].into_boxed_slice()),
+        );
+        let masks = selectors
+            .iter()
+            .map(|flags| {
+                (!flags.is_empty()).then(|| {
+                    builder.constant_exact(
+                        matrix(flags.len() as u64, 1),
+                        ValueDataDraft::Matrix(
+                            flags.iter().copied().map(ValueDataDraft::Bool).collect(),
+                        ),
+                    )
+                })
+            })
+            .collect();
+        let edge = builder.select_values(base, masks, syntax).unwrap();
+        builder.publish("result", None, edge, syntax);
+        let artifact = builder.finish().unwrap().compile_artifact().unwrap();
         assert!(
             activate(
                 ReactiveInstanceId::new(0x54e, 0),

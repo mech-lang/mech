@@ -66,6 +66,21 @@ class ProgramArtifactContractTests(unittest.TestCase):
         for retired in ("compile_collected_document", "compile_document_units"):
             self.assertTrue(CHECKER.validate_document_roots(frontend, lowering + f"\nfn {retired}() {{}}"))
 
+    def test_statements_and_machine_operands_cannot_bypass_the_checked_receiver(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        bindings = (engine / "emission/bindings.rs").read_text()
+        machines = (engine / "document_fsms.rs").read_text()
+        check = CHECKER.validate_checked_statements
+        self.assertEqual(check(bindings, machines), [])
+        for use in ("graph.receive_statement(", "self.receive_statement(", "self.checked_value("):
+            with self.subTest(use=use):
+                self.assertTrue(check(bindings.replace(use, "bypass("), machines))
+        for use in ("emit(self, pattern.syntax())", "emit(builder, condition.syntax())",
+                    "emit(self, &item)", "emit(self, &value)"):
+            with self.subTest(use=use):
+                self.assertTrue(check(bindings, machines.replace(use, "bypass()")))
+        self.assertTrue(check(bindings, machines + "fn inline_document_fsm() {}"))
+
     def test_retained_graph_requires_verification_and_exact_outputs(self) -> None:
         engine = ROOT / "src/engine/src/source_semantics"
         emitter = (engine / "emission/mod.rs").read_text()

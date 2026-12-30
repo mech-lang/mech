@@ -21,17 +21,13 @@ fn parse<T: AstNode>(source: &str) -> T {
     syntax
 }
 
-fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
-    let definition: VariableDefineSyntax = parse(definition);
-    let expression: ExpressionSyntax = parse(expression);
-    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-    builder
-        .declare_definition_input_annotations(&definition, &BTreeSet::new())
-        .unwrap();
-    builder.definition(&definition).unwrap();
-    let value = builder.expression(&expression).unwrap().0;
-    builder.publish("result", None, value, expression.syntax());
-    builder.finish().unwrap()
+pub(super) fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
+    let source = format!("{definition}\nresult := {expression}");
+    CanonicalSourceFrontend
+        .compile_document(&parse::<DocumentSyntax>(&source))
+        .unwrap_or_else(|error| panic!("{source}: {error}"))
+        .retain_static_outputs(&BTreeSet::from(["result".to_owned()]))
+        .unwrap()
 }
 
 #[test]
@@ -394,7 +390,12 @@ fn field_selections_activate_heterogeneous_records_and_table_columns() {
         ),
     ] {
         let compiled = selected(definition, expression);
-        let selector = compiled.program.nodes.last().unwrap().inputs[1];
+        let mut reads = compiled.program.nodes.iter().filter(|node| {
+            node.operation()
+                .is_some_and(|op| op.canonical_name().starts_with("access/"))
+        });
+        let selector = reads.next().expect("field projection").inputs[1];
+        assert!(reads.next().is_none());
         let SourceValue::Constant(selector) = selector else {
             panic!()
         };
@@ -536,12 +537,9 @@ fn latest_review_selection_rejects_nonpositional_and_mismatched_map_keys() {
         ("a := (1,2)", "a[\"x\"]"),
         ("a := {1: true}", "a{\"x\"}"),
     ] {
-        let definition: VariableDefineSyntax = parse(definition);
-        let expression: ExpressionSyntax = parse(source);
-        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-        builder.definition(&definition).unwrap();
-        let error = builder
-            .expression(&expression)
+        let text = format!("{definition}\nresult := {source}");
+        let error = CanonicalSourceFrontend
+            .compile_document(&parse::<DocumentSyntax>(&text))
             .err()
             .unwrap_or_else(|| panic!("{source} accepted an incompatible selector"));
         assert_eq!(
@@ -864,10 +862,15 @@ fn maintained_set_relation_infers_both_operand_positions() {
     // directly without extending the frozen grammar or adding a source alias.
     for reversed in [false, true] {
         let signal: ExpressionSyntax = parse("signal");
-        let peer: ExpressionSyntax = parse("{1}");
         let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(signal.syntax()));
-        let signal_value = builder.expression(&signal).unwrap().0;
-        let peer_value = builder.expression(&peer).unwrap().0;
+        let signal_value = builder
+            .input_for_name("signal".into(), signal.syntax())
+            .unwrap();
+        let one = builder.constant(
+            BuiltinSchema::F64,
+            ValueDataDraft::F64(F64Bits::from_f64(1.0)),
+        );
+        let peer_value = builder.pack_set(vec![Some(one)], signal.syntax()).unwrap();
         let inputs = if reversed {
             vec![peer_value, signal_value]
         } else {

@@ -1328,7 +1328,10 @@ impl Frame<'_> {
     ) -> Result<Option<Vec<usize>>> {
         match (selector_extent(source), selector_extent(&mask.kind)) {
             (Some(n), Some(m)) if n != m => {
-                return Err("mask length differs from matrix extent".into());
+                return Err(CheckError::new(
+                    "source-semantics/incompatible-selection-kind",
+                    "mask length differs from matrix extent",
+                ));
             }
             (Some(_), Some(_)) => (),
             _ => self.flow.may_fail = true,
@@ -1390,7 +1393,12 @@ impl Frame<'_> {
                 (Kind::Bool | Kind::String, actual, _) if actual == key.as_ref() => {
                     (value, CheckedKey::Stored)
                 }
-                _ => return Err("incompatible map key".into()),
+                _ => {
+                    return Err(CheckError::new(
+                        "source-semantics/incompatible-selection-kind",
+                        "incompatible map key",
+                    ));
+                }
             };
             self.flow.may_fail = true;
             return Ok(Selection::Key(Box::new(key), projection));
@@ -1438,9 +1446,10 @@ impl Frame<'_> {
             if !matches!(source, Kind::Matrix(elem, shape) if !elem.affine()
                 && instruction::CheckedSelection::gather_cell(shape, element, axes))
             {
-                return Err(
-                    "gather requires integer selectors or coordinate pairs and copyable matrix elements".into(),
-                );
+                return Err(CheckError::new(
+                    "source-semantics/incompatible-selection-kind",
+                    "gather requires integer selectors or coordinate pairs and copyable matrix elements",
+                ));
             }
             let offsets = self.selector_offsets(&i, kind, len)?;
             return Ok(Selection::Indices {

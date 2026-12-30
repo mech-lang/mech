@@ -175,9 +175,7 @@ impl<'g> Emitter<'g> {
                 // once, before the control block, even for a pure step.
                 let mut scope = self.scope.clone();
                 if let Some(Operand::Selector(slot)) = scope.get_mut(name.as_str()) {
-                    slot.selected = self
-                        .builder
-                        .read_document_binding(PendingBinding::Value(slot.selected), syntax)?;
+                    slot.selected = self.builder.read_document_binding(slot.selected, syntax)?;
                 }
                 let result = self.builder.counted_application(
                     seed,
@@ -364,8 +362,7 @@ impl<'g> Emitter<'g> {
                             scope.insert(name.as_str(), Operand::Value(input, kind, None));
                         }
                         for (name, kind) in checked.bindings.iter() {
-                            let Some(PendingBinding::Value(edge)) = builder.bindings.get(name)
-                            else {
+                            let Some(edge) = builder.bindings.get(name) else {
                                 return Err(internal(
                                     anchor,
                                     format!("missing machine input {name}"),
@@ -391,16 +388,10 @@ impl<'g> Emitter<'g> {
                             let Operand::Value(selected, ..) = member else {
                                 return Err(child.error("missing machine tuple member"));
                             };
-                            child
-                                .builder
-                                .bindings
-                                .insert(name.to_owned(), PendingBinding::Value(selected));
+                            child.builder.bindings.insert(name.to_owned(), selected);
                         }
                         if let Some(name) = binding {
-                            child
-                                .builder
-                                .bindings
-                                .insert(name.to_owned(), PendingBinding::Value(edge));
+                            child.builder.bindings.insert(name.to_owned(), edge);
                         }
                         Ok(edge)
                     })?;

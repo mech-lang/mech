@@ -191,47 +191,6 @@ pub(super) struct ScalarFacts {
     complex_rational: bool,
 }
 
-/// Only a literal (possibly parenthesized or negated) is still open to
-/// peer typing. A folded constant, a suffix and an expression are fixed.
-fn open_literal(node: &SyntaxNode) -> Option<(mech_syntax::document::NumberSyntax, bool)> {
-    use mech_syntax::document::{NegateFactorSyntax, ParentheticalExpressionSyntax};
-    if let Some(literal) = LiteralSyntax::cast(node.clone()) {
-        if let Some(LiteralValueSyntax::Number(n)) = literal.value()
-            && literal.annotation().is_none()
-            && selected_integer_suffix(&n).is_ok_and(|s| s.is_none())
-        {
-            return Some((n, false));
-        }
-        return None;
-    }
-    if let Some(group) = ParentheticalExpressionSyntax::cast(node.clone()) {
-        return open_literal(group.expression()?.syntax());
-    }
-    if let Some(negate) = NegateFactorSyntax::cast(node.clone()) {
-        let (number, negative) = open_literal(negate.operand()?.syntax())?;
-        return Some((number, !negative));
-    }
-    node.children().find_map(|child| {
-        (child.range() == node.range())
-            .then(|| open_literal(&child))
-            .flatten()
-    })
-}
-
-pub(super) fn open_number(node: &SyntaxNode) -> bool {
-    open_literal(node).is_some()
-}
-
-fn literal_source(node: &SyntaxNode) -> Option<String> {
-    let (number, negative) = open_literal(node)?;
-    let source = canonical_number_source(&number).ok()?;
-    Some(if negative {
-        format!("-{source}")
-    } else {
-        source
-    })
-}
-
 pub(super) fn is_ordering(op: CanonicalOperator) -> bool {
     use CanonicalOperator::*;
     matches!(
@@ -246,34 +205,6 @@ pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
         SchemaBody::Matrix { element, .. } => representation(element),
         SchemaBody::IntegerInterval(interval) => representation(&interval.base_body()),
         _ => builtin_schema_for_body(body).filter(|b| builtin_kind(*b).is_some_and(is_numeric)),
-    }
-}
-
-/// Only a direct literal can be deferred while evaluating the other
-/// operand. Expressions, including folded values, already have an edge.
-#[derive(Clone, Copy)]
-pub(super) enum Operand<'a> {
-    Edge {
-        value: PendingValue,
-        source: Option<&'a FormulaSyntax>,
-    },
-    Literal(&'a FormulaSyntax),
-}
-
-impl Operand<'_> {
-    /// Accumulated operations and synthesized reads have no single source operand.
-    pub(super) fn derived(value: PendingValue) -> Self {
-        Self::Edge {
-            value,
-            source: None,
-        }
-    }
-
-    fn edge(self) -> Option<PendingValue> {
-        match self {
-            Self::Edge { value, .. } => Some(value),
-            Self::Literal(_) => None,
-        }
     }
 }
 
@@ -321,93 +252,6 @@ impl SemanticBuilder {
             keys.insert(i as u32, SemanticIdentity::Public(key));
         }
         Ok(keys)
-    }
-
-    /// A represented edge carries the current version's evidence. Its
-    /// initializer is never a substitute for the magnitude of a live input.
-    fn numeric_input(
-        &self,
-        edge: PendingValue,
-        operator: Option<CanonicalOperator>,
-    ) -> Result<Option<Number>, SourceSemanticError> {
-        let schema = self.schema_draft_of(edge)?;
-        // Only a scalar element defines a lane. Nested collections and
-        // structural operators continue through their catalog contracts.
-        if let SchemaBody::Matrix { element, .. } = &schema.body {
-            if let SchemaBody::IntegerInterval(interval) = element.as_ref()
-                && operator.is_some_and(is_ordering)
-            {
-                let mut kind = NumericKind::scalar(
-                    integer::repr(element).expect("a validated interval has integer storage"),
-                );
-                kind.interval = Some(mech_core::type_system::quantity::Bounds::from_interval(
-                    *interval,
-                ));
-                return Ok(Some(Number::unknown(kind)));
-            }
-            let Some(repr) = builtin_schema_for_body(element)
-                .and_then(builtin_kind)
-                .and_then(Repr::from_builtin)
-            else {
-                return Ok(None);
-            };
-            return Ok(Some(Number::unknown(NumericKind::scalar(repr))));
-        }
-        let repr = match representation(&schema.body)
-            .and_then(builtin_kind)
-            .and_then(Repr::from_builtin)
-        {
-            Some(repr) => repr,
-            None if self.numeric_facts(edge).is_some_and(|f| f.complex_rational) => Repr::Cr64,
-            None => return Ok(None),
-        };
-        let mut k = NumericKind::scalar(repr);
-        k.interval = self.integer_domain(edge);
-        if let Some(n) = self
-            .numeric_evidence(edge)
-            .and_then(|v| crate::numeric_storage::number(v).ok())
-            && n.kind().is_some_and(|kind| kind.repr == repr)
-        {
-            // A declared interval still determines the operation domain
-            // even when a constant proves the particular result.
-            let n = if k.interval.is_some() {
-                n.convert(&k, mech_core::type_system::quantity::Destination::Operand)
-                    .map_err(|e| internal(self.anchor, e))?
-            } else {
-                n
-            };
-            return Ok(Some(n));
-        }
-        Ok(Some(Number::unknown(k)))
-    }
-
-    pub(super) fn negate_operand(
-        &mut self,
-        operand: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(base) = integer::base(&self.schema_draft(operand)?.body)
-            && let Some(input) = self.numeric_input(operand, None)?
-        {
-            let result = input.negate().map_err(|message| SourceSemanticError {
-                code: if matches!(base, SchemaBody::UnsignedInteger(_)) {
-                    "source-semantics/non-negatable-kind"
-                } else {
-                    "source-semantics/integer-interval-violation"
-                },
-                anchor: SourceSemanticAnchor::for_node(syntax),
-                message,
-            })?;
-            let kind = result.kind().ok_or_else(|| {
-                internal(
-                    SourceSemanticAnchor::for_node(syntax),
-                    "missing negation result kind".into(),
-                )
-            })?;
-            let edge = self.emit_resolved_negation(operand, kind, syntax)?;
-            return self.refine_numeric_result(edge, &result, [Some(operand)], syntax);
-        }
-        self.emit_negation(operand, syntax)
     }
 
     /// Checked integer arguments retain their refinements up to the physical
@@ -474,49 +318,6 @@ impl SemanticBuilder {
         }
     }
 
-    fn numeric_pair(
-        &mut self,
-        operator: CanonicalOperator,
-        operands: [Operand<'_>; 2],
-        a: &Number,
-        b: &Number,
-        expected: Option<ExpectedSchema<'_>>,
-        syntax: &SyntaxNode,
-    ) -> Result<Option<PendingValue>, SourceSemanticError> {
-        use crate::source_semantics::CheckedOperation;
-        let receiver = literal_numeric_context(expected)
-            .and_then(builtin_kind)
-            .and_then(Repr::from_builtin)
-            .map(NumericKind::scalar);
-        let Some(decision) =
-            CheckedOperation::resolve(operator, a, b, receiver.as_ref(), self.ieee_intermediates)
-        else {
-            return Ok(None);
-        };
-        let edges = operands.map(Operand::edge);
-        let checked = decision.map_err(|error| {
-            let message = CheckedOperation::diagnostic(error, |index| {
-                let Operand::Edge {
-                    source: Some(expression),
-                    ..
-                } = operands[index]
-                else {
-                    return None;
-                };
-                node_text(expression.syntax())
-                    .ok()
-                    .map(|s| s.trim().to_owned())
-            });
-            let (code, message) = CheckedOperation::failure(operator, a, b, message);
-            SourceSemanticError {
-                code,
-                message,
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            }
-        })?;
-        self.emit_numeric_pair(&checked, edges, syntax).map(Some)
-    }
-
     /// Both source formulas and linked specializations carry the core plan.
     /// An absent edge is an immediate. Preserve the position of every live
     /// operand, including an edge with known compile-time evidence.
@@ -542,106 +343,6 @@ impl SemanticBuilder {
                 "expected a checked numeric operation".into(),
             )),
         }
-    }
-
-    pub(super) fn operand<'a>(
-        &mut self,
-        expression: &'a FormulaSyntax,
-    ) -> Result<Operand<'a>, SourceSemanticError> {
-        if open_number(expression.syntax()) {
-            Ok(Operand::Literal(expression))
-        } else {
-            self.formula(expression).map(|value| Operand::Edge {
-                value,
-                source: Some(expression),
-            })
-        }
-    }
-
-    /// Preserve source order for represented operands. Only bit operators,
-    /// structural operands and unresolved dynamic schemas need catalog selection.
-    pub(super) fn infix_operands(
-        &mut self,
-        operator: CanonicalOperator,
-        inputs: [Operand<'_>; 2],
-        expected: Option<ExpectedSchema<'_>>,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let [a, b] = inputs;
-        {
-            let input = |operand| match operand {
-                Operand::Edge { value, .. } => self.numeric_input(value, Some(operator)),
-                Operand::Literal(node) => {
-                    Ok(literal_source(node.syntax()).and_then(|s| Number::literal(&s, None).ok()))
-                }
-            };
-            if let (Some(left), Some(right)) = (input(a)?, input(b)?)
-                && let Some(result) =
-                    self.numeric_pair(operator, inputs, &left, &right, expected, syntax)?
-            {
-                return Ok(result);
-            }
-        }
-        let mut materialize = |operand, other: Operand<'_>| -> Result<_, SourceSemanticError> {
-            match operand {
-                Operand::Edge { value, .. } => Ok(value),
-                Operand::Literal(node) => {
-                    let repr = match other.edge() {
-                        Some(peer) => representation(&self.schema_draft_of(peer)?.body),
-                        None => literal_numeric_context(expected),
-                    };
-                    let hint = repr.map(builtin_schema_draft);
-                    self.formula_with_expected(node, hint.as_ref().map(ExpectedSchema::Value))
-                }
-            }
-        };
-        let left = materialize(a, b)?;
-        let right = materialize(b, a)?;
-        self.emit_catalog_operator(operator, left, right, syntax)
-    }
-
-    /// Compound updates consume the same checked pair as the infix form.
-    /// The receiver is applied separately, after the operation completes.
-    pub(super) fn place_expression(
-        &mut self,
-        current: PendingValue,
-        expression: &ExpressionSyntax,
-        target: &SchemaDraft,
-        operation: Option<CanonicalOperator>,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let Some(op) = operation else {
-            return self.store_input(expression, target, false);
-        };
-        if expression.match_arms().is_empty()
-            && let Some(ExpressionBodySyntax::Formula(rhs)) = expression.body()
-        {
-            let operand = self.operand(&rhs)?;
-            return self.infix_operands(op, [Operand::derived(current), operand], None, syntax);
-        }
-        let rhs = self.store_input(expression, target, true)?;
-        self.emit_operator(op, current, rhs, syntax)
-    }
-
-    /// A scatter receives its replacement in the selected element domain.
-    /// A plain store, including a structural expression, sees its receiver.
-    pub(super) fn store_input(
-        &mut self,
-        expression: &ExpressionSyntax,
-        target: &SchemaDraft,
-        compound: bool,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if (compound || matches!(target.body, SchemaBody::Matrix { .. }))
-            && open_number(expression.syntax())
-            && let Some(schema) = representation(&target.body)
-        {
-            let element = builtin_schema_draft(schema);
-            return Ok(self
-                .expression_with_expected(expression, Some(ExpectedSchema::Value(&element)))?
-                .0);
-        }
-        let expected = (!compound).then_some(ExpectedSchema::Value(target));
-        Ok(self.expression_with_expected(expression, expected)?.0)
     }
 
     /// The check follows the element conversion. Scalar and matrix storage
