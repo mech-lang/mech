@@ -584,14 +584,16 @@ impl Frame<'_> {
             .zip(&offsets)
             .all(|(i, offset)| i.is_none() || offset.is_some())
             && let Kind::Matrix(_, axes) = representation
-            && let (Some(items), [Size::Fixed(h), Size::Fixed(w)]) =
-                (matrix.items(), axes.as_slice())
+            && let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice()
         {
             // Matrix values use column-major offsets. A retained axis
             // iterates in source order without evaluating an index twice.
             let height = usize::try_from(*h).map_err(|_| "matrix extent overflow")?;
             let width = usize::try_from(*w).map_err(|_| "matrix extent overflow")?;
-            if height.checked_mul(width) != Some(items.len()) {
+            // A live matrix can have a fixed layout even though none
+            // of its lane values is a valid compile-time fact.
+            let len = height.checked_mul(width).ok_or("matrix extent overflow")?;
+            if matrix.items().is_some_and(|items| len != items.len()) {
                 return Err("inconsistent matrix storage".into());
             }
             let rows = offsets[0].as_ref().map_or(height, Vec::len);
@@ -615,9 +617,11 @@ impl Frame<'_> {
                 cells
                     .try_reserve_exact(count)
                     .map_err(|_| "matrix selection allocation failed")?;
-                for c in 0..columns {
-                    for r in 0..rows {
-                        cells.push(cell(r, c));
+                if count > 0 {
+                    for c in 0..columns {
+                        for r in 0..rows {
+                            cells.push(cell(r, c));
+                        }
                     }
                 }
                 positions = Some(cells);
@@ -1096,21 +1100,20 @@ impl Frame<'_> {
             *lane = if operator == "=" {
                 rhs.clone()
             } else {
-                // The symbolic step already verified the operation and
-                // receiver. A failed sample cannot prove a live store will
-                // fail. Discard the complete sample, including earlier edits.
-                let result = self
-                    .binary(lane, operator.trim_end_matches('='), rhs, Some(&lane.kind))
-                    .and_then(|value| self.convert(value, &lane.kind, Destination::Compound));
-                match result {
-                    Ok(value) => value,
-                    Err(_) if sample => {
-                        self.flow.may_fail = true;
-                        *data = Data::Unknown;
-                        return Ok(());
-                    }
-                    Err(error) => return Err(error),
+                let result =
+                    self.binary(lane, operator.trim_end_matches('='), rhs, Some(&lane.kind))?;
+                // A promoted floating result must be checked at each
+                // executing integer store. A sample from one turn cannot
+                // stand for the accumulator on a later occurrence.
+                if sample
+                    && matches!((&result.kind, &lane.kind), (Kind::Numeric(from), Kind::Numeric(to))
+                        if from.repr.is_float() && to.repr.is_integer())
+                {
+                    self.flow.may_fail = true;
+                    *data = Data::Unknown;
+                    return Ok(());
                 }
+                self.convert(result, &lane.kind, Destination::Compound)?
             };
         }
         Ok(())

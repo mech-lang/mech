@@ -3968,6 +3968,37 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn checked_matrix_edits_retain_the_seed_without_proving_subsequent_reads() {
+        let source =
+            "~a := [10i32 20i32]\na[[1 1]] += 2i32\ntotal := a[1] + a[2]\nanswer := total<f64>";
+        let module = Module::compile("sample", source, &[]).unwrap();
+        let state = module.checked();
+        let first = |v: &Value| v.items().unwrap()[0].number().unwrap().as_i64();
+        assert_eq!(first(state.initializer("a").unwrap()), Some(10));
+        assert_eq!(first(state.get("a").unwrap()), Some(14));
+        assert!(!state.get("total").unwrap().number().unwrap().is_known());
+        let Form::Define {
+            value: Expr::Cast(_, _, site),
+            ..
+        } = &module.globals[3].form
+        else {
+            panic!()
+        };
+        let cast = site.get().unwrap();
+        assert_eq!(&cast.source, state.get("total").unwrap().kind());
+        assert!(matches!(&cast.source, Kind::Numeric(n)
+            if n.repr == Repr::I32 && n.interval.is_some()));
+        assert_eq!(cast.result, Kind::Numeric(NumericKind::scalar(Repr::F64)));
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, error| error).unwrap();
+        for invalid in ["a[0]", "a[1m] = 1", "a[1.5] = 1", "a[[1 1]] += 0.5"] {
+            let source = format!("~a := [10i32 20i32]\n{invalid}");
+            assert!(Module::compile("bad", &source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
     fn paired_matrix_update_checks_the_selected_shape_and_each_occurrence() {
         let matrix = "~xs := [1.0 2.0; 3.0 4.0]";
         for (store, expected) in [

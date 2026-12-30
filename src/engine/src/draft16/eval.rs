@@ -893,14 +893,8 @@ impl<'a> Frame<'a> {
                 let live_matrix = published
                     && !path.is_empty()
                     && matches!(self.locals.bindings[name].value.kind, Kind::Matrix(..));
-                let sample = if live_matrix {
-                    let slot = self.locals.bindings.get_mut(name).unwrap();
-                    let previous = slot.observed().clone();
-                    slot.new_version();
-                    Some(previous)
-                } else {
-                    None
-                };
+                let sample =
+                    live_matrix.then(|| self.locals.bindings.get_mut(name).unwrap().begin_edit());
                 let index = (!path.is_empty())
                     .then(|| self.indexed_place(name, &path))
                     .transpose()?;

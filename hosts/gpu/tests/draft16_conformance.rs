@@ -285,6 +285,21 @@ fn structural_match_all_executors() {
 }
 
 #[test]
+fn matrix_positions_all_executors() {
+    use parity::review_composition::{check_initial_version, matrix_lanes};
+    each_numeric_executor(|name, executor, opt| {
+        matrix_lanes::coordinates(executor, opt);
+        matrix_lanes::filtered_positions(executor, opt);
+        check_initial_version(executor, opt);
+        eprintln!(
+            "matrix positions {name} optimized={} {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    });
+}
+
+#[test]
 fn interval_membership_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::interval_arguments::membership(executor, opt);
@@ -428,8 +443,6 @@ fn checked_call_boundaries() {
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
         tick_publication(executor, opt);
-        matrix_lanes::coordinates(executor, opt);
-        matrix_lanes::filtered_positions(executor, opt);
         matrix_lanes::dynamic(executor, opt);
         matrix_lanes::rectangles(executor, opt);
         matrix_lanes::rollback(executor, opt);

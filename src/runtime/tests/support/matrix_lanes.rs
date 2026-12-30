@@ -34,12 +34,16 @@ pub fn coordinates(ex: &GraphNumericBackend, opt: Optimizations) {
         ("length", "scale(x<m>) => <m> := x.\n<+ scale"),
         ("lib", "+> length/scale\n<+ scale"),
     ];
-    let body = r#"~a<[f64]:2,3> := [1 2 3; 4 5 6]
-~row<i64> := 1
+    let body = r#"first(n<i64>) => <i64> := 1i64.
+third(n<i64>) => <i64> := 3i64.
+<+ first
+<+ third
+~pick<i64 => i64> := first
+~a<[f64]:2,3> := [1 2 3; 4 5 6]
 ~> tick {
   a[2,2] += 1
+  row := pick(0i64)
   a[[(1i64,-1i64) (row,-1i64)]] += [10 20]
-  row = 3i64
 }
 a[[(1,3) (-1,2)]]"#;
     for prefix in ["", "d<m> := 1\n", "+> lib/scale\n"] {
@@ -48,6 +52,7 @@ a[[(1,3) (-1,2)]]"#;
             assert_row(rt, &[3., 5.]);
             rt.step_active_program().unwrap();
             assert_row(rt, &[33., 6.]);
+            rt.select_callback("pick", "main", "third").unwrap();
             for _ in 0..2 {
                 let error = rt.step_active_program().err().expect("third row");
                 assert!(
@@ -57,6 +62,9 @@ a[[(1,3) (-1,2)]]"#;
                 assert_row(rt, &[33., 6.]);
                 assert_eq!(rt.resident_staged_effect_count(), Some(0));
             }
+            rt.select_callback("pick", "main", "first").unwrap();
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[63., 7.]);
         });
     }
 }

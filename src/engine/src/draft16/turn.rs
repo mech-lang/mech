@@ -148,6 +148,17 @@ impl Binding {
         self.candidate.as_deref().unwrap_or(&self.value)
     }
 
+    /// An edit retains the current matrix axes. Only a complete
+    /// replacement or a new turn can reopen a dynamic declaration.
+    pub(super) fn begin_edit(&mut self) -> Value {
+        let live = Value::unknown(&self.value.kind);
+        let prior = std::mem::replace(&mut self.value, live);
+        if self.initial.is_none() {
+            self.initial = Some(Box::new(prior.clone()));
+        }
+        self.candidate.take().map_or(prior, |sample| *sample)
+    }
+
     /// Preserve the activation seed separately. A reactive reader can see
     /// different values on later turns even if it precedes the handler.
     pub(super) fn new_version(&mut self) {
