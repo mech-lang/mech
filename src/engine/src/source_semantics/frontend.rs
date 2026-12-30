@@ -71,7 +71,7 @@ pub(crate) use match_pattern::CheckedPattern;
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-pub(crate) use comprehension::{GeneratorLayout, generator_bindings};
+pub(crate) use comprehension::{GeneratorAnnotation, GeneratorLayout, generator_bindings};
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 

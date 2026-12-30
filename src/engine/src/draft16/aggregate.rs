@@ -378,7 +378,7 @@ impl crate::source_semantics::GeneratorLayout {
     pub(super) fn project(&self, item: &Value) -> Result<Option<Projection>> {
         use crate::CollectionPattern as P;
         fn visit(
-            pattern: &P<Option<Box<Kind>>, u32>,
+            pattern: &P<Option<Box<crate::source_semantics::GeneratorAnnotation>>, u32>,
             kind: &Kind,
             item: Option<&Value>,
             out: &mut Projection,
@@ -388,7 +388,7 @@ impl crate::source_semantics::GeneratorLayout {
                 (P::Bind { local, schema }, _) if *local as usize == out.fields.len() => {
                     // A payload annotation filters absent elements. Unannotated
                     // bindings and explicit option annotations keep the wrapper.
-                    let (kind, item) = match (schema.as_deref(), kind) {
+                    let (kind, item) = match (schema.as_ref().map(|a| &a.kind), kind) {
                         (Some(target), Kind::Option(inner))
                             if !matches!(target, Kind::Option(_)) && target == inner.as_ref() =>
                         {

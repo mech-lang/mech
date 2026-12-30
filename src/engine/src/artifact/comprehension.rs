@@ -948,34 +948,32 @@ fn validate_pattern(
             let SchemaBody::Enum { variants, .. } = enum_expected.body() else {
                 return None;
             };
-            let payload_schema = variants.get(*ordinal as usize)?.payload.as_ref();
-            match (payload_schema, payload) {
-                (Some(schema), Some(pattern)) => validate_pattern(
+            if let Some(pattern) = payload {
+                let schema = PatternComponent::Payload(*ordinal).body(enum_expected.body())?;
+                validate_pattern(
                     draft,
                     pattern,
                     &component_schema(&enum_expected, schema)?,
                     inputs,
                     locals,
                     unchecked,
-                )?,
-                (None, None) => {}
-                _ => return None,
+                )?;
+            } else if variants.get(*ordinal as usize)?.payload.is_some() {
+                return None;
             }
         }
         CollectionPattern::Tuple(items) => {
-            let fields = match expected.body() {
-                SchemaBody::Tuple(fields) if fields.len() == items.len() => Some(fields),
-                SchemaBody::Dynamic => None,
-                _ => return None,
-            };
+            if !matches!(expected.body(), SchemaBody::Dynamic)
+                && !matches!(expected.body(), SchemaBody::Tuple(fields) if fields.len() == items.len())
+            {
+                return None;
+            }
             for (index, item) in items.iter().enumerate() {
+                let field = PatternComponent::Field(index).body(expected.body())?;
                 validate_pattern(
                     draft,
                     item,
-                    &component_schema(
-                        expected,
-                        fields.map_or(&SchemaBody::Dynamic, |fields| &fields[index]),
-                    )?,
+                    &component_schema(expected, field)?,
                     inputs,
                     locals,
                     unchecked,
@@ -987,13 +985,12 @@ fn validate_pattern(
             rest,
             suffix,
         } => {
-            let element = match expected.body() {
-                SchemaBody::Matrix { element, .. } => element.as_ref(),
-                SchemaBody::Set { element, .. }
-                    if prefix.len() == 1 && rest.is_none() && suffix.is_empty() => element.as_ref(),
-                SchemaBody::Dynamic => expected.body(),
-                _ => return None,
-            };
+            if matches!(expected.body(), SchemaBody::Set { .. })
+                && (prefix.len() != 1 || rest.is_some() || !suffix.is_empty())
+            {
+                return None;
+            }
+            let element = PatternComponent::Element.body(expected.body())?;
             for item in prefix.iter() {
                 validate_pattern(
                     draft,
@@ -1029,6 +1026,37 @@ fn validate_pattern(
     Some(())
 }
 
+/// A structural step from a pattern subject to a child binding.
+#[cfg(any(feature = "source", feature = "resident-artifact"))]
+#[derive(Clone, Copy)]
+pub(crate) enum PatternComponent {
+    Field(usize),
+    Payload(u32),
+    Element,
+    Rest,
+}
+
+#[cfg(any(feature = "source", feature = "resident-artifact"))]
+impl PatternComponent {
+    /// Resolve the selected child before rebasing its dimension parameters.
+    /// A rest binding wraps that element in a new row.
+    pub(crate) fn body(self, parent: &mech_core::SchemaBody) -> Option<&mech_core::SchemaBody> {
+        use mech_core::SchemaBody;
+        match (self, parent) {
+            (Self::Field(i), SchemaBody::Tuple(fields)) => fields.get(i),
+            (Self::Payload(i), SchemaBody::Enum { variants, .. }) => {
+                variants.get(i as usize)?.payload.as_ref()
+            }
+            (
+                Self::Element | Self::Rest,
+                SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. },
+            ) => Some(element),
+            (Self::Element | Self::Rest | Self::Field(_), SchemaBody::Dynamic) => Some(parent),
+            _ => None,
+        }
+    }
+}
+
 impl<S, V> CollectionPattern<S, V> {
     #[cfg(any(feature = "source", feature = "resident-artifact"))]
     pub(crate) fn map<T, W>(
@@ -1049,29 +1077,67 @@ impl<S, V> CollectionPattern<S, V> {
         binding: &mut impl FnMut(u32, &S) -> Result<(u32, T), E>,
         value: &mut impl FnMut(&V) -> Result<W, E>,
     ) -> Result<CollectionPattern<T, W>, E> {
-        let mut part = |item: &Self| item.try_map(binding, value);
+        self.try_map_with(
+            &(),
+            &|_, _| Ok(()),
+            &mut |i, schema, ()| binding(i, schema),
+            value,
+        )
+    }
+
+    /// Project storage along the checked layout without parsing the pattern
+    /// again. A child can carry dimensions unavailable on the lexical kind.
+    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    pub(crate) fn try_map_with<C, T, W, E>(
+        &self,
+        parent: &C,
+        project: &impl Fn(&C, PatternComponent) -> Result<C, E>,
+        binding: &mut impl FnMut(u32, &S, &C) -> Result<(u32, T), E>,
+        value: &mut impl FnMut(&V) -> Result<W, E>,
+    ) -> Result<CollectionPattern<T, W>, E> {
+        use PatternComponent::*;
+        let mut part =
+            |item: &Self, step| item.try_map_with(&project(parent, step)?, project, binding, value);
         Ok(match self {
             Self::Wildcard => CollectionPattern::Wildcard,
             Self::Bind { local, schema } => {
-                let (local, schema) = binding(*local, schema)?;
+                let (local, schema) = binding(*local, schema, parent)?;
                 CollectionPattern::Bind { local, schema }
             }
             Self::Equal(v) => CollectionPattern::Equal(value(v)?),
             Self::Enum { ordinal, payload } => CollectionPattern::Enum {
                 ordinal: *ordinal,
-                payload: payload.as_deref().map(&mut part).transpose()?.map(Box::new),
+                payload: payload
+                    .as_deref()
+                    .map(|item| part(item, Payload(*ordinal)))
+                    .transpose()?
+                    .map(Box::new),
             },
-            Self::Tuple(items) => {
-                CollectionPattern::Tuple(items.iter().map(part).collect::<Result<_, _>>()?)
-            }
+            Self::Tuple(items) => CollectionPattern::Tuple(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, item)| part(item, Field(i)))
+                    .collect::<Result<_, _>>()?,
+            ),
             Self::Array {
                 prefix,
                 rest,
                 suffix,
             } => CollectionPattern::Array {
-                prefix: prefix.iter().map(&mut part).collect::<Result<_, _>>()?,
-                rest: rest.as_deref().map(&mut part).transpose()?.map(Box::new),
-                suffix: suffix.iter().map(part).collect::<Result<_, _>>()?,
+                prefix: prefix
+                    .iter()
+                    .map(|item| part(item, Element))
+                    .collect::<Result<_, _>>()?,
+                rest: rest
+                    .as_deref()
+                    .map(|item| part(item, Rest))
+                    .transpose()?
+                    .map(Box::new),
+                suffix: suffix
+                    .iter()
+                    .map(|item| part(item, Element))
+                    .collect::<Result<_, _>>()?,
             },
         })
     }

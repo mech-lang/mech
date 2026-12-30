@@ -1,4 +1,5 @@
 use super::*;
+use crate::artifact::PatternComponent;
 #[path = "sequence_enumerate.rs"]
 mod sequence_enumerate;
 use crate::{
@@ -139,16 +140,23 @@ pub(crate) fn generator_bindings(
         .collect())
 }
 
-/// A generator freezes lexical slots before the yield is checked. Retain
-/// semantic annotations (including units and owners) alongside each schema.
+/// Only an explicit annotation fixes the receiver's storage in advance.
+/// Inferred bindings keep the dimensions of the actual producer.
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GeneratorAnnotation {
+    pub(crate) kind: crate::draft16::Kind,
+    schema: SchemaDraft,
+}
+
+/// A generator freezes lexical slots before the yield is checked.
 /// Graph node indices only exist when the checked loop is emitted.
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GeneratorLayout {
     anchor: SourceSemanticAnchor,
     subject: crate::draft16::Kind,
-    pub(crate) slots: CollectionPattern<Option<Box<crate::draft16::Kind>>, u32>,
-    schemas: Vec<SchemaDraft>,
+    pub(crate) slots: CollectionPattern<Option<Box<GeneratorAnnotation>>, u32>,
     names: Vec<String>,
 }
 
@@ -206,15 +214,23 @@ impl GeneratorLayout {
         {
             return Err(invalid().into());
         }
-        let mut schemas = Vec::with_capacity(names.len());
+        let mut next = 0;
         let slots = layout.try_map(
             &mut |local, value| {
                 let name = pattern.names.get(local as usize).ok_or_else(invalid)?;
-                if local as usize != schemas.len() || names.get(name) != Some(value) {
+                if local != next || names.get(name) != Some(value) {
                     return Err(invalid());
                 }
-                schemas.push(builder.schema_draft_of(*value)?.into());
-                Ok((local, pattern.annotations.get(name).cloned().map(Box::new)))
+                next += 1;
+                let binding = if let Some(kind) = pattern.annotations.get(name) {
+                    Some(Box::new(GeneratorAnnotation {
+                        kind: kind.clone(),
+                        schema: builder.schema_draft_of(*value)?.into(),
+                    }))
+                } else {
+                    None
+                };
+                Ok((local, binding))
             },
             &mut |value| match value {
                 PendingValue::Node(index) if (*index as usize) < names.len() => Ok(*index),
@@ -226,7 +242,6 @@ impl GeneratorLayout {
             subject: subject.clone(),
             names: pattern.names.clone(),
             slots,
-            schemas,
         })
     }
 
@@ -238,6 +253,28 @@ impl GeneratorLayout {
         self.anchor == SourceSemanticAnchor::for_node(pattern.syntax.syntax())
             && self.subject == *subject
             && self.names == pattern.names
+    }
+}
+
+/// Specializations may replace abstract dimensions with concrete widths.
+/// Preserve the actual component schema including its parameter origins.
+fn pattern_component(
+    expected: &SchemaDraft,
+    step: PatternComponent,
+    node: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    if let (PatternComponent::Payload(_), SchemaBody::Option(body)) = (step, &expected.body) {
+        let subject = canonical_component_schema_draft(expected, body, node)?;
+        return pattern_component(&subject, step, node);
+    }
+    let child = step
+        .body(&expected.body)
+        .ok_or_else(|| unsupported(node, "pattern does not match its source schema"))?;
+    let schema = canonical_component_schema_draft(expected, child, node)?;
+    if matches!(step, PatternComponent::Rest) {
+        dynamic_row_schema(&schema, node)
+    } else {
+        Ok(schema)
     }
 }
 
@@ -1513,10 +1550,13 @@ impl SemanticBuilder {
         let node = pattern.syntax();
         let base = self.nodes.len() as u32;
         let mut names = BTreeMap::new();
-        let pattern = layout.slots.try_map(
-            &mut |local, annotation| {
+        let element = self.generator_element(source, node)?;
+        let pattern = layout.slots.try_map_with(
+            &element,
+            &|parent, step| pattern_component(parent, step, node),
+            &mut |local, annotation, actual| {
                 let name = &layout.names[local as usize];
-                let schema = &layout.schemas[local as usize];
+                let schema = annotation.as_ref().map_or(actual, |a| &a.schema);
                 let index = self.collection_binding(
                     schema.clone(),
                     annotation.is_none(),
@@ -2148,18 +2188,17 @@ impl SemanticBuilder {
                     )?
                 }
                 PatternValueSyntax::Array(array) => {
-                    let element = match &expected.body {
-                        SchemaBody::Matrix { element, .. } => {
-                            canonical_component_schema_draft(expected, element, pattern.syntax())?
-                        }
-                        SchemaBody::Dynamic => expected.clone(),
-                        _ => {
-                            return Err(unsupported(
-                                pattern.syntax(),
-                                "array pattern requires a matrix element",
-                            ));
-                        }
-                    };
+                    if !matches!(
+                        expected.body,
+                        SchemaBody::Matrix { .. } | SchemaBody::Dynamic
+                    ) {
+                        return Err(unsupported(
+                            pattern.syntax(),
+                            "array pattern requires a matrix element",
+                        ));
+                    }
+                    let element =
+                        pattern_component(expected, PatternComponent::Element, pattern.syntax())?;
                     let rest_schema = dynamic_row_schema(&element, array.syntax())?;
                     array_pattern(&array, unsupported, |pattern, rest| {
                         let schema = if rest { &rest_schema } else { &element };
@@ -2347,29 +2386,21 @@ impl SemanticBuilder {
         start: usize,
         scope: &mut PatternScope<'_>,
     ) -> Result<SourcePattern, SourceSemanticError> {
-        let fields = match &expected.body {
-            SchemaBody::Tuple(fields) if fields.len() == items.len() => Some(fields),
-            SchemaBody::Dynamic => None,
-            _ => {
-                return Err(unsupported(
-                    syntax,
-                    "tuple pattern does not match the element schema",
-                ));
-            }
-        };
+        if !matches!(&expected.body, SchemaBody::Dynamic)
+            && !matches!(&expected.body, SchemaBody::Tuple(fields) if fields.len() == items.len())
+        {
+            return Err(unsupported(
+                syntax,
+                "tuple pattern does not match the element schema",
+            ));
+        }
         Ok(CollectionPattern::Tuple(
             items
                 .iter()
                 .enumerate()
                 .map(|(index, item)| {
-                    let schema = match fields {
-                        None => builtin_schema_draft(BuiltinSchema::Dynamic),
-                        Some(fields) => canonical_component_schema_draft(
-                            expected,
-                            &fields[index],
-                            item.syntax(),
-                        )?,
-                    };
+                    let schema =
+                        pattern_component(expected, PatternComponent::Field(index), item.syntax())?;
                     self.collection_pattern_in(item, &schema, start, scope)
                 })
                 .collect::<Result<Box<[_]>, _>>()?,
@@ -3601,6 +3632,50 @@ fn mixed_qualifiers_guard_local_definitions_and_dependent_sources() {
         "ids := [1u64 2u64]\nanswer := [x | i <- ids, i > 0u64, x := i + 3u64, x > 4u64, y := x + 1u64, y < 7u64]\nanswer",
         Matrix(Box::new([U64(5)])),
     );
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn inferred_generator_fields_keep_the_actual_row_width() {
+    use crate::draft16::{GeneratorPattern, Kind, Size};
+
+    fn binder(node: SyntaxNode) -> Option<PatternSyntax> {
+        PatternSyntax::cast(node.clone()).or_else(|| node.children().find_map(binder))
+    }
+    let doc = mech_syntax::draft16::parse_document("[x | (x,*) <- sample]").unwrap();
+    let pattern = binder(doc.syntax().clone()).unwrap();
+    let node = pattern.syntax();
+    let kind =
+        crate::draft16::payload_kind(&builtin_schema_draft(BuiltinSchema::U64).body, &[]).unwrap();
+    let row = |width| Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), width]);
+    let pair = |width| Kind::Tuple(vec![row(width), Kind::Bool]);
+    let retained = GeneratorPattern {
+        syntax: pattern.clone(),
+        names: vec!["x".to_owned()],
+        annotations: BTreeMap::new(),
+        root: None,
+    };
+    let layout = GeneratorLayout::resolve(None, &retained, &pair(Size::Any)).unwrap();
+    for width in [2, 4] {
+        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(node));
+        let item = SemanticBuilder::checked_frame_schema(&pair(Size::Fixed(width)), node).unwrap();
+        let expected =
+            SemanticBuilder::checked_frame_schema(&row(Size::Fixed(width)), node).unwrap();
+        let schema = dynamic_row_schema(&item, node).unwrap();
+        let source = builder.constant_draft(schema, ValueDataDraft::Matrix(Box::new([])));
+        let fields = builder
+            .resolved_generator(source, &pattern, &layout, 0, &mut Vec::new())
+            .unwrap();
+        assert_eq!(
+            builder.schema_draft_of(fields["x"]).unwrap().as_ref(),
+            &expected
+        );
+    }
 }
 
 #[cfg(all(
