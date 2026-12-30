@@ -4,28 +4,27 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `3d3114badf` · December 30, 2026
+**Tested compiler** · `3a04c4f3fa` · December 30, 2026
 
-**Now** · A current GPS fix can be combined with a previous fix. A held
-fix alone fails. Aborting after transfer and a staged write preserved the
-old state. A new attempt with the same uncommitted sample delivered once.
-The [measurements](#current-and-historical-gps-contributions) include the
-work counts for 48 runs.
+**Now** · The replay fixed 21 more standalone failures and added one
+passing verifier case. A joint activation checks the linked GPS and IMU observations
+independently. A stale or missing member leaves the old result in place.
+The [measurements](#joint-observations-and-the-standalone-replay) show
+the versions, retry and numeric work.
 
-**Next** · Finish the standalone expression and definition switch. Resolve
-the 52 failing cases without losing earlier passes. Bind both observations
-on one joint event and verify that either observation alone fails a
-two-producer freshness requirement.
+**Next** · Resolve the 31 standalone failures and repeat the whole replay
+before switching the public entry points. Test guarded consumers, multiple
+handlers sharing observations, and suspension followed by resume.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
 | Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
 | Standalone Boolean suite | 50 of 50 | 50 of 50 | Keep all 50 passing |
-| Other standalone suites | 52 failures | 52 failures | Zero failures and no missing cases |
-| Standalone switch | 52 failures in 1,539 tests | 52 failures in 1,541 tests | Pass every case before changing public entry points |
+| Other standalone suites | 52 failures | 31 failures | Zero failures and no missing cases |
+| Standalone switch | 52 failures in 1,541 tests | 31 failures in 1,542 tests | Pass every case before changing public entry points |
 | Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
-| Temporal coeffects | 14 partial and 8 unverified | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
+| Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
 | Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
 
@@ -35,7 +34,7 @@ all 22 temporal cases.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#current-and-historical-gps-contributions) ·
+[Current evidence](#joint-observations-and-the-standalone-replay) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -8228,6 +8227,112 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Joint observations and the standalone replay
+
+**December 30, 2026.** [Compiler 3a04c4f3fa](https://github.com/mech-lang/mech/commit/3a04c4f3fa0f4d7b002e731ae52249ffd2693425)
+includes [lexical inference and collection fixes](https://github.com/mech-lang/mech/commit/c03c9b28aecef50cf4ccbe464e9da6df8af873cc).
+The public entry points still use their established routes. PR #1030 remains
+a draft and the downstream array recheck is outstanding.
+
+##### What changed
+
+The checker follows dependencies through a match arm, definition,
+generator and filter. A row containing a tick-driven number and a literal
+keeps its known length. Selecting the literal from a tuple keeps the known
+value. Selecting the changing field retains the tick dependency. A yield
+with no guaranteed iteration cannot prove a current contribution.
+`temporal_lexical_dependencies_survive_arms_and_comprehensions` and
+`temporal_arm_data_and_loop_cardinality_control_freshness` exercise these
+distinctions on the document route.
+
+The [joint program](../../../src/engine/tests/fixtures/temporal/15-joint-observations.mec)
+previously failed with `unknown temporal producer gps`. On the new compiler,
+the provider associates `main/both` with two separate producer identities.
+The checked call to `fuse` needs a contribution from each one. The result
+stores a single `f64`. The assignment to `total` follows the `both` handler.
+An `:on(gps)` destination fails. Replacing the sum by either input or a
+literal fails the compound argument contract.
+
+The old single-observation field has been removed. The same verified handler
+contract now retains each required producer and its exact port. The graph
+emitter looks up those checked observations after binding the inputs.
+The resident coordinator checks versions against the scheduler's activation
+roots. Removing one input requirement leaves both triggers intact. An
+IMU-only turn still cannot use a held GPS reading as current.
+
+Graph revision 21 carries the required activation. The decoded pairs
+were `main/gps → main/both` and `main/imu → main/both`. Removing one
+association failed decode. A provider that still attested the individual
+events but lacked the joint declaration failed linking. Direct observations
+still use graph revision 20. No module interface revision changed here.
+
+##### Attempts and work counts
+
+The [version trace](../draft16-temporal-coeffects.md#a-joint-observation-in-t08-and-t21)
+matched across 24 combinations of route, optimization and backend. After
+versions (1, 9) published 12, the pairs (2, 9), (1, 10) and (2, absent)
+each failed and preserved 12. Retrying with (2, 10) published 13.
+
+The Apple M3 run with Metal required passed all 24 focused tests. For each
+backend the source, artifact and decoded bytecode agreed with optimizations
+off and on. Each row covers 12 joint samples across those six combinations
+with and without requirements. Counts are per successful turn.
+
+| Backend | Host lanes | Dispatched lanes | Kernels | Readbacks | Ordinary checks | Qualified checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Interpreter | 1 | 0 | 0 | 0 | 0 | 2 |
+| Resident | 0 | 1 | 1 | 0 | 0 | 2 |
+| Native | 0 | 1 | 1 | 0 | 0 | 2 |
+| GPU | 0 | 1 | 1 | 1 | 0 | 2 |
+
+The 48 corresponding direct GPS measurements still matched the
+[previous counts](#current-and-historical-gps-contributions). These probes
+count operations and live version checks. They do not measure elapsed time,
+total guard cost or a performance improvement.
+
+##### Merge checks
+
+The resident engine passed 1,858 tests and the native engine passed 2,248.
+Each ignored one test. Both kept all 188 fixes and all 1,372 earlier passes.
+The separate legacy fixture passed. All 503 core tests and the core
+`no_std` check passed. All 433 tests in the recovery profile passed,
+including the pairwise orbit and matrix EKF controls. The 11 hosted
+failures in the table are the last complete [native comparison](https://github.com/mech-lang/mech/issues/1055).
+
+Run `python3 -B scripts/draft16_merge_progress.py --status` to check the
+source revision. For the resident recovery run use the following command
+from the repository root.
+
+```sh
+cargo test --offline --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute,resident-recovery \
+  --test draft16_graph --no-fail-fast
+```
+
+Run the hardware comparison with Metal available. Requiring the GPU
+prevents a missing device from being credited as successful placement.
+
+```sh
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib \
+  --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery \
+  --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 temporal_
+```
+
+The isolated switch replay passed 1,511 of 1,542 tests. Of the previous 1,541 cases,
+21 more passed. One new joint-event verifier case also passed. All 50 Boolean tests passed. No previous success failed or went
+missing. The 31 failures include open input and slice handling, patterns,
+nested annotations and diagnostics. A later experiment with additional
+pattern changes overflowed the stack during the depth test and omitted
+cases. That experiment is excluded from the draft and the reported totals.
+The retirement check still found `typed_aggregates.rs`, `typed_calls.rs`
+and `typed_scalar.rs`.
+
+Keep all 22 temporal cases open. The joint example isolates two scalar
+readings. Full GPS/IMU, EKF and array N-body comparisons remain open.
+Guarded consumers, suspension, optimized code inspection, the combined
+candidate and the downstream recheck still require production evidence.
 
 #### Current and historical GPS contributions
 

@@ -380,6 +380,15 @@ both arrived. Event spelling, similar handler bodies, elapsed time and equal
 payload bits supply no proof. A GPS sample stored only on tick can have
 the change bound `:on(tick)`.
 
+For example, the [two-observation program](../../src/engine/tests/fixtures/temporal/15-joint-observations.mec)
+uses `~> both`. Its provider declares that the activation can supply GPS
+through `@feed/row` and IMU through `@feed/accel`. The sum uses both readings.
+It satisfies `{:fresh(gps), :fresh(imu)}` when the current attempt supplies
+both. Substituting either operand alone drops the other contribution.
+The retained sum can change on `both`. The observation names do not change
+that writer into two separate handlers. Qualifying the sum cannot change
+which inputs schedule the handler.
+
 Check live evidence after authorization and before the first protected
 entry or transfer. Reuse a dominating check only for the same producer,
 version and attempt. Commit, abort, suspension and invalidation expire

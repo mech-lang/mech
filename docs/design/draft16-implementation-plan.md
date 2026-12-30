@@ -18,10 +18,17 @@ type-system candidate and another check after the array layer lands.
 **Revised Proposal A** · The [language rules](type-system-draft16.md#temporal-requirements-in-kirbies)
 and [integration addendum](draft16-temporal-coeffects.md) allow conjunctions
 and allow historical data alongside a required current contribution.
-Update T01, T02, T09, T14 and T18 in place and keep all T01–T22 open
-until the rebuilt production evidence exists. Require explicit producer
+T01, T02, T09, T14 and T18 retain their original locators. Keep all T01–T22
+open until the rebuilt production evidence exists. Require explicit producer
 and activation contracts for simultaneous observations. Track callback
 selection during compilation, activation and subsequent turns.
+
+Follow the [compiler merge tracker](measurements/draft16-platform.md#compiler-merge-tracker)
+for previous and current failures. The [joint activation](draft16-temporal-coeffects.md#a-joint-observation-in-t08-and-t21)
+checks both versions against one admitted batch. Next, exercise separate
+and simultaneous handlers together, including a conditional consumer
+that does not run on every turn. Test invalidation on suspension and resume
+alongside the existing abort and retry checks.
 
 Finish the common checked expression and call implementation before
 adding any temporal lowering that would need to be repeated. Exercise

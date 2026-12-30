@@ -61,6 +61,32 @@ successive versions, the expected differences are 10, 4 and 0 metres.
 The corrected outputs are 11, 5 and 1 metres. A replay of an already
 committed version cannot establish a new observation.
 
+## A joint observation in T08 and T21
+
+The [joint example](../../src/engine/tests/fixtures/temporal/15-joint-observations.mec)
+uses one handler and two inputs to isolate the contract from the full
+[GPS/IMU example](../../examples/draft16/gps-imu.mec). For the provider
+`sensor://flight/events`, the linked declarations for `main/both` associate
+`row` with `main/gps` and `accel` with `main/imu`. Registration supplies
+identities. A successful read also requires permission and a current
+version from that producer. The provider must attest the same mapping
+when the compiled program is loaded.
+
+| Versions supplied to one attempt | Required outcome | Published sum |
+| --- | --- | --- |
+| GPS 1, IMU 9 | Accept 10 + 2 | 12 |
+| GPS 2, IMU 9 | Refuse the repeated IMU version | 12 |
+| GPS 1, IMU 10 | Refuse the repeated GPS version | 12 |
+| GPS 2 only | Refuse the missing IMU contribution | 12 |
+| GPS 2, IMU 10 | Accept 11 + 2 on retry | 13 |
+
+The current host interface uses nonzero, increasing version numbers per
+committed producer. The numbers on different producers need no common
+clock. Direct obligations retain graph revision 20. Revision 21 carries
+a required activation in addition to each producer. This numbering is
+independent of module interface revisions. An older reader must reject
+a graph if it cannot enforce its obligations.
+
 ## Exit criteria
 
 Record exact compiler revisions, diagnostics and spans, traces, removed
