@@ -8179,16 +8179,124 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**188 of 188 original failures recovered (100%).** On `d67ee550d9`,
-production and the isolated trial both passed the same 1,613 engine
-tests. The final checks on `dddc347ba8` repeated that result and added
-57 passing tests outside the original suites. No previously passing
-test was lost. The trial has no missing or ignored cases.
+**All 188 previously failing tests now pass on the production document path.** At
+[`c962064746`](https://github.com/mech-lang/mech/commit/c9620647466737375d5a3380295a99a40aa61c8b),
+the same checked projection handles ordinary and interactive roots with
+the actual catalog, host inputs, selected exports and retained result
+boundary. All 1,372 original passes held. The original denominator is
+1,560. Additional tests do not increase the recovery percentage.
 
-Only the trial redirects the [four document entry points](https://github.com/mech-lang/mech/blob/d67ee550d95d5cd7a5e710a97faf27bdd6862e2c/src/engine/src/source_semantics/document_lowering.rs#L873-L943) to the
-[checked document projection](https://github.com/mech-lang/mech/blob/d67ee550d95d5cd7a5e710a97faf27bdd6862e2c/src/engine/src/source_semantics/document_lowering.rs#L247-L314). Production continues to use separate paths for ordinary
-and linked documents. [#1034](https://github.com/mech-lang/mech/issues/1034) stays open. The
-trial patch is kept outside the production tree.
+[The public API](https://github.com/mech-lang/mech/blob/c9620647466737375d5a3380295a99a40aa61c8b/src/engine/src/source_semantics/frontend.rs#L1359-L1384)
+has one operation for these roots. Choose options per document.
+
+```rust
+let plain = frontend.compile(&doc)?;
+let session = frontend.with_catalog(catalog).interactive().compile(&doc)?;
+```
+
+[`DocumentCompiler`](https://github.com/mech-lang/mech/blob/c9620647466737375d5a3380295a99a40aa61c8b/src/engine/src/source_semantics/frontend.rs#L1062-L1177)
+accepts either schema bodies or full drafts through `inputs`. Use
+`reads` and `writes` for resolved requests, `bindings` for external
+definitions and selected outputs, `modules` for resolved source roots
+and `retain_at` for the result before a console edit. The runtime
+resolver and EKF compiler use the shorter calls. Previous signatures
+remain as compatibility delegates. [The compatibility test](https://github.com/mech-lang/mech/blob/c9620647466737375d5a3380295a99a40aa61c8b/src/engine/tests/canonical_source_semantics.rs#L10031)
+compares compiled programs and source locations. It also verifies that
+one call cannot change the next.
+
+#### Production checks for [#1034](https://github.com/mech-lang/mech/issues/1034)
+
+| Local check at `c962064746` | Result |
+| --- | --- |
+| Minimal semantic compiler | 44 passed |
+| Engine with resident artifacts | 1,803 passed, one fixture test ignored |
+| Engine with native artifacts | 2,193 passed, one fixture test ignored and then passed with the fixture directory supplied |
+| Runtime and document callers | 1,799 passed, one manual profiler ignored |
+| Standard library and GPU callers | 50 standard library and 16 GPU tests passed |
+| Architecture and progress scripts | Both contract checks passed, 87 unit tests passed |
+| [Native backend](https://github.com/mech-lang/mech/issues/1055) | 63 passed, 11 failed, two ignored. All 76 outcomes and the 11 failure locations and messages match the previous run. |
+
+The engine profiles overlap. Both include all 1,670 earlier engine passes.
+The runtime comparison matches all 1,800 prior outcomes by suite and test
+name, including the ignored profiler. Hosted CI remains deferred.
+
+The first attempt to route all documents through the checker exposed
+43 runtime failures. The checker lost an import diagnostic, changed
+the shape of a declared input and dropped a saved integer’s range. The final run checks that a failed
+turn leaves state unchanged and a later valid update succeeds in source
+and decoded programs. It also checks the original source positions and
+the exact host request on both direct and callback writes.
+
+Eight existing standard library cases failed at `d74f8cae27`. The
+checker lacked the argument type for an empty criterion list, a sort
+direction and a comparison with a sequence length. It also lost
+collection operations, a singleton pattern and the type or argument
+labels of a fold callback. The tests now cover named arguments, an
+empty sequence, Unicode graphemes, map versions and set results with
+different sizes. [One additional check](https://github.com/mech-lang/mech/blob/c9620647466737375d5a3380295a99a40aa61c8b/src/engine/src/draft16/verify.rs#L3022-L3050)
+changes the checked item type and requires rejection before emission.
+
+The deleted `document_lowering` helpers were `compile_document`,
+`compile_document_with_catalog`, `compile_interactive_document_with_catalog`,
+`compile_document_with_catalog_and_input_schemas`,
+`compile_document_with_catalog_and_resources`, `compile_document_with_options`
+and `compile_document_with_capture_options`. The frontend's private
+`compile_document_resource_projection` and
+`compile_document_with_planning_projection` also went away.
+`DocumentCompiler::compile` configures `compile_document_projection`
+and preserves publication and resource checks. The old standalone
+functions lowered syntax directly. A rejected call now stops before
+the builder emits a graph. The host still decides which requests to grant.
+
+| Revision | Production +/− | Tests +/− | Change and surviving owner |
+| --- | ---: | ---: | --- |
+| `435f848a55` | 69/43 | 62/0 | A resolved source root could still select a catalog operation. `source_module_owns` and `admit_catalog_call` now enforce the same precedence for calls and receiver selection. |
+| `75d8787ef2` | 42/246 | 0/0 | The `source` profile now enables `semantic-compiler`. Removed redundant conditional compilation at the checking and emission sites. |
+| `5b47f09f1a` | 0/0 | 55/63 | Moved test gates to the shared profile so direct users run the same checks. |
+| `120aef8942` | 0/0 | 92/0 | Twelve grammar fingerprints were already stale at `8c5777126b`. Compared the earlier artifacts, checked typed witnesses and required encode/decode equality before changing the fingerprints. |
+| `0d8617050a` | 3/7 | 23/2 | Three native unit tests failed before the cutover. `Selector::for_each_index` now uses the existing `access_index` diagnostic. Updated two tests to distinguish invalid zero from index seven past six and lazy validation from an actual query. |
+| `4940d174cc` | 721/405 | 267/0 | Removed seven root helpers in `document_lowering` and the private resource and planning projections. `compile_document_projection` now checks each standalone request before graph emission. |
+| `d74f8cae27` | 278/215 | 70/2 | Replaced the nine direct combinations with `DocumentCompiler::compile` and migrated the production callers above. Compatibility methods only configure the request. |
+| `c962064746` | 508/59 | 29/0 | Use catalog argument kinds and the shared match join. Checked calls reuse `enumerate_value`, `ordered_fold` and `emit_addressed_update` during graph emission. |
+
+The per-commit figures classify test gates as tests and exclude the engine
+README and the grammar table. `git diff --numstat 8c5777126b c962064746`
+reports 2,093 additions and 914 deletions over 83 files including those
+two documents. The private #1030 and #1031 rehearsals both encountered
+one import reorder in `frontend.rs` around the removed feature guard.
+Keeping both unconditional imports from the tested revision gave the
+same tree with a staged three-way patch and a separate merge-tree check.
+The live parent branches still conflict in five files. The array branch
+conflicts in `hosts/gpu/examples/polybench_qualification.rs`.
+
+To repeat the checks from the code revision, include the tracked
+`hosts/gpu/tests/fixtures/native` files. The GPU tests use a local
+machine with the required hardware. The original comparison also
+requires the saved `75945b6f4c` baseline log.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+export CARGO_BUILD_JOBS=3 MECH_REQUIRE_GPU=1
+cargo test --offline --locked -p mech-engine --no-default-features --features semantic-compiler --test canonical_executable_semantics --test canonical_source_profile --test canonical_source_review --test program --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --tests --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,native-artifact,mech-core/full --tests --no-fail-fast
+MECH_MATRIX_BLOCK_LEGACY_VERIFY="$PWD/src/engine/tests/fixtures/comprehension-legacy-v1" \
+  cargo test --offline --locked -p mech-engine --features full_compiler,serde,native-artifact,mech-core/full --test matrix_block_legacy_fixtures -- --ignored
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract --test config_profile
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test underscore_addressing --test string_generators --test canonical_artifact_f64 --test sequence_sort --test canonical_publication --no-fail-fast -- --test-threads=1
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test canonical_hosted_artifact -- --test-threads=1 --nocapture
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 -B -m unittest scripts.tests.test_draft16_merge_progress
+```
+
+#### Earlier isolated trial
+
+At `dddc347ba8` the production and patched checkouts passed the same
+1,670 engine tests. The trial redirected four entry points with empty
+grants and publication sets. The following measurements describe that
+experiment. The current production checks above need no trial patch.
 
 | Trial checkpoint | Passed | Failed | Recovered | New failures | Missing or ignored |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -8247,16 +8355,16 @@ line. All 20 recovered since `eb19121a32` have unchanged bodies.
 
 #### What 100% establishes
 
-The trial covers a catalog, input schemas and interactive mode at four
-entry points whose callers supply empty sets of external definitions,
-published bindings and resolved modules. They pass no explicit write
-grants. The next comparison needs real planning inputs, retained result
-boundaries, import resolution and provider contracts. It must preserve
-source ranges, effect order, failed-turn rollback and decoded execution.
-The existing [language ledger](draft16-platform.csv) credits 282 of 283
-groups. C-0603 remains partial. The [release checklist](https://github.com/mech-lang/mech/issues/1032)
-has 19 of 38 required items closed. Review, resolution of stack conflicts
-and verification after landing on `integration/v0.4` remain separate work.
+The percentage measures recovery of the original failures. The current
+production run also covers resolved ports, explicit publication, saved
+results and module selection. The [language ledger](draft16-platform.csv)
+still credits 282 of 283 groups. C-0603 remains partial. The retirement
+audit still finds `typed_calls.rs`, `typed_aggregates.rs` and
+`typed_scalar.rs`. The original seven files at `7e6bf7f6fa` totalled
+4,754 lines. Remaining work includes moving the emission decisions into
+the shared expression, collection and activation code, testing the
+remaining native cases, reviewing the stack and verifying the landed
+tree on `integration/v0.4`. See the [release checklist](https://github.com/mech-lang/mech/issues/1032).
 
 #### Document inputs, collections and recursive calls
 
