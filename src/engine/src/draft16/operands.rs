@@ -584,7 +584,19 @@ impl Module {
             site.get_or_init(|| Box::new(kind));
             return Ok(Expr::Literal(literal, site));
         }
-        if let Some((digits, suffix)) = number_parts(&lit)? {
+        // A representation suffix can coexist with its own interval.
+        // Validate both before removing the suffix from the magnitude.
+        let parts = if let Some(digits) = self.types.suffixed_interval(&lit)? {
+            Some((
+                digits,
+                Some(kirby(
+                    lit.annotation().ok_or_else(|| unsupported(n))?.syntax(),
+                )?),
+            ))
+        } else {
+            number_parts(&lit)?
+        };
+        if let Some((digits, suffix)) = parts {
             let mut value = self.resolve_number(digits, suffix)?;
             if let Expr::Number(_, Some(kind), schema) = &mut value
                 && let Some(annotation) = lit.annotation()

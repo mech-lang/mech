@@ -4726,6 +4726,33 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn an_integer_suffix_must_agree_with_the_declared_interval() {
+        for text in ["2u8<u8:1..4>", "2u8⟨u8:1..4⟩"] {
+            let source = format!("answer := {text}\nanswer");
+            let module = Module::compile("app", &source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Number(_, _, Some(interval)),
+                ..
+            } = &module.globals[0].form
+            else {
+                panic!("missing exact interval")
+            };
+            assert!(matches!(
+                **interval,
+                mech_core::IntegerInterval::Unsigned {
+                    lower: 1,
+                    upper: 4,
+                    upper_inclusive: false,
+                    ..
+                }
+            ));
+        }
+        for text in ["2u16<u8:1..4>", "4u8<u8:1..4>", "256u8<u8:1..4>"] {
+            assert!(Module::compile("app", text, &[]).is_err(), "{text}");
+        }
+    }
+
+    #[test]
     fn literal_interval_keeps_the_exact_public_endpoint() {
         let m = Module::compile("app", "answer := 9⟨u8:1..10⟩\nanswer", &[]).unwrap();
         let Form::Define {

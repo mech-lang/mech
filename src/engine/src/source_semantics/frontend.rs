@@ -4594,6 +4594,30 @@ impl DocumentTypes {
     }
 
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub(crate) fn suffixed_interval(
+        &self,
+        literal: &LiteralSyntax,
+    ) -> Result<Option<String>, SourceSemanticError> {
+        let (Some(annotation), Some(LiteralValueSyntax::Number(number))) =
+            (literal.annotation(), literal.value())
+        else {
+            return Ok(None);
+        };
+        if selected_integer_suffix(&number)?.is_none() {
+            return Ok(None);
+        }
+        let Some(interval) = self
+            .literal_interval(&annotation, false)
+            .or_else(|| self.literal_interval(&annotation, true))
+        else {
+            return Ok(None);
+        };
+        let source = canonical_number_source(&number)?;
+        interval_literal_data(interval, &number, &source)?;
+        Ok(Some(source))
+    }
+
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn literal_interval(
         &self,
         annotation: &KindAnnotationSyntax,
@@ -7466,38 +7490,7 @@ impl SemanticBuilder {
         let Some(interval) = interval else {
             return Ok(None);
         };
-        let builtin = builtin_schema_for_body(&interval.base_body())
-            .expect("integer interval has a builtin base");
-        let suffix = selected_integer_suffix(number)?;
-        let (decoded, data) = decode_number(
-            &source,
-            if suffix.is_some() {
-                None
-            } else {
-                Some(builtin)
-            },
-            suffix,
-        )
-        .ok_or_else(|| SourceSemanticError {
-            code: "source-semantics/invalid-interval-literal",
-            message: "integer literal cannot be represented by the interval's base kind".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(number.syntax()),
-        })?;
-        if decoded != builtin {
-            return Err(SourceSemanticError {
-                code: "source-semantics/incompatible-literal-kind",
-                message: "explicit integer suffix does not match the interval's base kind"
-                    .to_owned(),
-                anchor: SourceSemanticAnchor::for_node(number.syntax()),
-            });
-        }
-        if !integer_interval_contains_draft(interval, &data) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/integer-interval-violation",
-                message: "integer literal is outside its annotated interval".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(number.syntax()),
-            });
-        }
+        let data = interval_literal_data(interval, number, &source)?;
         let data = if matches!(expected.body, SchemaBody::Option(_)) {
             ValueDataDraft::Option(OptionDraft {
                 present: true,
@@ -12367,6 +12360,45 @@ fn require_literal_schema(
         message: "literal value does not satisfy its kind annotation".to_owned(),
         anchor: SourceSemanticAnchor::for_node(syntax),
     })
+}
+
+fn interval_literal_data(
+    interval: IntegerInterval,
+    number: &mech_syntax::document::NumberSyntax,
+    source: &str,
+) -> Result<ValueDataDraft, SourceSemanticError> {
+    let builtin = builtin_schema_for_body(&interval.base_body())
+        .expect("integer interval has a builtin base");
+    let suffix = selected_integer_suffix(number)?;
+    let (decoded, data) = decode_number(
+        source,
+        if suffix.is_some() {
+            None
+        } else {
+            Some(builtin)
+        },
+        suffix,
+    )
+    .ok_or_else(|| SourceSemanticError {
+        code: "source-semantics/invalid-interval-literal",
+        message: "integer literal cannot be represented by the interval's base kind".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(number.syntax()),
+    })?;
+    if decoded != builtin {
+        return Err(SourceSemanticError {
+            code: "source-semantics/incompatible-literal-kind",
+            message: "explicit integer suffix does not match the interval's base kind".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(number.syntax()),
+        });
+    }
+    if !integer_interval_contains_draft(interval, &data) {
+        return Err(SourceSemanticError {
+            code: "source-semantics/integer-interval-violation",
+            message: "integer literal is outside its annotated interval".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(number.syntax()),
+        });
+    }
+    Ok(data)
 }
 
 fn selected_integer_suffix(
