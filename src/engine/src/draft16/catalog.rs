@@ -388,8 +388,11 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
                 .iter()
                 .map(|axis| match axis {
                     DimensionExpr::Constant(n) => Ok(Size::Fixed(*n)),
-                    DimensionExpr::Parameter(_) => Ok(Size::Any),
-                    _ => Err("unresolved catalog axis expression"),
+                    DimensionExpr::Hole => Err("unresolved catalog axis expression"),
+                    // ResolvedType normalizes constant expressions. Retain
+                    // the full live expression in the resolved port used
+                    // for emission, including sums of independent widths.
+                    _ => Ok(Size::Any),
                 })
                 .collect::<std::result::Result<_, _>>()?;
             Ok(Kind::Matrix(Box::new(platform_kind(element)?), axes))
@@ -451,30 +454,36 @@ impl Module {
         order.evaluate_first(args.len(), layout.first);
         let arguments = order.bind(args.iter().enumerate().collect::<Vec<_>>());
         let args = arguments.as_slice();
-        // A selection count cannot exceed the input extent, regardless of
-        // lane representation. Validate this witness before numeric promotion
-        // can mask the invalid size. The scheme still selects every port.
+        // A closed selection refines both result axes. Keep the solver's
+        // live dimensions if either witness must come from the executing
+        // node. A known invalid count still fails before lane promotion.
         let combination_axes = if name == "combinatorics/n-choose-k"
-            && let [(_, source), (_, count)] = args
+            && let [(_, source), (position, count)] = args
             && let Kind::Matrix(_, axes) = &source.kind
+            && let Some(selection) = count.number()
+            && selection.is_known()
+            && closed(*position)
         {
-            let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                return Err("combinations need a statically witnessed input extent".into());
-            };
-            let n = h
-                .checked_mul(*w)
-                .and_then(|n| usize::try_from(n).ok())
-                .ok_or("input extent overflow")?;
-            let k = count
-                .number()
-                .and_then(Number::as_u64)
+            let k = selection
+                .as_u64()
                 .and_then(|k| usize::try_from(k).ok())
-                .filter(|k| *k > 0 && *k <= n)
-                .ok_or("expected a fixed positive selection no larger than the input")?;
-            let width = crate::combinations::checked_combination_count(n, k)
-                .filter(|w| w.checked_mul(k).is_some())
-                .ok_or("combination extent overflow")?;
-            Some(vec![Size::Fixed(k as u64), Size::Fixed(width as u64)])
+                .filter(|k| *k > 0)
+                .ok_or("expected a positive integer selection")?;
+            if let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() {
+                let n = h
+                    .checked_mul(*w)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("input extent overflow")?;
+                if k > n {
+                    return Err("expected a positive selection no larger than the input".into());
+                }
+                let width = crate::combinations::checked_combination_count(n, k)
+                    .filter(|w| w.checked_mul(k).is_some())
+                    .ok_or("combination extent overflow")?;
+                Some(vec![Size::Fixed(k as u64), Size::Fixed(width as u64)])
+            } else {
+                None
+            }
         } else {
             None
         };

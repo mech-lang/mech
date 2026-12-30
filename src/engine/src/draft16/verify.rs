@@ -2504,6 +2504,34 @@ mod tests {
     }
 
     #[test]
+    fn combination_result_axes_follow_live_counts_and_input_extents() {
+        for (input, count) in [
+            ("[x | x <- 1..=4]", "2u64"),
+            ("[1 2 3 4]", "(true ? | true => 2 | false => 1)"),
+        ] {
+            let source = format!(
+                "+> combinatorics\nxs := {input}\nk := {count}\nresult := combinatorics/n-choose-k(xs, k)"
+            );
+            let module = Module::compile("app", &source, &[]).unwrap();
+            let result = module.globals.last().unwrap().checked.get().unwrap();
+            assert!(
+                matches!(&result.kind, Kind::Matrix(_, axes) if axes.as_slice() == [Size::Any, Size::Any]),
+                "{source}: {:?}",
+                result.kind
+            );
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, msg| msg).unwrap();
+        }
+        for count in ["0", "1.5", "-1"] {
+            let source = format!(
+                "+> combinatorics\nxs := [x | x <- 1..=4]\nresult := combinatorics/n-choose-k(xs, {count})"
+            );
+            assert!(Module::compile("app", &source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
     fn catalog_length_keeps_the_open_matrix_conversion_for_unranked_inputs() {
         for length in ["ids_length", "sequence/length(ids)"] {
             let source =
