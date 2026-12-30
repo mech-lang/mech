@@ -2,6 +2,16 @@
 #[cfg(feature = "no_std")]
 use alloc::string::String;
 
+/// The provider sees the resource name from its base URI, even when
+/// a source document accesses the resource through a local alias.
+pub fn provider_context_name(base_uri: &str) -> &str {
+    base_uri
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(base_uri)
+}
+
 pub fn validate_path(path: &str, pattern: bool) -> Result<(), String> {
     let mut segments = path.split('/').peekable();
     while let Some(segment) = segments.next() {

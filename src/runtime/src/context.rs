@@ -161,7 +161,7 @@ impl RuntimeContextBinding {
                 }
                 (
                     RuntimeContextBase::ResourceUri(uri.clone()),
-                    canonical_context_name_from_base_uri(uri),
+                    mech_core::type_system::context_path::provider_context_name(uri).to_owned(),
                 )
             }
             SourceContextBase::Context(name) => {
@@ -238,15 +238,6 @@ impl RuntimeContextBinding {
             scope,
         })
     }
-}
-
-fn canonical_context_name_from_base_uri(base_uri: &str) -> String {
-    base_uri
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or(base_uri)
-        .to_owned()
 }
 
 fn runtime_context_capability_from_source(

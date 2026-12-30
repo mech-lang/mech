@@ -476,7 +476,14 @@ impl ProviderAccess {
             return Err("provider operation differs from its checked protocol".into());
         }
         check_protocol(&self.provider, self.protocol)?;
-        let source = (self.provider.as_str(), alias.trim_start_matches('@'));
+        let name = if matches!(self.protocol, ProviderAction::Send | ProviderAction::Assign)
+            && self.provider.contains("://")
+        {
+            mech_core::type_system::context_path::provider_context_name(&self.provider)
+        } else {
+            alias.trim_start_matches('@')
+        };
+        let source = (self.provider.as_str(), name);
         let (base, name) = match self.protocol {
             ProviderAction::Send => cli_output(&self.provider).unwrap_or(source),
             _ => source,

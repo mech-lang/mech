@@ -281,14 +281,19 @@ fn plan_source_live_read_only_plans_without_binding_or_driver_effects() {
 #[cfg(feature = "semantic-compiler")]
 #[test]
 fn provider_transaction_contract_reaches_the_source_program_artifact() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_transaction_contract(prefix);
+    }
+}
+
+#[cfg(feature = "semantic-compiler")]
+fn check_transaction_contract(prefix: &str) {
     let (mut compiler, counters) = compiler_with_write_counters();
 
     let bytecode = compiler
-        .compile_source(
-            r#"@out := counting://sink{:write(sent)}
-@out/sent <- 2.0
-"#,
-        )
+        .compile_source(&format!(
+            "{prefix}@out := counting://sink{{:write(sent)}}\n@out/sent <- 2.0\n"
+        ))
         .map(|product| product.into_parts().1)
         .unwrap();
     let parsed = ParsedProgram::from_bytes(&bytecode).unwrap();
