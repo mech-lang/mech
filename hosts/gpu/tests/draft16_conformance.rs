@@ -261,6 +261,18 @@ fn explicit_measurements_all_executors() {
 }
 
 #[test]
+fn interval_membership_all_executors() {
+    each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::interval_arguments::membership(executor, opt);
+        eprintln!(
+            "interval membership {name} optimized={} {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    });
+}
+
+#[test]
 fn dependent_intervals_all_executors() {
     use parity::review_composition::interval_arguments as intervals;
     each_numeric_executor(|_, executor, opt| {
