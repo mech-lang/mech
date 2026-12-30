@@ -557,6 +557,89 @@ fn compound_kind_evidence_retains_each_resolved_schema() {
 }
 
 #[test]
+fn executable_witnesses_preserve_typed_results_and_effects() {
+    let rules = certification_contracts();
+    let compile = |rule: &str| {
+        let source = rules[rule].semantic_source.as_deref().unwrap();
+        let graph = if rule == "variable-define" {
+            CanonicalSourceFrontend.compile_definition(&variable_definition(source))
+        } else {
+            CanonicalSourceFrontend.compile_expression(&expression(source))
+        }
+        .unwrap();
+        let output = &graph.program().outputs[0];
+        let schema = graph.schemas().get(output.schema).unwrap().body().clone();
+        (graph, schema)
+    };
+    const ONE: DimensionExpr = DimensionExpr::Constant(1);
+    let byte = SchemaBody::UnsignedInteger(IntegerWidth::W8);
+    let float = SchemaBody::FloatingPoint(FloatWidth::W64);
+    for rule in [
+        "field",
+        "header-field",
+        "table",
+        "regular-table",
+        "inline-table",
+    ] {
+        let (graph, schema) = compile(rule);
+        assert!(
+            matches!(schema, SchemaBody::Table {columns, rows}
+            if columns.len() == 1 && columns[0].name == "a" && columns[0].schema == byte
+                && rows == CardinalitySpec::Exact(ONE)),
+            "{rule}"
+        );
+        assert_eq!(graph.source_map().nodes[0].role, "table");
+    }
+    for rule in ["kind-scalar", "kind-with-option"] {
+        let (graph, schema) = compile(rule);
+        assert!(matches!(schema, SchemaBody::Option(inner) if *inner == byte));
+        assert_eq!(graph.program().inputs[0].name, "x");
+        assert!(matches!(
+            graph.program().outputs[0].source,
+            SourceValue::Input(0)
+        ));
+    }
+    let (graph, schema) = compile("variable-define");
+    assert_eq!(schema, byte);
+    assert!(matches!(
+        graph.program().outputs[0].source,
+        SourceValue::State(0)
+    ));
+    assert_eq!(graph.program().states.len(), 1);
+    assert_eq!(graph.source_map().nodes[0].operation, "core/assign");
+    let (graph, schema) = compile("application-expression");
+    assert_eq!(schema, float);
+    let iteration = &graph.source_map().nodes[0];
+    assert_eq!(iteration.operation, "iteration");
+    assert_eq!(iteration.detail.as_deref(), Some("2"));
+    let (graph, schema) = compile("l4");
+    assert!(matches!(schema, SchemaBody::Matrix { element, dimensions }
+        if *element == float && dimensions.as_ref() == [ONE, ONE]));
+    let operations = graph
+        .source_map()
+        .nodes
+        .iter()
+        .map(|node| node.operation.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        operations,
+        [
+            "matrix/horzcat",
+            "matrix/horzcat",
+            "matrix/matmul",
+            "core/require-finite"
+        ]
+    );
+    assert!(
+        matches!(compile("map").1, SchemaBody::Map { key, value, cardinality }
+        if *key == float && *value == SchemaBody::UnsignedInteger(IntegerWidth::W64)
+            && cardinality == CardinalitySpec::Exact(ONE))
+    );
+    assert!(matches!(compile("tuple-struct").1, SchemaBody::Tuple(items)
+        if matches!(items.as_ref(), [SchemaBody::Atom(_), item] if item == &float)));
+}
+
+#[test]
 fn every_semantic_rule_meets_its_required_witness_outcome() {
     let contracts = certification_contracts();
     let certified = CANONICAL_SEMANTIC_RULES
@@ -680,6 +763,15 @@ fn every_semantic_rule_meets_its_required_witness_outcome() {
                 continue;
             }
         };
+        let bytes = encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes)
+            .unwrap_or_else(|error| panic!("{}: {error:?}", rule.grammar_name));
+        assert_eq!(
+            encode_program_artifact_bytecode_v1(&decoded).unwrap(),
+            bytes,
+            "{}",
+            rule.grammar_name
+        );
         let actual = semantic_snapshot_hash(&compiled, &artifact);
         let expected = contract
             .semantic_snapshot_hash
