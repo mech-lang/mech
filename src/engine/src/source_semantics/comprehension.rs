@@ -105,6 +105,18 @@ struct PatternScope<'a> {
 }
 
 impl PatternScope<'_> {
+    fn mismatch(&self, syntax: &SyntaxNode, message: &str) -> SourceSemanticError {
+        if self.samples.is_some() {
+            SourceSemanticError {
+                code: "source-semantics/incompatible-match-pattern",
+                message: message.to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }
+        } else {
+            unsupported(syntax, message)
+        }
+    }
+
     fn annotation(
         &self,
         builder: &SemanticBuilder,
@@ -2150,9 +2162,9 @@ impl SemanticBuilder {
                 if !is_dynamic_schema_draft(expected) {
                     self.conform_dynamic_to_schema(value, expected, syntax)?;
                     if self.schema_draft_of(value)? != *expected {
-                        return Err(unsupported(
+                        return Err(scope.mismatch(
                             syntax,
-                            "computed pattern differs from the collection element kind",
+                            "pattern literal does not have the expected kind",
                         ));
                     }
                 }
@@ -2189,9 +2201,9 @@ impl SemanticBuilder {
         if !matches!(&expected.body, SchemaBody::Dynamic)
             && !matches!(&expected.body, SchemaBody::Tuple(fields) if fields.len() == items.len())
         {
-            return Err(unsupported(
+            return Err(scope.mismatch(
                 syntax,
-                "tuple pattern does not match the element schema",
+                "tuple pattern does not match the expected fields",
             ));
         }
         Ok(CollectionPattern::Tuple(

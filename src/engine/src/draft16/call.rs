@@ -676,10 +676,19 @@ impl Frame<'_> {
                 *self.locals.bindings.get_mut(name).unwrap().signal = fields[i].clone();
             }
             if let Some(guard) = &arm.guard {
-                let operand = self.expr(guard, Some(&Kind::Bool), Destination::Operand)?;
+                let source = arm
+                    .guard_source
+                    .as_ref()
+                    .ok_or("missing guard occurrence")?;
+                let operand = self
+                    .expr(guard, Some(&Kind::Bool), Destination::Operand)
+                    .map_err(|error| error.occurrence(source))?;
                 let test = self
                     .finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)
-                    .map_err(|e| e.receiver("source-semantics/non-boolean-operator-kind"))?;
+                    .map_err(|e| {
+                        e.receiver("source-semantics/non-boolean-operator-kind")
+                            .occurrence(source)
+                    })?;
                 if self.selecting {
                     match test.boolean() {
                         Some(true) => {}

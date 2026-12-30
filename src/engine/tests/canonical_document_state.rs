@@ -6159,3 +6159,44 @@ fn activation_trigger_refuses_incomplete_or_untyped_patterns() {
     )
     .unwrap();
 }
+
+#[test]
+fn activation_trigger_diagnostics_retain_operand_and_pattern_offsets() {
+    // A document can supply the same ports directly without provider setup.
+    let b = include_str!("fixtures/activation/b-variants.mec");
+    let b = format!(
+        "a := first-source<u64>\nb := second-source<bool>\n\n{}",
+        b.split_once("\n\n").unwrap().1
+    );
+    let d = include_str!("fixtures/activation/d-guard.mec");
+    let d = format!(
+        "a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\nlimit := bound<u64>\n\n{}",
+        d.split_once("\n\n").unwrap().1
+    );
+    let mut mismatches = Vec::new();
+    for (source, expected) in [
+        (b.replace(":a(n)", ":other(n)"), "other"),
+        (
+            b.replace(":both((n, true))", ":both((n, true, *))"),
+            "(n, true, *)",
+        ),
+        (b.replace(":both((n, true))", ":both((n, 3u64))"), "3u64"),
+        (d.replace("~> a,", "~> absent,"), "absent"),
+        (d.replace("z > limit", "limit"), "limit"),
+    ] {
+        let failure = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("invalid trigger accepted");
+        let range = failure.anchor.range;
+        let point = &source[range.start.0 as usize..range.end.0 as usize];
+        eprintln!(
+            "activation refusal {} at {:?} {:?} {}",
+            failure.code, range, point, failure
+        );
+        if point.trim() != expected {
+            mismatches.push((expected, point.to_owned()));
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}

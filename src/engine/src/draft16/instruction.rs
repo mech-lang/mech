@@ -191,7 +191,7 @@ pub(crate) enum ArmPattern {
     Structural(Site<crate::source_semantics::CheckedPattern>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Arm {
     pub bare_integer: bool,
     pub pattern: ArmPattern,
@@ -200,7 +200,20 @@ pub(crate) struct Arm {
     pub parameters: Site<Vec<(usize, String)>>,
     pub capture: Option<String>,
     pub guard: Option<Expr>,
+    pub guard_source: Option<mech_syntax::document::SyntaxNode>,
     pub value: Expr,
+}
+
+impl PartialEq for Arm {
+    fn eq(&self, other: &Self) -> bool {
+        // The guard's source anchor, like Site::source, is per occurrence.
+        self.bare_integer == other.bare_integer
+            && self.pattern == other.pattern
+            && self.parameters == other.parameters
+            && self.capture == other.capture
+            && self.guard == other.guard
+            && self.value == other.value
+    }
 }
 
 impl Arm {
@@ -1828,6 +1841,7 @@ impl Module {
             capture: None,
             pattern,
             guard: operand(&arm.guard)?,
+            guard_source: arm.guard.clone(),
             value: self.resolve_operand(&arm.value)?,
         })
     }
