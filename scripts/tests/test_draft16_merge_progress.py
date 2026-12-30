@@ -1,7 +1,11 @@
 """Guard the compiler cutover denominator against missing or filtered tests."""
 
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
+from scripts import draft16_merge_progress as tracker
 from scripts.draft16_merge_progress import compare, read_run
 
 
@@ -14,6 +18,40 @@ def log(name, result):
 
 
 class MergeProgress(unittest.TestCase):
+    def test_published_checkpoint_has_a_tested_revision_and_an_exit(self):
+        report = (tracker.ROOT / tracker.REPORT).read_text(encoding="utf-8")
+        revision, section = tracker.checkpoint(report)
+        self.assertIn(revision, section)
+        self.assertIn("**Next**", section)
+        self.assertNotIn("<!--", section)
+        self.assertIn("Previous | Current | Finish line", section)
+        for invalid in [report * 2, report.replace(revision, "unknown"),
+                        report.replace("**Next**", ""), report.replace("Finish line", "")]:
+            with self.subTest(), self.assertRaises(ValueError):
+                tracker.checkpoint(invalid)
+
+    @patch.object(tracker.subprocess, "check_output")
+    @patch.object(tracker.subprocess, "run")
+    def test_checkpoint_distinguishes_changed_sources_and_missing_history(self, diff, added):
+        revision = "deafbeef00"
+        for code, files, expected in [(0, b"", "match"), (1, b"", "changes"),
+                                      (0, b"src/new.rs", "changes"), (128, b"", "Unable")]:
+            diff.return_value.returncode = code
+            added.return_value = files
+            with self.subTest(code=code, files=files):
+                self.assertIn(expected, tracker.source_status(revision))
+        diff.side_effect = FileNotFoundError()
+        self.assertIn("Unable", tracker.source_status(revision))
+
+    def test_status_is_separate_from_a_complete_test_run(self):
+        command = [sys.executable, "-B", str(tracker.ROOT / "scripts/draft16_merge_progress.py")]
+        completed = subprocess.run(command + ["--status"], capture_output=True, text=True, check=True)
+        self.assertIn("Finish line", completed.stdout)
+        self.assertIn("Next", completed.stdout)
+        for args in [["--status", "old", "new"], ["--status", "--json"], ["old"]]:
+            with self.subTest(args=args):
+                self.assertEqual(subprocess.run(command + args, capture_output=True).returncode, 2)
+
     def test_added_tests_cannot_erase_old_failures(self):
         baseline = read_run(log("a", "FAILED") + log("b", "FAILED") + log("c", "ok"))
         current = read_run(log("a", "ignored") + log("c", "FAILED") + log("d", "ok"))

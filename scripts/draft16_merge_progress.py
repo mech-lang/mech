@@ -1,4 +1,4 @@
-"""Compare complete Cargo test logs for the Draft 16 compiler cutover."""
+"""Show the latest compiler checkpoint or measure original regression recovery."""
 
 import argparse
 from collections import Counter
@@ -6,6 +6,10 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = Path("docs/design/measurements/draft16-platform.md")
 
 # Sorted suite, test name and result at 75945b6f4c, with direct roots redirected.
 BASELINE = "f5c33996a97ff504e6df05eeb8e49080b1c7766e975a3d19ce3f082b53f37e9a"
@@ -51,12 +55,63 @@ def compare(before, after):
     }
 
 
+def checkpoint(report):
+    """Use the published milestone table as the single checkpoint record."""
+    start = "## Compiler merge tracker\n"
+    end = "<!-- end compiler merge tracker -->"
+    if report.count("\n" + start) != 1 or report.count(end) != 1:
+        raise ValueError("expected one compiler merge tracker")
+    body, marker, _ = report.split("\n" + start, 1)[1].partition(end)
+    if not marker:
+        raise ValueError("missing compiler tracker end marker")
+    revision = re.search(r"^\*\*Tested compiler\*\* · `([0-9a-f]{10,40})`", body, re.M)
+    header = "| Milestone | Previous | Current | Finish line |"
+    if not revision or "**Next**" not in body or header not in body:
+        raise ValueError("the compiler tracker needs a tested revision, next step and milestones")
+    return revision[1], body.strip()
+
+
+def source_status(revision):
+    """Compare the checkout to the tested code, including untracked source files."""
+    paths = ["src", "hosts", "tests", "Cargo.toml", "Cargo.lock", "build.rs",
+             ".cargo", "vendor", "include", "proptest-regressions", "rust-toolchain.toml"]
+    try:
+        tracked = subprocess.run(
+            ["git", "diff", "--quiet", revision, "--", *paths], cwd=ROOT, stderr=subprocess.PIPE
+        )
+        if tracked.returncode not in (0, 1):
+            return "Unable to compare this checkout with the tested revision."
+        added = subprocess.check_output(
+            ["git", "ls-files", "--others", "--exclude-standard", "--", *paths],
+            cwd=ROOT, stderr=subprocess.PIPE,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "Unable to compare this checkout with the tested revision."
+    if tracked.returncode or added:
+        return "Source changes since " + revision + ". Results below describe the last tested revision."
+    return "Compiler sources match " + revision + "."
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", type=Path)
-    parser.add_argument("current", type=Path)
+    parser.add_argument("baseline", nargs="?", type=Path)
+    parser.add_argument("current", nargs="?", type=Path)
+    parser.add_argument("--status", action="store_true",
+                        help="show milestones, next test and source changes since the checkpoint")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    if args.status:
+        if args.baseline or args.current or args.json:
+            parser.error("--status reads the published checkpoint without logs or --json")
+        try:
+            revision, body = checkpoint((ROOT / REPORT).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(source_status(revision), end="\n\n")
+        print(body.replace("**", "").replace("`", ""))
+        return
+    if not args.baseline or not args.current:
+        parser.error("provide --status or both baseline and current logs")
     try:
         before = read_run(args.baseline.read_text())
         data = "".join(f"{k} {v}\n" for k, v in sorted(before.items()))
@@ -69,7 +124,7 @@ def main():
         print(json.dumps(result, indent=2))
         return
     n, total = len(result["recovered"]), result["original"]
-    print(f"Compiler merge · {n}/{total} original failures fixed ({n/total:.1%})")
+    print(f"Regression recovery · {n}/{total} original failures fixed ({n/total:.1%})")
     print(f"{result['passed']} passed · {result['failed']} failed · "
           f"{len(result['new_failures'])} new failures · {len(result['missing'])} missing · "
           f"{len(result['ignored'])} ignored")

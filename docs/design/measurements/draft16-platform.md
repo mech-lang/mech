@@ -1,5 +1,52 @@
 # Draft 16 on the Platform compiler
 
+## Compiler merge tracker
+
+**Goal** · Land one verified compiler on `integration/v0.4`. The pull request is still a draft.
+
+**Tested compiler** · `d21ca28d39` · December 30, 2026
+
+**Now** · Finish the switch to one checker for standalone expressions and documents.
+The latest changes fixed 19 standalone cases and added six engine tests per profile.
+
+**Next** · Run all 40 Boolean tests on the normal stack in the standalone experiment.
+Start with `long_blocks_keep_local_slots_outside_the_artifact_schedule` and
+`nested_control_depth_is_bounded_before_artifact_mapping_and_wire_allocation`.
+Once the suite finishes, count its failures alongside the other suites.
+
+| Milestone | Previous | Current | Finish line |
+| --- | --- | --- | --- |
+| Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
+| Standalone Boolean suite | Stack overflow | Stack overflow | All 40 finish on the normal stack |
+| Other standalone suites | 82 failures | 63 failures | Zero failures with all previous tests accounted for |
+| Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
+| Language requirements | 282 of 283 | 282 of 283 | Close C-0603 with verified conversions, sizes, ownership and access |
+| Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
+| Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
+
+**Then** · Resolve the remaining standalone failures before switching the public APIs.
+Finish the shared expression, call and activation code. Recheck the backend and the
+integrated tree. Regression recovery measures one milestone. Each row has its own
+finish line.
+
+<!-- end compiler merge tracker -->
+
+[Current evidence](#table-joins-live-ranges-and-retained-values) ·
+[Checkpoint history](#compiler-checkpoint-history) ·
+[Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
+[Native failures](https://github.com/mech-lang/mech/issues/1055) ·
+[Draft PR](https://github.com/mech-lang/mech/pull/1030)
+
+Run `python3 -B scripts/draft16_merge_progress.py --status` to read this
+checkpoint and check the source revision. At each checkpoint, move the last
+measured result to **Previous**, update **Current**, name the next test or
+decision and link the evidence. Keep aborted suites visible until they finish.
+[The trial breakdown](#isolated-standalone-compiler-experiment) separates the
+63 failures from the aborted Boolean suite. A larger-stack diagnostic
+found 18 Boolean failures. The production suite passes on the normal stack.
+
+## Measurement scope
+
 [PR #1030](https://github.com/mech-lang/mech/pull/1030) is a draft. The
 [tracker](https://github.com/mech-lang/mech/issues/1032) and
 [case ledger](draft16-platform.csv) separate reproducible outcomes from open
@@ -8177,7 +8224,113 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_source_semantics`, the engine library and
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
-### Compiler merge tracker
+### Compiler checkpoint history
+
+**188 of 188 original failures recovered on the production document path.**
+At [`d21ca28d39`](https://github.com/mech-lang/mech/commit/d21ca28d3915d0a91dec932b901d4dd1c5a281f7),
+both full engine profiles kept all 1,372 original passes. The 100%
+figure covers those 188 failures. The ledger still credits 282 of 283
+groups. C-0603 remains partial under [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+#### Table joins, live ranges and retained values
+
+A document with an annotated record field feeding a joined column now
+returns 6, 7 and 8 across three turns, both before and after decoding.
+The six join operators agree with the named operations on row order,
+missing values and duplicate keys. A drawn table carrying a filtered
+matrix retains its 1×2 shape as the selected values change from 3 and 4
+to 13 and 14.
+
+The document checker previously lacked the table operator and drawn
+header paths. [`table_parts`](https://github.com/mech-lang/mech/blob/d21ca28d3915d0a91dec932b901d4dd1c5a281f7/src/engine/src/source_semantics/frontend.rs#L2832)
+now supplies the same names, annotations and cells to both entry points.
+An omitted type takes one field kind from the destination or first cell.
+An explicit `<*>` carries each cell's kind separately. The initial attempt
+to rebuild inferred columns from the destination lost the producer's
+axes during graph construction. [`store_table`](https://github.com/mech-lang/mech/blob/d21ca28d3915d0a91dec932b901d4dd1c5a281f7/src/engine/src/source_semantics/typed_aggregates.rs#L925)
+now keeps the producer's dimensions on inferred fields. Changing a
+declared name or kind, removing an inferred field or leaving it unresolved
+[fails verification at the table](https://github.com/mech-lang/mech/blob/d21ca28d3915d0a91dec932b901d4dd1c5a281f7/src/engine/src/draft16/verify.rs#L3972)
+before the graph is published.
+
+In a range such as `a..3`, [`Frame::range`](https://github.com/mech-lang/mech/blob/d21ca28d3915d0a91dec932b901d4dd1c5a281f7/src/engine/src/draft16/aggregate.rs#L2620)
+reserves the host slot at the first use of `a`. It checks the concrete
+endpoints once and infers the input representation from those peers.
+A repeated name shares its slot. Two unknown endpoints without a typed
+peer and an explicitly dynamic endpoint both fail during checking.
+
+The separate tuple and matrix recursions in `typed_scalar.rs` and
+`typed_aggregates.rs` for `checked_frame_schema` and `checked_payload_schema` now use
+[one schema builder](https://github.com/mech-lang/mech/blob/d21ca28d3915d0a91dec932b901d4dd1c5a281f7/src/engine/src/source_semantics/function_argument_shape.rs#L111).
+A call can introduce local dimensions. A stored payload with an
+unresolved named dimension still fails at its source. Records and
+row tables share `SemanticBuilder::named_schema`. The graph builder
+uses `declare_checked_state` in place of `Inliner::retained_value`.
+Integer boundaries check the initial value and later writes, and
+`numeric_boundaries::storage_key` supplies the semantic identity for
+inputs, captures, storage and publication. This removes the dependencies
+of context and document input handling on the aggregate emitter.
+
+| Commit | Production +/− | Tests +/− | Scope |
+| --- | ---: | ---: | --- |
+| [`74499f839b`](https://github.com/mech-lang/mech/commit/74499f839b7344725e5dcce8a485ddfbc8039362) | 338/189 | 139/4 | Check joins, field declarations, table evidence and live range endpoints. |
+| [`d21ca28d39`](https://github.com/mech-lang/mech/commit/d21ca28d3915d0a91dec932b901d4dd1c5a281f7) | 372/385 | 26/0 | Share schemas, state initialization and semantic identity. |
+
+`git diff --numstat c11fcd8657 d21ca28d39` reports 853 additions and
+556 deletions across 19 files. The table counts each commit separately.
+The seven pinned `typed_*.rs` files total 4,754 lines at `7e6bf7f6fa`.
+The three surviving files total 5,629 lines, down from 5,939 at
+`c11fcd8657`. Their remaining expression, call, collection and activation
+decisions still require integration.
+
+#### Isolated standalone compiler experiment
+
+The standalone definition `distance<m_f64> := 1` failed with
+`source-semantics/missing-typed-child` during graph construction.
+Routing standalone expressions and definitions through the document
+checker preserved the quantity, but also exposed differences in
+diagnostics, call arguments, lexical bindings and stack use. The table
+and range changes brought failures from 82 to 63 across the suites that
+completed, with 19 previous failures fixed and no new failures in those
+suites. The separate Boolean suite overflowed its stack in both trials.
+The routing change stays out of this revision. Both standalone entry
+points retain their existing implementation.
+
+| Standalone trial suite | Earlier failures | Remaining |
+| --- | ---: | ---: |
+| `canonical_source_review` | 28 | 26 |
+| `canonical_source_semantics` | 19 | 18 |
+| `src/lib` | 6 | 6 |
+| `canonical_source_completion` | 7 | 5 |
+| `canonical_source_structures` | 9 | 4 |
+| `canonical_executable_semantics` | 5 | 3 |
+| `canonical_string_selection` | 1 | 1 |
+| `canonical_source_collections` | 7 | 0 |
+
+The experiment covered 1,479 tests in the completed suites before the
+change and 1,482 afterward. The table omits the empty profile suite.
+The following checks used the production entry points.
+
+| Local check at `d21ca28d39` | Result |
+| --- | --- |
+| Minimal semantic compiler | 44 passed |
+| Resident engine | 1,823 passed, one legacy fixture ignored |
+| Native engine | 2,213 passed, one legacy fixture ignored and verified separately |
+| Runtime and document callers | 1,799 passed, one manual profiler ignored |
+| Standard library and GPU callers | 50 standard library and 16 GPU tests passed |
+| Architecture and progress scripts | Both contracts and 89 unit tests passed |
+| [Native backend](https://github.com/mech-lang/mech/issues/1055) | 63 passed, 11 failed and two ignored. The previous failure locations and messages match. |
+
+Each full engine profile adds six passes. These profiles overlap.
+Comparing suite and test names against `c11fcd8657` found no changed
+or missing outcomes in either engine profile or the runtime run.
+The [local commands](#local-compiler-checks) apply to the code revision
+above. Both saved integration trees accepted the compiler patch in a
+temporary index and matched independent merge-tree comparisons. The
+original parent and array conflicts still require integration and
+testing on the resulting tree. Hosted CI remains deferred.
+
+#### Previous checkpoint at `3361d15ae8`
 
 **188 of 188 failures recovered on the production document path.** At
 [`3361d15ae8`](https://github.com/mech-lang/mech/commit/3361d15ae895d8cbe69cbaeb2a3dfd3b1bc7d3a7),
