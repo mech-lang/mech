@@ -9476,3 +9476,29 @@ fn checked_declarations_prepare_only_in_an_interactive_root() {
         }
     }
 }
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_exports_preserve_diagnostic_order_and_resolver_scope() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            "n := 3\n<+ omitted\n",
+            "n := 3\n<+ n\n<+ n\n",
+            "+> @out := cli/stdout\n<+ omitted\n",
+            "n := 3\nvalid! := 1\n",
+        ] {
+            let ordinary = api.compile_document(&document(source)).err().unwrap();
+            let checked = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(checked.code, ordinary.code, "{source}");
+            assert_eq!(checked.anchor, ordinary.anchor, "{source}");
+        }
+        let meta = "+> ./dep.mec\n@alias := @env\n";
+        let graph = project_document(&api, &format!("{meta}n := 3\n<+ n\n"), opt).unwrap();
+        assert!(graph.program().requirements.is_empty());
+        assert_eq!(graph.document_exports()[0].name, "n");
+        assert!(project_document(&api, &format!("{meta}n := @alias/home\n"), opt).is_err());
+        assert!(api.check_module(&document("@alias := @env\n"), "lib", &[], None).is_err());
+    }
+}

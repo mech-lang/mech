@@ -955,6 +955,30 @@ pub struct SourceSemanticError {
 }
 
 impl SourceSemanticError {
+    pub(crate) fn empty_document(anchor: SourceSemanticAnchor) -> Self {
+        Self {
+            code: "source-semantics/empty-document",
+            message: "canonical document contains no executable source unit".to_owned(),
+            anchor,
+        }
+    }
+
+    pub(crate) fn unknown_export(name: &str, site: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/unknown-export",
+            message: format!("document exports undefined binding {name}"),
+            anchor: SourceSemanticAnchor::for_node(site),
+        }
+    }
+
+    pub(crate) fn non_boolean_invariant(site: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/non-boolean-invariant",
+            message: "an invariant expression must resolve to bool".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(site),
+        }
+    }
+
     pub(crate) fn unsupported_kind(
         anchor: SourceSemanticAnchor,
         message: impl Into<String>,

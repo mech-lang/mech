@@ -1050,13 +1050,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         "ordered root has no executable source unit".into(),
                     ));
                 }
-                // A constraint guards a candidate. It cannot supply a
-                // document result. Effectful programs still publish the
-                // empty activation tuple when there is no data edge.
-                None if module.handlers.is_empty()
-                    && module.globals.iter().all(|s| matches!(s.form, Form::Assert(..))) =>
-                {
-                    return Err(document_lowering::empty_document(self.builder.anchor));
+                None if !module.has_executable_body() => {
+                    return Err(SourceSemanticError::empty_document(self.builder.anchor));
                 }
                 None => (
                     self.builder

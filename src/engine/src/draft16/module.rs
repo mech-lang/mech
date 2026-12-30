@@ -60,6 +60,16 @@ fn alias_error(
 }
 
 impl Module {
+    /// A constraint guards a result and never creates one. A handler
+    /// can publish the activation tuple even without a data expression.
+    pub(crate) fn has_executable_body(&self) -> bool {
+        !self.handlers.is_empty()
+            || self
+                .globals
+                .iter()
+                .any(|s| !matches!(s.form, Form::Assert(..)))
+    }
+
     /// Validate the spelling before looking up any provider schema.
     /// The producer interface remains responsible for the exported role.
     pub fn check_selector_alias(item: &str, alias: &str) -> Result<()> {
@@ -527,6 +537,17 @@ impl Module {
         let Kind::Context(access) = self.kinds.resolve(&format!("<@{view}>"))? else {
             return Err("expected a context view".into());
         };
+        // An open document can retain a resolver-owned alias without
+        // importing the provider. It creates no port or authority. A use
+        // still needs a bound view, as does an explicit restriction.
+        if self.infer_peer_inputs
+            && self.ordered.is_none()
+            && provider.starts_with('@')
+            && access.is_empty()
+            && !self.contexts.contains_key(provider)
+        {
+            return Ok(());
+        }
         self.bind_view(name, provider, access, resolve)
     }
 
@@ -1243,7 +1264,19 @@ impl Module {
             }
         }
         self.writes = writes;
-        for (item, _) in &self.selections {
+        // Publish the root result before looking up its requested
+        // exports. A dependency may legitimately export only declarations.
+        if self.infer_peer_inputs
+            && self.ordered.is_none()
+            && !self.selections.is_empty()
+            && !self.has_executable_body()
+        {
+            return Err(crate::SourceSemanticError::empty_document(
+                crate::SourceSemanticAnchor::for_node(&self.source),
+            )
+            .into());
+        }
+        for (item, site) in &self.selections {
             if let Some(name) = bracketed(item) {
                 self.exports
                     .kinds
@@ -1266,7 +1299,7 @@ impl Module {
                 let symbol = self
                     .symbols
                     .get(item)
-                    .ok_or_else(|| format!("cannot export unknown value {item}"))?;
+                    .ok_or_else(|| crate::SourceSemanticError::unknown_export(item, site.syntax()))?;
                 if let Export::Constructor(decl) = symbol {
                     self.exports.kinds.insert(item.clone(), decl.clone());
                 }

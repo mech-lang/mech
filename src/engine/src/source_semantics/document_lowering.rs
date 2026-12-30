@@ -1181,11 +1181,8 @@ pub(super) fn publish_document_exports<'a>(
             });
         }
         let value =
-            resolve(builder, &name, export.syntax())?.ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unknown-export",
-                message: format!("document exports undefined binding {name}"),
-                anchor: SourceSemanticAnchor::for_node(export.syntax()),
-            })?;
+            resolve(builder, &name, export.syntax())?
+                .ok_or_else(|| SourceSemanticError::unknown_export(&name, export.syntax()))?;
         let output = u32::try_from(builder.outputs.len()).map_err(|_| SourceSemanticError {
             code: "source-semantics/output-identity-exhausted",
             message: "canonical output count exceeds SourceProgram identity space".to_owned(),
@@ -1234,15 +1231,7 @@ pub(super) fn finish_declarations(
         program.document_owner = Some(owner);
         return Ok(program);
     }
-    Err(empty_document(anchor))
-}
-
-pub(super) fn empty_document(anchor: SourceSemanticAnchor) -> SourceSemanticError {
-    SourceSemanticError {
-        code: "source-semantics/empty-document",
-        message: "canonical document contains no executable source unit".to_owned(),
-        anchor,
-    }
+    Err(SourceSemanticError::empty_document(anchor))
 }
 
 fn compile_collected_document(
@@ -1314,7 +1303,7 @@ fn compile_collected_document(
         {
             return finish_declarations(builder, owner);
         }
-        return Err(empty_document(anchor));
+        return Err(SourceSemanticError::empty_document(anchor));
     };
     let result = builder.publish_program_result(
         last.value,
@@ -1960,11 +1949,7 @@ fn compile_document_units_inner(
                 let (value, _) = builder.expression(&expression)?;
                 value.resolved()?;
                 if builder.schema_of(value)? != Some(BuiltinSchema::Bool) {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/non-boolean-invariant",
-                        message: "an invariant expression must resolve to bool".to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                    });
+                    return Err(SourceSemanticError::non_boolean_invariant(expression.syntax()));
                 }
                 let name = format!("{}!", node_text(&name)?);
                 builder.assert_condition(value, name, invariant.syntax())?;

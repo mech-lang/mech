@@ -531,8 +531,12 @@ impl<'a> Frame<'a> {
         // A bare input passed straight through to the result or an immutable
         // alias has no typed peer. Keep its dynamic envelope. This never
         // supplies a missing operand inside a call or a nested scope.
-        if let Form::Evaluate(expr) | Form::Define {
-            value: expr, mutable: false, annotation: None, ..
+        if let Form::Evaluate(expr)
+        | Form::Define {
+            value: expr,
+            mutable: false,
+            annotation: None,
+            ..
         } = &stmt.form
             && matches!(expr, Expr::Name(name) if name != "ans")
             && let Some(name) = self.free_operand(expr)
@@ -1059,7 +1063,21 @@ impl<'a> Frame<'a> {
                 self.bind(&function.name, value, false, false)?;
             }
             Form::Assert(label, condition) => {
-                let checked = self.receive(condition, Some(&Kind::Bool), Destination::Operand)?;
+                let raw = self.expr(condition, Some(&Kind::Bool), Destination::Operand)?;
+                let checked = self
+                    .finish_receiver(condition, raw, Some(&Kind::Bool), Destination::Operand)
+                    .map_err(|error| {
+                        let Some(site) = stmt.checked.source.as_ref() else {
+                            return error;
+                        };
+                        let expression = site
+                            .children()
+                            .find(|n| n.kind() == mech_syntax::document::SyntaxKind::Expression);
+                        crate::SourceSemanticError::non_boolean_invariant(
+                            expression.as_ref().unwrap_or(site),
+                        )
+                        .into()
+                    })?;
                 if !published && matches!(checked.data, Data::Bool(false)) {
                     return Err(format!("invariant {label} failed").into());
                 }
