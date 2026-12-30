@@ -676,6 +676,25 @@ pub(crate) struct CheckedSelection {
 }
 
 impl CheckedSelection {
+    fn positional(kind: &Kind) -> bool {
+        match kind {
+            Kind::Index => true,
+            Kind::Numeric(n) if n.unit.is_scalar() => n
+                .repr
+                .builtin()
+                .is_some_and(|b| mech_core::is_positional_selector_schema(&b.schema_body())),
+            _ => false,
+        }
+    }
+
+    pub(super) fn text_selector(ordinal: Option<&Kind>, indices: Option<&Kind>) -> bool {
+        match (ordinal, indices) {
+            (Some(input), None) => Self::positional(input),
+            (None, Some(Kind::Matrix(cell, _))) => **cell == Kind::Bool || Self::positional(cell),
+            _ => false,
+        }
+    }
+
     pub(super) fn ordinal_kind(kind: &Kind) -> bool {
         match kind {
             Kind::Index => true,
@@ -714,6 +733,9 @@ pub(crate) struct CheckedAxes {
 
 impl CheckedAxes {
     pub(super) fn result(matrix: &Kind, inputs: &[Option<Kind>]) -> Result<Kind> {
+        if matrix == &Kind::String && matches!(inputs, [None]) {
+            return Ok(Kind::String);
+        }
         let Kind::Matrix(element, axes) = matrix else {
             return Err("axis selection requires a matrix".into());
         };
@@ -736,15 +758,7 @@ impl CheckedAxes {
                     scalar = false;
                     *size = aggregate::selector_extent(selector).map_or(Size::Any, Size::Fixed);
                 }
-                Some(Kind::Index) => *size = Size::Fixed(1),
-                Some(Kind::Numeric(n))
-                    if n.unit.is_scalar()
-                        && n.repr.builtin().is_some_and(|b| {
-                            mech_core::is_positional_selector_schema(&b.schema_body())
-                        }) =>
-                {
-                    *size = Size::Fixed(1);
-                }
+                Some(input) if CheckedSelection::positional(input) => *size = Size::Fixed(1),
                 _ => return Err("expected a positional matrix selector".into()),
             }
         }

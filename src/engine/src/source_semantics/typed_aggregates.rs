@@ -1267,7 +1267,7 @@ impl<'g> Scalars<'g> {
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
             let selector = self.value(module, index, indices, Destination::Operand)?;
-            let result = if plan.column_gather() {
+            let result = if plan.base == Kind::String || plan.column_gather() {
                 self.builder
                     .select_values(data, vec![Some(selector)], self.syntax)?
             } else {

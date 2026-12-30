@@ -40,7 +40,10 @@ fn selection(selector: &str) -> ProgramArtifact {
 }
 
 fn check(selector: &str, turns: &[(&str, &str)]) {
-    let original = selection(selector);
+    check_artifact(selection(selector), selector, turns);
+}
+
+fn check_artifact(original: ProgramArtifact, selector: &str, turns: &[(&str, &str)]) {
     let encoded = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
     let mut catalog = FunctionCatalogBuilder::new();
@@ -76,7 +79,61 @@ fn check(selector: &str, turns: &[(&str, &str)]) {
 }
 
 #[test]
+fn checked_string_subscripts_preserve_grapheme_selection_in_decoded_graphs() {
+    use mech_engine::draft16::Optimizations;
+    use mech_syntax::document::DocumentSyntax;
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    for (selector, expected) in [
+        ("2u64..=3u64", "👩🏽‍💻Z"),
+        ("2u64", "👩🏽‍💻"),
+        ("-1<i64>", "Z"),
+        ("[3u64 1u64 3u64]", "Ze\u{301}Z"),
+        ("[true false true]", "e\u{301}Z"),
+        ("2.9", "👩🏽‍💻"),
+        ("[3.0 1.0]", "Ze\u{301}"),
+        (":", "e\u{301}👩🏽‍💻Z"),
+    ] {
+        let source = format!("text := sample<string>\n(text, text[{selector}])\n");
+        let parsed = mech_syntax::document::parse_canonical_document(
+            TextSnapshot::new(DocumentId(0x57a), Revision(1), source).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+        let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend::default()
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    catalog.clone(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap_or_else(|e| panic!("{selector}: {e}"));
+            check_artifact(
+                graph.compile_artifact().unwrap(),
+                selector,
+                &[("e\u{301}👩🏽‍💻Z", expected)],
+            );
+        }
+    }
+}
+
+#[test]
 fn canonical_string_scalar_selection_counts_graphemes() {
+    // Relative positions use the current grapheme count, including after
+    // a sample changes length or the final grapheme spans several scalars.
+    check("-1<i64>", &[("e\u{301}👩🏽‍💻Z", "Z"), ("a👩‍🚀", "👩‍🚀")]);
     check("1u64", &[("e\u{301}👩🏽‍💻Z", "e\u{301}"), ("👩‍🚀ab", "👩‍🚀")]);
     check("2u64", &[("e\u{301}👩🏽‍💻Z", "👩🏽‍💻"), ("a🇺🇸b", "🇺🇸")]);
     // Positional conversion is shared with matrices, including established
@@ -120,14 +177,16 @@ fn canonical_string_invalid_selectors_fail_instead_of_truncating() {
     let mut catalog = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = catalog.build().unwrap();
-    for selector in [
-        "0u64",
-        "4u64",
-        "-1<i64>",
-        "[1u64 0u64]",
-        "[1u64 4u64]",
-        "1u64..=4u64",
-        "[true false]",
+    let text = "e\u{301}👩🏽‍💻Z";
+    for (selector, sample) in [
+        ("0u64", text),
+        ("4u64", text),
+        ("-4<i64>", text),
+        ("-1<i64>", ""),
+        ("[1u64 0u64]", text),
+        ("[1u64 4u64]", text),
+        ("1u64..=4u64", text),
+        ("[true false]", text),
     ] {
         let original = selection(selector);
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
@@ -144,10 +203,10 @@ fn canonical_string_invalid_selectors_fail_instead_of_truncating() {
                 instance
                     .turn(&[CapturedSignalInput {
                         slot: instance.plan.inputs[0].slot,
-                        value: ResidentValueRef::String(&["e\u{301}👩🏽‍💻Z".to_owned()]),
+                        value: ResidentValueRef::String(&[sample.to_owned()]),
                     }])
                     .is_err(),
-                "selector {selector} must fail"
+                "selector {selector} must fail on {sample:?}"
             );
         }
     }

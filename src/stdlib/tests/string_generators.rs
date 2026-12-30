@@ -93,6 +93,15 @@ fn closed(source: &str, expected: &[&str]) {
 
 fn live(source: &str, cases: &[(&str, &[&str])]) {
     let (artifacts, output) = compile(source);
+    live_artifacts(source, &artifacts, output, cases)
+}
+
+fn live_artifacts(
+    source: &str,
+    artifacts: &[ProgramArtifact],
+    output: usize,
+    cases: &[(&str, &[&str])],
+) {
     for (ordinal, artifact) in artifacts.iter().enumerate() {
         let mut instance = activate(
             ReactiveInstanceId::new(0x47524151, ordinal as u32),
@@ -113,6 +122,49 @@ fn live(source: &str, cases: &[(&str, &[&str])]) {
                 .unwrap_or_else(|error| panic!("{source}, {text:?}: {error:?}"));
             assert_strings(&instance.copied_output(output).unwrap(), expected);
         }
+    }
+}
+
+#[test]
+fn checked_string_generators_use_the_current_grapheme_count() {
+    use mech_engine::draft16::Optimizations;
+    let source = "[part | part <- text<string>]\n";
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x47524151), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "main",
+                &doc,
+                mech_stdlib::source_catalog(),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap();
+        let original = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        live_artifacts(
+            source,
+            &[original, decoded],
+            0,
+            &[
+                ("éx", &["é", "x"]),
+                ("e\u{301}", &["e\u{301}"]),
+                ("abc", &["a", "b", "c"]),
+                ("", &[]),
+                ("👩🏽‍💻\r\n", &["👩🏽‍💻", "\r\n"]),
+            ],
+        );
     }
 }
 

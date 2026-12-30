@@ -165,6 +165,9 @@ pub(super) fn element_kind(
                 .filter(|first| fields.iter().all(|f| f == *first))
                 .ok_or("a heterogeneous tuple requires a constant ordinal")?,
         }),
+        // Each generator item is a string containing one extended grapheme.
+        // The resident generator owns segmentation and the live item count.
+        Kind::String => Cow::Borrowed(kind),
         Kind::Matrix(k, _) | Kind::Set(k) => Cow::Borrowed(k.as_ref()),
         _ => return Err("expected indexable collection".into()),
     })
@@ -304,9 +307,6 @@ impl Frame<'_> {
         site: &instruction::Site<instruction::CheckedAxes>,
     ) -> Result<Selection> {
         let representation = self.repr(&matrix.kind)?;
-        let Kind::Matrix(element, axes) = representation else {
-            return Err("axis selection requires a matrix".into());
-        };
         if !matches!(selectors, [None] | [_, _]) {
             return Err("invalid matrix selector arity".into());
         }
@@ -314,6 +314,9 @@ impl Frame<'_> {
         let mut offsets = [None, None];
         for (axis, selector) in selectors.iter().enumerate() {
             let Some(index) = selector else { continue };
+            let Kind::Matrix(element, axes) = representation else {
+                return Err("axis selection requires a matrix".into());
+            };
             let size = axes.get(axis).ok_or("expected a rectangular matrix")?;
             let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
             let input = self.position_input(index)?;
@@ -336,6 +339,7 @@ impl Frame<'_> {
             .iter()
             .zip(&offsets)
             .all(|(i, offset)| i.is_none() || offset.is_some())
+            && let Kind::Matrix(_, axes) = representation
             && let (Some(items), [Size::Fixed(h), Size::Fixed(w)]) =
                 (matrix.items(), axes.as_slice())
         {
@@ -482,6 +486,14 @@ impl Frame<'_> {
     }
 
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
+        if value.kind == Kind::String {
+            // A colon is the identity. All other reads produce one string,
+            // with its grapheme boundaries resolved by the execution host.
+            return Ok(match selector {
+                Selection::Axes { .. } => value.clone(),
+                _ => Value::unknown(&Kind::String),
+            });
+        }
         match selector {
             Selection::Key(key, _) => {
                 let Kind::Map(_, result) = self.repr(&value.kind)? else {
@@ -748,6 +760,28 @@ impl Frame<'_> {
             return Ok(Selection::Key(Box::new(key), projection));
         }
         let i = self.position_input(index)?;
+        if kind == &Kind::String {
+            if write {
+                return Err("a string subscript is not a writable place".into());
+            }
+            // Bytes and code points cannot establish a grapheme extent.
+            self.flow.may_fail = true;
+            if matches!(i.kind, Kind::Matrix(..)) {
+                if !instruction::CheckedSelection::text_selector(None, Some(&i.kind)) {
+                    return Err("expected a positional string selector or mask".into());
+                }
+                return Ok(Selection::Indices {
+                    kind: i.kind,
+                    range: false,
+                    offsets: None,
+                });
+            }
+            let (_, input) = self.axis_ordinal(&i, kind)?;
+            if !instruction::CheckedSelection::text_selector(Some(&input), None) {
+                return Err("expected a positional string selector".into());
+            }
+            return Ok(Selection::Scalar(None, input));
+        }
         if let Kind::Matrix(element, _) = &i.kind {
             let source = self.repr(kind)?;
             if **element == Kind::Bool && matches!(&source,Kind::Matrix(elem,_) if !elem.affine()) {
@@ -1533,7 +1567,7 @@ impl Frame<'_> {
                         || (sources.iter().any(|s| s.refutable)
                             && (!collection.materialized()
                                 || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
-                        || matches!(collection.kind, Kind::Set(_))
+                        || matches!(collection.kind, Kind::Set(_) | Kind::String)
                         || !matches!(
                             steps.as_slice(),
                             [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]

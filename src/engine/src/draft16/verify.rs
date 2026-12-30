@@ -909,7 +909,7 @@ impl Verify<'_> {
                 };
                 let result = instruction::CheckedAxes::result(matrix, &plan.inputs)
                     .map_err(|e| Failure(site.source.clone(), e))?;
-                if result != plan.result {
+                if result != plan.result || (write && *matrix == Kind::String) {
                     return Err(Failure(
                         site.source.clone(),
                         "inconsistent matrix selection result".into(),
@@ -920,6 +920,23 @@ impl Verify<'_> {
                 self.expr(x)?;
                 self.expr(i)?;
                 let plan = self.record(site, "selection")?;
+                if plan.base == Kind::String {
+                    if write
+                        || plan.result != Kind::String
+                        || plan.key.is_some()
+                        || plan.tuple_ordinal.is_some()
+                        || !instruction::CheckedSelection::text_selector(
+                            plan.ordinal.as_ref(),
+                            plan.indices.as_ref(),
+                        )
+                    {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent string selection".into(),
+                        ));
+                    }
+                    return Ok(());
+                }
                 let scalar = plan.key.is_none() && plan.indices.is_none();
                 if plan.ordinal.is_some() != scalar
                     || plan
