@@ -222,7 +222,9 @@ impl Scalars<'_> {
                 Ok(edge)
             })?
         };
-        if a == b {
+        // Open inner matrix axes accept the producer's actual extents.
+        // Keep its entire schema and its turn-local witnesses together.
+        if a == b || (matches!(**b, Kind::Matrix(..)) && b.accepts(a)) {
             return Ok(edge);
         }
         if **b == Kind::String && matches!(**a, Kind::Numeric(_) | Kind::Bool) {
