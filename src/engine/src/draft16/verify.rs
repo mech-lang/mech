@@ -119,6 +119,20 @@ impl CheckedCall {
         {
             return Err("incomplete ordered argument list".into());
         }
+        let lift = if matches!(self.target, Dispatch::Linked(_)) {
+            Self::lifted_result(&self.signature, &self.inputs)?
+        } else {
+            None
+        };
+        if self.matrix_lift != lift {
+            return Err("inconsistent scalar function matrix lift".into());
+        }
+        if let Some((i, _)) = lift {
+            Self::check_lift_effects(&self.summary)?;
+            if self.conversions[i] != Destination::Argument {
+                return Err("invalid lifted argument conversion".into());
+            }
+        }
         if !self.order.valid_for(count) {
             return Err("invalid call argument permutation".into());
         }
@@ -209,6 +223,9 @@ impl instruction::CheckedMatch {
                 .iter()
                 .map(|kind| match kind {
                     Kind::Bool => Space::Bool,
+                    Kind::Enum { .. } => crate::source_semantics::structural_coverage_space(
+                        &kind.tag_schema().expect("enum schema"),
+                    ),
                     _ => Space::Opaque,
                 })
                 .collect(),
@@ -236,6 +253,25 @@ impl instruction::CheckedMatch {
                     (None, _) => Pattern::Wildcard,
                     (Some(Expr::Name(_)), k) if arm.binding().is_some() && Arm::can_bind(k) => {
                         Pattern::Wildcard
+                    }
+                    (Some(Expr::Tag { .. }), Kind::Enum { .. }) => {
+                        let plan = arm.variant().ok_or("missing enum pattern")?;
+                        let payload = plan
+                            .tag
+                            .payload()
+                            .map(instruction::CheckedTag::payload_kind)
+                            .transpose()?;
+                        if plan.tag.kind() != *k
+                            || plan.payload != payload
+                            || arm.binding().is_some() != payload.is_some()
+                            || payload.as_ref().is_some_and(|kind| !Arm::can_bind(kind))
+                        {
+                            return Err("inconsistent enum pattern".into());
+                        }
+                        Pattern::Enum {
+                            ordinal: plan.tag.ordinal().ok_or("missing variant ordinal")?,
+                            payload: payload.map(|_| Box::new(Pattern::Wildcard)),
+                        }
                     }
                     (Some(Expr::Bool(b)), Kind::Bool) => Pattern::Bool(*b),
                     (Some(Expr::Text(_)), Kind::String)
@@ -292,6 +328,21 @@ impl Verify<'_> {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
                     self.expr(value)?;
                     let receiver = self.record(&s.checked, "receiver")?;
+                    if let Some(cast) = receiver.conversion.as_deref()
+                        && (receiver.site != Destination::Initializer
+                            || receiver.kind != cast.result
+                            || !matches!(&s.form, Form::Define { annotation: Some(k), .. } if **k == receiver.kind)
+                            || instruction::CheckedCast::initializer(&cast.source, &receiver.kind)
+                                .ok()
+                                .flatten()
+                                .as_ref()
+                                != Some(cast))
+                    {
+                        return Err(Failure(
+                            s.checked.source.clone(),
+                            "inconsistent declared store".into(),
+                        ));
+                    }
                     let plan = &receiver.witnesses;
                     plan.checks
                         .verify(
@@ -364,9 +415,46 @@ impl Verify<'_> {
                     if let Expr::Field(base, key, site) = target {
                         self.field(base, key, site, true)?;
                     } else {
-                        self.expr(target)?;
+                        self.operand(target, true)?;
                     }
                     self.expr(value)?;
+                    if let Expr::Index(_, _, site) = target
+                        && let Some(plan) = site.get()
+                        && let Some(indices) = &plan.indices
+                    {
+                        if operator == "=" {
+                            let receiver = self.record(&s.checked, "indexed assignment")?;
+                            if receiver.site != Destination::Assignment
+                                || receiver.write.is_some()
+                                || !receiver.witnesses.is_empty()
+                                || !matches!(&plan.result, Kind::Matrix(cell, _) if receiver.kind == plan.result || receiver.kind == **cell)
+                            {
+                                return Err(Failure(
+                                    site.source.clone(),
+                                    "inconsistent indexed assignment".into(),
+                                ));
+                            }
+                        } else if matches!(indices, Kind::Matrix(cell, _) if **cell == Kind::Bool) {
+                            return Err(Failure(
+                                site.source.clone(),
+                                "compound update requires integer selectors".into(),
+                            ));
+                        }
+                    }
+                    if let Expr::Axis(base, _, site) = target {
+                        let plan = self.record(site, "matrix update")?;
+                        if !matches!(base.as_ref(), Expr::Name(_))
+                            || plan.inputs.len() != 2
+                            || !matches!(plan.base, Kind::Matrix(..))
+                            || operator != "="
+                                && !checked.get().is_some_and(|proof| proof.left == plan.result)
+                        {
+                            return Err(Failure(
+                                site.source.clone(),
+                                "inconsistent matrix update".into(),
+                            ));
+                        }
+                    }
                     if let Expr::Name(name) = target
                         && name.starts_with('@')
                     {
@@ -447,6 +535,15 @@ impl Verify<'_> {
                     return Err(error("wrong operand kind"));
                 }
             }
+        }
+        if matches!(
+            &checked.operation,
+            Some(
+                CheckedOperation::Arithmetic(..)
+                    | CheckedOperation::Comparison(..)
+                    | CheckedOperation::Equality(..)
+            )
+        ) {
             fn axes(k: &Kind) -> Option<&[Size]> {
                 match k {
                     Kind::Matrix(_, axes) => Some(axes),
@@ -481,14 +578,19 @@ impl Verify<'_> {
                         selected
                     }
                     CheckedOperation::Equality(selected) => {
-                        if checked.left != checked.right
-                            || !matches!(checked.left, Kind::Bool | Kind::String)
+                        if Some(*selected) != CheckedOperation::equality(op)
+                            || lane(&checked.left) != lane(&checked.right)
+                            || !matches!(lane(&checked.left), Kind::Bool | Kind::String)
                         {
                             return Err(error("wrong equality input"));
                         }
                         selected
                     }
-                    CheckedOperation::Arithmetic(..) => unreachable!(),
+                    CheckedOperation::Arithmetic(..)
+                    | CheckedOperation::WholeEquality(..)
+                    | CheckedOperation::Concatenate => {
+                        unreachable!()
+                    }
                 };
                 if Some(*selected) != comparison {
                     return Err(error("wrong primitive"));
@@ -497,8 +599,32 @@ impl Verify<'_> {
                     return Err(error("wrong result kind"));
                 }
             }
+            Some(CheckedOperation::WholeEquality(selected, call)) => {
+                if Some(*selected) != CheckedOperation::equality(op)
+                    || !eval::whole_equality(&checked.left)
+                    || checked.left != checked.right
+                    || checked.result != Kind::Bool
+                    || *call.signature.result != checked.result
+                    || call.inputs.iter().any(|k| *k != checked.left)
+                    || call.signature.inputs.iter().any(|p| p.kind != checked.left)
+                    || call.order != Default::default()
+                {
+                    return Err(error("inconsistent whole equality"));
+                }
+                self.call(call, 2, Some(catalog::CatalogOperator::Symbol(*selected)))
+                    .map_err(|message| error(&message))?;
+            }
+            Some(CheckedOperation::Concatenate) => {
+                if op != "+"
+                    || checked.left != Kind::String
+                    || checked.right != Kind::String
+                    || checked.result != Kind::String
+                {
+                    return Err(error("wrong string concatenation ports"));
+                }
+            }
             None if comparison.is_some()
-                || (arithmetic.is_some() && matches!(result, Kind::Numeric(_))) =>
+                || (arithmetic.is_some() && matches!(result, Kind::Numeric(_) | Kind::String)) =>
             {
                 return Err(error("missing operand plan"));
             }
@@ -511,7 +637,7 @@ impl Verify<'_> {
         &self,
         call: &CheckedCall,
         count: usize,
-        symbol: Option<mech_syntax::document::CanonicalOperator>,
+        symbol: Option<catalog::CatalogOperator>,
     ) -> Result<()> {
         call.verify(count)?;
         let binding = match &call.target {
@@ -648,7 +774,24 @@ impl Verify<'_> {
     }
 
     fn expr(&mut self, e: &Expr) -> Check {
+        self.operand(e, false)
+    }
+
+    fn operand(&mut self, e: &Expr, write: bool) -> Check {
         match e {
+            Expr::Cast(_, target, checked) => {
+                let cast = self.record(checked, "local conversion")?;
+                if instruction::CheckedCast::new(&cast.source, target)
+                    .as_ref()
+                    .ok()
+                    != Some(cast)
+                {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "inconsistent local conversion".into(),
+                    ));
+                }
+            }
             Expr::Tag { value, checked, .. } => {
                 let plan = self.record(checked, "tag constructor")?;
                 if plan.payload.is_some() != value.is_some()
@@ -732,14 +875,53 @@ impl Verify<'_> {
                 self.call(call, 1, None)
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
             }
-            Expr::Index(x, i, site) | Expr::Axis(x, _, i, site) => {
+            Expr::Axis(base, selectors, site) => {
+                self.expr(base)?;
+                let plan = self.record(site, "matrix axes")?;
+                if selectors.len() != plan.inputs.len() {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent matrix selector arity".into(),
+                    ));
+                }
+                for (index, input) in selectors.iter().zip(plan.inputs.iter()) {
+                    if index.is_some() != input.is_some() {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent matrix selector".into(),
+                        ));
+                    }
+                    if let Some(index) = index {
+                        self.expr(index)?;
+                    }
+                }
+                let matrix = match &plan.base {
+                    Kind::Nominal { origin, repr, .. }
+                        if self
+                            .linked
+                            .module(self.module)
+                            .is_some_and(|m| m.owns_origin(origin)) =>
+                    {
+                        repr.as_ref()
+                    }
+                    base => base,
+                };
+                let result = instruction::CheckedAxes::result(matrix, &plan.inputs)
+                    .map_err(|e| Failure(site.source.clone(), e))?;
+                if result != plan.result {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent matrix selection result".into(),
+                    ));
+                }
+            }
+            Expr::Index(x, i, site) => {
                 self.expr(x)?;
                 self.expr(i)?;
                 let plan = self.record(site, "selection")?;
                 let scalar = plan.key.is_none() && plan.indices.is_none();
                 if plan.ordinal.is_some() != scalar
                     || plan.ordinal.is_some_and(|repr| !repr.is_integer())
-                    || (matches!(e, Expr::Axis(..)) && !scalar)
                 {
                     return Err(Failure(
                         site.source.clone(),
@@ -749,23 +931,17 @@ impl Verify<'_> {
                 if let Some(indices) = &plan.indices {
                     let valid = match (indices, &plan.result) {
                         (Kind::Matrix(cell, axes), Kind::Matrix(element, result)) => {
-                            let layout = match cell.as_ref() {
-                                Kind::Bool => matches!(
-                                    result.as_slice(),
-                                    [Size::Fixed(_) | Size::Any, Size::Fixed(1)]
-                                ),
-                                Kind::Numeric(n) => {
-                                    n.unit.is_scalar() && n.repr.is_integer() && axes == result
-                                }
-                                _ => false,
-                            };
                             let base = match &plan.base {
                                 Kind::Nominal { repr, .. } => repr.as_ref(),
                                 base => base,
                             };
-                            layout
-                                && !element.affine()
-                                && matches!(base, Kind::Matrix(source, _) if source == element)
+                            matches!(base, Kind::Matrix(source, shape) if source == element &&
+                            !element.affine() && match cell.as_ref() {
+                                Kind::Bool => matches!(result.as_slice(), [Size::Fixed(_) | Size::Any, Size::Fixed(1)]),
+                                Kind::Numeric(n) => n.unit.is_scalar() && n.repr.is_integer() &&
+                                    instruction::CheckedSelection::gather_axes(shape, axes, i.linear_selector(write)) == *result,
+                                _ => false,
+                            })
                         }
                         _ => false,
                     };
@@ -907,9 +1083,14 @@ impl Verify<'_> {
                         }
                         other => other,
                     };
+                    let fields = pattern
+                        .project(&Value::unknown(&binding.item))
+                        .map_err(|_| invalid())?
+                        .ok_or_else(invalid)?;
                     if pattern.names != binding.names
                         || binding.names.iter().any(|name| !names.insert(name))
-                        || pattern.fields(&binding.item).is_err()
+                        || binding.refutable != pattern.refutable()
+                        || fields.iter().map(|field| &field.kind).ne(&binding.fields)
                         || aggregate::element_kind(base, None).as_deref() != Ok(&binding.item)
                     {
                         return Err(invalid());
@@ -944,9 +1125,46 @@ impl Verify<'_> {
                     }
                 }
             }
-            Expr::Matrix(rows) | Expr::Table { rows, .. } => {
+            Expr::Matrix(rows, _) | Expr::Table { rows, .. } => {
                 for x in rows.iter().flatten() {
                     self.expr(x)?;
+                }
+                if let Expr::Matrix(_, site) = e
+                    && let CheckedAssembly::Blocks { rows: joins, stack } =
+                        self.record(site, "matrix assembly")?
+                {
+                    use catalog::CatalogOperator::{Horizontal, Vertical};
+                    let error =
+                        || Failure(site.source.clone(), "inconsistent block assembly".into());
+                    if rows.is_empty()
+                        || joins.len() != rows.len()
+                        || stack.is_some() != (rows.len() > 1)
+                        || !joins
+                            .iter()
+                            .flat_map(|join| &join.inputs)
+                            .any(|kind| matches!(kind, Kind::Matrix(..)))
+                    {
+                        return Err(error());
+                    }
+                    for (row, join) in rows.iter().zip(joins) {
+                        self.call(join, row.len(), Some(Horizontal))
+                            .map_err(|msg| Failure(site.source.clone(), msg))?;
+                        if !matches!(*join.signature.result, Kind::Matrix(..)) {
+                            return Err(error());
+                        }
+                    }
+                    if let Some(stack) = stack {
+                        self.call(stack, rows.len(), Some(Vertical))
+                            .map_err(|msg| Failure(site.source.clone(), msg))?;
+                        if !matches!(*stack.signature.result, Kind::Matrix(..))
+                            || !stack
+                                .inputs
+                                .iter()
+                                .eq(joins.iter().map(|join| join.signature.result.as_ref()))
+                        {
+                            return Err(error());
+                        }
+                    }
                 }
             }
             Expr::Set(xs, _) | Expr::Tuple(xs) => {
@@ -1276,6 +1494,9 @@ impl Verified<'_> {
             .0
             .get(home)
             .ok_or_else(|| format!("unlinked function {origin}"))?;
+        let key = module
+            .implementation_name(key)
+            .ok_or_else(|| format!("missing implementation {origin}"))?;
         // A direct call carries its specialization at the call site. A
         // forwarded target carries it at the binding or argument. Dynamic
         // selectors are restricted to concrete, linked declarations.
@@ -1695,6 +1916,10 @@ mod tests {
             ("1u64 ^^ 2u64", "bits/xor"),
             ("1u64 ∈ {1u64}", "set/element-of"),
             ("2u64 ∉ {1u64}", "set/not-element-of"),
+            ("[1u64 2u64] === [1u64 2u64]", "compare/seq"),
+            ("1u64 !== 2u64", "compare/sneq"),
+            ("[1u64 2u64]'", "matrix/transpose"),
+            ("[1u64 2u64] ** [3u64 4u64]'", "matrix/matmul"),
         ] {
             let mut module = Module::compile("app", &format!("x := {source}"), &[]).unwrap();
             let Form::Define {
@@ -1724,7 +1949,16 @@ mod tests {
                 .expect("a different primitive cannot reuse the same ports");
             assert_eq!(failure, (node.range(), "misbound catalog operator".into()));
         }
-        for source in ["true ∨ 1u64", "1u32 ∧ 2u32", "¬1u64", "1 ∧ 2", "1.5 ⊕ 2u64"] {
+        for source in [
+            "true ∨ 1u64",
+            "1u32 ∧ 2u32",
+            "¬1u64",
+            "1 ∧ 2",
+            "1.5 ⊕ 2u64",
+            "1u64 === 1i64",
+            "[1u64] !== [1u64 2u64]",
+            "compare/seq(1u64,1u64)",
+        ] {
             assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
         }
     }
@@ -1792,6 +2026,39 @@ mod tests {
     }
 
     #[test]
+    fn lifted_scalar_call_retains_the_formal_position_and_both_matrix_axes() {
+        let source = "combine(a<u64>, b<u64>) => <u64> := 10 * a + b.\n\
+            xs := [1u64 2u64 3u64; 4u64 5u64 6u64]\n\
+            ys := combine(b: xs, a: 7u64)";
+        let module = Module::compile("app", source, &[]).unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!("expected call")
+        };
+        let mut call = site.get().unwrap().clone();
+        assert_eq!(call.matrix_lift.as_ref().unwrap().0, 1);
+        let (i, result) = call.matrix_lift.as_mut().unwrap();
+        let Kind::Matrix(_, axes) = result.as_mut() else {
+            panic!("missing output")
+        };
+        assert_eq!(&axes[..], &[Size::Fixed(2), Size::Fixed(3)]);
+        *i = 0;
+        assert!(call.verify(2).is_err());
+        let (i, result) = call.matrix_lift.as_mut().unwrap();
+        *i = 1;
+        let Kind::Matrix(_, axes) = result.as_mut() else {
+            unreachable!()
+        };
+        axes.swap(0, 1);
+        assert!(call.verify(2).is_err());
+        call.matrix_lift = None;
+        assert!(call.verify(2).is_err());
+    }
+
+    #[test]
     fn row_set_peers_keep_the_producer_width_and_open_only_the_call_port() {
         let prefix = "<node> := <[u64]:1,_>\n\
             key(n<u64>) => <node> := [8u64 n].\n\
@@ -1834,6 +2101,122 @@ mod tests {
             let source = format!("{prefix}also := {value}");
             assert!(Module::compile("rows", &source, &[]).is_err(), "{source}");
         }
+    }
+
+    #[test]
+    fn closed_scalar_sets_supply_dimension_evidence_to_the_set_scheme() {
+        use mech_core::{DimensionExpr, KindExpr};
+        for members in ["1, 2, 1", "true, true, false", "\"a\", \"a\", \"b\""] {
+            let source = format!("x := {{{members}}} ∪ {{{members}}}");
+            let module = Module::compile("app", &source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &module.globals.last().unwrap().form
+            else {
+                panic!("expected set call")
+            };
+            let Dispatch::Catalog(call) = &site.get().unwrap().target else {
+                panic!("expected catalog operation")
+            };
+            assert!(call.overload.conversions.iter().all(|input| matches!(
+                input.target.kind(),
+                KindExpr::Set {
+                    cardinality: DimensionExpr::Constant(2),
+                    ..
+                }
+            )));
+        }
+    }
+
+    #[test]
+    fn checked_set_arguments_keep_their_integer_domain_and_only_closed_counts() {
+        use mech_core::{DimensionExpr, KindExpr};
+        for prefix in ["", "~"] {
+            let source =
+                format!("{prefix}ids := {{2⟨u8:1..10⟩, 2⟨u8:1..10⟩, 5⟨u8:1..10⟩}}\nx := ids ∪ ids");
+            let module = Module::compile("app", &source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &module.globals.last().unwrap().form
+            else {
+                panic!("expected set call")
+            };
+            let Dispatch::Catalog(call) = &site.get().unwrap().target else {
+                panic!("expected catalog operation")
+            };
+            for input in &call.overload.conversions {
+                let KindExpr::Set {
+                    element,
+                    cardinality,
+                } = input.target.kind()
+                else {
+                    panic!("expected set argument")
+                };
+                assert!(matches!(**element, KindExpr::IntegerInterval(_)));
+                if prefix.is_empty() {
+                    assert_eq!(*cardinality, DimensionExpr::Constant(2));
+                } else {
+                    assert!(matches!(cardinality, DimensionExpr::Parameter(_)));
+                }
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+        }
+    }
+
+    #[test]
+    fn catalog_argument_names_bind_to_the_selected_declaration() {
+        use mech_core::{FunctionCatalogBuilder, FunctionExport, FunctionExposure};
+        struct Metadata;
+        impl mech_core::CanonicalFunctionSpecializer for Metadata {
+            fn specialize_invocation(
+                &self,
+                _: &mech_core::SpecializationInvocation,
+                _: &mut mech_core::SpecializationContext<'_>,
+            ) -> mech_core::MResult<mech_core::SpecializedFunction> {
+                panic!("checking a declaration cannot execute its kernel")
+            }
+        }
+        let mut catalog = FunctionCatalogBuilder::new();
+        let name = "math/add";
+        let operation = catalog
+            .insert_maintained_specializer_with_contracts(
+                name,
+                vec![mech_core::maintained_operation_contract(name, 2, false).unwrap()],
+                Arc::new(Metadata),
+            )
+            .unwrap();
+        catalog
+            .insert_export(FunctionExport {
+                operation,
+                canonical_name: name.into(),
+                module: Some("math".into()),
+                item: Some("add".into()),
+                exposure: FunctionExposure::ModuleOnly,
+            })
+            .unwrap();
+        let catalog = Arc::new(catalog.build().unwrap());
+        let source = "+> math\nx := math/add(right: 2u8, left: 3u8)";
+        let module = Module::compile_with_catalog("app", source, &[], catalog.clone()).unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!("expected catalog call")
+        };
+        let call = site.get().unwrap();
+        assert_eq!(call.order.parameter(0), 1);
+        assert_eq!(call.order.parameter(1), 0);
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, message| message).unwrap();
+        let duplicate = source.replace("left:", "right:");
+        let error = Module::compile_with_catalog("app", &duplicate, &[], catalog).unwrap_err();
+        assert!(error.contains("duplicate-call-argument"), "{error}");
     }
 
     #[test]
@@ -2235,6 +2618,14 @@ out := measure(@feed)"#,
     #[test]
     fn inferred_writes_respect_explicit_payloads_and_narrowed_views() {
         let compile = check_write_view;
+        for (operation, path) in [(":write", "*"), (":read", "level")] {
+            let body = format!("@alias := @p\n@wide := @alias{{{operation}({path})}}");
+            let message = compile(":write(level)", &body).unwrap_err();
+            assert!(
+                message.contains(&format!("@alias does not authorize {operation} at {path}")),
+                "{message}"
+            );
+        }
         for view in [":write(*), :write(level<m>)", ":write(level<m>), :write(*)"] {
             for alias in ["@a := @p", "@a := @p{:write(level)}"] {
                 assert!(compile(view, &format!("{alias}\n@a/level <- 3<m>")).is_ok());
@@ -2532,6 +2923,42 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn nested_generator_slots_are_verified_at_the_source() {
+        let mut module = Module::compile(
+            "nested",
+            "out := [head | ([head | rest], flag) <- [([1 2 3], true) ([4 5 6], false)]]",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected comprehension")
+        };
+        let site = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        let generator = &mut plan.sources[0];
+        assert_eq!(generator.names, ["head", "rest", "flag"]);
+        assert!(matches!(
+            generator.fields.as_slice(),
+            [Kind::Numeric(_), Kind::Matrix(_, _), Kind::Bool]
+        ));
+        generator.fields.swap(0, 1);
+        *checked = Site::at(&site);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("a scalar cannot supply the rest binding");
+        assert_eq!(range, site.range());
+        assert!(message.contains("inconsistent comprehension generators"));
+    }
+
+    #[test]
     fn checked_set_yields_cannot_be_relabelled_as_rows() {
         let mut module = Module::compile(
             "sets",
@@ -2653,6 +3080,145 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn paired_matrix_update_checks_the_selected_shape_and_each_occurrence() {
+        let matrix = "~xs := [1.0 2.0; 3.0 4.0]";
+        for (store, expected) in [
+            (
+                "xs[[2 1],[1 2]] = [10.0 20.0;30.0 40.0]",
+                [10.0, 30.0, 20.0, 40.0],
+            ),
+            ("xs[[2 1],2] = [10.0;30.0]", [1.0, 3.0, 30.0, 10.0]),
+        ] {
+            let module = Module::compile("axes", &format!("{matrix}\n{store}"), &[]).unwrap();
+            let items = module
+                .checked()
+                .get("xs")
+                .unwrap()
+                .items()
+                .unwrap()
+                .iter()
+                .map(|v| v.number().unwrap().as_f64().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(items, expected, "{store}");
+        }
+        let source = format!("{matrix}\nxs[[1 1],:] += [10.0 20.0; 30.0 40.0]");
+        let mut module = Module::compile("axes", &source, &[]).unwrap();
+        let snapshot = module.checked().get("xs").unwrap();
+        let items = snapshot
+            .items()
+            .unwrap()
+            .iter()
+            .map(|v| v.number().unwrap().as_f64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(items, [41.0, 3.0, 62.0, 4.0]);
+        let Form::Update { checked, .. } = &mut module.globals[1].form else {
+            panic!("expected update")
+        };
+        let mut damaged = checked.get().unwrap().clone();
+        damaged.left = Kind::Bool;
+        let syntax = checked.source.clone().unwrap();
+        *checked = Site::at(&syntax);
+        checked.set(damaged).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        assert_eq!(
+            program.verify_checked(|_, msg| msg).err().unwrap(),
+            "inconsistent matrix update"
+        );
+        for statement in [
+            "xs[[1 3],:] = [1.0 2.0;3.0 4.0]",
+            "xs[1,:] = [1.0 2.0 3.0]",
+            "xs[1,1] = 1<m>",
+        ] {
+            assert!(
+                Module::compile("axes", &format!("{matrix}\n{statement}"), &[]).is_err(),
+                "{statement}"
+            );
+        }
+        assert!(Module::compile("axes", "xs := [1.0 2.0]\nxs[1,1] = 2.0", &[]).is_err());
+    }
+
+    #[test]
+    fn paired_integer_selection_keeps_both_axis_counts_and_order() {
+        let matrix = "xs := [1u64 2u64 3u64;4u64 5u64 6u64]";
+        for (index, shape) in [
+            (":", [6, 1]),
+            (":,:", [2, 3]),
+            ("[2 1],[3 2 1]", [2, 3]),
+            ("1..=2,:", [2, 3]),
+            ("1,[3]", [1, 1]),
+            (":,[3 2]", [2, 2]),
+        ] {
+            let source = format!("{matrix}\nout := xs[{index}]");
+            let module = Module::compile("axes", &source, &[]).unwrap();
+            let value = module.checked().get("out").unwrap();
+            assert!(
+                matches!(value.kind(), Kind::Matrix(_, axes) if axes.as_slice() == shape.map(Size::Fixed))
+            );
+            if matches!(index, ":" | ":,:" | "[2 1],[3 2 1]") {
+                let items = value
+                    .items()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.number().unwrap().as_u64().unwrap())
+                    .collect::<Vec<_>>();
+                let expected = if index == "[2 1],[3 2 1]" {
+                    [6, 3, 5, 2, 4, 1]
+                } else {
+                    [1, 4, 2, 5, 3, 6]
+                };
+                assert_eq!(items, expected);
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, msg| msg).unwrap();
+        }
+        for index in ["[3],:", ":,[4]", "1,[1f64 2f64]", "[1<m>],1"] {
+            let source = format!("{matrix}\nout := xs[{index}]");
+            assert!(Module::compile("axes", &source, &[]).is_err(), "{index}");
+        }
+    }
+
+    #[test]
+    fn paired_selectors_check_each_axis_and_retain_the_element_kind() {
+        let matrix = "xs := [1u64 2u64 3u64;4u64 5u64 6u64]";
+        for (index, expected) in [("2,-2", 5), ("-2,3u64", 3), ("2f32,1f64", 4)] {
+            let source = format!("{matrix}\nout := xs[{index}]");
+            let mut module = Module::compile("axes", &source, &[]).unwrap();
+            assert_eq!(
+                module
+                    .checked()
+                    .get("out")
+                    .unwrap()
+                    .number()
+                    .unwrap()
+                    .as_u64(),
+                Some(expected)
+            );
+            let Form::Define {
+                value: Expr::Axis(_, _, site),
+                ..
+            } = &mut module.globals[1].form
+            else {
+                panic!("expected axes")
+            };
+            let node = site.source.clone().unwrap();
+            let mut plan = site.get().unwrap().clone();
+            plan.result = Kind::Bool;
+            *site = Site::at(&node);
+            site.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let message = program.verify_checked(|_, msg| msg).err().unwrap();
+            assert_eq!(message, "inconsistent matrix selection result");
+        }
+        for index in ["3,1", "1,4", "0,1", "1,-4", "1,2<m>", "1,4294967296u64"] {
+            let source = format!("{matrix}\nout := xs[{index}]");
+            assert!(Module::compile("axes", &source, &[]).is_err(), "{index}");
+        }
+    }
+
+    #[test]
     fn signed_ordinals_check_both_ends_and_keep_integer_evidence() {
         for index in [
             "0",
@@ -2663,12 +3229,18 @@ out := measure(@feed)"#,
             "1.5",
             "-1<m>",
             "1f64",
+            "1f64 + 0",
+            "3 / 2",
+            "1.5 + 0.5",
+            "1 - 1",
         ] {
             let source = format!("xs := [7u64 8u64 9u64]\nout := xs[{index}]");
             assert!(Module::compile("rows", &source, &[]).is_err(), "{index}");
         }
         for (index, value, repr) in [
             ("-1", 9, Repr::I64),
+            ("1 + 0", 7, Repr::I64),
+            ("1 - 2", 9, Repr::I64),
             ("-3i32", 7, Repr::I32),
             ("2u64", 8, Repr::U64),
         ] {
@@ -2746,6 +3318,134 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn indexed_assignment_checks_the_receiver_separately_from_the_selection() {
+        let source = "~xs<[string]> := 1..=4\nxs[[true false true false]] = \"x\"\nys := xs[1..=3]";
+        let mut module = Module::compile("app", source, &[]).unwrap();
+        let Form::Define {
+            value: Expr::Index(_, _, site),
+            ..
+        } = &module.globals[2].form
+        else {
+            panic!("missing selection")
+        };
+        assert_eq!(
+            site.get().unwrap().result,
+            Kind::Matrix(Box::new(Kind::String), vec![Size::Fixed(3), Size::Fixed(1)])
+        );
+        let receiver = &mut module.globals[1].checked;
+        let mut plan = receiver.get().unwrap().clone();
+        assert_eq!(plan.kind, Kind::String);
+        plan.kind = Kind::Bool;
+        *receiver = Site::at(&receiver.source.clone().unwrap());
+        receiver.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let error = program
+            .verify_checked(|_, message| message)
+            .err()
+            .expect("mismatched receiver");
+        assert!(error.contains("indexed assignment"), "{error}");
+
+        for invalid in [
+            source.replace("\"x\"", "true"),
+            source.replace("= \"x\"", "+= \"x\""),
+            source.replace("true false true false", "true false"),
+            source.replace("1..=4", "[1m 2m 3m 4m]"),
+        ] {
+            assert!(Module::compile("bad", &invalid, &[]).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn immutable_integer_grids_receive_an_ordinal_view_only_at_selection() {
+        let source = "~xs<[u64]:1,2> := [3 4]\nids := [1 1]\n~> tick { xs[ids] += 1u64 }\nxs";
+        let module = Module::compile("rows", source, &[]).unwrap();
+        let row = |repr| {
+            Kind::Matrix(
+                Box::new(Kind::Numeric(NumericKind::scalar(repr))),
+                vec![Size::Fixed(1), Size::Fixed(2)],
+            )
+        };
+        assert_eq!(module.checked().get("ids").unwrap().kind(), &row(Repr::F64));
+        let Form::Update {
+            target: Expr::Index(_, _, site),
+            ..
+        } = &module.handlers["tick"][0].form
+        else {
+            panic!("expected a scatter")
+        };
+        assert_eq!(site.get().unwrap().indices.as_ref(), Some(&row(Repr::U64)));
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, msg| msg).unwrap();
+
+        for replacement in [
+            "ids<[f64]:1,2> := [1 1]",
+            "ids := [1f64 1f64]",
+            "ids := [1.0 1]",
+            "ids := [1 1.5]",
+            "~ids := [1 1]",
+            "ids := [0 1]",
+            "ids := [1 3]",
+        ] {
+            let invalid = source.replace("ids := [1 1]", replacement);
+            assert!(Module::compile("rows", &invalid, &[]).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn ordinal_lists_read_a_column_without_reshaping_stored_selectors() {
+        let source = "xs := [1u64 2u64 3u64]\nordinals := [3u64 1u64]\n\
+            direct := xs[[3 1]]\nvia-matrix := xs[ordinals]\nvia-range := xs[1..=2]";
+        let module = Module::compile("app", source, &[]).unwrap();
+        for (name, dimensions) in [
+            ("direct", [2, 1]),
+            ("via-matrix", [1, 2]),
+            ("via-range", [2, 1]),
+        ] {
+            let value = module.checked().get(name).unwrap();
+            assert!(
+                matches!(value.kind(), Kind::Matrix(_, axes) if axes.as_slice() == dimensions.map(Size::Fixed)),
+                "{name}"
+            );
+        }
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, msg| msg).unwrap();
+    }
+
+    #[test]
+    fn linear_gather_of_a_column_keeps_column_orientation() {
+        for (source, expected) in [("[3u64; 5u64; 7u64]", [2, 1]), ("[3u64 5u64 7u64]", [1, 2])] {
+            let text = format!("xs := {source}\nindex := [3u64 1u64]\nout := xs[index]");
+            let mut module = Module::compile("app", &text, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Index(_, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let syntax = site.source.clone().unwrap();
+            let mut plan = site.get().unwrap().clone();
+            let Kind::Matrix(_, axes) = &mut plan.result else {
+                panic!()
+            };
+            assert_eq!(axes.as_slice(), expected.map(Size::Fixed).as_slice());
+            axes.swap(0, 1);
+            *site = Site::at(&syntax);
+            site.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let msg = program
+                .verify_checked(|_, msg| msg)
+                .err()
+                .expect("corrupt gather axes");
+            assert!(msg.contains("inconsistent matrix selection"), "{msg}");
+        }
+    }
+
+    #[test]
     fn record_field_selection_keeps_its_name_and_result() {
         let source = "record := {value: 1u32, other: 7u32}\nrecord.value";
         // Both fields have the same physical schema.
@@ -2773,6 +3473,27 @@ out := measure(@feed)"#,
             };
             **element = Kind::Numeric(NumericKind::scalar(Repr::U8));
         });
+    }
+
+    #[test]
+    fn literal_interval_keeps_the_exact_public_endpoint() {
+        let m = Module::compile("app", "answer := 9⟨u8:1..10⟩\nanswer", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Number(_, _, Some(interval)),
+            ..
+        } = &m.globals[0].form
+        else {
+            panic!("missing exact interval");
+        };
+        assert!(matches!(
+            **interval,
+            mech_core::IntegerInterval::Unsigned {
+                lower: 1,
+                upper: 10,
+                upper_inclusive: false,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -3011,6 +3732,154 @@ out := pick(width,j)"#,
     }
 
     #[test]
+    fn structural_equality_reuses_the_scalar_catalog_contract() {
+        for expression in [
+            "(true, 7) == (true, 7)",
+            "[:Point :Point] == [:Point :Point]",
+            ":some(7) != :some(8)",
+            "{a: 1, b: 2} == {a: 1, b: 2}",
+            "{1: 2, 3: 4} == {1: 2, 3: 4}",
+            "(|a<u8>|1u8|) == (|a<u8>|1u8|)",
+        ] {
+            let source = format!("p := {expression}");
+            let module =
+                Module::compile("ops", &source, &[]).unwrap_or_else(|e| panic!("{source}: {e}"));
+            assert_eq!(
+                module.globals.last().unwrap().checked.get().unwrap().kind,
+                Kind::Bool
+            );
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+            invalid_binary(
+                &source,
+                |p| p.right = Kind::String,
+                "inconsistent whole equality",
+            );
+            invalid_binary(
+                &source,
+                |p| {
+                    let Some(CheckedOperation::WholeEquality(_, call)) = &mut p.operation else {
+                        panic!("expected structural comparison")
+                    };
+                    let Dispatch::Catalog(selected) = &mut call.target else {
+                        panic!("expected catalog")
+                    };
+                    Arc::make_mut(selected).binding =
+                        catalog::CatalogBinding::Operator("compare/seq");
+                },
+                "misbound catalog operator",
+            );
+        }
+        assert!(Module::compile("ops", "p := (true, 7) == (true, false)", &[]).is_err());
+    }
+
+    #[test]
+    fn boolean_and_string_comparisons_keep_the_broadcast_axes() {
+        for (expression, shape) in [
+            ("[false true] == true", [1, 2]),
+            ("false != [true; false]", [2, 1]),
+            ("[true false] == [true; false]", [2, 2]),
+            (r#"["yes" "no"] == "yes""#, [1, 2]),
+            (r#""yes" != ["yes"; "no"]"#, [2, 1]),
+        ] {
+            let source = format!("mask := {expression}");
+            let module = Module::compile("ops", &source, &[]).unwrap();
+            let checked = module.globals.last().unwrap().checked.get().unwrap();
+            assert_eq!(
+                checked.kind,
+                Kind::Matrix(Box::new(Kind::Bool), shape.map(Size::Fixed).to_vec())
+            );
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+            invalid_binary(&source, |p| p.result = Kind::Bool, "wrong result axes");
+        }
+        invalid_binary(
+            "mask := [false true] == true",
+            |p| p.right = Kind::String,
+            "wrong equality input",
+        );
+        for source in ["mask := [false true] == 1", "mask := [true false] < true"] {
+            assert!(Module::compile("ops", source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_declared_pair_store_checks_both_fields_on_the_conversion_edge() {
+        for rhs in ["pairs", "[(1.0, 2.0) (2.0, 3.0)]"] {
+            let source = format!("pairs := [(1.0, 2.0) (2.0, 3.0)]\nout<{{i64:i64}}> := {rhs}");
+            let mut module = Module::compile("app", &source, &[]).unwrap();
+            let receiver = &mut module.globals[1].checked;
+            let site = receiver.source.clone().unwrap();
+            let mut plan = receiver.get().unwrap().clone();
+            let store = plan.conversion.as_mut().unwrap();
+            let mech_core::ConversionStep::MatrixToMap { key, value } = &store.plan.step else {
+                panic!("missing map conversion")
+            };
+            assert!(
+                key.step.contains_checked_narrowing() && value.step.contains_checked_narrowing()
+            );
+            assert_eq!(store.result, plan.kind);
+            store.source = Kind::Bool;
+            *receiver = Site::at(&site);
+            receiver.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let message = program
+                .verify_checked(|_, msg| msg)
+                .err()
+                .expect("corrupted producer");
+            assert!(message.contains("inconsistent declared store"), "{message}");
+        }
+        for pairs in ["[1.0 2.0]", "[(1<m>, 2.0)]", "[(1.0, 2.0, 3.0)]"] {
+            let source = format!("out<{{i64:i64}}> := {pairs}");
+            assert!(Module::compile("app", &source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn an_annotated_string_store_keeps_the_producer_kind() {
+        for (expression, source_kind) in [
+            ("1 < 2", Kind::Bool),
+            ("7u64", Kind::Numeric(NumericKind::scalar(Repr::U64))),
+        ] {
+            let source = format!(
+                "producer := {expression}\ntext<string> := producer\nmask := text == \"true\""
+            );
+            let module = Module::compile("app", &source, &[]).unwrap();
+            let receiver = module.globals[1].checked.get().unwrap();
+            let cast = receiver.conversion.as_ref().unwrap();
+            assert_eq!(cast.source, source_kind);
+            assert_eq!(cast.result, Kind::String);
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+        }
+        for source in [
+            "label(x<string>) => <string> := x.\ntext := label(true)",
+            "v<m> := 1\ntext<string> := v",
+        ] {
+            assert!(Module::compile("app", source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn string_concatenation_requires_checked_string_ports() {
+        for source in [
+            r#"seed := "ab"; x := seed + seed"#,
+            r#"~x := "ab"; x += "cd""#,
+        ] {
+            invalid_binary(source, |p| p.operation = None, "missing operand plan");
+            invalid_binary(
+                source,
+                |p| p.right = Kind::Bool,
+                "wrong string concatenation ports",
+            );
+        }
+    }
+
+    #[test]
     fn computed_negation_requires_the_checked_operand_and_result_at_its_occurrence() {
         for source in ["a<m> := 1\nb := -a", "a<[m]:1,2> := [1 2]\nb := -a"] {
             for change in ["missing", "result", "operand"] {
@@ -3145,6 +4014,50 @@ out := pick(width,j)"#,
     }
 
     #[test]
+    fn source_checks_keep_numeric_diagnostics_at_the_failed_boundary() {
+        for (body, code, reason) in [
+            ("x := 1.0 / 0.0", "zero-divisor", "division by zero"),
+            ("x := 1.0e309", "non-finite-result", "floating overflow"),
+            (
+                "x := 1.0e308 * 2.0",
+                "non-finite-result",
+                "floating overflow",
+            ),
+            (
+                "x<u8> := 0.1",
+                "invalid-number-literal",
+                "fractional result",
+            ),
+            (
+                "v := 0.1\nx<u8> := v",
+                "fractional-integer-store",
+                "fractional result",
+            ),
+            (
+                "x<u8:1..=2> := 3",
+                "integer-interval-violation",
+                "outside interval",
+            ),
+            (
+                "x<[u32]:1,2> := [1 2]\nout := x - 2",
+                "integer-interval-violation",
+                "no valid result in u32",
+            ),
+            (
+                "x := 7u32 % 2f64",
+                "invalid-modulus-kind",
+                "remainder requires",
+            ),
+        ] {
+            let message = Module::compile("app", body, &[]).unwrap_err();
+            assert!(
+                message.contains(reason) && message.contains(&format!("[source-semantics/{code}]")),
+                "{body}: {message}"
+            );
+        }
+    }
+
+    #[test]
     fn changed_numeric_ports_are_rejected_before_emission() {
         use mech_core::type_system::quantity::OperandStep;
         for (s, port) in [
@@ -3229,6 +4142,43 @@ out := pick(width,j)"#,
     }
 
     #[test]
+    fn value_ranges_and_catalog_ordinal_ranges_keep_their_lane_context() {
+        for (source, repr, shape) in [
+            (
+                "+> combinatorics\nids := combinatorics/n-choose-k(1..=10,2)",
+                Repr::U64,
+                [2, 45],
+            ),
+            (
+                "+> combinatorics\nids := combinatorics/n-choose-k([1.0 2.0 3.0],2)",
+                Repr::F64,
+                [2, 3],
+            ),
+        ] {
+            let module =
+                Module::compile("app", source, &[]).unwrap_or_else(|e| panic!("{source}: {e}"));
+            let checked = module.globals.last().unwrap().checked.get().unwrap();
+            assert_eq!(
+                checked.kind,
+                Kind::Matrix(
+                    Box::new(Kind::Numeric(NumericKind::scalar(repr))),
+                    shape.map(Size::Fixed).to_vec()
+                ),
+                "{source}"
+            );
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+        }
+        // A stored count, even if integral today, is never an open literal.
+        let mixed = "+> combinatorics\nk := 2.0\nids := combinatorics/n-choose-k(1u64..=10u64,k)";
+        assert!(Module::compile("app", mixed, &[]).is_err());
+        let too_many = "+> combinatorics\nids := 1..=3\nx := combinatorics/n-choose-k(ids,4u64)";
+        let err = Module::compile("app", too_many, &[]).unwrap_err();
+        assert!(err.contains("no larger than the input"), "{err}");
+    }
+
+    #[test]
     fn range_decisions_are_verified_before_emission() {
         use mech_syntax::document::CanonicalOperator::RangeExclusive;
         for source in ["ids<[u64]:1,3> := 1..=3", "ids<[u64]:1,3> := 1..2..=5"] {
@@ -3276,6 +4226,48 @@ out := pick(width,j)"#,
                 assert!(message.contains(reason), "{message}");
             }
         }
+    }
+
+    #[test]
+    fn block_matrix_keeps_both_concatenations_and_transpose() {
+        let source = "a := [1u64 2u64]'\nb := [3u64 4u64]'\nx := [a b; b a]\ny := x'";
+        let mut module = Module::compile("app", source, &[]).unwrap();
+        for (stmt, expected) in module.globals.iter().zip([[2, 1], [2, 1], [4, 2], [2, 4]]) {
+            let Kind::Matrix(element, axes) = &stmt.checked.get().unwrap().kind else {
+                panic!("expected a flat matrix");
+            };
+            assert_eq!(**element, Kind::Numeric(NumericKind::scalar(Repr::U64)));
+            assert_eq!(axes.as_slice(), expected.map(Size::Fixed).as_slice());
+        }
+        let mut good = Program::default();
+        good.link(module.clone()).unwrap();
+        good.verify_checked(|_, message| message).unwrap();
+        assert!(Module::compile("bad", "a := [1u64 2u64]'\nb := [a 3u64]", &[]).is_err());
+        let Form::Define {
+            value: Expr::Matrix(_, site),
+            ..
+        } = &mut module.globals[2].form
+        else {
+            panic!("expected a checked matrix");
+        };
+        let node = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        let CheckedAssembly::Blocks { stack, .. } = &mut *plan else {
+            panic!()
+        };
+        *stack = None;
+        *site = Site::at(&node);
+        site.set(plan).unwrap();
+        let mut broken = Program::default();
+        broken.link(module).unwrap();
+        let failure = broken
+            .verify_checked(|n, msg| (n.unwrap().range(), msg))
+            .err()
+            .expect("missing stack");
+        assert_eq!(
+            failure,
+            (node.range(), "inconsistent block assembly".into())
+        );
     }
 
     #[test]

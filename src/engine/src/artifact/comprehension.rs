@@ -3,6 +3,19 @@
 
 use mech_core::{ConstantId, OperationContractId, SchemaId};
 
+/// A collection visits matrix cells in row-major order. Native storage
+/// and scalar indexing use the column-major offset of each cell.
+#[cfg(any(
+    feature = "resident-artifact",
+    all(feature = "semantic-compiler", not(feature = "no_std"))
+))]
+pub(crate) fn collection_offset(rows: usize, columns: usize, ordinal: usize) -> Option<usize> {
+    ordinal
+        .checked_rem(columns)?
+        .checked_mul(rows)?
+        .checked_add(ordinal / columns)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub enum ComprehensionValue {
     Constant(ConstantId),

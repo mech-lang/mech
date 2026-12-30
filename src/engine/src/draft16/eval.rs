@@ -1,6 +1,25 @@
 use super::module::Closed;
 use super::*;
 
+/// Numeric, Boolean and string matrices are compared lane by lane.
+/// Structural values use the catalog's scalar equality result.
+pub(super) fn whole_equality(kind: &Kind) -> bool {
+    let element = match kind {
+        Kind::Matrix(element, _) => element.as_ref(),
+        kind => kind,
+    };
+    matches!(
+        element,
+        Kind::Atom(_)
+            | Kind::Tuple(_)
+            | Kind::Record(_)
+            | Kind::Table(..)
+            | Kind::Map(..)
+            | Kind::Set(_)
+            | Kind::Option(_)
+    )
+}
+
 pub(super) fn numeric(kind: &Kind) -> Option<&NumericKind> {
     match kind {
         Kind::Numeric(k) => Some(k),
@@ -122,6 +141,7 @@ impl<'a> Frame<'a> {
                 mutable,
                 borrowed,
                 constant: false,
+                integer_grid: false,
                 moved: None,
                 line: self.line,
             },
@@ -213,6 +233,21 @@ impl<'a> Frame<'a> {
                 data: Data::Function(Arc::new(f.into())),
             });
         }
+        // A caller's local or a free input port is not a declaration in
+        // this function. Keep the capture diagnostic for live globals.
+        if self.depth > 0
+            && !name.starts_with('@')
+            && !self.module.checked.bindings.contains_key(name)
+            && !self
+                .module
+                .globals
+                .iter()
+                .any(|stmt| stmt.definitions().any(|(key, ..)| key == name))
+        {
+            return Err(format!(
+                "undeclared local {name}. Pass live values and contexts explicitly"
+            ));
+        }
         Err(format!(
             "unknown name {name}. Pass live values and contexts explicitly"
         ))
@@ -296,6 +331,7 @@ impl<'a> Frame<'a> {
                     kind: kind.clone(),
                     site,
                     write,
+                    conversion: None,
                     witnesses: Default::default(),
                     function: None,
                     constant: None,
@@ -472,10 +508,26 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
+    /// A document constraint guards publication of a complete candidate.
+    /// Its truth is checked by the resident even when statically known.
+    pub(super) fn check_document_statement(&mut self, stmt: &Statement) -> Result<()> {
+        self.statement_in(stmt, None, true)
+            .map_err(|e| format!("line {}: {e}", stmt.line))
+    }
+
     pub fn statement(
         &mut self,
         stmt: &Statement,
         output: Option<(&[String], &Kind)>,
+    ) -> Result<()> {
+        self.statement_in(stmt, output, false)
+    }
+
+    fn statement_in(
+        &mut self,
+        stmt: &Statement,
+        output: Option<(&[String], &Kind)>,
+        published: bool,
     ) -> Result<()> {
         #[cfg(test)]
         if let Some(env) = self.environment {
@@ -515,8 +567,56 @@ impl<'a> Frame<'a> {
                 } else {
                     Destination::Initializer
                 };
+                let mut conversion = None;
                 let v = self
-                    .receive(value, dest, site)
+                    .expr(value, dest, site)
+                    .and_then(|raw| {
+                        let Some(target) = dest.filter(|_| site == Destination::Initializer) else {
+                            return self.finish_receiver(value, raw, dest, site);
+                        };
+                        let source = if *target == Kind::String {
+                            raw.fixed()?
+                        } else {
+                            raw
+                        };
+                        let Some(cast) =
+                            instruction::CheckedCast::initializer(&source.kind, target)?
+                        else {
+                            return self.finish_receiver(value, source, dest, site);
+                        };
+                        if matches!(cast.result, Kind::Map(..)) {
+                            // A pair conversion checks every field and finalizes
+                            // the keys on the resident edge. A checked narrowing
+                            // can fail even when the producer was a closed matrix.
+                            self.flow.may_fail = true;
+                            conversion = Some(Box::new(cast));
+                            #[cfg(test)]
+                            if !self.checking() {
+                                return self.store_pairs(&source, target);
+                            }
+                            return Ok(Value::unknown(target));
+                        }
+                        let data = match &source.data {
+                            Data::Bool(b) => Some(mech_core::ValueDataDraft::Bool(*b)),
+                            Data::Number(n) => crate::numeric_storage::data(n),
+                            _ => None,
+                        };
+                        let result = if let Some(data) = data {
+                            let mech_core::ValueDataDraft::String(text) =
+                                mech_core::execute_conversion_draft(data, &cast.plan.step)
+                                    .map_err(|error| error.to_string())?
+                            else {
+                                return Err(
+                                    "expected a string result from the checked store".into()
+                                );
+                            };
+                            Value::string(text)
+                        } else {
+                            Value::unknown(&cast.result)
+                        };
+                        conversion = Some(Box::new(cast));
+                        Ok(result)
+                    })
                     .map_err(|e| format!("binding {name}: {e}"))?;
                 if stores_context(&v.kind) {
                     return Err("cannot store a context".into());
@@ -557,6 +657,7 @@ impl<'a> Frame<'a> {
                             kind,
                             site,
                             write: None,
+                            conversion,
                             witnesses,
                             function: match &v.data {
                                 Data::Function(f) if !*mutable => Some(f.clone()),
@@ -585,6 +686,11 @@ impl<'a> Frame<'a> {
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
+                binding.integer_grid = constant
+                    && !external
+                    && dest.is_none()
+                    && matches!(value, Expr::Matrix(rows, _) if rows.iter().flatten().all(|cell|
+                        matches!(cell, Expr::Number(n, None, _) if n.is_open_integer_literal())));
                 if *mutable
                     && matches!(dest, Some(Kind::Matrix(_, axes))
                     if axes.is_empty() || axes.contains(&Size::Any))
@@ -635,6 +741,7 @@ impl<'a> Frame<'a> {
                                 kind: member.kind.clone(),
                                 site: destination,
                                 write: None,
+                                conversion: None,
                                 witnesses: Default::default(),
                                 function: None,
                                 constant: member
@@ -712,12 +819,22 @@ impl<'a> Frame<'a> {
                 }
                 let (name, index) = match target {
                     Expr::Name(name) => (name, None),
-                    Expr::Index(base, index, _) => {
+                    Expr::Index(base, ..) | Expr::Axis(base, ..) => {
                         let Expr::Name(name) = base.as_ref() else {
                             return Err("expected a mutable indexed target".into());
                         };
-                        let ix = self.selection(index, &self.read(name)?)?;
-                        if matches!(&ix, aggregate::Selection::Indices { kind: Kind::Matrix(cell, _), .. } if **cell == Kind::Bool)
+                        let owner = self.read(name)?;
+                        let ix = match target {
+                            Expr::Index(_, index, _) => self.selection(index, &owner)?,
+                            Expr::Axis(_, selectors, site)
+                                if matches!(owner.kind, Kind::Matrix(..)) =>
+                            {
+                                self.axis_selection(&owner, base, selectors, site)?
+                            }
+                            _ => return Err("axis updates require a matrix place".into()),
+                        };
+                        if operator != "="
+                            && matches!(&ix, aggregate::Selection::Indices { kind: Kind::Matrix(cell, _), .. } if **cell == Kind::Bool)
                         {
                             return Err("a scatter requires integer selectors".into());
                         }
@@ -737,7 +854,9 @@ impl<'a> Frame<'a> {
                 // A replacement needs the declared kind, not a copy of
                 // the previous row. Preserve the target for indexed edits.
                 let indexed = index.as_ref().map(|_| b.value.clone());
-                let destination = if let Some(ix) = &index {
+                let destination = if let Some(aggregate::Selection::Axes { result, .. }) = &index {
+                    result.clone()
+                } else if let Some(ix) = &index {
                     let selected = self.selected(&b.value, ix)?.kind;
                     if let Expr::Index(_, _, site) = target {
                         self.record_selection(site, &b.value.kind, Some(ix), &selected);
@@ -748,14 +867,41 @@ impl<'a> Frame<'a> {
                 };
                 let mut scatter_rhs = None;
                 let next = if operator == "=" {
-                    let v = self.receive(value, Some(&destination), Destination::Assignment)?;
+                    let raw = self.expr(value, Some(&destination), Destination::Assignment)?;
+                    // A selected assignment broadcasts a scalar over the
+                    // addressed cells. Record the receiver after observing
+                    // the producer rank, without re-evaluating either side.
+                    let receiver = if matches!(index, Some(aggregate::Selection::Indices { .. }))
+                        && let Kind::Matrix(element, _) = &destination
+                    {
+                        let kind = if matches!(raw.kind, Kind::Matrix(..)) {
+                            &destination
+                        } else {
+                            element.as_ref()
+                        };
+                        self.record_value(stmt, kind, Destination::Assignment, None);
+                        kind
+                    } else {
+                        &destination
+                    };
+                    let v =
+                        self.finish_receiver(value, raw, Some(receiver), Destination::Assignment)?;
                     self.transfer(value, &v, name)?;
                     v
                 } else {
                     if b.moved.is_some() {
                         return Err(format!("stale owner {name}"));
                     }
-                    let ordered = matches!(&index, Some(aggregate::Selection::Indices { .. }));
+                    let ordered = matches!(
+                        &index,
+                        Some(
+                            aggregate::Selection::Indices { .. }
+                                | aggregate::Selection::Axes {
+                                    result: Kind::Matrix(..),
+                                    ..
+                                }
+                        )
+                    );
                     let old = if ordered {
                         // Resolve the lane contract without sampling the old
                         // lane twice when a selector repeats.
@@ -793,7 +939,24 @@ impl<'a> Frame<'a> {
                             data,
                         ) => {
                             let input = scatter_rhs.as_ref().unwrap_or(&next);
-                            self.apply_indices(data, &indices, input, operator)?;
+                            self.apply_indices(data, &indices, input, operator, None)?;
+                        }
+                        (
+                            Selection::Axes {
+                                result,
+                                offsets: Some(indices),
+                            },
+                            data,
+                        ) => {
+                            // A single cell has already been evaluated above.
+                            // A rectangle must see each preceding occurrence.
+                            let input = scatter_rhs.as_ref().unwrap_or(&next);
+                            let op = if scatter_rhs.is_some() {
+                                operator.as_str()
+                            } else {
+                                "="
+                            };
+                            self.apply_indices(data, &indices, input, op, Some(&result))?;
                         }
                         _ => before.data = Data::Unknown,
                     }
@@ -830,7 +993,7 @@ impl<'a> Frame<'a> {
             }
             Form::Assert(label, condition) => {
                 let checked = self.receive(condition, Some(&Kind::Bool), Destination::Operand)?;
-                if matches!(checked.data, Data::Bool(false)) {
+                if !published && matches!(checked.data, Data::Bool(false)) {
                     return Err(format!("invariant {label} failed"));
                 }
                 self.flow.may_fail |= !matches!(checked.data, Data::Bool(true));
@@ -880,9 +1043,26 @@ impl<'a> Frame<'a> {
             }
         };
         let op = action.operation();
-        let mut actual = clause(op)
-            .ok_or_else(|| format!("{name} does not permit {op} at {key}"))?
-            .clone();
+        let mut actual = if let Some(access) = clause(op) {
+            access.clone()
+        } else if self.depth == 0
+            && matches!(update, Some(ProviderAction::Send | ProviderAction::Assign))
+            && view.is_empty()
+            && resource.contains("://")
+            && self.module.context_provider(name) == Some(resource.as_str())
+        {
+            // A bare provider URI has no source restriction. Infer only
+            // this concrete write, never a wildcard view or a transferable
+            // capability. The host must still grant the exact request.
+            mech_core::type_system::context_path::validate_path(key, false)?;
+            Access {
+                operation: op.into(),
+                path: key.into(),
+                payload: effects::cli_output(&resource).map(|_| Kind::String),
+            }
+        } else {
+            return Err(format!("{name} does not permit {op} at {key}"));
+        };
         actual.path = key.into();
         if matches!(
             resource.as_str(),
@@ -991,7 +1171,10 @@ impl<'a> Frame<'a> {
         }
         if let (Kind::Numeric(k), Data::Number(n)) = (target, &v.data) {
             self.flow.may_fail |= !n.is_known() && n.kind() != Some(k);
-            return n.convert(k, site).map(Value::numeric);
+            return n
+                .convert(k, site)
+                .map(Value::numeric)
+                .map_err(|reason| Value::numeric_failure(n, Some(k), reason));
         }
         if let (Kind::Function(slot), Kind::Function(candidate)) = (target, &v.kind) {
             let mut candidate = candidate.clone();
@@ -1016,7 +1199,7 @@ impl<'a> Frame<'a> {
                 {
                     return Err(self.write_limit_error(limit, &candidate, &v, source));
                 }
-                return Err("incompatible callback parameters, transfer modes or result".into());
+                return Err("incompatible callback parameters, transfer modes or result [source-semantics/incompatible-function-kind]".into());
             }
             // A replaceable binding retains only its advertised signature.
             v.kind = target.clone();
@@ -1030,7 +1213,20 @@ impl<'a> Frame<'a> {
         }
         if !target.accepts(&v.kind) {
             if !target.can_check_nominal_sizes(&v.kind) {
-                return Err(self.module.kind_mismatch(target, &v.kind));
+                let message = self.module.kind_mismatch(target, &v.kind);
+                return Err(match site {
+                    Destination::Initializer => {
+                        format!("{message} [source-semantics/incompatible-definition-kind]")
+                    }
+                    Destination::Argument if matches!(source, Some(Expr::Name(name)) if name == CheckedRepeat::CARRIER) =>
+                    {
+                        format!("{message} [source-semantics/invalid-application-carrier]")
+                    }
+                    Destination::Argument => {
+                        format!("{message} [source-semantics/incompatible-function-argument]")
+                    }
+                    _ => message,
+                });
             }
             // Keep the producer axes until the receiving boundary has
             // checked them. Retagging now would manufacture size evidence.
@@ -1150,6 +1346,29 @@ impl<'a> Frame<'a> {
                 }
                 Ok(Value::unknown(kind))
             }
+            Expr::Cast(name, target, checked) => {
+                // Free input annotations have already been classified by
+                // the document scope walk. A cast must read a local value
+                // and cannot resolve an import, host port or ambient symbol.
+                if !self.locals.bindings.contains_key(name)
+                    || (self.depth == 0
+                        && (self.module.host_inputs.iter().any(|(port, _)| port == name)
+                            || self.module.external_definitions.contains(name)
+                            || self.module.value_imports.contains_key(name)))
+                {
+                    return Err(format!(
+                        "a local conversion requires a lexical binding for {name}"
+                    ));
+                }
+                let value = self.read(name)?;
+                let plan = instruction::CheckedCast::new(value.kind(), target)?;
+                let result = Value::unknown(&plan.result);
+                self.flow.may_fail |= plan.source != plan.result;
+                if self.recording && self.checking() {
+                    let _ = checked.set(Box::new(plan));
+                }
+                Ok(result)
+            }
             Expr::Name(name) => {
                 let value = self.read(name)?;
                 // A direct call uses the complete declaration summary. A
@@ -1199,13 +1418,7 @@ impl<'a> Frame<'a> {
                 let payload = match (value, tag.payload()) {
                     (None, None) => None,
                     (Some(x), Some(body)) => {
-                        let kind = if let Some(k) = Kind::tag_kind(body) {
-                            k
-                        } else {
-                            let ty = mech_core::ResolvedType::from_schema_body(body, &[])
-                                .map_err(|e| e.to_string())?;
-                            catalog::platform_kind(ty.kind())?
-                        };
+                        let kind = instruction::CheckedTag::payload_kind(body)?;
                         self.member(x, Some(&kind), Destination::Initializer)?;
                         Some(kind)
                     }
@@ -1240,7 +1453,7 @@ impl<'a> Frame<'a> {
                 kind: Kind::Meta(k.clone()),
                 data: Data::Kind,
             }),
-            Expr::Number(number, suffix) => {
+            Expr::Number(number, suffix, _) => {
                 let v = Value::numeric((**number).clone());
                 match suffix {
                     None => Ok(v),
@@ -1343,7 +1556,7 @@ impl<'a> Frame<'a> {
                 self.match_expression(subject, arms, checked, expected, site)
             }
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
-            Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
+            Expr::Axis(base, selectors, checked) => self.axis_value(base, selectors, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
             Expr::Field(base, key, site) => self.field(base, key, site),
             Expr::Pipe {
@@ -1355,7 +1568,7 @@ impl<'a> Frame<'a> {
             Expr::Project(name, key, site) => self.project(name, key, site),
             // Only the literal receives payload guidance. A name or call
             // producing an option keeps its tag until the receiving edge.
-            Expr::Matrix(_) if let Some(Kind::Option(payload)) = expected => {
+            Expr::Matrix(_, _) if let Some(Kind::Option(payload)) = expected => {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),
@@ -1429,15 +1642,13 @@ impl<'a> Frame<'a> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
         }
-        if matches!(op, "==" | "!=")
+        if let Some(operator) = CheckedOperation::equality(op)
             && matches!(
                 (&x.kind, &y.kind),
                 (Kind::Bool, Kind::Bool) | (Kind::String, Kind::String)
             )
         {
             if let Some(cell) = record {
-                let operator = CheckedOperation::comparison(op)
-                    .ok_or_else(|| format!("unknown equality {op}"))?;
                 *cell = Some(CheckedOperation::Equality(operator));
             }
             let equal = match (&x.data, &y.data) {
@@ -1445,7 +1656,33 @@ impl<'a> Frame<'a> {
                 (Data::Bool(a), Data::Bool(b)) => a == b,
                 _ => return Ok(Value::unknown(&Kind::Bool)),
             };
-            return Ok(Value::bool(equal == (op == "==")));
+            return Ok(Value::bool(
+                equal == (operator == mech_syntax::document::CanonicalOperator::EqualTo),
+            ));
+        }
+        if let Some(operator) = CheckedOperation::equality(op)
+            && x.kind == y.kind
+            && whole_equality(&x.kind)
+        {
+            let call = self.operator_call(
+                catalog::CatalogOperator::Symbol(operator),
+                &[Value::unknown(&x.kind), Value::unknown(&y.kind)],
+                None,
+            )?;
+            if *call.signature.result != Kind::Bool
+                || call
+                    .signature
+                    .inputs
+                    .iter()
+                    .any(|param| param.kind != x.kind)
+            {
+                return Err("expected an exact whole-value comparison".into());
+            }
+            if let Some(cell) = record {
+                *cell = Some(CheckedOperation::WholeEquality(operator, Box::new(call)));
+            }
+            // Only the resident equality kernel owns aggregate identity.
+            return Ok(Value::unknown(&Kind::Bool));
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
             // Constant evaluation and specialization can visit the same site
@@ -1465,7 +1702,16 @@ impl<'a> Frame<'a> {
                     dest.and_then(numeric),
                     self.module.ieee_intermediates,
                 )
-                .ok_or_else(|| format!("unsupported numeric operation {op}"))??;
+                .ok_or_else(|| format!("unsupported numeric operation {op}"))?
+                .map_err(|error| {
+                    use mech_core::type_system::quantity::BinaryError;
+                    // A failed promotion still needs its source occurrence.
+                    let BinaryError::Invalid(message) = error else {
+                        return error;
+                    };
+                    let (code, message) = CheckedOperation::failure(operator, a, b, message);
+                    BinaryError::Invalid(format!("{message} [{code}]"))
+                })?;
                 let result = match &plan {
                     CheckedOperation::Comparison(_, p) => p
                         .result
@@ -1474,7 +1720,9 @@ impl<'a> Frame<'a> {
                         self.flow.may_fail |= !a.is_known() || !b.is_known();
                         Value::numeric(p.result.clone())
                     }
-                    CheckedOperation::Equality(_) => unreachable!(),
+                    CheckedOperation::Equality(_)
+                    | CheckedOperation::WholeEquality(..)
+                    | CheckedOperation::Concatenate => unreachable!(),
                 };
                 if let Some(cell) = record {
                     *cell = Some(plan);
@@ -1503,6 +1751,9 @@ impl<'a> Frame<'a> {
             return Ok(Value::numeric(a.binary(op, b, target)?));
         }
         if op == "+" && x.kind == Kind::String && y.kind == Kind::String {
+            if let Some(cell) = record {
+                *cell = Some(CheckedOperation::Concatenate);
+            }
             return Ok(match (x.text(), y.text()) {
                 (Some(a), Some(b)) => Value::string(format!("{a}{b}")),
                 _ => Value::unknown(&Kind::String),
@@ -1511,7 +1762,10 @@ impl<'a> Frame<'a> {
         if matches!(x.kind, Kind::Matrix(..)) || matches!(y.kind, Kind::Matrix(..)) {
             return self.matrix_binary(x, op, y, dest, record);
         }
-        Err(format!("no {op} operation for these operands").into())
+        Err(format!(
+            "no {op} operation for these operands [source-semantics/non-numeric-arithmetic-kind]"
+        )
+        .into())
     }
 }
 

@@ -63,6 +63,8 @@ use comprehension::{PendingComprehension, resolve_comprehension};
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) use comprehension::array_pattern;
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2506,31 +2508,19 @@ struct CatalogCall {
 impl CatalogCall {
     fn resolve(
         name: String,
-        mut declaration: mech_core::FunctionTypeDeclaration,
+        declaration: mech_core::FunctionTypeDeclaration,
         names: &[String],
         syntax: &SyntaxNode,
     ) -> Result<Self, SourceSemanticError> {
         let anchor = SourceSemanticAnchor::for_node(syntax);
-        if declaration.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices)
-            && names.len() == 4
-        {
-            declaration.parameter_names = Some(
-                ["primary", "primary-order", "secondary", "secondary-order"]
-                    .into_iter()
-                    .map(String::from)
-                    .collect(),
-            );
-        }
-        let order = crate::source_semantics::ArgumentOrder::catalog(
-            &name,
-            declaration.parameter_names.as_deref(),
-            names,
-        )
-        .map_err(|(code, message)| SourceSemanticError {
-            code,
-            message,
-            anchor,
-        })?;
+        let (order, _) =
+            crate::source_semantics::ArgumentOrder::catalog(&name, &declaration, names).map_err(
+                |(code, message)| SourceSemanticError {
+                    code,
+                    message,
+                    anchor,
+                },
+            )?;
         let contexts = declared_call_argument_contexts(&declaration, names.len(), anchor);
         Ok(Self {
             name,
@@ -3208,6 +3198,20 @@ fn materialize_source_output_draft<K: std::borrow::Borrow<SchemaDraft>>(
                 .collect::<Result<Vec<_>, SourceSemanticError>>()?;
             let element = remap_schema_body(element, &replacements)
                 .map_err(|_| internal(anchor, "set output element is not closed".to_owned()))?;
+            // The solver uses normalized integer bounds. FromInput preserves
+            // the exact key schema when its domain and representation agree.
+            #[cfg(feature = "semantic-compiler")]
+            let element = if let SchemaBody::Set { element: key, .. } = &input.body
+                && let SchemaBody::IntegerInterval(source) = key.as_ref()
+                && let SchemaBody::IntegerInterval(result) = &element
+                && source.base_body() == result.base_body()
+                && mech_core::type_system::quantity::Bounds::from_interval(*source)
+                    == mech_core::type_system::quantity::Bounds::from_interval(*result)
+            {
+                SchemaBody::IntegerInterval(*source)
+            } else {
+                element
+            };
             Ok(SchemaDraft {
                 dimension_parameters: dimension_parameters.into_boxed_slice(),
                 body: SchemaBody::Set {
@@ -3687,7 +3691,7 @@ fn structurally_irrefutable<V>(
         crate::CollectionPattern::Equal(_) => false,
     }
 }
-fn structural_coverage_space(expected: &SchemaDraft) -> StructuralCoverageSpace {
+pub(crate) fn structural_coverage_space(expected: &SchemaDraft) -> StructuralCoverageSpace {
     match &expected.body {
         SchemaBody::Option(_) => StructuralCoverageSpace::Bool,
         SchemaBody::Bool => StructuralCoverageSpace::Bool,
@@ -4225,6 +4229,14 @@ impl ResolvedTag {
         }
     }
 
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub(crate) fn ordinal(&self) -> Option<u32> {
+        match self {
+            Self::Atom(_) => None,
+            Self::Variant(variant) => Some(variant.ordinal),
+        }
+    }
+
     pub(crate) fn payload(&self) -> Option<&SchemaBody> {
         match self {
             Self::Atom(_) => None,
@@ -4234,6 +4246,19 @@ impl ResolvedTag {
 }
 
 impl DocumentTypes {
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub(crate) fn literal_interval(
+        &self,
+        annotation: &KindAnnotationSyntax,
+    ) -> Option<IntegerInterval> {
+        let (KindExpr::IntegerInterval(interval), _) =
+            annotation_kind_expr(annotation, &self.kinds).ok()?
+        else {
+            return None;
+        };
+        Some(interval)
+    }
+
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn bind_checked_kind(
         &mut self,
@@ -5282,6 +5307,32 @@ impl SemanticBuilder {
         )
     }
 
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    fn emit_string_concatenation(
+        &mut self,
+        left: PendingValue,
+        right: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.verify_resolved_operator(STRING_CONCAT, syntax)?;
+        for edge in [left, right] {
+            if self.schema_of(edge)? != Some(BuiltinSchema::String) {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "inconsistent checked string concatenation".into(),
+                ));
+            }
+        }
+        self.emit_checked_operation(
+            STRING_CONCAT,
+            vec![left, right],
+            builtin_schema_draft(BuiltinSchema::String),
+            syntax,
+            "operator",
+            None,
+        )
+    }
+
     fn emit_catalog_operator(
         &mut self,
         operator: CanonicalOperator,
@@ -5302,7 +5353,7 @@ impl SemanticBuilder {
             && (self.schema_of(lhs)? == Some(BuiltinSchema::String)
                 || self.schema_of(rhs)? == Some(BuiltinSchema::String))
         {
-            name = "string/concat";
+            name = STRING_CONCAT;
         }
         if let Some(word_operator) = logic_operator(operator, true) {
             if self.schema_of(lhs)? == Some(BuiltinSchema::U64)
@@ -5641,18 +5692,32 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         if self.is_genuinely_dynamic(value)? {
             return Ok(self.emit(
-                "matrix/transpose", vec![value], BuiltinSchema::Dynamic, syntax, "postfix", None,
+                TRANSPOSE_OPERATOR,
+                vec![value],
+                BuiltinSchema::Dynamic,
+                syntax,
+                "postfix",
+                None,
             ));
         }
         let Some((inputs, schema)) =
-            self.resolve_maintained_call("matrix/transpose", vec![value], syntax)?
+            self.resolve_maintained_call(TRANSPOSE_OPERATOR, vec![value], syntax)?
         else {
             return Err(internal(
                 SourceSemanticAnchor::for_node(syntax),
                 "matrix transpose has no maintained type declaration".to_owned(),
             ));
         };
-        Ok(self.emit_with_schema_draft("matrix/transpose", inputs, schema, syntax, "postfix", None))
+        Ok(
+            self.emit_with_schema_draft(
+                TRANSPOSE_OPERATOR,
+                inputs,
+                schema,
+                syntax,
+                "postfix",
+                None,
+            ),
+        )
     }
 
     fn factor_value_with_expected(
@@ -6134,11 +6199,21 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        #[cfg(feature = "semantic-compiler")]
+        let mut inputs = inputs;
+        #[cfg(feature = "semantic-compiler")]
+        let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let catalog = self
             .function_catalog
             .as_ref()
             .ok_or_else(|| Self::missing_export(name, syntax))?;
         let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
+        #[cfg(feature = "semantic-compiler")]
+        let output = if let Some(bounds) = refinements {
+            bounds.result(output, syntax)?
+        } else {
+            output
+        };
         if catalog.source_type_declaration(name) != Some(declaration)
             || catalog.source_operation_contract(
                 name,
@@ -7557,7 +7632,7 @@ impl SemanticBuilder {
                 .map(|value| value.expect("absence handled above"))
                 .collect::<Vec<_>>();
             let Some((inputs, output)) =
-                self.resolve_maintained_call("matrix/horzcat", row, syntax)?
+                self.resolve_maintained_call(HORIZONTAL_CONCAT, row, syntax)?
             else {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
@@ -7565,7 +7640,7 @@ impl SemanticBuilder {
                 ));
             };
             rows.push(self.emit_with_schema_draft(
-                "matrix/horzcat",
+                HORIZONTAL_CONCAT,
                 inputs,
                 output,
                 syntax,
@@ -7576,15 +7651,14 @@ impl SemanticBuilder {
         if rows.len() == 1 {
             return Ok(rows[0]);
         }
-        let Some((inputs, output)) =
-            self.resolve_maintained_call("matrix/vertcat", rows, syntax)?
+        let Some((inputs, output)) = self.resolve_maintained_call(VERTICAL_CONCAT, rows, syntax)?
         else {
             return Err(internal(
                 SourceSemanticAnchor::for_node(syntax),
                 "vertical matrix concatenation has no maintained type declaration".to_owned(),
             ));
         };
-        Ok(self.emit_with_schema_draft("matrix/vertcat", inputs, output, syntax, "matrix", None))
+        Ok(self.emit_with_schema_draft(VERTICAL_CONCAT, inputs, output, syntax, "matrix", None))
     }
 
     fn optional_matrix(
@@ -10906,6 +10980,10 @@ fn operation_reference(name: &str) -> OperationReference {
     }
 }
 
+pub(crate) const TRANSPOSE_OPERATOR: &str = "matrix/transpose";
+pub(crate) const HORIZONTAL_CONCAT: &str = "matrix/horzcat";
+pub(crate) const VERTICAL_CONCAT: &str = "matrix/vertcat";
+
 /// The infix word operations require two scalar u64 operands. Every
 /// other logical expression uses the Boolean catalog schemes, including
 /// the matrix forms. The prefix negation never selects a word operation.
@@ -10921,11 +10999,21 @@ pub(crate) fn logic_operator(operator: CanonicalOperator, words: bool) -> Option
 }
 
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) fn checked_operator_name(operator: CanonicalOperator) -> &'static str {
+    operator_name(operator).0
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static str> {
-    let name = operator_name(operator).0;
-    name.starts_with("set/")
-        .then_some(name)
-        .or_else(|| logic_operator(operator, false))
+    let name = checked_operator_name(operator);
+    (name.starts_with("set/")
+        || name.starts_with("matrix/")
+        || matches!(
+            operator,
+            CanonicalOperator::StrictEqual | CanonicalOperator::StrictNotEqual
+        ))
+    .then_some(name)
+    .or_else(|| logic_operator(operator, false))
 }
 
 /// The eligible peer operations have one shared key type. Only an open
@@ -10966,7 +11054,7 @@ fn infers_peer_input(name: &str) -> bool {
     mech_core::maintained_math_operation(name).is_some_and(|operation| operation.input_count() == 2)
         || matches!(
             name,
-            "string/concat"
+            STRING_CONCAT
                 | "compare/neq"
                 | "compare/eq"
                 | "compare/sneq"
@@ -11001,6 +11089,8 @@ pub(crate) fn infers_peer_operand(op: &str) -> bool {
         .or_else(|| CheckedOperation::comparison(op))
         .is_some_and(|operator| infers_peer_input(operator_name(operator).0))
 }
+
+const STRING_CONCAT: &str = "string/concat";
 
 fn operator_name(operator: CanonicalOperator) -> (&'static str, Option<BuiltinSchema>) {
     use CanonicalOperator::*;

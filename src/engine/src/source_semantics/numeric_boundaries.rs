@@ -8,6 +8,52 @@ use mech_core::type_system::quantity::{Number, NumericKind, Repr};
 mod integer;
 
 #[cfg(feature = "semantic-compiler")]
+impl crate::source_semantics::CheckedOperation {
+    /// Report a failed numeric operation at the point where its two
+    /// operands are still available, including a failed matrix lane.
+    pub(crate) fn failure(
+        operator: CanonicalOperator,
+        a: &Number,
+        b: &Number,
+        message: String,
+    ) -> (&'static str, String) {
+        let code = match message.as_str() {
+            "division by zero" | "remainder by zero" => "source-semantics/zero-divisor",
+            "floating overflow" => "source-semantics/non-finite-result",
+            "reduced rational exceeds r64" => "source-semantics/rational-arithmetic",
+            _ if operator == CanonicalOperator::Modulus => "source-semantics/invalid-modulus-kind",
+            _ if operator_name(operator).1 == Some(BuiltinSchema::Bool) => {
+                "source-semantics/incompatible-comparison-kinds"
+            }
+            _ if matches!(
+                operator,
+                CanonicalOperator::Add
+                    | CanonicalOperator::Subtract
+                    | CanonicalOperator::Multiply
+                    | CanonicalOperator::Divide
+            ) && [a, b]
+                .into_iter()
+                .filter_map(Number::kind)
+                .all(|k| k.repr.is_integer())
+                && (a.kind().is_some() || b.kind().is_some()) =>
+            {
+                "source-semantics/integer-interval-violation"
+            }
+            _ => "source-semantics/non-numeric-arithmetic-kind",
+        };
+        let message = if code == "source-semantics/zero-divisor" {
+            format!(
+                "{} requires a nonzero divisor ({message})",
+                operator_name(operator).0
+            )
+        } else {
+            message
+        };
+        (code, message)
+    }
+}
+
+#[cfg(feature = "semantic-compiler")]
 // Hash declaration identities in canonical order with length-delimited names
 // and the reduced exact scale. Equivalent aliases have identical keys.
 pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> [u8; 32] {
@@ -375,29 +421,7 @@ impl SemanticBuilder {
                     .ok()
                     .map(|s| s.trim().to_owned())
             });
-            let code = match message.as_str() {
-                "division by zero" | "remainder by zero" => "source-semantics/zero-divisor",
-                "floating overflow" => "source-semantics/non-finite-result",
-                "reduced rational exceeds r64" => "source-semantics/rational-arithmetic",
-                _ if operator == CanonicalOperator::Modulus => {
-                    "source-semantics/invalid-modulus-kind"
-                }
-                _ if operator_name(operator).1 == Some(BuiltinSchema::Bool) => {
-                    "source-semantics/incompatible-comparison-kinds"
-                }
-                _ if message.contains("overflow") || message.contains("interval") => {
-                    "source-semantics/integer-interval-violation"
-                }
-                _ => "source-semantics/non-numeric-arithmetic-kind",
-            };
-            let message = if code == "source-semantics/zero-divisor" {
-                format!(
-                    "{} requires a nonzero divisor ({message})",
-                    operator_name(operator).0
-                )
-            } else {
-                message
-            };
+            let (code, message) = CheckedOperation::failure(operator, a, b, message);
             SourceSemanticError {
                 code,
                 message,
@@ -427,7 +451,9 @@ impl SemanticBuilder {
                 self.refine_numeric_result(edge, &plan.result, edges, syntax)
             }
             #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-            CheckedOperation::Equality(_) => Err(internal(
+            CheckedOperation::Equality(_)
+            | CheckedOperation::WholeEquality(..)
+            | CheckedOperation::Concatenate => Err(internal(
                 SourceSemanticAnchor::for_node(syntax),
                 "expected a checked numeric operation".into(),
             )),

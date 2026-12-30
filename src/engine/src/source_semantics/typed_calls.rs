@@ -284,6 +284,7 @@ impl<'a> Bindings<'a> {
                     current,
                     kind,
                     checked.get().map(Box::as_ref),
+                    statement.checked.get().map(|receiver| &receiver.kind),
                 )?;
                 if let Some(plan) = module.retained_intervals().get(root) {
                     next = graph.require_receiver(next, plan)?;
@@ -294,6 +295,7 @@ impl<'a> Bindings<'a> {
                         graph.emission.pending.insert(name.clone(), plan.clone());
                     }
                 }
+                let next = graph.builder.retained_storage(next, kind, syntax)?;
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
                 return Ok(Some(Operand::Value(next, kind, None)));
@@ -319,6 +321,16 @@ impl<'a> Bindings<'a> {
                     graph.value(module, expr, &checked.kind, checked.site)?
                 }
                 None => graph.checked_value(module, expr, checked)?,
+            };
+            // A declaration initialized from a retained cell observes its
+            // current version. Aliasing the slot would expose later writes
+            // and cannot serve as another cell's activation initializer.
+            let edge = if name.is_some() {
+                graph
+                    .builder
+                    .read_document_binding(PendingBinding::Value(edge), syntax)?
+            } else {
+                edge
             };
             Operand::binding(edge, checked)
         };
@@ -516,17 +528,8 @@ impl CanonicalSourceFrontend {
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
         self.compile_document_projection_with_grants(
-            entry,
-            document,
-            catalog,
-            schemas,
-            external,
-            published,
-            options,
-            reads,
-            None,
-            value_modules,
-            resolve,
+            entry, document, catalog, schemas, external, published, options,
+            reads, None, value_modules, resolve,
         )
     }
 
@@ -831,9 +834,11 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         continue;
                     }
                     let public = self.modules.module(home).is_some_and(|m| {
-                        m.interface()
-                            .function(key)
-                            .is_ok_and(|d| d.origin == origin)
+                        m.implementation_name(key).is_some_and(|name| {
+                            m.interface()
+                                .function(name)
+                                .is_ok_and(|d| d.origin == origin)
+                        })
                     });
                     let assigned = module.handlers.values().flatten().any(|s| {
                         matches!(&s.form, Form::Update {
@@ -1011,8 +1016,12 @@ impl<'a, 'd> Inliner<'a, 'd> {
         }
         let known = module.checked().initializer(name)?;
         let data = match (&receiver.kind, value) {
-            (Kind::Numeric(_), Expr::Number(..)) => crate::numeric_storage::data(known.number()?)?,
-            (Kind::Matrix(element, axes), Expr::Matrix(rows))
+            // An interval literal carries its declared schema endpoint in
+            // addition to the normalized arithmetic domain.
+            (Kind::Numeric(k), Expr::Number(..)) if k.interval.is_none() => {
+                crate::numeric_storage::data(known.number()?)?
+            }
+            (Kind::Matrix(element, axes), Expr::Matrix(rows, _))
                 if matches!(**element, Kind::Numeric(_))
                     && axes.len() == 2
                     && axes.iter().all(|a| matches!(a, Size::Fixed(_)))
@@ -1109,6 +1118,22 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     .kind();
                 env.bind_edge(local, edge, kind);
             }
+            // Resolving imports established their schemas. With no executable
+            // statement there is no consumer and no resident input to bind.
+            if self.interactive
+                && edges.root.is_none()
+                && module.declaration_preparation
+                && module.globals.is_empty()
+                && module.handlers.is_empty()
+                && published.is_empty()
+                && projection.is_none()
+                && self.builder.retained_result_boundary.is_none()
+            {
+                return document_lowering::finish_declarations(
+                    self.builder,
+                    document_root.scope_id(),
+                );
+            }
             let last = self.emit_body(
                 module,
                 if publish { published } else { &empty },
@@ -1170,9 +1195,13 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         output_keys.insert(0, identity);
                     }
                     let retained = self.builder.retained_result_boundary.is_some();
-                    let result = self
-                        .builder
-                        .publish_program_result(value, &syntax, visible, true, retained)?;
+                    let result = self.builder.publish_program_result(
+                        value,
+                        &syntax,
+                        visible,
+                        self.interactive,
+                        retained,
+                    )?;
                     if let Some(key) = key {
                         output_keys.insert(result.output, key);
                     }
@@ -1196,16 +1225,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
                             None => Ok(None),
                         },
                     )?;
-                    for (name, edge, key) in edges.bindings.drain(..) {
-                        if let Some(key) = key {
-                            output_keys.insert(
-                                self.builder.outputs.len() as u32,
-                                SemanticIdentity::Public(key),
-                            );
-                        }
-                        self.builder
-                            .publish_interactive_binding(name, edge, self.source);
-                    }
                 }
             }
         }
@@ -1238,6 +1257,20 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 output_keys.insert(slot.output, key);
             }
             document_outputs.push(slot);
+        }
+        // Presentation slots keep their source order and precede lexical
+        // symbols. Ordered roots expose only the requested document results.
+        if matches!(publication, Publication::Document(..)) {
+            for (name, edge, key) in edges.bindings {
+                if let Some(key) = key {
+                    output_keys.insert(
+                        self.builder.outputs.len() as u32,
+                        SemanticIdentity::Public(key),
+                    );
+                }
+                self.builder
+                    .publish_interactive_binding(name, edge, document_root.syntax());
+            }
         }
         self.builder
             .project_observation_guards(edges.observed.values().map(|(edge, ..)| *edge));
@@ -1395,6 +1428,12 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         .ok_or_else(|| self.unsupported("missing presentation capture"))?;
                     restore.push((name.as_str(), env.values.insert(name, saved.clone())));
                 }
+            } else if !env.values.contains_key("ans")
+                && let Some((edge, kind, ..)) = &last
+                && stmt.accepts_answer(kind)
+            {
+                env.bind_edge("ans", *edge, kind);
+                restore.push(("ans", None));
             }
             let operand = env.statement(
                 module,
@@ -1476,9 +1515,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         edges.state_keys.insert(id, identity);
                     }
                 }
-                // Do not turn capture-only observations into turn triggers by
-                // publishing unrequested intermediates. Keep state names and
-                // the lexical outputs of self-contained tick programs.
                 if !kind.has_nominal_payload()
                     && !kind.affine()
                     && (interactive

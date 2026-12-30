@@ -306,6 +306,7 @@ impl CanonicalSourceFrontend {
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
+        module.declaration_preparation = exports.is_empty() && has_declarations(&units);
         // Value imports have already been selected and authorized by the
         // source resolver. The module checker still owns catalog calls and
         // contexts. Carry value exports to the graph's publication boundary.
@@ -455,7 +456,18 @@ fn declare_checked_inputs(
     for (name, schema) in supplied.iter().chain(&declarations) {
         let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
             .map_err(|e| e.to_string())?;
-        let kind = crate::draft16::platform_kind(ty.kind())?;
+        // A resolved snapshot carries the complete enum schema. A storage
+        // signature has only its key and cannot reconstruct that contract.
+        let kind = match &schema.body {
+            SchemaBody::Enum { key, .. }
+                if !explicit_host
+                    && supplied.contains_key(name)
+                    && module.imported_enum_qualifiers.contains_key(key) =>
+            {
+                crate::draft16::Kind::tag_kind(&schema.body).expect("enum schema")
+            }
+            _ => crate::draft16::platform_kind(ty.kind())?,
+        };
         // Preserve open axes on declared ports. A supplied value must
         // still have an exact closed schema, with no erased semantic key.
         if typed_calls::aggregates::storage_key(&kind).is_some()
@@ -1123,6 +1135,54 @@ pub(super) fn publish_document_exports(
     Ok(document_exports)
 }
 
+fn has_declarations(units: &[DocumentUnit]) -> bool {
+    let mut pending = units.iter().collect::<Vec<_>>();
+    while let Some(unit) = pending.pop() {
+        match unit {
+            DocumentUnit::ResolverDeclaration(_)
+            | DocumentUnit::Import(_)
+            | DocumentUnit::Kind(_)
+            | DocumentUnit::Enum(_)
+            | DocumentUnit::FsmSpecification(_)
+            | DocumentUnit::FsmImplementation(_)
+            | DocumentUnit::Function(_) => return true,
+            DocumentUnit::Fence(_, _, nested) => pending.extend(nested),
+            _ => {}
+        }
+    }
+    false
+}
+
+pub(super) fn finish_declarations(
+    builder: SemanticBuilder,
+    owner: DocumentScopeId,
+) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    let anchor = builder.anchor;
+    // Registration and schema checks still run for an interactive prompt
+    // containing only declarations. It must not synthesize a resident turn.
+    let mut program = builder.finish()?;
+    let graph = program.program();
+    if graph.requirements.is_empty()
+        && graph.inputs.is_empty()
+        && graph.states.is_empty()
+        && graph.nodes.is_empty()
+        && graph.outputs.is_empty()
+        && graph.constraints.is_empty()
+    {
+        program.document_owner = Some(owner);
+        return Ok(program);
+    }
+    Err(empty_document(anchor))
+}
+
+fn empty_document(anchor: SourceSemanticAnchor) -> SourceSemanticError {
+    SourceSemanticError {
+        code: "source-semantics/empty-document",
+        message: "canonical document contains no executable source unit".to_owned(),
+        anchor,
+    }
+}
+
 fn compile_collected_document(
     checked_contexts: Option<Arc<ContextRecords>>,
     owner: DocumentScopeId,
@@ -1174,21 +1234,7 @@ fn compile_collected_document(
     declare_document_inputs(&mut builder, &units, &mut bindings)?;
     declare_document_inline_inputs(&mut builder, &units, &bindings)?;
     let mut presentation = Vec::new();
-    let mut pending = units.iter().collect::<Vec<_>>();
-    let mut declaration_preparation = false;
-    while let Some(unit) = pending.pop() {
-        match unit {
-            DocumentUnit::ResolverDeclaration(_)
-            | DocumentUnit::Import(_)
-            | DocumentUnit::Kind(_)
-            | DocumentUnit::Enum(_)
-            | DocumentUnit::FsmSpecification(_)
-            | DocumentUnit::FsmImplementation(_)
-            | DocumentUnit::Function(_) => declaration_preparation = true,
-            DocumentUnit::Fence(_, _, nested) => pending.extend(nested),
-            _ => {}
-        }
-    }
+    let declaration_preparation = interactive && has_declarations(&units);
     let last = compile_document_units(
         &mut builder,
         units,
@@ -1197,36 +1243,16 @@ fn compile_collected_document(
         interactive,
     )?;
     let Some(last) = last else {
-        if interactive
-            && declaration_preparation
+        if declaration_preparation
             && exports.is_empty()
             && published_bindings.is_empty()
             && retained_result_boundary.is_none()
             && builder.retained_result.is_none()
             && presentation.is_empty()
         {
-            // Run the same final schema/value checks without inventing a
-            // result or a turn for a participating declaration. Existing
-            // registration rules (including nominal and paired-FSM rules)
-            // remain authoritative; this is not partial declaration admission.
-            let mut program = builder.finish()?;
-            let graph = program.program();
-            if graph.requirements.is_empty()
-                && graph.inputs.is_empty()
-                && graph.states.is_empty()
-                && graph.nodes.is_empty()
-                && graph.outputs.is_empty()
-                && graph.constraints.is_empty()
-            {
-                program.document_owner = Some(owner);
-                return Ok(program);
-            }
+            return finish_declarations(builder, owner);
         }
-        return Err(SourceSemanticError {
-            code: "source-semantics/empty-document",
-            message: "canonical document contains no executable source unit".to_owned(),
-            anchor,
-        });
+        return Err(empty_document(anchor));
     };
     let result = builder.publish_program_result(
         last.value,

@@ -4,18 +4,23 @@ mod table;
 use super::module::Closed;
 use super::*;
 
-/// Evaluate a selector once. Integer gathers retain the selector axes.
+/// Evaluate a selector once. Integer gathers retain the checked orientation.
 /// Logical masks produce one column with one row per selected element.
 pub(super) enum Selection {
     Key(Box<Value>, CheckedKey),
     Scalar(Option<usize>, Repr),
     Indices {
         kind: Kind,
+        range: bool,
+        offsets: Option<Vec<usize>>,
+    },
+    Axes {
+        result: Kind,
         offsets: Option<Vec<usize>>,
     },
 }
 
-fn selector_extent(kind: &Kind) -> Option<u64> {
+pub(super) fn selector_extent(kind: &Kind) -> Option<u64> {
     match kind {
         Kind::Tuple(fields) => Some(fields.len() as u64),
         Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
@@ -165,6 +170,112 @@ pub(super) fn element_kind(
     })
 }
 
+impl Value {
+    fn collection_items(&self) -> Option<std::borrow::Cow<'_, [Value]>> {
+        use std::borrow::Cow;
+        let xs = self.items()?;
+        if let Kind::Matrix(_, axes) = &self.kind
+            && let [Size::Fixed(rows), Size::Fixed(columns)] = axes.as_slice()
+            && *rows > 1
+            && *columns > 1
+        {
+            let rows = usize::try_from(*rows).ok()?;
+            let columns = usize::try_from(*columns).ok()?;
+            return (0..xs.len())
+                .map(|i| {
+                    xs.get(crate::artifact::collection_offset(rows, columns, i)?)
+                        .cloned()
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(Cow::Owned);
+        }
+        Some(Cow::Borrowed(xs))
+    }
+}
+
+// Project only disjoint lexical slots. The retained source still supplies the
+// executable pattern. A failed length test skips an item, just like a filter.
+impl instruction::GeneratorPattern {
+    pub(super) fn refutable(&self) -> bool {
+        !crate::artifact::structurally_irrefutable_shape(&self.layout)
+    }
+
+    pub(super) fn project(&self, item: &Value) -> Result<Option<Vec<Value>>> {
+        use crate::CollectionPattern as P;
+        fn visit(
+            pattern: &P<(), ()>,
+            kind: &Kind,
+            item: Option<&Value>,
+            out: &mut Vec<Value>,
+        ) -> Result<bool> {
+            let items = item.and_then(Value::items);
+            match (pattern, kind) {
+                (P::Bind { local, .. }, _) if *local as usize == out.len() => {
+                    out.push(item.cloned().unwrap_or_else(|| Value::unknown(kind)));
+                }
+                (P::Wildcard, _) => (),
+                (P::Tuple(patterns), Kind::Tuple(fields)) if patterns.len() == fields.len() => {
+                    for (i, (part, field)) in patterns.iter().zip(fields).enumerate() {
+                        if !visit(part, field, items.and_then(|xs| xs.get(i)), out)? {
+                            return Ok(false);
+                        }
+                    }
+                }
+                (
+                    P::Array {
+                        prefix,
+                        rest,
+                        suffix,
+                    },
+                    Kind::Matrix(element, _),
+                ) => {
+                    let cells = item.and_then(Value::collection_items);
+                    let items = cells.as_deref();
+                    let fixed = prefix.len() + suffix.len();
+                    if items
+                        .is_some_and(|xs| xs.len() < fixed || (rest.is_none() && xs.len() != fixed))
+                    {
+                        return Ok(false);
+                    }
+                    for (i, part) in prefix.iter().enumerate() {
+                        if !visit(part, element, items.map(|xs| &xs[i]), out)? {
+                            return Ok(false);
+                        }
+                    }
+                    if let Some(part) = rest.as_deref()
+                        && !matches!(part, P::Wildcard)
+                    {
+                        let row = Kind::Matrix(element.clone(), vec![Size::Fixed(1), Size::Any]);
+                        let middle = items.map(|xs| Value {
+                            kind: row.clone(),
+                            data: Data::Items(xs[prefix.len()..xs.len() - suffix.len()].to_vec()),
+                        });
+                        if !visit(part, &row, middle.as_ref(), out)? {
+                            return Ok(false);
+                        }
+                    }
+                    for (i, part) in suffix.iter().enumerate() {
+                        let value = items.map(|xs| &xs[xs.len() - suffix.len() + i]);
+                        if !visit(part, element, value, out)? {
+                            return Ok(false);
+                        }
+                    }
+                }
+                _ => return Err("generator pattern does not match the element schema".into()),
+            }
+            Ok(true)
+        }
+        let mut values = Vec::with_capacity(self.names.len());
+        if !visit(&self.layout, &item.kind, Some(item), &mut values)? {
+            return Ok(None);
+        }
+        if values.len() != self.names.len() {
+            return Err("inconsistent lexical bindings".into());
+        }
+        Ok(Some(values))
+    }
+}
+
 impl Frame<'_> {
     pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
         match kind {
@@ -177,51 +288,133 @@ impl Frame<'_> {
     pub(super) fn axis_value(
         &mut self,
         base: &Expr,
-        axis: usize,
-        index: &Expr,
-        site: &instruction::SelectionSite,
+        selectors: &[Option<Expr>],
+        site: &instruction::Site<instruction::CheckedAxes>,
     ) -> Result<Value> {
         let matrix = self.expr(base, None, Destination::Operand)?;
-        let Kind::Matrix(element, axes) = self.repr(&matrix.kind)? else {
+        let address = self.axis_selection(&matrix, base, selectors, site)?;
+        self.selected(&matrix, &address)
+    }
+
+    pub(super) fn axis_selection(
+        &mut self,
+        matrix: &Value,
+        base: &Expr,
+        selectors: &[Option<Expr>],
+        site: &instruction::Site<instruction::CheckedAxes>,
+    ) -> Result<Selection> {
+        let representation = self.repr(&matrix.kind)?;
+        let Kind::Matrix(element, axes) = representation else {
             return Err("axis selection requires a matrix".into());
         };
-        if axes.len() != 2 || axis >= axes.len() || element.affine() {
-            return Err("axis selection requires a copyable rectangular matrix".into());
+        if !matches!(selectors, [None] | [_, _]) {
+            return Err("invalid matrix selector arity".into());
         }
-        let i = self.expr(index, None, Destination::Operand)?;
-        let extent = Kind::Matrix(element.clone(), vec![axes[axis].clone()]);
-        let (selected, repr) = self.ordinal(&i, &extent, None)?;
-        self.ensure_live_place(base)?;
-        let mut shape = axes.clone();
-        shape[axis] = Size::Fixed(1);
-        let data = match (matrix.items(), selected, axes.as_slice()) {
-            (Some(items), Some(offset), [Size::Fixed(h), Size::Fixed(w)]) => {
-                // Matrix values use column-major offsets.
-                let height = usize::try_from(*h).map_err(|_| "matrix extent overflow")?;
-                let width = usize::try_from(*w).map_err(|_| "matrix extent overflow")?;
-                if height.checked_mul(width) != Some(items.len()) {
-                    return Err("inconsistent matrix storage".into());
+        let mut inputs = vec![None; selectors.len()].into_boxed_slice();
+        let mut offsets = [None, None];
+        for (axis, selector) in selectors.iter().enumerate() {
+            let Some(index) = selector else { continue };
+            let size = axes.get(axis).ok_or("expected a rectangular matrix")?;
+            let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
+            let input = self.position_input(index)?;
+            if let Kind::Matrix(cell, _) = &input.kind {
+                if !matches!(cell.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
+                {
+                    return Err("axis selection requires integer selector matrices".into());
                 }
-                let (start, stride, count) = if axis == 0 {
-                    (offset, height, width)
-                } else {
-                    (offset * height, 1, height)
-                };
-                Data::Items(
-                    (0..count)
-                        .map(|i| items[start + i * stride].clone())
-                        .collect(),
-                )
+                offsets[axis] = self.selector_offsets(&input, &extent, None)?;
+                inputs[axis] = Some(input.kind);
+            } else {
+                let (offset, kind) = self.axis_ordinal(&input, &extent)?;
+                offsets[axis] = offset.map(|i| vec![i]);
+                inputs[axis] = Some(kind);
             }
-            _ => Data::Unknown,
-        };
-        let result = Value {
-            kind: Kind::Matrix(element.clone(), shape),
-            data,
-        };
-        let selection = Selection::Scalar(selected, repr);
-        self.record_selection(site, &matrix.kind, Some(&selection), &result.kind);
-        Ok(result)
+        }
+        self.ensure_live_place(base)?;
+        let kind = instruction::CheckedAxes::result(representation, &inputs)?;
+        let mut positions = None;
+        if inputs
+            .iter()
+            .zip(&offsets)
+            .all(|(i, offset)| i.is_none() || offset.is_some())
+            && let (Some(items), [Size::Fixed(h), Size::Fixed(w)]) =
+                (matrix.items(), axes.as_slice())
+        {
+            // Matrix values use column-major offsets. A retained axis
+            // iterates in source order without evaluating an index twice.
+            let height = usize::try_from(*h).map_err(|_| "matrix extent overflow")?;
+            let width = usize::try_from(*w).map_err(|_| "matrix extent overflow")?;
+            if height.checked_mul(width) != Some(items.len()) {
+                return Err("inconsistent matrix storage".into());
+            }
+            let rows = offsets[0].as_ref().map_or(height, Vec::len);
+            let columns = offsets[1].as_ref().map_or(width, Vec::len);
+            let count = rows
+                .checked_mul(columns)
+                .ok_or("matrix selection overflow")?;
+            let cell = |r: usize, c: usize| {
+                let row = offsets[0].as_ref().map_or(r, |v| v[r]);
+                let column = offsets[1].as_ref().map_or(c, |v| v[c]);
+                column * height + row
+            };
+            if !self.checking() || count <= 4096 {
+                // As with ranges, keep large Cartesian products symbolic
+                // until the execution budget is available.
+                #[cfg(test)]
+                if let Some(env) = self.environment {
+                    env.charge(count)?;
+                }
+                let mut cells = Vec::new();
+                cells
+                    .try_reserve_exact(count)
+                    .map_err(|_| "matrix selection allocation failed")?;
+                for c in 0..columns {
+                    for r in 0..rows {
+                        cells.push(cell(r, c));
+                    }
+                }
+                positions = Some(cells);
+            }
+        }
+        if self.recording && self.checking() {
+            site.get_or_init(|| {
+                Box::new(instruction::CheckedAxes {
+                    base: matrix.kind.clone(),
+                    inputs,
+                    result: kind.clone(),
+                })
+            });
+        }
+        Ok(Selection::Axes {
+            result: kind,
+            offsets: positions,
+        })
+    }
+
+    fn axis_ordinal(&mut self, input: &Value, extent: &Kind) -> Result<(Option<usize>, Kind)> {
+        if input.kind == Kind::Index {
+            // The provider supplies a storage contract, never an ordinal.
+            self.flow.may_fail = true;
+            return Ok((None, Kind::Index));
+        }
+        if let Some(number) = input.number()
+            && !matches!(input.kind, Kind::Nominal { .. })
+            && (number.is_open() && number.as_integer().is_none()
+                || number.kind().is_some_and(|n| n.repr.is_float()))
+        {
+            let number = number.resolve(None)?;
+            let kind = Kind::Numeric(number.kind().ok_or("missing selector kind")?.clone());
+            if !number.is_known() {
+                self.flow.may_fail = true;
+                return Ok((None, kind));
+            }
+            let data = crate::numeric_storage::data(&number).ok_or("unsupported selector")?;
+            let position = mech_core::canonical_positional_ordinal_draft(&data)
+                .map_err(|_| "selector outside 1..=u32::MAX")?;
+            return Ok((self.ordinal_offset(position as i64, extent, None)?, kind));
+        }
+        let (offset, repr) = self.ordinal(input, extent, None)?;
+        Ok((offset, Kind::Numeric(NumericKind::scalar(repr))))
     }
 
     pub(super) fn record_selection(
@@ -276,7 +469,7 @@ impl Frame<'_> {
             self.ensure_live_place(base)?;
             let kind = value.kind.clone();
             let len = value.items().map(<[_]>::len);
-            let i = self.index_parts(index, &kind, len)?;
+            let i = self.index_parts(index, &kind, len, false)?;
             self.ensure_live_place(base)?;
             let value = self.borrow_value(name)?.ok_or("missing indexed binding")?;
             let result = self.selected(value, &i)?;
@@ -284,7 +477,7 @@ impl Frame<'_> {
             return Ok(result);
         }
         let value = self.expr(base, None, Destination::Operand)?;
-        let i = self.selection(index, &value)?;
+        let i = self.index_parts(index, &value.kind, value.items().map(<[_]>::len), false)?;
         self.ensure_live_place(base)?;
         let result = self.selected(&value, &i)?;
         self.record_selection(site, &value.kind, Some(&i), &result.kind);
@@ -292,7 +485,7 @@ impl Frame<'_> {
     }
 
     pub(super) fn selection(&mut self, index: &Expr, value: &Value) -> Result<Selection> {
-        self.index_parts(index, &value.kind, value.items().map(<[_]>::len))
+        self.index_parts(index, &value.kind, value.items().map(<[_]>::len), true)
     }
 
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
@@ -317,27 +510,31 @@ impl Frame<'_> {
                 Ok(Value::unknown(result))
             }
             Selection::Scalar(i, _) => self.element(value, *i),
-            Selection::Indices { kind, offsets } => {
+            Selection::Axes { result, offsets } => {
+                let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
+                    return Err("axis selection requires a matrix".into());
+                };
+                if result == element.as_ref() {
+                    return self
+                        .element(value, offsets.as_ref().and_then(|xs| xs.first().copied()));
+                }
+                Ok(Value {
+                    kind: result.clone(),
+                    data: Self::selected_items(value, offsets.as_deref())?,
+                })
+            }
+            Selection::Indices {
+                kind,
+                offsets,
+                range,
+            } => {
                 let Kind::Matrix(selector, axes) = kind else {
                     unreachable!()
                 };
-                let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
+                let Kind::Matrix(element, source) = self.repr(&value.kind)? else {
                     return Err("a gather requires a matrix".into());
                 };
-                let data = match (offsets, value.items()) {
-                    (Some(indices), Some(values)) => Data::Items(
-                        indices
-                            .iter()
-                            .map(|&i| {
-                                values
-                                    .get(i)
-                                    .cloned()
-                                    .ok_or_else(|| "index out of bounds".to_owned())
-                            })
-                            .collect::<Result<_>>()?,
-                    ),
-                    _ => Data::Unknown,
-                };
+                let data = Self::selected_items(value, offsets.as_deref())?;
                 Ok(Value {
                     kind: Kind::Matrix(
                         element.clone(),
@@ -347,12 +544,28 @@ impl Frame<'_> {
                                 .map_or(Size::Any, |v| Size::Fixed(v.len() as u64));
                             vec![count, Size::Fixed(1)]
                         } else {
-                            axes.clone()
+                            instruction::CheckedSelection::gather_axes(source, axes, *range)
                         },
                     ),
                     data,
                 })
             }
+        }
+    }
+
+    fn selected_items(value: &Value, offsets: Option<&[usize]>) -> Result<Data> {
+        match (offsets, value.items()) {
+            (Some(indices), Some(values)) => indices
+                .iter()
+                .map(|&i| {
+                    values
+                        .get(i)
+                        .cloned()
+                        .ok_or_else(|| "index out of bounds".to_owned())
+                })
+                .collect::<Result<_>>()
+                .map(Data::Items),
+            _ => Ok(Data::Unknown),
         }
     }
 
@@ -364,22 +577,67 @@ impl Frame<'_> {
         indices: &[usize],
         source: &Value,
         operator: &str,
+        rectangle: Option<&Kind>,
     ) -> Result<()> {
-        if matches!(source.kind, Kind::Matrix(..)) && source.items().is_none() {
-            *data = Data::Unknown;
-            return Ok(());
-        }
+        let incoming_cells = if matches!(source.kind, Kind::Matrix(..)) {
+            let Some(items) = source.items() else {
+                *data = Data::Unknown;
+                return Ok(());
+            };
+            Some(items)
+        } else {
+            None
+        };
         let cells = match data {
             Data::Items(cells) => cells,
             Data::SharedMatrix(cells) => Arc::make_mut(cells),
             _ => return Ok(()),
         };
-        if source.items().is_some_and(|xs| xs.len() != indices.len()) {
+        use crate::source_semantics::MatrixLanes;
+        let shape = |kind: &Kind| match kind {
+            Kind::Matrix(_, axes) => match axes.as_slice() {
+                [Size::Fixed(rows), Size::Fixed(cols)] => Some(MatrixLanes {
+                    rows: *rows,
+                    cols: *cols,
+                }),
+                _ => None,
+            },
+            _ => None,
+        };
+        let rect = rectangle.and_then(shape);
+        let source_shape = shape(&source.kind);
+        if rect.is_some_and(|shape| shape.count() != Some(indices.len()))
+            || source_shape.is_some_and(|shape| shape.count() != incoming_cells.map(<[_]>::len))
+        {
+            return Err("inconsistent indexed matrix storage".into());
+        }
+        if let (Some(rect), Some(rhs)) = (rect, source_shape) {
+            if rhs.broadcast(rect) != Some(rect) {
+                return Err("different matrix shapes".into());
+            }
+        } else if incoming_cells.is_some_and(|xs| xs.len() != indices.len()) {
             return Err("selector and update lengths differ".into());
         }
-        for (k, &i) in indices.iter().enumerate() {
-            let rhs = source.items().map_or(source, |xs| &xs[k]);
+        // A full-size replacement is positional. Compound updates always
+        // consume the compact RHS in occurrence order, including repeats.
+        let positional = rect.is_some()
+            && operator == "="
+            && incoming_cells.is_some_and(|xs| xs.len() == cells.len());
+        for ordinal in 0..indices.len() {
+            // Rectangular assignments visit rows first, as in the resident
+            // addressed kernel. Both private matrices are column-major.
+            let (k, incoming) = if let Some(rect) = rect {
+                let column = ordinal % rect.cols as usize;
+                let row = ordinal / rect.cols as usize;
+                let k = column * rect.rows as usize + row;
+                (k, source_shape.map_or(k, |rhs| rhs.offset(rect, k)))
+            } else {
+                (ordinal, ordinal)
+            };
+            let i = indices[k];
             let lane = cells.get_mut(i).ok_or("index out of bounds")?;
+            let rhs =
+                incoming_cells.map_or(source, |xs| &xs[if positional { i } else { incoming }]);
             *lane = if operator == "=" {
                 rhs.clone()
             } else {
@@ -391,7 +649,80 @@ impl Frame<'_> {
         Ok(())
     }
 
-    fn index_parts(&mut self, index: &Expr, kind: &Kind, len: Option<usize>) -> Result<Selection> {
+    fn position_input(&mut self, index: &Expr) -> Result<Value> {
+        // An ordinal context can choose the representation of open
+        // operands before integer arithmetic. Preserve typed operands,
+        // signed relative positions and the ordinary division policy.
+        let open_integer = |arg: &Expr| {
+            let literal = match arg {
+                Expr::Negate(value, _) => value.as_ref(),
+                other => other,
+            };
+            matches!(literal, Expr::Number(n, None, _) if n.is_open() && n.unit().is_none() && n.as_i64().is_some())
+        };
+        let ordinal_matrix = || {
+            Kind::Matrix(
+                Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                vec![],
+            )
+        };
+        let hint = match index {
+            Expr::Binary(a, op, b, _)
+                if matches!(op.as_str(), "+" | "-" | "*" | "%")
+                    && open_integer(a)
+                    && open_integer(b) =>
+            {
+                Some(Kind::Numeric(NumericKind::scalar(Repr::I64)))
+            }
+            Expr::Matrix(rows, _) if rows.iter().flatten().all(Expr::open_index_cell) => {
+                Some(ordinal_matrix())
+            }
+            Expr::Name(key)
+                if self
+                    .locals
+                    .bindings
+                    .get(key)
+                    .is_some_and(|b| b.integer_grid) =>
+            {
+                // A name already has storage. Convert only this occurrence,
+                // preserving its axes, order and repeated positions.
+                return self.receive(index, Some(&ordinal_matrix()), Destination::Operand);
+            }
+            _ => index.ordinal_range(),
+        };
+        self.expr(index, hint.as_ref(), Destination::Operand)
+    }
+
+    fn selector_offsets(
+        &mut self,
+        i: &Value,
+        kind: &Kind,
+        len: Option<usize>,
+    ) -> Result<Option<Vec<usize>>> {
+        Ok(if let Some(items) = i.items() {
+            let mut known = Some(Vec::with_capacity(items.len()));
+            for item in items {
+                let (offset, _) = self.ordinal(item, kind, len)?;
+                if let (Some(offset), Some(indices)) = (offset, &mut known) {
+                    indices.push(offset);
+                } else {
+                    known = None;
+                }
+            }
+            known
+        } else {
+            self.flow.may_fail = true;
+            None
+        })
+    }
+
+    fn index_parts(
+        &mut self,
+        index: &Expr,
+        kind: &Kind,
+        len: Option<usize>,
+        write: bool,
+    ) -> Result<Selection> {
         if let Kind::Map(key, _) = self.repr(kind)? {
             // A key is a comparison operand, never a one-based ordinal.
             // Resolve an open literal next to its peer without retagging
@@ -423,23 +754,7 @@ impl Frame<'_> {
             self.flow.may_fail = true;
             return Ok(Selection::Key(Box::new(key), projection));
         }
-        // A directly received literal index list has the same ordinal
-        // context as a single open selector. Never retag a stored matrix,
-        // an annotated element or a result of arithmetic as an ordinal.
-        let hint = match index {
-            Expr::Matrix(rows)
-                if rows.iter().flatten().all(
-                    |e| matches!(e,Expr::Number(n,None) if n.is_open() && n.unit().is_none()),
-                ) =>
-            {
-                Some(Kind::Matrix(
-                    Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
-                    vec![],
-                ))
-            }
-            _ => index.ordinal_range(),
-        };
-        let i = self.expr(index, hint.as_ref(), Destination::Operand)?;
+        let i = self.position_input(index)?;
         if let Kind::Matrix(element, _) = &i.kind {
             let source = self.repr(kind)?;
             if **element == Kind::Bool && matches!(&source,Kind::Matrix(elem,_) if !elem.affine()) {
@@ -468,6 +783,7 @@ impl Frame<'_> {
                 };
                 return Ok(Selection::Indices {
                     kind: i.kind,
+                    range: false,
                     offsets,
                 });
             }
@@ -478,23 +794,10 @@ impl Frame<'_> {
                     "gather requires integer selectors and copyable matrix elements".into(),
                 );
             }
-            let offsets = if let Some(items) = i.items() {
-                let mut known = Some(Vec::with_capacity(items.len()));
-                for item in items {
-                    let (offset, _) = self.ordinal(item, kind, len)?;
-                    if let (Some(offset), Some(indices)) = (offset, &mut known) {
-                        indices.push(offset);
-                    } else {
-                        known = None;
-                    }
-                }
-                known
-            } else {
-                self.flow.may_fail = true;
-                None
-            };
+            let offsets = self.selector_offsets(&i, kind, len)?;
             return Ok(Selection::Indices {
                 kind: i.kind,
+                range: index.linear_selector(write),
                 offsets,
             });
         }
@@ -540,17 +843,21 @@ impl Frame<'_> {
             .as_i64()
             .filter(|i| (1..=mech_core::PORTABLE_SELECTOR_INDEX_MAX).contains(&i.unsigned_abs()))
             .ok_or("selector outside 1..=u32::MAX in magnitude")?;
+        Ok((self.ordinal_offset(i, kind, len)?, k.repr))
+    }
+
+    fn ordinal_offset(&mut self, i: i64, kind: &Kind, len: Option<usize>) -> Result<Option<usize>> {
         let extent = selector_extent(self.repr(kind)?);
         self.flow.may_fail |= extent.is_none();
         let Some(len) = extent.or_else(|| len.map(|n| n as u64)) else {
             // The final position of a negative selector depends on this
             // turn's extent. Never treat its magnitude as a forward offset.
-            return Ok(((i > 0).then(|| (i - 1) as usize), k.repr));
+            return Ok((i > 0).then(|| (i - 1) as usize));
         };
         let upper = usize::try_from(len).map_err(|_| "selector extent overflow")?;
         let offset = mech_core::relative_positional_index(i, upper)
             .map_err(|_| format!("index {i} is out of bounds"))?;
-        Ok((Some(offset), k.repr))
+        Ok(Some(offset))
     }
 
     pub fn element(&self, value: &Value, index: Option<usize>) -> Result<Value> {
@@ -559,6 +866,31 @@ impl Frame<'_> {
             return xs.get(i).cloned().ok_or("index out of bounds".into());
         }
         Ok(Value::unknown(&k))
+    }
+
+    #[cfg(test)]
+    pub(super) fn store_pairs(&mut self, source: &Value, target: &Kind) -> Result<Value> {
+        let Kind::Map(key, value) = target else {
+            return Err("missing map destination".into());
+        };
+        let mut keys = Vec::new();
+        let mut values = Vec::new();
+        for pair in source.items().ok_or("missing matrix of pairs")? {
+            let Some([a, b]) = pair.items() else {
+                return Err("expected key-value pair".into());
+            };
+            keys.push(self.convert(a.clone(), key, Destination::Initializer)?);
+            values.push(self.convert(b.clone(), value, Destination::Initializer)?);
+        }
+        distinct(&mut keys, key)?;
+        if keys.len() != values.len() {
+            return Err("duplicate key".into());
+        }
+        keys.extend(values);
+        Ok(Value {
+            kind: target.clone(),
+            data: Data::Items(keys),
+        })
     }
 
     pub fn convert_aggregate(
@@ -595,7 +927,47 @@ impl Frame<'_> {
                 // destination must be checked again against the actual axes
                 // on the executed path, just as for a fresh filter width.
                 self.flow.may_fail |= !expected.is_empty() && axes != expected;
-                if a != b {
+                if **b == Kind::String
+                    && matches!(**a, Kind::Numeric(_) | Kind::Bool)
+                    && site == Destination::Initializer
+                {
+                    // Use the same checked store for a live lane and a
+                    // materialized sample. Projecting its declared type
+                    // first excludes nominal payloads and dimensional values.
+                    let plan = mech_core::plan_checked_store(
+                        &catalog::declared_type(a)?,
+                        &catalog::declared_type(b)?,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    v.data = if let Some(items) = v.items() {
+                        Data::Items(
+                            items
+                                .iter()
+                                .map(|item| {
+                                    let data = match &item.data {
+                                        Data::Bool(value) => {
+                                            mech_core::ValueDataDraft::Bool(*value)
+                                        }
+                                        Data::Number(n) if n.is_known() => {
+                                            crate::numeric_storage::data(n)
+                                                .ok_or("invalid numeric lane")?
+                                        }
+                                        _ => return Ok(Value::unknown(b)),
+                                    };
+                                    let mech_core::ValueDataDraft::String(text) =
+                                        mech_core::execute_conversion_draft(data, &plan.step)
+                                            .map_err(|e| e.to_string())?
+                                    else {
+                                        return Err("invalid string store".into());
+                                    };
+                                    Ok(Value::string(text))
+                                })
+                                .collect::<Result<_>>()?,
+                        )
+                    } else {
+                        Data::Unknown
+                    };
+                } else if a != b {
                     // Never change the kind of a shared backing allocation.
                     // A conversion is an independent, checked result.
                     let owned = match v.data {
@@ -779,11 +1151,64 @@ impl Frame<'_> {
         Ok(domain)
     }
 
+    /// The source order and ownership of each argument were checked by
+    /// member(). Specialize the same variadic declaration as the document
+    /// assembler, without visiting the source expressions a second time.
+    fn join_blocks(
+        &mut self,
+        operator: catalog::CatalogOperator,
+        values: &[Value],
+        syntax: Option<&mech_syntax::document::SyntaxNode>,
+    ) -> Result<CheckedCall> {
+        let call = self.operator_call(operator, values, syntax)?;
+        if !matches!(*call.signature.result, Kind::Matrix(..)) {
+            return Err("matrix assembly requires a matrix result".into());
+        }
+        Ok(call)
+    }
+
+    /// Operands have already been visited. Resolve a pure operator using
+    /// the same declaration, conversion and invocation records as a call.
+    pub(super) fn operator_call(
+        &mut self,
+        operator: catalog::CatalogOperator,
+        values: &[Value],
+        syntax: Option<&mech_syntax::document::SyntaxNode>,
+    ) -> Result<CheckedCall> {
+        let name = catalog::operator_name(operator, values.iter().map(Value::kind));
+        let binding =
+            catalog::CatalogBinding::operator(name, self.module.catalog.distribution.as_deref())?;
+        let (signature, selected) = self.module.select_call(binding, values, None, syntax)?;
+        if values.iter().any(|v| v.kind.affine()) {
+            return Err(format!("{name} requires copyable operands"));
+        }
+        for (value, param) in values.iter().zip(&signature.inputs) {
+            self.convert(
+                Value::unknown(&value.kind),
+                &param.kind,
+                Destination::Initializer,
+            )?;
+        }
+        self.flow.may_fail = true;
+        Ok(CheckedCall {
+            order: Default::default(),
+            target: Dispatch::Catalog(selected),
+            matrix_lift: None,
+            functions: vec![None; values.len()],
+            summary: Summary::local(&signature, true)?,
+            observations: Box::new([]),
+            signature,
+            inputs: values.iter().map(|v| v.kind.clone()).collect(),
+            conversions: vec![Destination::Initializer; values.len()],
+            sizes: Default::default(),
+        })
+    }
+
     pub fn aggregate(&mut self, e: &Expr, hint: Option<&Kind>, site: Destination) -> Result<Value> {
         let mut items = vec![];
         let kind = match e {
             Expr::Table { columns, rows } => return self.table(columns, rows),
-            Expr::Matrix(rows) => {
+            Expr::Matrix(rows, checked) => {
                 let columns = rows.first().map_or(0, Vec::len);
                 let element = match hint {
                     // A kind binder learns its argument from the actual cells.
@@ -792,30 +1217,59 @@ impl Frame<'_> {
                     Some(Kind::Matrix(k, _)) if !k.has_parameters() => Some(k.as_ref()),
                     _ => None,
                 };
-                // Evaluate each cell in source order, including effects and
-                // failed checks. Linear storage and selectors are column-major.
-                let scatter = rows.len() > 1 && columns > 1;
-                if scatter {
-                    let count = rows
-                        .len()
-                        .checked_mul(columns)
-                        .ok_or("matrix size overflow")?;
-                    items
-                        .try_reserve_exact(count)
-                        .map_err(|_| "matrix allocation failed")?;
-                    items.resize_with(count, || Value::unknown(&Kind::Any));
-                }
-                for (i, row) in rows.iter().enumerate() {
-                    if row.len() != columns {
-                        return Err("ragged matrix".into());
-                    }
-                    for (j, e) in row.iter().enumerate() {
+                // Retain evaluation order until the cell kinds tell us
+                // whether this is a scalar grid or a block concatenation.
+                let mut blocks = false;
+                for row in rows {
+                    for e in row {
                         let cell = self.member(e, element, site)?;
-                        if scatter {
-                            items[j * rows.len() + i] = cell;
-                        } else {
-                            items.push(cell);
-                        }
+                        blocks |= matches!(cell.kind, Kind::Matrix(..));
+                        items.push(cell);
+                    }
+                }
+                if blocks && !matches!(element, Some(Kind::Matrix(..))) {
+                    use catalog::CatalogOperator::{Horizontal, Vertical};
+                    let syntax = checked.source.as_ref();
+                    let mut joins = Vec::with_capacity(rows.len());
+                    let mut outputs = Vec::with_capacity(rows.len());
+                    let mut start = 0;
+                    for row in rows {
+                        let end = start + row.len();
+                        let join = self.join_blocks(Horizontal, &items[start..end], syntax)?;
+                        outputs.push(Value::unknown(&join.signature.result));
+                        joins.push(join);
+                        start = end;
+                    }
+                    let stack = (outputs.len() > 1)
+                        .then(|| self.join_blocks(Vertical, &outputs, syntax))
+                        .transpose()?
+                        .map(Box::new);
+                    let result = stack.as_deref().unwrap_or(&joins[0]);
+                    let value = Value::unknown(&result.signature.result);
+                    if self.recording && self.checking() {
+                        checked.get_or_init(|| {
+                            Box::new(CheckedAssembly::Blocks { rows: joins, stack })
+                        });
+                    }
+                    return Ok(value);
+                }
+                if rows.iter().any(|row| row.len() != columns) {
+                    return Err("ragged matrix".into());
+                }
+                if self.recording && self.checking() {
+                    checked.get_or_init(|| Box::new(CheckedAssembly::Cells));
+                }
+                // Scalar storage and selectors are column-major.
+                if rows.len() > 1 && columns > 1 {
+                    let source = std::mem::take(&mut items);
+                    items
+                        .try_reserve_exact(source.len())
+                        .map_err(|_| "matrix allocation failed")?;
+                    items.resize_with(source.len(), || Value::unknown(&Kind::Any));
+                    for (i, cell) in source.into_iter().enumerate() {
+                        let offset = crate::artifact::collection_offset(rows.len(), columns, i)
+                            .ok_or("invalid matrix extent")?;
+                        items[offset] = cell;
                     }
                 }
                 let k = element.cloned().unwrap_or(common(&items)?);
@@ -1026,14 +1480,19 @@ impl Frame<'_> {
                                     }
                                 }
                                 level = bound.len();
+                                let fields = pattern
+                                    .project(&item)?
+                                    .ok_or("expected a symbolic generator element")?;
                                 sources.push(instruction::CheckedGenerator {
+                                    fields: fields.iter().map(|field| field.kind.clone()).collect(),
+                                    refutable: pattern.refutable(),
                                     source: collection.kind.clone(),
                                     names: pattern.names.clone(),
                                     item: item.kind.clone(),
                                 });
                                 let mut count = 0;
                                 let result =
-                                    body.bind_generator_item(pattern, &item, Some(&mut count));
+                                    body.bind_generator_item(pattern, fields, Some(&mut count));
                                 bound.extend(pattern.names.iter().take(count).map(String::as_str));
                                 result?;
                                 if first.is_none() {
@@ -1071,6 +1530,9 @@ impl Frame<'_> {
                 let collection = first.ok_or("missing comprehension generator")?;
                 let symbolic = self.checking()
                     && (*set
+                        || (sources.iter().any(|s| s.refutable)
+                            && (!collection.materialized()
+                                || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
                         || matches!(collection.kind, Kind::Set(_))
                         || !matches!(
                             steps.as_slice(),
@@ -1158,16 +1620,10 @@ impl Frame<'_> {
     fn bind_generator_item(
         &mut self,
         pattern: &instruction::GeneratorPattern,
-        item: &Value,
+        fields: Vec<Value>,
         mut bound: Option<&mut usize>,
     ) -> Result<()> {
-        pattern.fields(&item.kind)?;
-        for (i, name) in pattern.names.iter().enumerate() {
-            let value = if pattern.tuple {
-                self.element(item, Some(i))?
-            } else {
-                item.clone()
-            };
+        for (name, value) in pattern.names.iter().zip(fields) {
             if let Some(count) = bound.as_deref_mut() {
                 self.bind(name, value, false, false)?;
                 *count += 1;
@@ -1232,7 +1688,7 @@ impl Frame<'_> {
             inner = self.generator_source(source)?;
             &inner
         };
-        let Some(xs) = collection.items() else {
+        let Some(xs) = collection.collection_items() else {
             return Ok(false);
         };
         if rest.is_empty() {
@@ -1253,12 +1709,15 @@ impl Frame<'_> {
         // outer owners cannot be consumed repeatedly.
         let mut bound = 0;
         let mut known = true;
-        for (i, x) in xs.iter().enumerate() {
+        for x in xs.iter() {
             #[cfg(test)]
             if let Some(env) = self.environment {
                 env.charge(1)?;
             }
-            self.bind_generator_item(pattern, x, (i == 0).then_some(&mut bound))?;
+            let Some(fields) = pattern.project(x)? else {
+                continue;
+            };
+            self.bind_generator_item(pattern, fields, (bound == 0).then_some(&mut bound))?;
             #[cfg(test)]
             let before = (items.len(), items.capacity());
             if !self.comprehension_items(rest, None, value, items)? {

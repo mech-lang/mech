@@ -3560,12 +3560,7 @@ pub(in crate::resident::general) fn dense_collection_offset(
 ) -> Option<usize> {
     let columns = region.shape.columns as usize;
     let rows = region.shape.rows as usize;
-    if columns == 0 {
-        return None;
-    }
-    (ordinal % columns)
-        .checked_mul(rows)?
-        .checked_add(ordinal / columns)
+    crate::artifact::collection_offset(rows, columns, ordinal)
 }
 
 fn collection_item_footprint(

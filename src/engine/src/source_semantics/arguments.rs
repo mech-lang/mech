@@ -22,19 +22,32 @@ impl ArgumentOrder {
     /// calls require the complete, fixed list of parameter names.
     pub(crate) fn catalog(
         function: &str,
-        parameters: Option<&[String]>,
+        declaration: &mech_core::FunctionTypeDeclaration,
         names: &[String],
-    ) -> Result<Self, (&'static str, String)> {
+    ) -> Result<(Self, Box<[String]>), (&'static str, String)> {
         if names.iter().all(String::is_empty) {
-            return Ok(Self::default());
+            return Ok((Self::default(), Box::new([])));
         }
-        let parameters = parameters.ok_or_else(|| {
+        let parameters = if declaration.template
+            == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices)
+            && names.len() == 4
+        {
+            Some(
+                ["primary", "primary-order", "secondary", "secondary-order"]
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
+            )
+        } else {
+            declaration.parameter_names.clone()
+        }
+        .ok_or_else(|| {
             (
                 "source-semantics/named-arguments-unavailable",
                 format!("function {function} does not declare parameter names"),
             )
         })?;
-        Self::bind_names(
+        let order = Self::bind_names(
             function,
             parameters.iter().map(|name| Some(name.as_str())),
             names,
@@ -45,7 +58,8 @@ impl ArgumentOrder {
                     "source-semantics/unknown-call-argument"
                 }
             },
-        )
+        )?;
+        Ok((order, parameters))
     }
 
     fn bind_names<'a>(

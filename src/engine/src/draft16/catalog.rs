@@ -48,14 +48,22 @@ impl CatalogBinding {
 
     pub(super) fn accepts(&self, export: &FunctionExport) -> bool {
         use mech_syntax::document::CanonicalOperator::{
-            ElementOf, NotElementOf, ProperSuperset, SymmetricDifference,
+            ElementOf, NotElementOf, ProperSuperset, StrictEqual, StrictNotEqual,
+            SymmetricDifference,
         };
         let internal = export.exposure == FunctionExposure::Internal;
-        // These set primitives have syntax but no callable prelude name.
+        // These primitives have syntax but no callable prelude name.
         if internal
-            && ![ElementOf, NotElementOf, ProperSuperset, SymmetricDifference]
-                .into_iter()
-                .any(|op| crate::source_semantics::catalog_operator(op) == Some(self.name()))
+            && ![
+                ElementOf,
+                NotElementOf,
+                ProperSuperset,
+                SymmetricDifference,
+                StrictEqual,
+                StrictNotEqual,
+            ]
+            .into_iter()
+            .any(|op| crate::source_semantics::catalog_operator(op) == Some(self.name()))
         {
             return false;
         }
@@ -75,27 +83,120 @@ impl CatalogBinding {
     }
 }
 
+/// Postfix transpose is a token on the retained factor. Prefix and
+/// infix operators have their own grammar nodes.
+#[derive(Clone, Copy)]
+pub(super) enum CatalogOperator {
+    Symbol(mech_syntax::document::CanonicalOperator),
+    Transpose,
+    Horizontal,
+    Vertical,
+}
+
 pub(super) fn operator_name<'a>(
-    op: mech_syntax::document::CanonicalOperator,
+    op: CatalogOperator,
     mut inputs: impl Iterator<Item = &'a Kind>,
 ) -> &'static str {
+    let op = match op {
+        CatalogOperator::Symbol(op) => op,
+        CatalogOperator::Transpose => return crate::source_semantics::TRANSPOSE_OPERATOR,
+        CatalogOperator::Horizontal => return crate::source_semantics::HORIZONTAL_CONCAT,
+        CatalogOperator::Vertical => return crate::source_semantics::VERTICAL_CONCAT,
+    };
     let words = inputs.all(|k| k == &Kind::Numeric(NumericKind::scalar(Repr::U64)));
     crate::source_semantics::logic_operator(op, words)
-        .or_else(|| crate::source_semantics::catalog_operator(op))
-        .expect("catalog operator")
+        .unwrap_or_else(|| crate::source_semantics::checked_operator_name(op))
+}
+
+/// Only an explicit promotion relation shared by every applicable
+/// overload can give an open scalar its peer's lane representation.
+fn promotion_peer<'a>(
+    declaration: &mech_core::FunctionTypeDeclaration,
+    args: &'a [(usize, &'a Value)],
+) -> Option<&'a NumericKind> {
+    use mech_core::{InputKindScheme, KindConstraint};
+    let [(_, a), (_, b)] = args else {
+        return None;
+    };
+    let peer = match (&a.kind, &b.kind) {
+        (Kind::Any, k) | (k, Kind::Any) => k,
+        _ => return None,
+    };
+    let Kind::Numeric(n) = (match peer {
+        Kind::Matrix(element, _) => element.as_ref(),
+        k => k,
+    }) else {
+        return None;
+    };
+    fn lane(k: &KindExpr) -> &KindExpr {
+        if let KindExpr::Matrix { element, .. } = k {
+            element
+        } else {
+            k
+        }
+    }
+    let mut seen = false;
+    for overload in declaration
+        .overloads
+        .iter()
+        .filter(|o| crate::function::value_overload_accepts_arity(o, 2))
+    {
+        let InputKindScheme::Fixed(inputs) = overload.scheme.inputs() else {
+            return None;
+        };
+        if !overload.scheme.constraints().iter().any(|c| {
+            matches!(c, KindConstraint::Promotes { left, right, .. }
+                if left == lane(&inputs[0]) && right == lane(&inputs[1]))
+        }) {
+            return None;
+        }
+        seen = true;
+    }
+    seen.then_some(n)
 }
 
 pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
+    contextual_argument(value, None, false)
+}
+
+fn contextual_argument(
+    value: &Value,
+    peer: Option<&NumericKind>,
+    closed: bool,
+) -> Result<ResolvedType> {
     match &value.kind {
         Kind::Any => project(
             &Kind::Numeric(
                 value
                     .number()
                     .ok_or("unresolved catalog argument")?
-                    .resolved_kind(None)?,
+                    .resolved_kind(peer)?,
             ),
             false,
         ),
+        // Set operations bind their key type, including any refinements.
+        // The scalar keys deduplicated in set_data have a known count
+        // only for a closed expression. Never freeze a mutable initializer.
+        Kind::Set(element)
+            if matches!(
+                element.as_ref(),
+                Kind::Numeric(_) | Kind::Bool | Kind::String
+            ) =>
+        {
+            if closed && let Some(keys) = value.items() {
+                let key = declared_type(element)?;
+                ResolvedType::new(
+                    KindExpr::Set {
+                        element: Box::new(key.kind().clone()),
+                        cardinality: DimensionExpr::Constant(keys.len() as u64),
+                    },
+                    Box::new([]),
+                )
+                .map_err(|e| e.to_string())
+            } else {
+                declared_type(&value.kind)
+            }
+        }
         k => project(k, false),
     }
 }
@@ -129,6 +230,28 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
             Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
             Kind::Bool => Ok(BuiltinScalarKind::Bool.kind_expr()),
             Kind::Index => Ok(KindExpr::Index),
+            Kind::Atom(key) => Ok(KindExpr::Atom(*key)),
+            Kind::Record(fields) | Kind::Table(fields, _) => {
+                let members = fields
+                    .iter()
+                    .map(|(name, kind)| {
+                        Ok(mech_core::KindField {
+                            name: name.clone(),
+                            kind: child(kind)?,
+                        })
+                    })
+                    .collect::<Result<_>>()?;
+                Ok(match k {
+                    Kind::Table(_, rows) => KindExpr::Table {
+                        columns: members,
+                        rows: match rows {
+                            Size::Fixed(n) => DimensionExpr::Constant(*n),
+                            _ => open_extent(dims)?,
+                        },
+                    },
+                    _ => KindExpr::Record(members),
+                })
+            }
             Kind::Numeric(n) if !n.unit.is_scalar() => Err("incompatible dimensions".into()),
             Kind::Numeric(n) if keep_intervals && n.interval.is_some() => {
                 let base = n
@@ -191,6 +314,27 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
 pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     match expr {
         KindExpr::Index => Ok(Kind::Index),
+        KindExpr::Atom(key) => Ok(Kind::Atom(*key)),
+        KindExpr::Record(fields)
+        | KindExpr::Table {
+            columns: fields, ..
+        } => {
+            let members = fields
+                .iter()
+                .map(|field| Ok((field.name.clone(), platform_kind(&field.kind)?)))
+                .collect::<Result<_>>()?;
+            Ok(match expr {
+                KindExpr::Table { rows, .. } => Kind::Table(
+                    members,
+                    match rows {
+                        DimensionExpr::Constant(n) => Size::Fixed(*n),
+                        DimensionExpr::Parameter(_) => Size::Any,
+                        _ => return Err("unresolved table row count".into()),
+                    },
+                ),
+                _ => Kind::Record(members),
+            })
+        }
         KindExpr::IntegerInterval(interval) => {
             let repr = BuiltinScalarKind::from_schema_body(&interval.base_body())
                 .and_then(Repr::from_builtin)
@@ -247,6 +391,30 @@ impl Module {
         projection: Option<Selection>,
         syntax: Option<&mech_syntax::document::SyntaxNode>,
     ) -> Result<(Signature, Arc<CheckedCatalog>)> {
+        self.select_catalog_call(
+            binding,
+            args,
+            projection,
+            syntax,
+            &Default::default(),
+            |_| false,
+        )
+        .map(|(signature, selected, _)| (signature, selected))
+    }
+
+    pub(super) fn select_catalog_call(
+        &self,
+        binding: CatalogBinding,
+        args: &[Value],
+        projection: Option<Selection>,
+        syntax: Option<&mech_syntax::document::SyntaxNode>,
+        layout: &instruction::CallLayout,
+        closed: impl Fn(usize) -> bool,
+    ) -> Result<(
+        Signature,
+        Arc<CheckedCatalog>,
+        crate::source_semantics::ArgumentOrder,
+    )> {
         let name = binding.name();
         let host = self.catalog.distribution.as_deref();
         let declaration = match host {
@@ -254,11 +422,19 @@ impl Module {
             None => mech_core::maintained_source_type_declaration(name).ok(),
         }
         .ok_or_else(|| format!("missing type declaration for {name}"))?;
+        // Bind references for overload selection. The actual arguments remain
+        // in evaluation order until their conversions have succeeded.
+        let (mut order, parameters) =
+            crate::source_semantics::ArgumentOrder::catalog(name, &declaration, &layout.names)
+                .map_err(|(code, message)| format!("{code}: {message}"))?;
+        order.evaluate_first(args.len(), layout.first);
+        let arguments = order.bind(args.iter().enumerate().collect::<Vec<_>>());
+        let args = arguments.as_slice();
         // A selection count cannot exceed the input extent, regardless of
         // lane representation. Validate this witness before numeric promotion
         // can mask the invalid size. The scheme still selects every port.
         let combination_axes = if name == "combinatorics/n-choose-k"
-            && let [source, count] = args
+            && let [(_, source), (_, count)] = args
             && let Kind::Matrix(_, axes) = &source.kind
         {
             let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
@@ -284,18 +460,24 @@ impl Module {
         let (mut overload, rule) = if let Some(resolved) = projection {
             resolved
         } else {
+            let peer = promotion_peer(&declaration, args);
             let mut inputs = args
                 .iter()
                 .enumerate()
-                .map(|(i, arg)| {
-                    argument(arg).map_err(|e| format!("argument {} of {name}: {e}", i + 1))
+                .map(|(i, (source, arg))| {
+                    contextual_argument(
+                        arg,
+                        peer,
+                        matches!(arg.kind, Kind::Set(_)) && closed(*source),
+                    )
+                    .map_err(|e| format!("argument {} of {name}: {e}", i + 1))
                 })
                 .collect::<Result<Vec<_>>>()?;
             // Project both original values first, so a unit or a nominal
             // key cannot be erased by substituting its peer. Only the
             // overload sees the widened type. The call still records the
             // original input kinds and emits their checked stores.
-            if let ([left, right], Some(syntax)) = (args, syntax)
+            if let ([(_, left), (_, right)], Some(syntax)) = (args, syntax)
                 && let Some((fixed, open)) = crate::source_semantics::checked_row_set_peer(
                     name,
                     &left.kind,
@@ -333,9 +515,10 @@ impl Module {
             inputs: overload
                 .conversions
                 .iter()
-                .map(|c| {
+                .enumerate()
+                .map(|(index, c)| {
                     Ok(Param {
-                        name: None,
+                        name: parameters.get(index).cloned(),
                         kind: platform_kind(c.target.kind())?,
                         consume: false,
                     })
@@ -353,6 +536,7 @@ impl Module {
                 contract,
                 overload,
             }),
+            order,
         ))
     }
 }

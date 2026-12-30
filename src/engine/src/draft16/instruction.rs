@@ -12,6 +12,16 @@ pub(crate) struct Statement {
 }
 
 impl Statement {
+    /// A document statement may borrow the preceding result for one
+    /// expression. Never introduce a second owner, callable or authority.
+    pub(crate) fn accepts_answer(&self, kind: &Kind) -> bool {
+        !kind.affine()
+            && !kind.has_nominal_payload()
+            && !stores_context(kind)
+            && !matches!(kind, Kind::Function(_))
+            && !self.definitions().any(|(name, ..)| name == "ans")
+    }
+
     /// Names introduced by this statement, in source order. The producer
     /// of a destructuring statement is never itself a declaration.
     pub(crate) fn definitions(&self) -> impl Iterator<Item = (&String, bool, &Site<CheckedValue>)> {
@@ -75,6 +85,7 @@ pub(crate) struct CheckedWrite {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedValue {
     pub write: Option<Box<CheckedWrite>>,
+    pub conversion: Option<Box<CheckedCast>>,
     pub kind: Kind,
     pub site: Destination,
     pub witnesses: ReceiverSizes,
@@ -165,8 +176,23 @@ impl Arm {
     pub(crate) fn binding(&self) -> Option<&str> {
         match self.patterns.as_slice() {
             [Some(Expr::Name(name))] => Some(name.as_str()),
+            [
+                Some(Expr::Tag {
+                    value: Some(value), ..
+                }),
+            ] => match value.as_ref() {
+                Expr::Name(name) => Some(name.as_str()),
+                _ => None,
+            },
             _ => None,
         }
+    }
+
+    pub(crate) fn variant(&self) -> Option<&CheckedTag> {
+        let [Some(Expr::Tag { checked, .. })] = self.patterns.as_slice() else {
+            return None;
+        };
+        checked.get().map(Box::as_ref)
     }
 
     pub(super) fn can_bind(kind: &Kind) -> bool {
@@ -259,6 +285,9 @@ pub(crate) enum Dispatch {
 pub(crate) struct CheckedCall {
     pub order: crate::source_semantics::ArgumentOrder,
     pub target: Dispatch,
+    /// Parameter position and shape-preserving output. The signature and
+    /// obligations still describe one invocation of the scalar body.
+    pub matrix_lift: Option<(usize, Box<Kind>)>,
     pub functions: Vec<Option<Arc<SelectedFunction>>>,
     pub summary: Summary,
     /// Lexical caller paths for the observations in summary order. These
@@ -271,10 +300,16 @@ pub(crate) struct CheckedCall {
 }
 
 impl Site<CheckedCall> {
-    pub(super) fn catalog_operator(&self) -> Option<mech_syntax::document::CanonicalOperator> {
-        use mech_syntax::document::{AstNode, OperatorSyntax};
-        let operator = OperatorSyntax::cast(self.source.clone()?)?.semantic()?;
-        crate::source_semantics::catalog_operator(operator).map(|_| operator)
+    pub(super) fn catalog_operator(&self) -> Option<catalog::CatalogOperator> {
+        use mech_syntax::document::{AstNode, FactorSyntax, OperatorSyntax};
+        let node = self.source.clone()?;
+        if let Some(factor) = FactorSyntax::cast(node.clone()) {
+            return factor
+                .transpose()
+                .map(|_| catalog::CatalogOperator::Transpose);
+        }
+        let op = OperatorSyntax::cast(node)?.semantic()?;
+        crate::source_semantics::catalog_operator(op).map(|_| catalog::CatalogOperator::Symbol(op))
     }
 
     pub(super) fn is_machine(&self) -> bool {
@@ -636,6 +671,80 @@ pub(crate) struct CheckedSelection {
     pub result: Kind,
 }
 
+impl CheckedSelection {
+    /// An ordinal list and linear selection of a column by a vector use
+    /// access/range. Other selector matrices retain their own two axes.
+    pub(super) fn gather_axes(source: &[Size], selector: &[Size], range: bool) -> Vec<Size> {
+        if let [Size::Fixed(1), width] = selector
+            && (range
+                || matches!(source, [height, Size::Fixed(1)] if !matches!(height, Size::Fixed(1))))
+        {
+            vec![width.clone(), Size::Fixed(1)]
+        } else {
+            selector.to_vec()
+        }
+    }
+
+    pub(crate) fn column_gather(&self) -> bool {
+        matches!((&self.indices, &self.result),
+            (Some(Kind::Matrix(..)), Kind::Matrix(_, axes)) if matches!(axes.as_slice(), [_, Size::Fixed(1)]))
+    }
+}
+
+/// A lone colon reads the elements in linear order. For a paired address
+/// each absent input preserves its axis and two ordinals select one cell.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedAxes {
+    pub base: Kind,
+    pub inputs: Box<[Option<Kind>]>,
+    pub result: Kind,
+}
+
+impl CheckedAxes {
+    pub(super) fn result(matrix: &Kind, inputs: &[Option<Kind>]) -> Result<Kind> {
+        let Kind::Matrix(element, axes) = matrix else {
+            return Err("axis selection requires a matrix".into());
+        };
+        if element.affine() || !(axes.is_empty() || axes.len() == 2) {
+            return Err("axis selection requires a copyable rectangular matrix".into());
+        }
+        if matches!(inputs, [None]) {
+            let count = aggregate::selector_extent(matrix).map_or(Size::Any, Size::Fixed);
+            return Ok(Kind::Matrix(element.clone(), vec![count, Size::Fixed(1)]));
+        }
+        if inputs.len() != 2 || axes.len() != 2 {
+            return Err("expected a paired matrix selector".into());
+        }
+        let mut result = axes.clone();
+        let mut scalar = true;
+        for (size, input) in result.iter_mut().zip(inputs) {
+            match input {
+                None => scalar = false,
+                Some(selector @ Kind::Matrix(cell, _)) if matches!(cell.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer()) =>
+                {
+                    scalar = false;
+                    *size = aggregate::selector_extent(selector).map_or(Size::Any, Size::Fixed);
+                }
+                Some(Kind::Index) => *size = Size::Fixed(1),
+                Some(Kind::Numeric(n))
+                    if n.unit.is_scalar()
+                        && n.repr.builtin().is_some_and(|b| {
+                            mech_core::is_positional_selector_schema(&b.schema_body())
+                        }) =>
+                {
+                    *size = Size::Fixed(1);
+                }
+                _ => return Err("expected a positional matrix selector".into()),
+            }
+        }
+        if scalar {
+            Ok(element.as_ref().clone())
+        } else {
+            Ok(Kind::Matrix(element.clone(), result))
+        }
+    }
+}
+
 /// Stable occurrence identity follows the retained node. The checked payload
 /// is owned by the concrete body, never by the shared syntax tree.
 #[derive(Clone, Debug)]
@@ -682,22 +791,12 @@ pub(crate) type UnarySite = Site<CheckedUnary>;
 pub(crate) struct GeneratorPattern {
     pub syntax: mech_syntax::document::PatternSyntax,
     pub names: Vec<String>,
-    pub tuple: bool,
+    pub layout: crate::CollectionPattern<(), ()>,
 }
 
 impl PartialEq for GeneratorPattern {
     fn eq(&self, other: &Self) -> bool {
-        self.tuple == other.tuple && self.names == other.names
-    }
-}
-
-impl GeneratorPattern {
-    pub fn fields<'a>(&self, item: &'a Kind) -> Result<&'a [Kind]> {
-        match item {
-            Kind::Tuple(fields) if self.tuple && fields.len() == self.names.len() => Ok(fields),
-            _ if !self.tuple && self.names.len() == 1 => Ok(std::slice::from_ref(item)),
-            _ => Err("tuple pattern does not match the element schema".into()),
-        }
+        self.layout == other.layout && self.names == other.names
     }
 }
 
@@ -713,6 +812,9 @@ pub(crate) struct CheckedGenerator {
     pub source: Kind,
     pub names: Vec<String>,
     pub item: Kind,
+    /// Lexical slots in pattern order. A rest binding owns a row.
+    pub fields: Vec<Kind>,
+    pub refutable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -740,6 +842,9 @@ impl CheckedIteration {
     /// A live axis keeps the result witness, even for a dependent source.
     pub(super) fn fixed_product(sources: &[CheckedGenerator]) -> Option<u64> {
         sources.iter().try_fold(1u64, |count, source| {
+            if source.refutable {
+                return None;
+            }
             let Kind::Matrix(_, axes) = &source.source else {
                 return None;
             };
@@ -790,6 +895,16 @@ pub(crate) struct CheckedTag {
     pub payload: Option<Kind>,
 }
 
+impl CheckedTag {
+    pub(super) fn payload_kind(body: &mech_core::SchemaBody) -> Result<Kind> {
+        if let Some(k) = Kind::tag_kind(body) {
+            return Ok(k);
+        }
+        let ty = mech_core::ResolvedType::from_schema_body(body, &[]).map_err(|e| e.to_string())?;
+        catalog::platform_kind(ty.kind())
+    }
+}
+
 /// Arguments are evaluated in source order. The seed of an uncounted
 /// application precedes the entire list, even if its formal is last.
 /// Resolve named and positional arguments in list order, then compose
@@ -798,6 +913,83 @@ pub(crate) struct CheckedTag {
 pub(crate) struct CallLayout {
     pub names: Box<[String]>,
     pub first: usize,
+}
+
+/// Scalar literals retain the document assembler's constant path. For
+/// block literals, every row and the optional stack are catalog calls.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CheckedAssembly {
+    Cells,
+    Blocks {
+        rows: Vec<CheckedCall>,
+        stack: Option<Box<CheckedCall>>,
+    },
+}
+
+/// A local occurrence annotation requests an explicit storage conversion.
+/// Keep its checked plan distinct from an assignment or a declared input.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedCast {
+    pub source: Kind,
+    pub result: Kind,
+    pub plan: mech_core::ConversionPlan,
+}
+
+impl CheckedCast {
+    /// A declared receiver can require an aggregate store plan. Keep
+    /// its input independent of the destination's key and value types.
+    pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
+        match (source, result) {
+            (Kind::Bool | Kind::Numeric(_), Kind::String) => (),
+            (Kind::Matrix(..), Kind::Map(key, _)) => {
+                if source.affine()
+                    || result.affine()
+                    || !declared_type(key)?.satisfies(mech_core::BuiltinKindPredicate::Keyable)
+                {
+                    return Err("a map store requires copyable pairs and a keyable domain".into());
+                }
+            }
+            _ => return Ok(None),
+        }
+        let plan = mech_core::plan_checked_store(&declared_type(source)?, &declared_type(result)?)
+            .map_err(|error| error.to_string())?;
+        Ok(Some(Self {
+            source: source.clone(),
+            result: result.clone(),
+            plan,
+        }))
+    }
+
+    pub(super) fn new(source: &Kind, requested: &Kind) -> Result<Self> {
+        // A storage conversion cannot discard a unit, owner, refinement or
+        // nominal identity. Open destination axes preserve the source shape.
+        let scalar = |kind: &Kind| {
+            matches!(kind, Kind::Bool | Kind::String | Kind::Index)
+                || matches!(kind, Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none())
+        };
+        let result = match (source, requested) {
+            (Kind::Matrix(a, actual), Kind::Matrix(b, axes))
+                if scalar(a)
+                    && scalar(b)
+                    && (axes.is_empty()
+                        || (axes.len() == actual.len()
+                            && axes.iter().zip(actual).all(|(axis, extent)| {
+                                matches!(axis, Size::Any) || axis == extent
+                            }))) =>
+            {
+                Kind::Matrix(b.clone(), actual.clone())
+            }
+            (a, b) if scalar(a) && scalar(b) => b.clone(),
+            _ => return Err("incompatible local occurrence annotation".into()),
+        };
+        let plan = mech_core::plan_explicit_cast(&declared_type(source)?, &declared_type(&result)?)
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            source: source.clone(),
+            result,
+            plan,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -809,10 +1001,17 @@ pub(crate) enum Expr {
         checked: Site<CheckedRepeat>,
     },
     Name(String),
+    Cast(String, Box<Kind>, Site<CheckedCast>),
     Port(String, Site<CheckedRead>),
     // Keep the magnitude open until the operation or receiving boundary
     // fixes its representation. A suffix is a checked conversion site.
-    Number(Box<Number>, Option<Box<Kind>>),
+    // Bounds are normalized for arithmetic. Keep the exact schema endpoint
+    // as well, since e.g. 1..10 and 1..=9 have different public identities.
+    Number(
+        Box<Number>,
+        Option<Box<Kind>>,
+        Option<Box<mech_core::IntegerInterval>>,
+    ),
     Empty,
     Tag {
         name: String,
@@ -835,11 +1034,10 @@ pub(crate) enum Expr {
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
-    /// A single selected row or column. The other axis is retained in full.
-    Axis(Box<Expr>, usize, Box<Expr>, SelectionSite),
+    Axis(Box<Expr>, Box<[Option<Expr>]>, Site<CheckedAxes>),
     Field(Box<Expr>, String, SelectionSite),
     Tuple(Vec<Expr>),
-    Matrix(Vec<Vec<Expr>>),
+    Matrix(Vec<Vec<Expr>>, Site<CheckedAssembly>),
     Table {
         columns: Vec<(String, Kind)>,
         rows: Vec<Vec<Expr>>,
@@ -896,9 +1094,8 @@ impl Expr {
             Self::Set(entries, site) if entries.is_empty() => &site.source,
             Self::Negate(_, site) => &site.source,
             Self::Lambda(_, _, site) => &site.source,
-            Self::Axis(_, _, _, site) | Self::Index(_, _, site) | Self::Field(_, _, site) => {
-                &site.source
-            }
+            Self::Axis(_, _, site) => &site.source,
+            Self::Index(_, _, site) | Self::Field(_, _, site) => &site.source,
             Self::Pipe { checked, .. } => &checked.source,
             Self::Tag { checked, .. } => &checked.source,
             Self::Comprehension { checked, .. } => &checked.source,
@@ -957,6 +1154,11 @@ impl Module {
                 target: match self.resolve_operand(&target)? {
                     // Writes carry the selected protocol on their statement.
                     Expr::Port(path, _) => Expr::Name(path),
+                    // Both [:] and [:,:] address the whole matrix for a
+                    // write. Only a read through [:] produces a column.
+                    Expr::Axis(base, selectors, site) if matches!(selectors.as_ref(), [None]) => {
+                        Expr::Axis(base, Box::new([None, None]), site)
+                    }
                     other => other,
                 },
                 checked: Site::at(&stmt.node),
@@ -1056,6 +1258,19 @@ impl Module {
 }
 
 impl Expr {
+    pub(super) fn open_index_cell(&self) -> bool {
+        matches!(self, Self::Number(n, None, _) if n.is_open() && n.unit().is_none())
+    }
+
+    /// A directly supplied ordinal list reads a column, as does an inline
+    /// range. An update addresses occurrences in the selector's own layout.
+    pub(super) fn linear_selector(&self, write: bool) -> bool {
+        matches!(self, Self::Range(..))
+            || (!write
+                && matches!(self, Self::Matrix(rows, _)
+                if rows.iter().flatten().all(Self::open_index_cell)))
+    }
+
     /// Only an open, nonnegative integer range can inherit the ordinal
     /// context of a generator, selector or argument.
     pub(super) fn ordinal_range(&self) -> Option<Kind> {
@@ -1065,7 +1280,7 @@ impl Expr {
         bounds
             .iter()
             .all(|arg| {
-                matches!(arg, Self::Number(n, None)
+                matches!(arg, Self::Number(n, None, _)
                 if n.is_open() && n.unit().is_none() && n.as_u64().is_some())
             })
             .then(|| {
@@ -1078,9 +1293,8 @@ impl Expr {
 
     pub(crate) fn place_root(&self) -> Option<&str> {
         let mut root = self;
-        while let Expr::Index(parent, _, _)
-        | Expr::Axis(parent, _, _, _)
-        | Expr::Field(parent, ..) = root
+        while let Expr::Index(parent, _, _) | Expr::Axis(parent, _, _) | Expr::Field(parent, ..) =
+            root
         {
             root = parent;
         }
@@ -1119,9 +1333,16 @@ impl Expr {
             Expr::Negate(inner, _) => (inner.as_ref(), true),
             expr => (expr, false),
         };
-        let Expr::Number(raw, suffix) = literal else {
+        let Expr::Number(raw, suffix, schema) = literal else {
             return Ok(None);
         };
+        if let Some(interval) = schema
+            && Some(&catalog::platform_kind(
+                &mech_core::KindExpr::IntegerInterval(**interval),
+            )?) != suffix.as_deref()
+        {
+            return Err("interval literal disagrees with its checked storage".into());
+        }
         let value = match suffix.as_deref() {
             None => (**raw).clone(),
             Some(Kind::Numeric(k)) => {

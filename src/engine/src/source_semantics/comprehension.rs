@@ -222,6 +222,59 @@ fn comparison_factor(formula: &FormulaSyntax) -> Option<(&FactorSyntax, Variable
         .then_some((factor, variable))
 }
 
+/// Keep the location and meaning of a rest marker identical while
+/// resolving lexical owners and while building the executable pattern.
+pub(crate) fn array_pattern<S, V, E>(
+    array: &mech_syntax::document::ArrayPatternSyntax,
+    error: impl Fn(&SyntaxNode, &str) -> E,
+    mut lower: impl FnMut(&PatternSyntax, bool) -> Result<CollectionPattern<S, V>, E>,
+) -> Result<CollectionPattern<S, V>, E> {
+    let mut prefix = Vec::new();
+    let mut suffix = Vec::new();
+    let mut rest = None;
+    let mut bind_rest = false;
+    for item in array.elements() {
+        if item.spread().is_some() || item.rest().is_some() {
+            if rest.is_some() || bind_rest {
+                return Err(error(
+                    item.syntax(),
+                    "an array pattern has one rest position",
+                ));
+            }
+            if let Some(pattern) = item.pattern() {
+                rest = Some(Box::new(lower(&pattern, true)?));
+            } else if item.rest().is_some() {
+                bind_rest = true;
+            } else {
+                rest = Some(Box::new(CollectionPattern::Wildcard));
+            }
+        } else if let Some(pattern) = item.pattern() {
+            if bind_rest {
+                rest = Some(Box::new(lower(&pattern, true)?));
+                bind_rest = false;
+            } else {
+                let pattern = lower(&pattern, false)?;
+                if rest.is_some() {
+                    suffix.push(pattern);
+                } else {
+                    prefix.push(pattern);
+                }
+            }
+        }
+    }
+    if bind_rest {
+        return Err(error(
+            array.syntax(),
+            "array rest marker requires a pattern",
+        ));
+    }
+    Ok(CollectionPattern::Array {
+        prefix: prefix.into_boxed_slice(),
+        rest,
+        suffix: suffix.into_boxed_slice(),
+    })
+}
+
 fn unsupported(syntax: &SyntaxNode, message: &str) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/unsupported-comprehension-control",
@@ -1912,62 +1965,11 @@ impl SemanticBuilder {
                             ));
                         }
                     };
-                    let mut prefix = Vec::new();
-                    let mut suffix = Vec::new();
-                    let mut rest = None;
-                    let mut bind_rest = false;
                     let rest_schema = dynamic_row_schema(&element, array.syntax())?;
-                    for item in array.elements() {
-                        if item.spread().is_some() || item.rest().is_some() {
-                            if rest.is_some() || bind_rest {
-                                return Err(unsupported(
-                                    item.syntax(),
-                                    "an array pattern has one rest position",
-                                ));
-                            }
-                            if let Some(pattern) = item.pattern() {
-                                rest = Some(Box::new(self.collection_pattern(
-                                    &pattern,
-                                    &rest_schema,
-                                    start,
-                                    names,
-                                )?));
-                            } else if item.rest().is_some() {
-                                bind_rest = true;
-                            } else {
-                                rest = Some(Box::new(CollectionPattern::Wildcard));
-                            }
-                        } else if let Some(pattern) = item.pattern() {
-                            if bind_rest {
-                                rest = Some(Box::new(self.collection_pattern(
-                                    &pattern,
-                                    &rest_schema,
-                                    start,
-                                    names,
-                                )?));
-                                bind_rest = false;
-                            } else {
-                                let pattern =
-                                    self.collection_pattern(&pattern, &element, start, names)?;
-                                if rest.is_some() {
-                                    suffix.push(pattern);
-                                } else {
-                                    prefix.push(pattern);
-                                }
-                            }
-                        }
-                    }
-                    if bind_rest {
-                        return Err(unsupported(
-                            array.syntax(),
-                            "array rest marker requires a pattern",
-                        ));
-                    }
-                    CollectionPattern::Array {
-                        prefix: prefix.into_boxed_slice(),
-                        rest,
-                        suffix: suffix.into_boxed_slice(),
-                    }
+                    array_pattern(&array, unsupported, |pattern, rest| {
+                        let schema = if rest { &rest_schema } else { &element };
+                        self.collection_pattern(pattern, schema, start, names)
+                    })?
                 }
             },
         )

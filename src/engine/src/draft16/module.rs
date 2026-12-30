@@ -30,6 +30,7 @@ impl Module {
             ordered: None,
             fences: Vec::new(),
             inlines: BTreeMap::new(),
+            declaration_preparation: false,
             ieee_intermediates: false,
             host_inputs: Vec::new(),
             declared_inputs: BTreeMap::new(),
@@ -351,16 +352,19 @@ impl Module {
     }
 
     pub(super) fn register_function(&mut self, f: Function, line: usize) -> Result<()> {
-        // Qualified call spellings belong to imports. The last component
-        // of an implementation origin always names one local declaration.
-        if f.name.contains('/') {
+        // A local declaration may shadow an already visible prelude name.
+        // It cannot introduce a module path or bypass an import selection.
+        if f.name.contains('/') && self.catalog.prelude(&f.name).is_none() {
             return Err(format!(
                 "line {line}: function declaration {} cannot contain /",
                 f.name
             ));
         }
+        // Keep exactly one implementation leaf, even in a nested module.
+        // The source identifier grammar reserves '_' for projection.
+        let leaf = f.name.replace('/', "_");
         let symbol = Callable {
-            origin: format!("{}/{}", self.name, f.name),
+            origin: format!("{}/{leaf}", self.name),
             signature: f.signature.clone(),
             summary: Summary::local(&f.signature, false)?,
         };
@@ -448,7 +452,12 @@ impl Module {
             for a in &mut access {
                 let allowed = Access::for_path(parent, &a.operation, &a.path)
                     .filter(|c| a.payload.is_none() || c.covers(a))
-                    .ok_or_else(|| format!("{provider} does not authorize {}", a.path))?;
+                    .ok_or_else(|| {
+                        format!(
+                            "{provider} does not authorize {} at {}",
+                            a.operation, a.path
+                        )
+                    })?;
                 a.payload = allowed.payload.clone();
             }
             id.clone()
@@ -982,18 +991,27 @@ impl Module {
                     let value = snapshots
                         .get(&(point, name.as_str()))
                         .ok_or("missing presentation capture")?;
-                    restore.push((name, frame.locals.bindings.remove(name)));
+                    restore.push((name.as_str(), frame.locals.bindings.remove(name)));
                     frame.bind(name, value.clone(), false, false)?;
                 }
+            } else if !frame.locals.bindings.contains_key("ans")
+                && let Some(prior) = frame.locals.last()
+                && stmt.accepts_answer(prior.kind())
+            {
+                // The previous result is a live value, never a proof about
+                // its initializer or a binding that can escape this statement.
+                let answer = Value::unknown(prior.kind());
+                frame.bind("ans", answer, false, false)?;
+                restore.push(("ans", None));
             }
-            frame.block(std::slice::from_ref(stmt), None)?;
+            frame.check_document_statement(stmt)?;
             for (name, saved) in restore {
                 frame.locals.bindings.remove(name);
                 frame.facts.update(name);
                 if let Some(binding) = saved {
-                    frame.locals.bindings.insert(name.clone(), binding);
+                    frame.locals.bindings.insert(name.to_owned(), binding);
                 }
-                if frame.locals.result_name.as_ref() == Some(name) {
+                if frame.locals.result_name.as_deref() == Some(name) {
                     frame.locals.result_name = None;
                 }
             }
@@ -1112,7 +1130,7 @@ impl Closed for Expr {
             Expr::Tuple(xs) | Expr::Set(xs, _) | Expr::Range(xs, _, _) => xs.iter().all(closed),
             Expr::Record(xs) => xs.iter().all(|(_, x)| closed(x)),
             Expr::Map { entries, .. } => entries.iter().all(|(k, v)| closed(k) && closed(v)),
-            Expr::Matrix(rows) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),
+            Expr::Matrix(rows, _) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),
             _ => false,
         }
     }
@@ -1153,6 +1171,19 @@ impl Module {
             Export::Function(f) => Some(f),
             _ => None,
         })
+    }
+
+    /// Resolve an implementation leaf only against its owner's declarations.
+    /// Imported aliases and the catalog cannot supply an implementation.
+    pub(crate) fn implementation_name(&self, leaf: &str) -> Option<&str> {
+        let decoded;
+        let name = if leaf.contains('_') {
+            decoded = leaf.replace('_', "/");
+            decoded.as_str()
+        } else {
+            leaf
+        };
+        self.functions.get(name).map(|f| f.name.as_str())
     }
 
     pub(crate) fn callable(&self, name: &str) -> Option<&Callable> {

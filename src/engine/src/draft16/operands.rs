@@ -7,32 +7,45 @@ use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsu
 
 fn generator_pattern(node: &Node) -> Result<instruction::GeneratorPattern> {
     let syntax = d::PatternSyntax::cast(node.clone()).ok_or_else(|| unsupported(node))?;
-    let name = |pattern: &d::PatternSyntax| {
-        if let Some(d::PatternValueSyntax::Expression(expression)) = pattern.value()
-            && let Some(variable) =
-                crate::source_semantics::standalone_pattern_variable(&expression)
-            && variable.annotation().is_none()
-            && let Some(d::VariableStemSyntax::Identifier(identifier)) = variable.stem()
-        {
-            return text(identifier.syntax());
-        }
-        Err(unsupported(pattern.syntax()))
-    };
-    let (names, tuple) = match syntax.value() {
-        Some(d::PatternValueSyntax::Tuple(pattern)) => (
-            pattern
-                .items()
-                .iter()
-                .map(name)
-                .collect::<Result<Vec<_>>>()?,
-            true,
-        ),
-        _ => (vec![name(&syntax)?], false),
-    };
+    fn resolve(
+        pattern: &d::PatternSyntax,
+        names: &mut Vec<String>,
+    ) -> Result<crate::CollectionPattern<(), ()>> {
+        use crate::CollectionPattern as P;
+        use d::PatternValueSyntax::*;
+        Ok(match pattern.value() {
+            Some(Wildcard(_)) => P::Wildcard,
+            Some(Tuple(tuple)) => P::Tuple(
+                tuple
+                    .items()
+                    .iter()
+                    .map(|item| resolve(item, names))
+                    .collect::<Result<_>>()?,
+            ),
+            Some(Array(array)) => crate::source_semantics::array_pattern(
+                &array,
+                |_, message| message.to_owned(),
+                |item, _| resolve(item, names),
+            )?,
+            Some(Expression(expression))
+                if let Some(variable) =
+                    crate::source_semantics::standalone_pattern_variable(&expression)
+                    && variable.annotation().is_none()
+                    && let Some(d::VariableStemSyntax::Identifier(id)) = variable.stem() =>
+            {
+                let local = u32::try_from(names.len()).map_err(|_| "too many pattern bindings")?;
+                names.push(text(id.syntax())?);
+                P::Bind { local, schema: () }
+            }
+            _ => return Err(unsupported(pattern.syntax())),
+        })
+    }
+    let mut names = Vec::new();
+    let layout = resolve(&syntax, &mut names)?;
     Ok(instruction::GeneratorPattern {
         syntax,
         names,
-        tuple,
+        layout,
     })
 }
 
@@ -54,6 +67,7 @@ impl Module {
                 | K::MatrixColumn
                 | K::CallArgument
                 | K::FormulaSubscript
+                | K::RangeSubscript
                 | K::Table
                 | K::Pattern
                 | K::ComprehensionQualifier,
@@ -71,6 +85,21 @@ impl Module {
                 )
             }
             (K::Literal, _) => return self.resolve_literal(n),
+            (K::AtomStructPattern | K::TupleStructPattern, [name, value]) => {
+                let binding = generator_pattern(value)?;
+                let [local] = binding.names.as_slice() else {
+                    return Err(unsupported(n));
+                };
+                if !matches!(binding.layout, crate::CollectionPattern::Bind { .. }) {
+                    return Err(unsupported(n));
+                }
+                Expr::Tag {
+                    name: text(name)?,
+                    annotation: None,
+                    value: Some(Box::new(Expr::Name(local.clone()))),
+                    checked: Site::at(n),
+                }
+            }
             (K::TupleStruct, _) => {
                 let tag = d::TupleStructSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
                 let name = tag.name().ok_or_else(|| unsupported(n))?;
@@ -96,6 +125,13 @@ impl Module {
             {
                 return expr(id);
             }
+            (K::Variable, [id, _]) if id.kind() == K::Identifier => {
+                let (name, target) = parameter(n)?;
+                if name.starts_with('@') {
+                    return Err(unsupported(n));
+                }
+                Expr::Cast(name, Box::new(self.kinds.resolve(&target)?), Site::at(n))
+            }
             (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?), Site::at(n)),
             (K::NotFactor, _) => {
                 let factor = d::NotFactorSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
@@ -110,6 +146,14 @@ impl Module {
             }
             (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
                 let mut value = expr(base)?;
+                if d::FactorSyntax::cast(n.clone()).is_some_and(|f| f.transpose().is_some()) {
+                    value = Expr::Call(
+                        crate::source_semantics::TRANSPOSE_OPERATOR.into(),
+                        vec![value],
+                        Default::default(),
+                        Site::at(n),
+                    );
+                }
                 for s in selectors {
                     match s.kind() {
                         K::ReceiverMember => {
@@ -133,20 +177,27 @@ impl Module {
                             for sub in s.children() {
                                 if sub.kind() == K::BracketSubscript {
                                     let axes = sub.children().collect::<Vec<_>>();
+                                    if let [all] = axes.as_slice()
+                                        && all.kind() == K::SelectAllSubscript
+                                    {
+                                        value = Expr::Axis(
+                                            Box::new(value),
+                                            Box::new([None]),
+                                            Site::at(&sub),
+                                        );
+                                        continue;
+                                    }
                                     if let [row, col] = axes.as_slice() {
-                                        let (axis, item) = match (row.kind(), col.kind()) {
-                                            (K::FormulaSubscript, K::SelectAllSubscript) => {
-                                                (0, row)
+                                        let selector = |item: &Node| match item.kind() {
+                                            K::FormulaSubscript | K::RangeSubscript => {
+                                                expr(item).map(Some)
                                             }
-                                            (K::SelectAllSubscript, K::FormulaSubscript) => {
-                                                (1, col)
-                                            }
-                                            _ => return Err(unsupported(&sub)),
+                                            K::SelectAllSubscript => Ok(None),
+                                            _ => Err(unsupported(&sub)),
                                         };
                                         value = Expr::Axis(
                                             Box::new(value),
-                                            axis,
-                                            Box::new(expr(item)?),
+                                            Box::new([selector(row)?, selector(col)?]),
                                             Site::at(&sub),
                                         );
                                         continue;
@@ -360,9 +411,11 @@ impl Module {
                         expr(element.pattern().ok_or_else(|| unsupported(n))?.syntax())
                     })
                     .collect::<Result<_>>()?;
-                Expr::Matrix(vec![row])
+                Expr::Matrix(vec![row], Site::at(n))
             }
-            (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
+            (K::Matrix, rows) => {
+                Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?, Site::at(n))
+            }
             (K::Tuple, _) => Expr::Tuple(list(n)?),
             (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
@@ -467,6 +520,7 @@ impl Module {
         Ok(Expr::Number(
             Box::new(Number::literal(&digits, unit)?),
             destination,
+            None,
         ))
     }
 
@@ -474,7 +528,14 @@ impl Module {
         use d::LiteralValueSyntax as Value;
         let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
         if let Some((digits, suffix)) = number_parts(&lit)? {
-            return self.resolve_number(digits, suffix);
+            let mut value = self.resolve_number(digits, suffix)?;
+            if let Expr::Number(_, Some(kind), schema) = &mut value
+                && matches!(&**kind, Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_some())
+                && let Some(annotation) = lit.annotation()
+            {
+                *schema = self.types.literal_interval(&annotation).map(Box::new);
+            }
+            return Ok(value);
         }
         if let Some(Value::Atom(atom)) = lit.value() {
             let annotation = lit

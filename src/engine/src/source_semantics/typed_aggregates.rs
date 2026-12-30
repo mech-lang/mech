@@ -77,6 +77,23 @@ pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> 
     }
 }
 
+impl SemanticBuilder {
+    /// Initializers and later writes share one physical lane. An immutable
+    /// source can expose an interval schema, but the retained slot carries
+    /// that refinement in its checked kind and state key.
+    pub(super) fn retained_storage(
+        &mut self,
+        edge: PendingValue,
+        kind: &Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        match kind {
+            Kind::Numeric(k) if k.interval.is_some() => self.checked_numeric_edge(edge, k, syntax),
+            _ => Ok(edge),
+        }
+    }
+}
+
 fn checked_matrix_schema(
     cell: &SchemaDraft,
     axes: &[Size],
@@ -135,6 +152,7 @@ impl<'a> Inliner<'a, '_> {
                 );
             }
         }
+        let value = self.builder.retained_storage(value, kind, self.source)?;
         self.builder.declare_state(name, value, self.source)
     }
 }
@@ -206,6 +224,20 @@ impl Scalars<'_> {
         };
         if a == b {
             return Ok(edge);
+        }
+        if **b == Kind::String && matches!(**a, Kind::Numeric(_) | Kind::Bool) {
+            let mut expected = self.builder.schema_draft_of(edge)?.into_owned();
+            let SchemaBody::Matrix { element, .. } = &mut expected.body else {
+                return Err(self.error("expected matrix storage"));
+            };
+            **element = SchemaBody::String;
+            return self.builder.conform_schema_draft(
+                edge,
+                &expected,
+                self.syntax,
+                "source-semantics/incompatible-definition-kind",
+                "matrix elements cannot be stored as text",
+            );
         }
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.error("a change of matrix element kind"));
@@ -484,10 +516,15 @@ impl Scalars<'_> {
                 };
                 let syntax = self.syntax;
                 let erase = self.builder.collection_identities;
-                // The function declares this constructor's result shape.
-                // Other stores and symbolic widths keep their own witnesses.
-                let return_columns = match (site, kind) {
-                    (Destination::Return, Kind::Matrix(_, axes)) => match axes.as_slice() {
+                // A refutable pattern has a fixed count only for an entirely
+                // closed source. Never infer it from the outer source length.
+                let expected = if plan.sources.iter().any(|g| g.refutable) {
+                    Some(&plan.result)
+                } else {
+                    (site == Destination::Return).then_some(kind)
+                };
+                let return_columns = match expected {
+                    Some(Kind::Matrix(_, axes)) => match axes.as_slice() {
                         [Size::Fixed(1), Size::Fixed(columns)] => Some(*columns),
                         _ => None,
                     },
@@ -547,9 +584,7 @@ impl Scalars<'_> {
                                 )?
                             };
                             let anchor = SourceSemanticAnchor::for_node(pattern.syntax.syntax());
-                            let fields = pattern
-                                .fields(&binding.item)
-                                .map_err(|message| internal(anchor, message))?;
+                            let fields = &binding.fields;
                             let items =
                                 builder.resolved_generator(edge, &pattern.syntax, start, events)?;
                             for (name, field) in binding.names.iter().zip(fields) {
@@ -590,7 +625,34 @@ impl Scalars<'_> {
                 );
                 self.store_member(module, result, &produced, kind, site)
             }
-            (Expr::Matrix(rows), Kind::Matrix(element, _) | Kind::Set(element)) => {
+            (Expr::Matrix(rows, checked), Kind::Matrix(element, _) | Kind::Set(element)) => {
+                if let Some(crate::draft16::CheckedAssembly::Blocks { rows: joins, stack }) =
+                    checked.get().map(Box::as_ref)
+                {
+                    let syntax = checked.source.as_ref().unwrap_or(self.syntax);
+                    let mut outputs = Vec::with_capacity(rows.len());
+                    for (row, join) in rows.iter().zip(joins) {
+                        let edge =
+                            self.checked_call(module, HORIZONTAL_CONCAT, row, join, syntax)?;
+                        outputs.push(edge);
+                    }
+                    let (edge, produced) = if let Some(stack) = stack {
+                        let mut values = Vec::with_capacity(outputs.len());
+                        for ((edge, from), param) in outputs
+                            .into_iter()
+                            .zip(&stack.inputs)
+                            .zip(&stack.signature.inputs)
+                        {
+                            let edge = self.store_matrix(edge, from, &param.kind)?;
+                            values.push(Operand::Value(edge, &param.kind, None));
+                        }
+                        let edge = self.invoke(VERTICAL_CONCAT, stack, values, None, syntax)?;
+                        (edge, &stack.signature.result)
+                    } else {
+                        (outputs[0], &joins[0].signature.result)
+                    };
+                    return self.store_member(module, edge, produced, kind, site);
+                }
                 // Use the document assembler's physical result. The destination
                 // can have any number of open axes and is checked afterwards.
                 let value = if rows.first().is_none_or(|row| row.is_empty()) {
@@ -729,6 +791,7 @@ impl<'g> Scalars<'g> {
         current: PendingValue,
         kind: &Kind,
         checked: Option<&crate::draft16::CheckedBinary>,
+        assignment: Option<&Kind>,
     ) -> Result<Option<PendingValue>> {
         let Kind::Matrix(element, _) = kind else {
             return Ok(None);
@@ -740,7 +803,28 @@ impl<'g> Scalars<'g> {
                     && let Some(indices) = plan.indices.as_ref() =>
             {
                 let edge = self.value(module, key, indices, Destination::Operand)?;
-                (Some(edge), &plan.result)
+                let receiver = if op == "=" {
+                    assignment.ok_or_else(|| self.error("missing indexed assignment receiver"))?
+                } else {
+                    &plan.result
+                };
+                (Some(vec![Some(edge)]), receiver)
+            }
+            Expr::Axis(_, indices, site)
+                if let Some(plan) = site.get()
+                    && matches!(plan.result, Kind::Matrix(..)) =>
+            {
+                if plan.inputs.iter().all(Option::is_none) {
+                    if op == "=" {
+                        return self
+                            .value(module, rhs, &plan.result, Destination::Assignment)
+                            .map(Some);
+                    }
+                    (None, &plan.result)
+                } else {
+                    let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+                    (Some(selectors), &plan.result)
+                }
             }
             _ => return Ok(None),
         };
@@ -753,47 +837,84 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("missing checked matrix arithmetic"));
             };
             let right = self.arithmetic_operand(module, rhs, &proof.right)?;
-            let Some(index) = selector else {
+            let Some(indices) = selector.as_deref() else {
                 let result = self.compound_result(current, right, operation)?;
                 return self
                     .store_matrix(result.edge(), &proof.result, kind)
                     .map(Some);
             };
-            // Keep the direct kernel for homogeneous additions and subtractions.
-            // A fallible conversion of a later RHS lane must not run before an
-            // earlier accumulator check.
+            // The addressed owner applies each occurrence to the current
+            // candidate. Do not preconvert a matrix of later RHS lanes before
+            // an earlier accumulator or store check can fail.
+            use mech_core::type_system::quantity::OperandStep::{Keep, Promote};
             let k = self.numeric(element)?;
             let result = plan
                 .result
                 .kind()
                 .ok_or_else(|| self.error("missing matrix result"))?;
-            if !matches!(
-                operator,
-                CanonicalOperator::Add | CanonicalOperator::Subtract
-            ) || plan.steps != [mech_core::type_system::quantity::OperandStep::Keep; 2]
-                || !k.repr.is_float()
-                || k != result
-                || k.interval.is_some()
-                || !plan.residual.is_scalar()
-                || !matches!(proof.right, Kind::Matrix(..))
-            {
+            let incoming = plan
+                .right
+                .kind()
+                .ok_or_else(|| self.error("missing checked update operand"))?;
+            let direct = if indices.len() == 1 {
+                matches!(
+                    operator,
+                    CanonicalOperator::Add | CanonicalOperator::Subtract
+                ) && plan.steps == [Keep; 2]
+                    && k.repr.is_float()
+                    && k == result
+                    && matches!(proof.right, Kind::Matrix(..))
+            } else {
+                // Rectangle arithmetic runs in the incoming representation.
+                // Its promoted assignment kernel widens the current lane and
+                // converts back to the destination before the next occurrence.
+                matches!(
+                    operator,
+                    CanonicalOperator::Add
+                        | CanonicalOperator::Subtract
+                        | CanonicalOperator::Multiply
+                        | CanonicalOperator::Divide
+                        | CanonicalOperator::Power
+                ) && (incoming.repr.is_float() || incoming.repr.is_integer()
+                    // The snapshot kernel also implements homogeneous complex
+                    // arithmetic, preserving the current value on each visit.
+                    || ((incoming.repr == Repr::C32
+                         || (cfg!(feature = "c64") && incoming.repr == Repr::C64))
+                        && plan.steps == [Keep; 2]))
+                    && incoming.repr == result.repr
+                    && k.unit == result.unit
+                    && result.interval.is_none()
+                    && match plan.steps {
+                        [Keep, Keep] => k.repr == incoming.repr,
+                        [Promote(repr), Keep] => repr == incoming.repr && k.repr.lossless_to(repr),
+                        _ => false,
+                    }
+            };
+            if !direct || k.interval.is_some() || !plan.residual.is_scalar() {
+                let [Some(index)] = indices else {
+                    return Err(
+                        self.error("paired selection requires an ordered per-lane conversion")
+                    );
+                };
                 return self
                     .ordered_value(|frame| {
-                        frame.fold_scatter(current, index, right, &proof.right, k, operation)
+                        frame.fold_scatter(current, *index, right, &proof.right, k, operation)
                     })
                     .map(Some);
             }
             let name = operator_name(*operator).0;
             self.builder.verify_resolved_operator(name, self.syntax)?;
-            Some((name, right.edge()))
+            let replacement = if matches!(proof.right, Kind::Matrix(..)) {
+                right.edge()
+            } else {
+                self.convert(right, incoming, Destination::Operand)?.edge()
+            };
+            Some((name, replacement))
         };
-        let index = selector.ok_or_else(|| self.error("missing matrix selector"))?;
-        let (_, _, place) = self.builder.document_assignment_selection(
-            current,
-            vec![Some(index)],
-            self.syntax,
-            false,
-        )?;
+        let indices = selector.ok_or_else(|| self.error("missing matrix selector"))?;
+        let (_, _, place) =
+            self.builder
+                .document_assignment_selection(current, indices, self.syntax, false)?;
         let Some((arithmetic, replacement)) = update else {
             let replacement = self.value(module, rhs, target_kind, Destination::Assignment)?;
             return self
@@ -815,21 +936,37 @@ impl<'g> Scalars<'g> {
         current: PendingValue,
         kind: &Kind,
         checked: Option<&crate::draft16::CheckedBinary>,
+        assignment: Option<&Kind>,
     ) -> Result<PendingValue> {
         // A whole-place store consumes the same checked destination as a
         // declaration. Only a selection needs the containing value's address.
         if op == "=" && matches!(target, Expr::Name(_)) {
             return self.value(module, rhs, kind, Destination::Assignment);
         }
-        if let Some(next) = self.matrix_update(module, target, op, rhs, current, kind, checked)? {
+        if let Some(next) =
+            self.matrix_update(module, target, op, rhs, current, kind, checked, assignment)?
+        {
             return Ok(next);
         }
         if matches!(kind, Kind::Nominal { .. }) {
             return Err(self.error("nominal values require whole-value replacement"));
         }
         let mut layers = Vec::new();
-        let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
+        let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool | Kind::String) {
             (Some(current), kind)
+        } else if let Expr::Axis(_, indices, site) = target {
+            let plan = site
+                .get()
+                .ok_or_else(|| self.error("missing checked matrix axes"))?;
+            let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+            let (selected, _, place) = self.builder.document_assignment_selection(
+                current,
+                selectors,
+                self.syntax,
+                op != "=",
+            )?;
+            layers.push(place);
+            (selected, &plan.result)
         } else if let Expr::Field(base, key, site) = target
             && matches!(base.as_ref(), Expr::Name(_))
         {
@@ -849,6 +986,14 @@ impl<'g> Scalars<'g> {
         };
         let mut value = if op == "=" {
             self.value(module, rhs, destination, Destination::Assignment)?
+        } else if matches!(
+            checked.and_then(|c| c.operation.as_ref()),
+            Some(CheckedOperation::Concatenate)
+        ) {
+            let old = old.ok_or_else(|| self.error("missing string update operand"))?;
+            let right = self.value(module, rhs, destination, Destination::Compound)?;
+            self.builder
+                .emit_string_concatenation(old, right, self.syntax)?
         } else {
             let k = self.numeric(destination)?;
             let old = old.ok_or_else(|| self.error("missing compound update operand"))?;
@@ -1053,6 +1198,25 @@ impl<'g> Scalars<'g> {
         )
     }
 
+    fn axis_selectors(
+        &mut self,
+        module: &Module,
+        indices: &[Option<Expr>],
+        inputs: &[Option<Kind>],
+    ) -> Result<Vec<Option<PendingValue>>> {
+        indices
+            .iter()
+            .zip(inputs)
+            .map(|(index, kind)| match (index, kind) {
+                (None, None) => Ok(None),
+                (Some(index), Some(kind)) => self
+                    .value(module, index, kind, Destination::Operand)
+                    .map(Some),
+                _ => Err(self.error("inconsistent matrix selector")),
+            })
+            .collect()
+    }
+
     pub(super) fn select_cell<'a>(
         &mut self,
         module: &Module,
@@ -1061,6 +1225,19 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
+        if let Expr::Axis(base, indices, site) = expr {
+            let plan = site
+                .get()
+                .ok_or_else(|| self.error("missing checked matrix axes"))?;
+            let source = self.value(module, base, &plan.base, Destination::Operand)?;
+            let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+            let value = self.builder.select_values(
+                source,
+                selectors,
+                site.source.as_ref().unwrap_or(self.syntax),
+            )?;
+            return Ok((value, &plan.result));
+        }
         let (value, kind) = self.resolve_cell(module, expr, None)?;
         Ok((
             value.ok_or_else(|| self.error("missing selected value"))?,
@@ -1080,9 +1257,7 @@ impl<'g> Scalars<'g> {
         'g: 'a,
     {
         let plan = match expr {
-            Expr::Field(_, _, site) | Expr::Index(_, _, site) | Expr::Axis(_, _, _, site) => {
-                site.get()
-            }
+            Expr::Field(_, _, site) | Expr::Index(_, _, site) => site.get(),
             _ => None,
         }
         .ok_or_else(|| self.error("missing checked selection"))?;
@@ -1097,7 +1272,7 @@ impl<'g> Scalars<'g> {
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
             let selector = self.value(module, index, indices, Destination::Operand)?;
-            let result = if matches!(indices, Kind::Matrix(cell, _) if **cell == Kind::Bool) {
+            let result = if plan.column_gather() {
                 self.builder
                     .select_values(data, vec![Some(selector)], self.syntax)?
             } else {
@@ -1124,13 +1299,6 @@ impl<'g> Scalars<'g> {
                     producer.ordinal.or(plan.ordinal),
                 )?)],
             )
-        } else if let Expr::Axis(base, axis, index, _) = expr
-            && write.is_none()
-        {
-            let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let mut selectors = vec![None; 2];
-            selectors[*axis] = Some(self.index_ordinal(module, index, plan.ordinal)?);
-            (source, selectors)
         } else if let Expr::Field(base, key, _) = expr
             && write.is_none()
         {

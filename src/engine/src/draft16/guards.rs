@@ -124,11 +124,11 @@ impl Frame<'_> {
         // this specialization, never a previous turn's sample. No expression
         // is evaluated again to find a bound.
         if comparison == "=="
-            && matches!(right.as_ref(),Expr::Number(zero,_) if zero.is_zero())
+            && matches!(right.as_ref(),Expr::Number(zero,_,_) if zero.is_zero())
             && let Expr::Binary(value, op, divisor, _) = left.as_ref()
             && op == "%"
             && let Expr::Name(key) = value.as_ref()
-            && let Expr::Number(number, _) = divisor.as_ref()
+            && let Expr::Number(number, _, _) = divisor.as_ref()
             && let Some(multiple) = number.as_u64()
             && multiple != 0
         {

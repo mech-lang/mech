@@ -150,6 +150,14 @@ impl<'g> Scalars<'g> {
             .number
             .kind()
             .ok_or_else(|| self.error("untyped scalar edge"))?;
+        let edge = if src != target
+            && src.interval.is_some()
+            && (site != Destination::Argument || src.repr != target.repr)
+        {
+            self.builder.checked_numeric_edge(edge, src, self.syntax)?
+        } else {
+            edge
+        };
         let edge = self
             .builder
             .numeric_conversion(edge, src, target, self.syntax)?;
@@ -164,7 +172,44 @@ impl<'g> Scalars<'g> {
         expr: &Expr,
         checked: &crate::draft16::CheckedValue,
     ) -> Result<PendingValue> {
-        let edge = self.value(module, expr, &checked.kind, checked.site)?;
+        let mut edge = if let Some(cast) = checked.conversion.as_deref() {
+            let raw = self.value(module, expr, &cast.source, checked.site)?;
+            let declared = if matches!(cast.result, Kind::Map(..)) {
+                Some(materialize_source_output_draft::<SchemaDraft>(
+                    &cast.plan.target,
+                    &ResolvedOutputSchemaRule::DynamicMap,
+                    &[],
+                    SourceSemanticAnchor::for_node(self.syntax),
+                )?)
+            } else {
+                None
+            };
+            self.builder.apply_resolved_conversion(
+                raw,
+                &cast.plan,
+                declared.as_ref(),
+                self.syntax,
+            )?
+        } else {
+            self.value(module, expr, &checked.kind, checked.site)?
+        };
+        // Direct literal bindings declare the public domain used by later
+        // arithmetic. Do not retag a live edge or a quantity with units.
+        if matches!(edge, PendingValue::Constant(_))
+            && let Kind::Numeric(k) = &checked.kind
+            && k.unit.is_scalar()
+            && let Some(bounds) = &k.interval
+            && let Some(interval) = bounds.as_interval(&self.builder.schema_draft(edge)?.body)
+        {
+            edge = self.builder.integer_view(
+                edge,
+                &SchemaDraft {
+                    body: SchemaBody::IntegerInterval(interval),
+                    dimension_parameters: Box::new([]),
+                },
+                self.syntax,
+            )?;
+        }
         self.require_receiver(edge, &checked.witnesses)
     }
 
@@ -254,6 +299,27 @@ impl<'g> Scalars<'g> {
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive expression specialization"))?;
         let (edge, kind) = match expr {
+            Expr::Cast(key, _, site) => {
+                let cast = site
+                    .get()
+                    .ok_or_else(|| self.error("missing checked local conversion"))?;
+                let Some(Operand::Value(edge, source, _)) = self.scope.get(key.as_str()) else {
+                    return Err(self.error(format!("missing checked value {key}")));
+                };
+                if *source != &cast.source {
+                    return Err(self.error("local conversion source changed"));
+                }
+                let edge = self.read_retained(key, *edge)?;
+                let syntax = site.source.as_ref().unwrap_or(self.syntax);
+                let target = SemanticBuilder::checked_payload_schema(&cast.result, syntax)?;
+                let converted = self.builder.apply_resolved_conversion(
+                    edge,
+                    &cast.plan,
+                    Some(&target),
+                    syntax,
+                )?;
+                (converted, &cast.result)
+            }
             Expr::Name(key) => {
                 let Some(Operand::Value(edge, kind, known)) = self.scope.get(key.as_str()) else {
                     return Err(self.error(format!("missing checked value {key}")));
@@ -324,10 +390,21 @@ impl<'g> Scalars<'g> {
                     .ok_or_else(|| self.error("missing checked operation"))?;
                 let syntax = site.source.as_ref().unwrap_or(self.syntax);
                 let value = match operation {
-                    CheckedOperation::Equality(op) => {
+                    CheckedOperation::WholeEquality(op, call) => self.checked_call(
+                        module,
+                        checked_operator_name(*op),
+                        [left.as_ref(), right.as_ref()],
+                        call,
+                        syntax,
+                    )?,
+                    CheckedOperation::Equality(_) | CheckedOperation::Concatenate => {
                         let a = self.value(module, left, &checked.left, Destination::Operand)?;
                         let b = self.value(module, right, &checked.right, Destination::Operand)?;
-                        self.builder.emit_resolved_comparison(*op, [a, b], syntax)?
+                        if let CheckedOperation::Equality(op) = operation {
+                            self.builder.emit_resolved_comparison(*op, [a, b], syntax)?
+                        } else {
+                            self.builder.emit_string_concatenation(a, b, syntax)?
+                        }
                     }
                     CheckedOperation::Arithmetic(..) | CheckedOperation::Comparison(..) => {
                         let a = self.arithmetic_operand(module, left, &checked.left)?;
@@ -464,14 +541,28 @@ impl<'g> Scalars<'g> {
 
     fn numeric_literal(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
         if let Some(number) = expr.numeric_literal().map_err(|e| self.error(e))? {
+            let literal = match expr {
+                Expr::Negate(inner, _) => inner.as_ref(),
+                e => e,
+            };
+            let edge = if let Expr::Number(_, _, Some(interval)) = literal {
+                let value = crate::numeric_storage::data(&number)
+                    .ok_or_else(|| self.error("missing integer literal"))?;
+                Some(
+                    self.builder
+                        .constant_exact(SchemaBody::IntegerInterval(**interval), value),
+                )
+            } else {
+                None
+            };
             return Ok(Scalar {
                 number,
-                edge: None,
+                edge,
                 nominal: None,
             });
         }
         match expr {
-            Expr::Number(n, Some(suffix)) if matches!(suffix.as_ref(), Kind::Nominal { .. }) => {
+            Expr::Number(n, Some(suffix), _) if matches!(suffix.as_ref(), Kind::Nominal { .. }) => {
                 let raw = Scalar {
                     number: (**n).clone(),
                     edge: None,
@@ -690,16 +781,20 @@ impl<'g> Scalars<'g> {
             call,
             site.source.as_ref().unwrap_or(self.syntax),
         )?;
-        Ok((edge, call.sizes.returns.storage(&call.signature.result)))
+        let kind = call.matrix_lift.as_ref().map_or_else(
+            || call.sizes.returns.storage(&call.signature.result),
+            |(_, output)| output.as_ref(),
+        );
+        Ok((edge, kind))
     }
 
     /// Lower each actual once in caller order. Only its converted edge
     /// crosses the boundary to the concrete checked body.
-    pub(super) fn checked_call(
+    pub(super) fn checked_call<'e>(
         &mut self,
         caller: &Module,
         name: &str,
-        args: &[Expr],
+        args: impl IntoIterator<Item = &'e Expr>,
         plan: &crate::draft16::CheckedCall,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
@@ -737,6 +832,17 @@ impl<'g> Scalars<'g> {
             }
             let from = &plan.inputs[i];
             let site = plan.conversions[i];
+            if plan
+                .matrix_lift
+                .as_ref()
+                .is_some_and(|(input, _)| *input == i)
+            {
+                return Ok(Operand::Value(
+                    self.value(caller, arg, from, site)?,
+                    from,
+                    None,
+                ));
+            }
             let edge = if matches!(param, Kind::Matrix(..)) {
                 let raw = self.value(caller, arg, from, site)?;
                 self.store_matrix(raw, from, param)?
@@ -745,6 +851,38 @@ impl<'g> Scalars<'g> {
             };
             Ok(Operand::Value(edge, param, None))
         })?;
+        if let Some((index, _)) = &plan.matrix_lift {
+            let i = *index;
+            let (Operand::Value(source, ..), Kind::Matrix(cell, _)) = (&values[i], &plan.inputs[i])
+            else {
+                return Err(self.error("missing lifted matrix edge"));
+            };
+            let (source, cell) = (*source, cell.as_ref());
+            let mut values = values;
+            // Only the selected lane conversion and the scalar body belong
+            // inside the generator. Other actuals are already captured.
+            return self
+                .builder
+                .lift_matrix(source, name, syntax, |builder, item| {
+                    let mut body = Scalars {
+                        builder,
+                        program: self.program,
+                        depth: self.depth,
+                        syntax,
+                        scope: self.scope,
+                        emission: self.emission,
+                    };
+                    let param = &plan.signature.inputs[i].kind;
+                    let item = body.receive_edge(
+                        caller,
+                        Operand::Value(item, cell, None),
+                        param,
+                        plan.conversions[i],
+                    )?;
+                    values[i] = Operand::Value(item, param, None);
+                    body.invoke(name, plan, values, target, syntax)
+                });
+        }
         if plan.target == Dispatch::Machine {
             let (machine, _) = caller
                 .machines
@@ -912,6 +1050,7 @@ impl<'g> Scalars<'g> {
                     *current,
                     kind,
                     checked.get().map(Box::as_ref),
+                    stmt.checked.get().map(|receiver| &receiver.kind),
                 )?;
                 return Ok((Some(name), Operand::Value(edge, kind, None)));
             }
@@ -947,7 +1086,7 @@ impl<'g> Scalars<'g> {
         }
     }
 
-    fn invoke(
+    pub(super) fn invoke(
         &mut self,
         name: &str,
         plan: &crate::draft16::CheckedCall,
@@ -1533,6 +1672,28 @@ impl Scalars<'_> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
+            if let Some(plan) = arm.variant() {
+                let ordinal = plan
+                    .tag
+                    .ordinal()
+                    .ok_or_else(|| self.error("missing variant ordinal"))?;
+                let payload = if let Some(kind) = &plan.payload {
+                    if effectful {
+                        return Err(self.error("provider effects cannot capture a variant payload"));
+                    }
+                    Some(Box::new(CollectionPattern::Bind {
+                        local: 0,
+                        schema: SemanticBuilder::checked_payload_schema(kind, self.syntax)?,
+                    }))
+                } else {
+                    None
+                };
+                patterns.push(MatchPattern::Structural(CollectionPattern::Enum {
+                    ordinal,
+                    payload,
+                }));
+                continue;
+            }
             if arm.binding().is_some() {
                 let pattern = if effectful {
                     // A guarded provider region has the original selector
@@ -1603,6 +1764,10 @@ impl Scalars<'_> {
                         )
                     })?
                 };
+                let kind = arm
+                    .variant()
+                    .and_then(|p| p.payload.as_ref())
+                    .unwrap_or(*kind);
                 bound.insert(name, Operand::Value(edge, kind, None));
                 &bound
             } else {

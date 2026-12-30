@@ -3,6 +3,55 @@ use super::eval::schema;
 use super::module::Closed;
 use super::*;
 
+impl CheckedCall {
+    /// Only a closed scalar function can consume an implicit matrix
+    /// generator. The ordinary argument store checks the element itself.
+    pub(super) fn lifted_result(
+        signature: &Signature,
+        inputs: &[Kind],
+    ) -> Result<Option<(usize, Box<Kind>)>> {
+        let scalar = |kind: &Kind| {
+            matches!(
+                kind,
+                Kind::Bool | Kind::String | Kind::Index | Kind::Numeric(_)
+            )
+        };
+        if !scalar(&signature.result)
+            || signature
+                .inputs
+                .iter()
+                .any(|p| p.consume || !scalar(&p.kind))
+        {
+            return Ok(None);
+        }
+        let mut result = None;
+        for (i, kind) in inputs.iter().enumerate() {
+            if let Kind::Matrix(cell, axes) = kind
+                && scalar(cell)
+            {
+                if result.is_some() {
+                    return Err("source-semantics/incompatible-function-argument: cannot implicitly combine multiple matrix arguments".into());
+                }
+                result = Some((
+                    i,
+                    Box::new(Kind::Matrix(signature.result.clone(), axes.clone())),
+                ));
+            }
+        }
+        Ok(result)
+    }
+
+    pub(super) fn check_lift_effects(summary: &Summary) -> Result<()> {
+        if summary.writes != Bound::ZERO
+            || !summary.requires.is_empty()
+            || summary.checks_before_return
+        {
+            return Err("source-semantics/incompatible-function-argument: matrix lifting requires a pure scalar body".into());
+        }
+        Ok(())
+    }
+}
+
 impl Module {
     // Release the read lease before visiting nested calls. Both a symbolic
     // cache hit and folding a closed invocation need the same checked sites.
@@ -294,12 +343,61 @@ impl Frame<'_> {
         };
         for arm in arms {
             if arm.patterns.len() != kinds.len() && !matches!(arm.patterns.as_slice(), [None]) {
-                return Err("match all inputs together in a tuple".into());
+                return Err("match all inputs together in a tuple [source-semantics/incompatible-match-pattern]".into());
             }
             let binding = arm.binding();
             let mut matched = true;
             for (i, pattern) in arm.patterns.iter().enumerate() {
                 let Some(expr) = pattern else { continue };
+                if let Expr::Tag {
+                    name,
+                    annotation,
+                    value,
+                    checked,
+                } = expr
+                {
+                    let subject = kinds[i];
+                    if kinds.len() != 1 || !matches!(subject, Kind::Enum { .. }) {
+                        return Err("a variant pattern needs one enum subject".into());
+                    }
+                    if annotation.is_some() || value.is_some() != binding.is_some() {
+                        return Err("expected a bare enum variant or a payload binding".into());
+                    }
+                    // Symbolic enum values have no ordinal. Only a resident
+                    // structural match can select their payload.
+                    if self.selecting {
+                        return symbolic();
+                    }
+                    let syntax = checked.source.as_ref().ok_or("missing variant pattern")?;
+                    let tag = self
+                        .module
+                        .types
+                        .resolve_tag(
+                            &self.module.imported_enum_qualifiers,
+                            name,
+                            subject.tag_schema().as_ref(),
+                            syntax,
+                            binding.is_some(),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    if tag.kind() != *subject {
+                        return Err("variant does not belong to the matched enum".into());
+                    }
+                    let payload = tag
+                        .payload()
+                        .map(instruction::CheckedTag::payload_kind)
+                        .transpose()?;
+                    if let (Some(name), Some(kind)) = (binding, payload.as_ref()) {
+                        if !Arm::can_bind(kind) {
+                            return Err("a pattern needs a copyable payload".into());
+                        }
+                        self.bind(name, Value::unknown(kind), false, false)?;
+                    }
+                    if self.recording && self.checking() {
+                        checked.get_or_init(|| Box::new(instruction::CheckedTag { tag, payload }));
+                    }
+                    continue;
+                }
                 if let Some(name) = binding {
                     if !Arm::can_bind(kinds[i]) {
                         return Err("a pattern needs a copyable subject".into());
@@ -521,11 +619,11 @@ impl Frame<'_> {
             self.specializations.push((id.into(), sig.clone()));
             return Ok(None);
         }
-        let function = self
+        let name = self
             .module
-            .functions
-            .get(name)
+            .implementation_name(name)
             .ok_or("missing generic body")?;
+        let function = &self.module.functions[name];
         let Some(Export::Function(declared)) = self.module.symbols.get(name) else {
             return Err("missing generic declaration".into());
         };
@@ -600,6 +698,7 @@ impl Frame<'_> {
             let plan = CheckedCall {
                 order: Default::default(),
                 target: Dispatch::Constructor,
+                matrix_lift: None,
                 summary: Summary::local(&fixed, false)?,
                 observations: Box::default(),
                 functions: vec![None],
@@ -684,8 +783,14 @@ impl Frame<'_> {
         } else {
             None
         };
+        let export = self
+            .module
+            .builtins
+            .get(name)
+            .or_else(|| self.module.catalog.prelude(name));
         if machine.is_none()
             && !labels.is_empty()
+            && (self.module.symbols.contains_key(name) || export.is_none())
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
             && !matches!(self.module.symbols.get(name), Some(Export::Function(_)))
@@ -707,11 +812,6 @@ impl Frame<'_> {
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
         {
-            let export = self
-                .module
-                .builtins
-                .get(name)
-                .or_else(|| self.module.catalog.prelude(name));
             match export.map(|e| e.canonical_name.as_str()) {
                 Some(_) => export,
                 None => {
@@ -748,7 +848,8 @@ impl Frame<'_> {
             // the catalog operation after checking both operands in order.
             let op = if let Some(operator) = symbol {
                 let word = Kind::Numeric(NumericKind::scalar(Repr::U64));
-                if crate::source_semantics::logic_operator(operator, true).is_some()
+                if let catalog::CatalogOperator::Symbol(symbol) = operator
+                    && crate::source_semantics::logic_operator(symbol, true).is_some()
                     && raw.len() == 2
                     && raw.iter().any(|v| v.kind == word)
                 {
@@ -767,6 +868,7 @@ impl Frame<'_> {
                 catalog::CatalogBinding::Export(operation.expect("catalog operation").clone())
             };
             if op.name() == "sequence/length"
+                && labels.is_empty()
                 && let [value] = raw.as_slice()
                 && (matches!(value.kind, Kind::Set(_))
                     || (matches!(value.kind, Kind::Matrix(..))
@@ -777,19 +879,15 @@ impl Frame<'_> {
             }
             // Catalog overloads see arguments in parameter order. Keep the
             // evaluated values in source order for conversions and failures.
-            order.evaluate_first(args.len(), layout.first);
-            if layout.first != 0 {
-                raw[..=layout.first].rotate_left(1);
-            }
-            let (signature, checked) = self.module.select_call(
+            let (signature, checked, selected_order) = self.module.select_catalog_call(
                 op,
                 &raw,
                 selected,
                 site.and_then(|site| site.source.as_ref()),
+                layout,
+                |index| args[index].constant(self),
             )?;
-            if layout.first != 0 {
-                raw[..=layout.first].rotate_right(1);
-            }
+            order = selected_order;
             catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
@@ -846,7 +944,9 @@ impl Frame<'_> {
         let specialized = if catalog.is_some() {
             signature.clone()
         } else {
-            signature.specialize(&kinds, &sizes)?
+            signature.specialize(&kinds, &sizes).map_err(|message| {
+                format!("{message} [source-semantics/incompatible-function-argument]")
+            })?
         };
         if stores_context(&specialized.result)
             || signature
@@ -861,6 +961,22 @@ impl Frame<'_> {
                 "a context requires an explicit context parameter and cannot escape a call".into(),
             );
         }
+        let closed =
+            if machine.is_some() || catalog.is_some() || self.locals.bindings.contains_key(name) {
+                None
+            } else {
+                match self.module.symbols.get(name) {
+                    Some(Export::Function(f)) => Some(f),
+                    _ => None,
+                }
+            };
+        let matrix_lift = if closed.is_some() {
+            CheckedCall::lifted_result(&specialized, &kinds)?
+        } else {
+            None
+        };
+        #[cfg(test)]
+        let mut lifted_source = None;
         let obligations = CallSizes::collect(signature, &specialized, &sizes)?;
         let positions = (!obligations.intervals.is_empty())
             .then(|| order.bind(args.iter().collect::<Vec<_>>()));
@@ -869,6 +985,19 @@ impl Frame<'_> {
         let mut failures = Vec::new();
         for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
             let position = order.parameter(index);
+            let v = if matrix_lift.as_ref().is_some_and(|(i, _)| *i == position) {
+                let Kind::Matrix(cell, _) = &v.kind else {
+                    return Err("missing lifted matrix argument".into());
+                };
+                let item = Value::unknown(cell);
+                #[cfg(test)]
+                if !self.checking() {
+                    lifted_source = Some(v);
+                }
+                item
+            } else {
+                v
+            };
             let destination = if let Some(interval) = obligations.interval(position) {
                 if !self.facts.admits_interval(
                     expr,
@@ -933,15 +1062,6 @@ impl Frame<'_> {
         if !failures.is_empty() {
             return Err(failures.join("\n"));
         }
-        let closed =
-            if machine.is_some() || catalog.is_some() || self.locals.bindings.contains_key(name) {
-                None
-            } else {
-                match self.module.symbols.get(name) {
-                    Some(Export::Function(f)) => Some(f),
-                    _ => None,
-                }
-            };
         // Size binders are independent of kind and unit parameters. A
         // concrete width changes the body even for a fixed element type.
         let specialization = if self.checking()
@@ -968,6 +1088,9 @@ impl Frame<'_> {
         } else {
             Summary::open(&specialized)?
         };
+        if matrix_lift.is_some() {
+            CheckedCall::check_lift_effects(&summary)?;
+        }
         // All argument expressions have run. An earlier affine argument
         // still observes its owner at entry, unlike a computed scalar.
         // A nested call may have consumed that owner in the meantime.
@@ -1031,6 +1154,7 @@ impl Frame<'_> {
                 _ => None,
             };
             let checked = CheckedCall {
+                matrix_lift: matrix_lift.clone(),
                 target: match &catalog {
                     Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
                     None if machine.is_some() => Dispatch::Machine,
@@ -1084,6 +1208,32 @@ impl Frame<'_> {
             }
             return Ok(result);
         }
+        if let Some((_i, result)) = matrix_lift {
+            #[cfg(test)]
+            if let Some(source) = lifted_source {
+                let mut lanes = Vec::new();
+                let mut captures = values;
+                for item in source.items().ok_or("missing lifted matrix elements")? {
+                    captures[_i] = self.convert(
+                        item.clone(),
+                        &specialized.inputs[_i].kind,
+                        Destination::Argument,
+                    )?;
+                    lanes.push(self.enter_call(
+                        name,
+                        &target,
+                        &specialized,
+                        &result_kind,
+                        &captures,
+                    )?);
+                }
+                return Ok(Value {
+                    kind: *result,
+                    data: Data::Items(lanes),
+                });
+            }
+            return Ok(Value::unknown(&result));
+        }
         if self.checking()
             && (closed.is_none()
                 || self.depth != 0
@@ -1093,6 +1243,17 @@ impl Frame<'_> {
         {
             return Ok(Value::unknown(&result_kind));
         }
+        self.enter_call(name, &target, &specialized, &result_kind, &values)
+    }
+
+    fn enter_call(
+        &mut self,
+        name: &str,
+        target: &Value,
+        specialized: &Signature,
+        result_kind: &Kind,
+        values: &[Value],
+    ) -> Result<Value> {
         #[cfg(test)]
         if let Some(env) = self.environment {
             env.charge(1)?;
@@ -1102,20 +1263,17 @@ impl Frame<'_> {
         }
         let (module, body) = match &target.data {
             #[cfg(test)]
-            Data::Host(foreign) => return self.foreign(foreign, &values, &specialized),
+            Data::Host(foreign) => return self.foreign(foreign, values, specialized),
             Data::Function(target) => {
                 let id = &target.origin;
                 let (module, key) = id.rsplit_once('/').ok_or("invalid callable origin")?;
                 let Some(module) = self.defining_module(module) else {
-                    return Ok(Value::unknown(&result_kind));
+                    return Ok(Value::unknown(result_kind));
                 };
-                (
-                    module,
-                    module
-                        .functions
-                        .get(key)
-                        .ok_or_else(|| format!("missing implementation {id}"))?,
-                )
+                let name = module
+                    .implementation_name(key)
+                    .ok_or_else(|| format!("missing implementation {id}"))?;
+                (module, &module.functions[name])
             }
             Data::Lambda(inline) => {
                 let home = self
@@ -1130,7 +1288,7 @@ impl Frame<'_> {
             inline.signature.clone()
         } else if let Some(Export::Function(f)) = module.symbols.get(&body.name) {
             let mut given = BTreeMap::new();
-            for (p, v) in f.signature.inputs.iter().zip(&values) {
+            for (p, v) in f.signature.inputs.iter().zip(values) {
                 if let (Some(name), Some(n)) = (&p.name, v.number().and_then(Number::as_u64)) {
                     given.insert(name.clone(), n);
                 }
@@ -1158,7 +1316,7 @@ impl Frame<'_> {
         if let Data::Lambda(inline) = &target.data {
             frame.captures = inline.captures.clone();
         }
-        frame.parameters(&implementation, Some(&values))?;
+        frame.parameters(&implementation, Some(values))?;
         // The template carries no per-occurrence resolution. In particular
         // the identity of a projected length belongs to its specialization.
         let checked = if matches!(&target.data, Data::Function(_)) {
@@ -1227,6 +1385,7 @@ impl Frame<'_> {
             let call = CheckedCall {
                 order: Default::default(),
                 target,
+                matrix_lift: None,
                 functions: vec![None; values.len()],
                 summary: Summary::local(&signature, false)?,
                 observations: Box::default(),

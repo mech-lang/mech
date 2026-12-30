@@ -233,6 +233,16 @@ impl Number {
     pub fn is_open(&self) -> bool {
         self.kind().is_none()
     }
+    /// Integer spelling is stronger evidence than a whole-valued float.
+    pub fn is_open_integer_literal(&self) -> bool {
+        matches!(
+            self.form,
+            Form::Literal {
+                unit: None,
+                default: Repr::I64
+            }
+        )
+    }
     pub fn is_known(&self) -> bool {
         self.value.is_some()
     }

@@ -557,6 +557,7 @@ impl Frame<'_> {
         if let Some(f) = target
             && let Some((home, key)) = f.origin.rsplit_once('/')
             && home == self.module.name
+            && let Some(key) = self.module.implementation_name(key)
             && let Ok(entries) = self.module.instances.read()
             && let Some(instance) = entries
                 .get(key)

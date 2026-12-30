@@ -168,7 +168,7 @@ pub struct MatchDeclaration<C = OperationContractId> {
     pub arms: Box<[ControlMatchArm<C>]>,
 }
 
-pub(super) fn structurally_irrefutable_shape<S, V>(
+pub(crate) fn structurally_irrefutable_shape<S, V>(
     pattern: &super::CollectionPattern<S, V>,
 ) -> bool {
     match pattern {

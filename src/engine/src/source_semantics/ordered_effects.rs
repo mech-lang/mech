@@ -144,11 +144,14 @@ impl SemanticBuilder {
             // block so the block resolves a parameter, not a capture.
             let start = self.nodes.len();
             let mut bindings = BTreeMap::new();
-            let payload = if let crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
-                local,
-                schema,
-            }) = &pattern
-            {
+            let binding = match &pattern {
+                crate::MatchPattern::Structural(crate::CollectionPattern::Enum {
+                    payload, ..
+                }) => payload.as_deref(),
+                crate::MatchPattern::Structural(pattern) => Some(pattern),
+                _ => None,
+            };
+            let payload = if let Some(crate::CollectionPattern::Bind { local, schema }) = binding {
                 let node =
                     self.collection_binding(schema.clone(), false, "match-binding", syntax)?;
                 bindings.insert(node, *local);

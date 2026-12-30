@@ -11,6 +11,10 @@ pub(crate) enum CheckedOperation {
     Comparison(Op, ResolvedBinary<Option<bool>>),
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Equality(Op),
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    WholeEquality(Op, Box<crate::draft16::CheckedCall>),
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    Concatenate,
 }
 
 // Source aliases map to one canonical operator. The reverse mapping is
@@ -99,11 +103,15 @@ numeric_operators! {
 
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CheckedOperation {
+    pub(crate) fn equality(op: &str) -> Option<Op> {
+        Self::comparison(op).filter(|op| matches!(op, Op::EqualTo | Op::NotEqual))
+    }
+
     pub(crate) fn inputs(&self) -> Option<[&Number; 2]> {
         match self {
             Self::Arithmetic(_, p) => Some([&p.left, &p.right]),
             Self::Comparison(_, p) => Some([&p.left, &p.right]),
-            Self::Equality(_) => None,
+            Self::Equality(_) | Self::WholeEquality(..) | Self::Concatenate => None,
         }
     }
 }

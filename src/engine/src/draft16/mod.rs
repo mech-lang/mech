@@ -43,9 +43,10 @@ pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, 
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CallSizes, CheckedBinary, CheckedCall, CheckedIteration, CheckedKey, CheckedKeys,
-    CheckedLambda, CheckedRead, CheckedRepeat, CheckedUnary, CheckedValue, Clause, Dispatch, Expr,
-    Extent, Form, Function, MatrixAxis, ReceiverSizes, SizeChecks, Statement, UnarySite,
+    Arm, Body, CallSizes, CheckedAssembly, CheckedBinary, CheckedCall, CheckedIteration,
+    CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat, CheckedUnary, CheckedValue,
+    Clause, Dispatch, Expr, Extent, Form, Function, MatrixAxis, ReceiverSizes, SizeChecks,
+    Statement, UnarySite,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
@@ -318,6 +319,8 @@ pub struct Module {
     // An evaluated expression keeps its surrounding presentation node.
     // Comments contribute a slot without replacing the preceding result.
     pub(crate) inlines: BTreeMap<mech_syntax::document::TextSize, InlineSite>,
+    // Count declarations before resolution consumes imports and aliases.
+    pub(crate) declaration_preparation: bool,
     pub(crate) ieee_intermediates: bool,
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.
@@ -441,6 +444,9 @@ struct Binding {
     mutable: bool,
     borrowed: bool,
     constant: bool,
+    // A closed grid of bare integer literals can supply a checked selector.
+    // Its ordinary value still has the default matrix representation.
+    integer_grid: bool,
     moved: Option<Box<OwnerMove>>,
     line: usize,
 }
@@ -571,11 +577,29 @@ impl Value {
             _ => false,
         }
     }
+    /// Keep the core reason alongside the source diagnostic. In particular,
+    /// an open literal has not yet acquired a stored representation.
+    fn numeric_failure(n: &Number, target: Option<&NumericKind>, reason: String) -> String {
+        let code = match target {
+            _ if reason == "floating overflow" => "source-semantics/non-finite-result",
+            Some(k) if k.interval.is_some() => "source-semantics/integer-interval-violation",
+            _ if n.is_open() => "source-semantics/invalid-number-literal",
+            Some(k) if k.repr.is_integer() && n.as_rational().is_some_and(|v| !v.is_integer()) => {
+                "source-semantics/fractional-integer-store"
+            }
+            _ => return reason,
+        };
+        format!("{reason} [{code}]")
+    }
+
     fn fixed(mut self) -> Result<Self> {
         if self.kind == Kind::Any
             && let Data::Number(n) = self.data
         {
-            self = Self::numeric(n.resolve(None)?);
+            self = Self::numeric(
+                n.resolve(None)
+                    .map_err(|reason| Self::numeric_failure(&n, None, reason))?,
+            );
         }
         Ok(self)
     }

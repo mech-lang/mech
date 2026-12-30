@@ -224,6 +224,9 @@ impl Frame<'_> {
     ) -> super::BinaryResult<Value> {
         let operand = |v: &Value| match &v.kind {
             Kind::Matrix(k, _) => Ok(Value::unknown(k)),
+            Kind::Bool | Kind::String if super::CheckedOperation::equality(op).is_some() => {
+                Ok(v.clone())
+            }
             _ if v.number().is_some() => Ok(v.clone()),
             _ => Err("expected a numeric scalar or matrix"),
         };
@@ -245,6 +248,11 @@ impl Frame<'_> {
         };
         let element = self.binary_with_plan(&a, op, &b, target, record)?.kind;
         let kind = Kind::Matrix(Box::new(element), axes);
+        // Dense string comparisons need resident scan admission before
+        // their result may justify a mask population.
+        if self.checking() && a.kind == Kind::String {
+            return Ok(Value::unknown(&kind));
+        }
         if (matches!(x.kind, Kind::Matrix(..)) && x.items().is_none())
             || (matches!(y.kind, Kind::Matrix(..)) && y.items().is_none())
         {
