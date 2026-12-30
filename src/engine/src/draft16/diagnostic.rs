@@ -67,8 +67,6 @@ impl CheckError {
         self
     }
 
-    // The innermost receiver owns a failed store. Do not replace a more
-    // specific numeric, authority, shape or missing-value diagnostic.
     pub(super) fn definition(mut self, node: &SyntaxNode) -> Self {
         if self.code == "source-semantics/incompatible-definition-kind" {
             self.anchor = Some(SourceSemanticAnchor::for_node(node));
@@ -76,6 +74,8 @@ impl CheckError {
         self
     }
 
+    // The innermost receiver owns a failed store. Do not replace a more
+    // specific numeric, authority, shape or missing-value diagnostic.
     pub(super) fn member(mut self, code: &'static str) -> Self {
         if self.code == "source-semantics/incompatible-definition-kind" {
             self.code = code;

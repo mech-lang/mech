@@ -28,6 +28,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
         for before, after in (
             ("self.compile(document)", "self.compile_other(document)"),
             ("pub fn compile(", '#[cfg(feature = "source")] pub fn compile('),
+            ("document_lowering::compile_fragment(self, expression.syntax())", "old.expression(expression)"),
+            ("document_lowering::compile_fragment(self, definition.syntax())", "old.definition(definition)"),
             (".inputs(input_schemas)", ".inputs(Default::default())"),
             (".modules(resolved_source_modules)", ".modules(&empty)"),
             ("self.frontend.interactive_bindings = true", "self.frontend.interactive_bindings = false"),
@@ -55,6 +57,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             "self.check_projection_grants(", "module.requirements()", "local.collect_checked_module(",
             "local.check_projection_grants(", "device.compile_selection(", "self.frontend.compile_selection(",
             "compute.require_outputs(", "local.compile_selection(", ".isolated(frontend)",
+            "DocumentUnit::Statement(source.clone())",
         ):
             with self.subTest(before=before):
                 self.assertIn(before, lowering)
@@ -65,7 +68,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_retained_graph_requires_verification_and_exact_outputs(self) -> None:
         engine = ROOT / "src/engine/src/source_semantics"
-        emitter = (engine / "typed_calls.rs").read_text()
+        emitter = (engine / "emission/mod.rs").read_text()
         outputs = (engine / "output_projection.rs").read_text()
         self.assertEqual(CHECKER.validate_graph_emission(emitter, outputs), [])
         for before in ("module.matches_source(", "module.follows(previous)", "module.follows(None)",

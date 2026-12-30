@@ -1536,9 +1536,9 @@ impl SemanticBuilder {
         // Reuse a producer's finite result check, including a checked
         // range or a matrix assembled from validated literals. A raw host
         // input or a change in the lane representation still needs a check.
-        let copies_finite = matches!((name, role, &output.body),
-            (TRANSPOSE_OPERATOR, "postfix", SchemaBody::Matrix { element, .. })
-            | (HORIZONTAL_CONCAT | VERTICAL_CONCAT, "matrix-row", SchemaBody::Matrix { element, .. })
+        let copies_finite = matches!((name, syntax.kind(), &output.body),
+            (TRANSPOSE_OPERATOR, SyntaxKind::Factor, SchemaBody::Matrix { element, .. })
+            | (HORIZONTAL_CONCAT | VERTICAL_CONCAT, SyntaxKind::Matrix | SyntaxKind::ArrayPattern, SchemaBody::Matrix { element, .. })
                 if matches!(element.as_ref(), SchemaBody::FloatingPoint(_))
                     && !inputs.is_empty()
                     && inputs.iter().all(|edge| self.proven_finite_input(*edge, element)));

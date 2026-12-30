@@ -1,65 +1,8 @@
-//! Scalar specialization in the retained graph. A literal has no storage
-//! until its receiving boundary is known. A stored value always has an edge,
-//! even if its initializer is a constant.
+//! Emit the selected operation, preserving argument order, conversions,
+//! lexical captures and the checked result of each specialization.
 use super::*;
-use crate::draft16::Number;
 use document_lowering::document_functions::RecursiveBindings;
-
 type Result<T> = std::result::Result<T, SourceSemanticError>;
-
-#[derive(Clone)]
-pub(super) struct Scalar {
-    pub(super) number: Number,
-    edge: Option<PendingValue>,
-    // A nominal wrapper has the same storage width but remains distinct
-    // through specialization. No operation may inspect its numeric payload.
-    nominal: Option<Box<Kind>>,
-}
-
-impl Scalar {
-    pub(super) fn stored(edge: PendingValue, kind: &NumericKind) -> Self {
-        Self {
-            number: Number::unknown(kind.clone()),
-            edge: Some(edge),
-            nominal: None,
-        }
-    }
-
-    fn binding(value: &Operand<'_>) -> Option<Self> {
-        let Operand::Value(edge, kind, known) = value else {
-            return None;
-        };
-        let mut scalar = Self::declared(*edge, kind)?;
-        if let Some(number) = *known {
-            scalar.number = number.clone();
-        }
-        Some(scalar)
-    }
-
-    fn representation(kind: &Kind) -> Option<&NumericKind> {
-        let storage = match kind {
-            Kind::Nominal { repr, .. } => repr.as_ref(),
-            _ => kind,
-        };
-        if let Kind::Numeric(k) = storage {
-            Some(k)
-        } else {
-            None
-        }
-    }
-
-    pub(super) fn declared(edge: PendingValue, kind: &Kind) -> Option<Self> {
-        let mut scalar = Self::stored(edge, Self::representation(kind)?);
-        if matches!(kind, Kind::Nominal { .. }) {
-            scalar.nominal = Some(Box::new(kind.clone()));
-        }
-        Some(scalar)
-    }
-
-    pub(super) fn edge(&self) -> PendingValue {
-        self.edge.expect("converted scalar has an artifact edge")
-    }
-}
 
 /// Lexical arguments and the data edges supplying their read obligations.
 /// Authority never becomes a resident value.
@@ -69,639 +12,7 @@ struct CallInputs<'a> {
     reads: &'a [(&'a crate::draft16::Requirement, PendingValue)],
 }
 
-pub(super) struct Scalars<'g> {
-    pub(super) depth: usize,
-    pub(super) scope: &'g Scope<'g>,
-    pub(super) builder: &'g mut SemanticBuilder,
-    pub(super) program: &'g crate::draft16::Verified<'g>,
-    pub(super) syntax: &'g SyntaxNode,
-    pub(super) emission: &'g mut Emission,
-}
-
-impl<'g> Scalars<'g> {
-    pub(super) fn error(&self, reason: impl Into<String>) -> SourceSemanticError {
-        SourceSemanticError {
-            code: "source-semantics/unsupported-checked-call",
-            message: reason.into(),
-            anchor: SourceSemanticAnchor::for_node(self.syntax),
-        }
-    }
-
-    pub(super) fn numeric<'a>(&self, kind: &'a Kind) -> Result<&'a NumericKind> {
-        match kind {
-            Kind::Numeric(k) => Ok(k),
-            _ => Err(self.error("expected a numeric scalar kind")),
-        }
-    }
-
-    fn constant(&mut self, n: &Number) -> Result<PendingValue> {
-        self.builder.numeric_constant(n, self.syntax)
-    }
-
-    pub(super) fn representation<'k>(&self, kind: &'k Kind) -> Result<&'k NumericKind> {
-        Scalar::representation(kind).ok_or_else(|| self.error("expected a numeric scalar kind"))
-    }
-
-    pub(super) fn convert_kind(
-        &mut self,
-        module: &Module,
-        mut value: Scalar,
-        target: &Kind,
-        site: Destination,
-    ) -> Result<Scalar> {
-        if value.nominal.is_some() || matches!(target, Kind::Nominal { .. }) {
-            let source = value.nominal.as_deref().unwrap_or(&Kind::Any);
-            module
-                .nominal_boundary(source, target, site, value.number.is_open())
-                .map_err(|e| self.error(e))?;
-            if value.nominal.is_some()
-                && matches!(target, Kind::Nominal { .. })
-                && !target.accepts(source)
-            {
-                return Err(self.error("nominal identity mismatch"));
-            }
-            value.nominal = None;
-        }
-        let mut result = self.convert(value, self.representation(target)?, site)?;
-        if matches!(target, Kind::Nominal { .. }) {
-            result.nominal = Some(Box::new(target.clone()));
-        }
-        Ok(result)
-    }
-
-    pub(super) fn convert(
-        &mut self,
-        value: Scalar,
-        target: &NumericKind,
-        site: Destination,
-    ) -> Result<Scalar> {
-        if value.nominal.is_some() {
-            return Err(self.error("a nominal value requires an explicit representation boundary"));
-        }
-        let converted = value
-            .number
-            .convert(target, site)
-            .map_err(|e| self.error(e))?;
-        let Some(edge) = value.edge else {
-            let edge = self.constant(&converted)?;
-            return Ok(Scalar::stored(edge, target));
-        };
-        let src = value
-            .number
-            .kind()
-            .ok_or_else(|| self.error("untyped scalar edge"))?;
-        let edge = if src != target
-            && src.interval.is_some()
-            && (site != Destination::Argument || src.repr != target.repr)
-        {
-            self.builder.checked_numeric_edge(edge, src, self.syntax)?
-        } else {
-            edge
-        };
-        let edge = self
-            .builder
-            .numeric_conversion(edge, src, target, self.syntax)?;
-        Ok(Scalar::stored(edge, target))
-    }
-
-    pub(super) fn checked_cast(
-        &mut self,
-        raw: PendingValue,
-        cast: &crate::draft16::CheckedCast,
-        explicit: bool,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue> {
-        use crate::draft16::CastPlan;
-        let plan = match &cast.plan {
-            CastPlan::Convert(plan) => plan,
-            CastPlan::PresentDynamic => return self.conform_optional(raw, &Kind::Dynamic),
-            CastPlan::TupleRows => {
-                let anchor = SourceSemanticAnchor::for_node(syntax);
-                let target = crate::draft16::declared_type(&cast.result)
-                    .map_err(|message| internal(anchor, message))?;
-                let mut table = schema_draft_from_resolved::<SchemaDraft>(&target, anchor, &[])?;
-                // Only the row count can be open. The projection builder
-                // takes its actual extent from the checked tuple vector.
-                if let SchemaBody::Table { rows, .. } = &mut table.body
-                    && matches!(rows, CardinalitySpec::Exact(DimensionExpr::Parameter(_)))
-                {
-                    *rows = CardinalitySpec::Dynamic { upper_bound: None };
-                    table.dimension_parameters = Box::new([]);
-                }
-                return self
-                    .builder
-                    .table_from_tuple_rows(raw, &table, syntax)?
-                    .ok_or_else(|| self.error("missing tuple row vector"));
-            }
-            CastPlan::CollectSet => {
-                // The ordinary set_row builder owns the iteration order and
-                // creates the result-width witness for this execution.
-                let target = SemanticBuilder::checked_payload_schema(&cast.result, syntax)?;
-                return self.builder.conform_schema_draft(
-                    raw,
-                    &target,
-                    syntax,
-                    "source-semantics/incompatible-set-element-kind",
-                    "cannot collect the set elements into the declared row",
-                );
-            }
-        };
-        let raw = if matches!(cast.result, Kind::String | Kind::Numeric(_))
-            && matches!(&cast.source, Kind::Numeric(n) if n.repr.is_integer()
-                && (n.interval.is_some() || cast.result == Kind::String))
-        {
-            self.builder.integer_storage(raw, syntax)?
-        } else {
-            raw
-        };
-        let declared = if matches!(cast.result, Kind::Map(..)) {
-            Some(materialize_source_output_draft::<SchemaDraft>(
-                &plan.target,
-                &ResolvedOutputSchemaRule::DynamicMap,
-                &[],
-                SourceSemanticAnchor::for_node(syntax),
-            )?)
-        } else if explicit {
-            Some(SemanticBuilder::checked_payload_schema(
-                &cast.result,
-                syntax,
-            )?)
-        } else {
-            None
-        };
-        self.builder
-            .apply_resolved_conversion(raw, plan, declared.as_ref(), syntax)
-    }
-
-    /// A binding, result, or parameter consumes its checked destination. The
-    /// shape of the expression only determines which graph nodes to emit.
-    pub(super) fn checked_value(
-        &mut self,
-        module: &Module,
-        expr: &Expr,
-        checked: &crate::draft16::CheckedValue,
-    ) -> Result<PendingValue> {
-        let mut edge = if let Some(cast) = checked.conversion.as_deref() {
-            #[cfg(all(
-                feature = "resident-artifact",
-                feature = "convert",
-                feature = "pure_text"
-            ))]
-            let start = self.builder.nodes.len();
-            let raw = self.value(module, expr, &cast.source, checked.site)?;
-            let stored = self.checked_cast(raw, cast, false, self.syntax)?;
-            #[cfg(all(
-                feature = "resident-artifact",
-                feature = "convert",
-                feature = "pure_text"
-            ))]
-            let stored = self.builder.fuse_private_grapheme_set(start, raw, stored);
-            stored
-        } else {
-            self.value(module, expr, &checked.kind, checked.site)?
-        };
-        // Direct literal bindings declare the public domain used by later
-        // arithmetic. Do not retag a live edge or a quantity with units.
-        if matches!(edge, PendingValue::Constant(_))
-            && let Kind::Numeric(k) = &checked.kind
-            && k.unit.is_scalar()
-            && let Some(bounds) = &k.interval
-            && let Some(interval) = bounds.as_interval(&self.builder.schema_draft(edge)?.body)
-        {
-            edge = self.builder.integer_view(
-                edge,
-                &SchemaDraft {
-                    body: SchemaBody::IntegerInterval(interval),
-                    dimension_parameters: Box::new([]),
-                },
-                self.syntax,
-            )?;
-        }
-        self.require_receiver(edge, &checked.witnesses)
-    }
-
-    pub(super) fn require_receiver(
-        &mut self,
-        edge: PendingValue,
-        plan: &crate::draft16::ReceiverSizes,
-    ) -> Result<PendingValue> {
-        if plan.is_empty() {
-            return Ok(edge);
-        }
-        self.ordered_value(|frame| {
-            frame.check_receiver(edge, plan)?;
-            Ok(edge)
-        })
-    }
-
-    fn check_receiver(
-        &mut self,
-        edge: PendingValue,
-        plan: &crate::draft16::ReceiverSizes,
-    ) -> Result<Option<PendingValue>> {
-        let scope = self.scope;
-        self.builder.require_extents(
-            &plan.checks,
-            |i| {
-                let name = plan.sources.get(i)?.0.as_str();
-                match scope.get(name) {
-                    Some(Operand::Value(edge, ..)) => Some(*edge),
-                    _ => None,
-                }
-            },
-            Some(edge),
-            self.syntax,
-        )
-    }
-
-    /// Migration can combine a restored value with a reset witness without
-    /// running a handler. Register the same ordered check as a publication
-    /// constraint so projection refresh observes the complete candidate.
-    pub(super) fn retain_interval(
-        &mut self,
-        name: &str,
-        edge: PendingValue,
-        plan: &crate::draft16::ReceiverSizes,
-    ) -> Result<()> {
-        let value = self.ordered_value(|frame| {
-            frame
-                .check_receiver(edge, plan)?
-                .ok_or_else(|| frame.error("missing retained interval predicate"))
-        })?;
-        self.builder.constraints.push(PendingConstraint {
-            name: format!("integer-interval/{name}"),
-            value,
-        });
-        Ok(())
-    }
-
-    /// Changing a bound invalidates the previous check. A plain replacement
-    /// need not observe the old value. Check the current version at its first
-    /// read, or before it can leave the activation if there was no read.
-    pub(super) fn read_retained(&mut self, key: &str, edge: PendingValue) -> Result<PendingValue> {
-        if self.depth == 0
-            && let Some(plan) = self.emission.pending.get(key).cloned()
-        {
-            let edge = self.require_receiver(edge, &plan)?;
-            // A check inside a nested arm may be skipped. Only an
-            // unconditional read in the document or handler discharges it.
-            let block_depth = usize::from(self.emission.trigger.is_some());
-            if self.emission.guard.is_none() && self.builder.control_depth == block_depth {
-                self.emission.pending.remove(key);
-            }
-            return Ok(edge);
-        }
-        Ok(edge)
-    }
-
-    /// These expressions already have a checked source kind. Resolve the
-    /// producer once, independently of the type or presence of its receiver.
-    fn producer<'a>(&mut self, module: &Module, expr: &'a Expr) -> Result<Option<Operand<'a>>>
-    where
-        'g: 'a,
-    {
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(1)
-            .ok_or_else(|| self.error("excessive expression specialization"))?;
-        let (edge, kind) = match expr {
-            Expr::Tag {
-                name,
-                checked,
-                value,
-                ..
-            } => {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| self.error("missing tag constructor"))?;
-                let payload = value
-                    .as_deref()
-                    .zip(plan.payload.as_ref())
-                    .map(|(x, k)| self.value(module, x, k, Destination::Initializer))
-                    .transpose()?;
-                let edge = self.builder.pack_tag(
-                    &plan.tag,
-                    payload,
-                    checked.source.as_ref().unwrap_or(self.syntax),
-                    name,
-                )?;
-                let edge = if let Kind::Option(inner) = &plan.result {
-                    self.conform_optional(edge, inner)?
-                } else {
-                    edge
-                };
-                (edge, &plan.result)
-            }
-            Expr::Literal(literal, site) => {
-                let kind = site
-                    .get()
-                    .ok_or_else(|| self.error("missing scalar literal kind"))?;
-                let syntax = site.source.as_ref().unwrap_or(self.syntax);
-                (
-                    self.builder.emit_scalar_literal(literal, syntax)?,
-                    kind.as_ref(),
-                )
-            }
-            Expr::Cast(key, _, site) => {
-                let cast = site
-                    .get()
-                    .ok_or_else(|| self.error("missing checked local conversion"))?;
-                let Some(Operand::Value(edge, source, _)) = self.scope.get(key.as_str()) else {
-                    return Err(self.error(format!("missing checked value {key}")));
-                };
-                if *source != &cast.source {
-                    return Err(self.error("local conversion source changed"));
-                }
-                let edge = self.read_retained(key, *edge)?;
-                let syntax = site.source.as_ref().unwrap_or(self.syntax);
-                let converted = self.checked_cast(edge, cast, true, syntax)?;
-                (converted, &cast.result)
-            }
-            Expr::Name(key) => {
-                let Some(Operand::Value(edge, kind, known)) = self.scope.get(key.as_str()) else {
-                    return Err(self.error(format!("missing checked value {key}")));
-                };
-                return Ok(Some(Operand::Value(
-                    self.read_retained(key, *edge)?,
-                    kind,
-                    *known,
-                )));
-            }
-            Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
-            Expr::Field(..) | Expr::Index(..) | Expr::Axis(..) => self.select_cell(module, expr)?,
-            Expr::Negate(inner, site) if !matches!(inner.as_ref(), Expr::Number(..)) => {
-                self.lower_negation(module, inner, site)?
-            }
-            Expr::Match(input, arms, site) => {
-                let checked = site
-                    .get()
-                    .ok_or_else(|| self.error("missing match decision"))?;
-                let subject = self.value(module, input, &checked.subject, Destination::Operand)?;
-                let inputs = checked.inputs(arms).iter().enumerate().collect::<Vec<_>>();
-                let edge = Scalars {
-                    depth: self.depth,
-                    builder: self.builder,
-                    scope: self.scope,
-                    program: self.program,
-                    syntax: site.source.as_ref().unwrap_or(self.syntax),
-                    emission: self.emission,
-                }
-                .match_result(
-                    module,
-                    subject,
-                    &inputs,
-                    arms,
-                    &checked.result,
-                    checked.destination,
-                    false,
-                    checked.effectful,
-                    checked.activation,
-                )?;
-                (edge, &checked.result)
-            }
-            Expr::Range(bounds, _, site) => {
-                let checked = site
-                    .get()
-                    .ok_or_else(|| self.error("missing range decision"))?;
-                let syntax = site.source.as_ref().unwrap_or(self.syntax);
-                let Kind::Matrix(element, _) = &checked.result else {
-                    return Err(self.error("a range must produce a matrix"));
-                };
-                let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
-                    .ok_or_else(|| self.error("missing range element representation"))?;
-                let bounds = bounds
-                    .iter()
-                    .map(|x| self.value(module, x, element, Destination::Initializer))
-                    .collect::<Result<Vec<_>>>()?;
-                let value =
-                    self.builder
-                        .emit_resolved_range(syntax, bounds, checked.terminal, schema)?;
-                (value, &checked.result)
-            }
-            Expr::Binary(left, _, right, site) => {
-                let checked = site
-                    .get()
-                    .ok_or_else(|| self.error("missing binary decision"))?;
-                let operation = checked
-                    .operation
-                    .as_ref()
-                    .ok_or_else(|| self.error("missing checked operation"))?;
-                let syntax = site.source.as_ref().unwrap_or(self.syntax);
-                let value = match operation {
-                    CheckedOperation::WholeEquality(op, call) => self.checked_call(
-                        module,
-                        checked_operator_name(*op),
-                        [left.as_ref(), right.as_ref()],
-                        call,
-                        None,
-                        syntax,
-                    )?,
-                    CheckedOperation::DirectComparison(_) | CheckedOperation::Concatenate => {
-                        let a = self.value(module, left, &checked.left, Destination::Operand)?;
-                        let b = self.value(module, right, &checked.right, Destination::Operand)?;
-                        if let CheckedOperation::DirectComparison(op) = operation {
-                            self.builder.emit_resolved_comparison(*op, [a, b], syntax)?
-                        } else {
-                            self.builder.emit_string_concatenation(a, b, syntax)?
-                        }
-                    }
-                    CheckedOperation::Arithmetic(..) | CheckedOperation::Comparison(..) => {
-                        let a = self.arithmetic_operand(module, left, &checked.left)?;
-                        let b = self.arithmetic_operand(module, right, &checked.right)?;
-                        self.builder
-                            .emit_numeric_pair(operation, [a.edge, b.edge], syntax)?
-                    }
-                };
-                (value, &checked.result)
-            }
-            _ if expr.is_invocation() => self.invocation(module, expr)?,
-            _ => return Ok(None),
-        };
-        Ok(Some(Operand::Value(edge, kind, None)))
-    }
-
-    pub(super) fn value(
-        &mut self,
-        module: &Module,
-        expr: &Expr,
-        kind: &Kind,
-        site: Destination,
-    ) -> Result<PendingValue> {
-        if let Some(source @ Operand::Value(_, from, _)) = self.producer(module, expr)? {
-            if let Kind::Option(payload) = kind
-                && !matches!(from, Kind::Option(_))
-            {
-                let edge = self.receive_edge(module, source, payload, site)?;
-                return self.conform_optional(edge, payload);
-            }
-            return self.receive_edge(module, source, kind, site);
-        }
-        match (expr, kind) {
-            (Expr::Fsm(layout, inputs, site), Kind::Dynamic) => {
-                let kinds = site
-                    .get()
-                    .filter(|k| k.len() == inputs.len())
-                    .ok_or_else(|| self.error("missing checked FSM operands"))?;
-                let edges = inputs
-                    .iter()
-                    .zip(kinds.iter())
-                    .map(|(expr, kind)| self.value(module, expr, kind, Destination::Argument))
-                    .collect::<Result<Vec<_>>>()?;
-                self.builder.emit_fsm(layout, edges)
-            }
-            (Expr::Key(name), Kind::Id) => Ok(self.builder.field_key(name)),
-            (Expr::IndexLiteral(value), Kind::Index) => Ok(self
-                .builder
-                .constant(BuiltinSchema::Index, ValueDataDraft::Index(value.get()))),
-            (Expr::Kind(value, data), _) if value.as_ref() == kind => {
-                self.builder.emit_type_literal(kind, data, self.syntax)
-            }
-            (_, Kind::Option(payload)) => {
-                let edge = if let Expr::Empty(checked, _) = expr {
-                    // An absent value cannot witness a size, but its sibling
-                    // can close an axis of the enclosing checked result.
-                    if !checked
-                        .get()
-                        .is_some_and(|declared| declared.matches_size_specialization(kind))
-                    {
-                        return Err(self.error("empty literal destination changed"));
-                    }
-                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(
-                        checked.source.as_ref().unwrap_or(self.syntax),
-                    ))
-                } else {
-                    self.value(module, expr, payload, site)?
-                };
-                self.conform_optional(edge, payload)
-            }
-            _ if Scalar::representation(kind).is_some() => {
-                let raw = self.numeric_literal(module, expr)?;
-                Ok(self.convert_kind(module, raw, kind, site)?.edge())
-            }
-            _ => Scalars {
-                depth: self.depth,
-                scope: self.scope,
-                builder: self.builder,
-                program: self.program,
-                syntax: expr.occurrence().unwrap_or(self.syntax),
-                emission: self.emission,
-            }
-            .aggregate(module, expr, kind, site),
-        }
-    }
-
-    fn receive_edge(
-        &mut self,
-        module: &Module,
-        value: Operand<'_>,
-        kind: &Kind,
-        site: Destination,
-    ) -> Result<PendingValue> {
-        if let Some(raw) = Scalar::binding(&value) {
-            return Ok(self.convert_kind(module, raw, kind, site)?.edge());
-        }
-        let Operand::Value(edge, from, _) = value else {
-            return Err(self.error("missing stored value"));
-        };
-        self.store_member(module, edge, from, kind, site)
-    }
-
-    /// A numeric occurrence has one producer, regardless of rank. A literal
-    /// alone may be left open for the plan's contextual representation.
-    pub(super) fn arithmetic_operand(
-        &mut self,
-        module: &Module,
-        expr: &Expr,
-        kind: &Kind,
-    ) -> Result<Scalar> {
-        if let Kind::Matrix(element, _) = kind {
-            let edge = self.value(module, expr, kind, Destination::Operand)?;
-            return Ok(Scalar::stored(edge, self.numeric(element)?));
-        }
-        let operand = match self.producer(module, expr)? {
-            Some(value) => Scalar::binding(&value)
-                .ok_or_else(|| self.error("missing checked arithmetic operand"))?,
-            None => self.numeric_literal(module, expr)?,
-        };
-        if operand.nominal.is_some() {
-            return Err(self.error("a nominal value cannot be used as a numeric operand"));
-        }
-        Ok(operand)
-    }
-
-    pub(super) fn compound_result(
-        &mut self,
-        left: PendingValue,
-        right: Scalar,
-        operation: &CheckedOperation,
-    ) -> Result<Scalar> {
-        let CheckedOperation::Arithmetic(_, plan) = operation else {
-            return Err(self.error("missing checked compound operation"));
-        };
-        let kind = plan
-            .result
-            .kind()
-            .ok_or_else(|| self.error("unresolved arithmetic result"))?;
-        let edge =
-            self.builder
-                .emit_numeric_pair(operation, [Some(left), right.edge], self.syntax)?;
-        Ok(Scalar::stored(edge, kind))
-    }
-
-    pub(super) fn lower_negation<'a>(
-        &mut self,
-        module: &Module,
-        inner: &Expr,
-        site: &'a crate::draft16::UnarySite,
-    ) -> Result<(PendingValue, &'a Kind)> {
-        let plan = site
-            .get()
-            .ok_or_else(|| self.error("missing checked negation"))?;
-        let operand = self.value(module, inner, &plan.operand, Destination::Operand)?;
-        let syntax = site.source.as_ref().unwrap_or(self.syntax);
-        let edge = match &plan.result {
-            Kind::Numeric(k) => self.builder.emit_resolved_negation(operand, k, syntax)?,
-            _ => self.builder.emit_negation(operand, syntax)?,
-        };
-        Ok((edge, &plan.result))
-    }
-
-    fn numeric_literal(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
-        if let Some(literal) = expr
-            .numeric_literal()
-            .map_err(|e| e.into_source(self.syntax))?
-        {
-            let number = literal.number;
-            let edge = if let Some(interval) = literal.interval {
-                let value = crate::numeric_storage::data(&number)
-                    .ok_or_else(|| self.error("missing integer literal"))?;
-                Some(
-                    self.builder
-                        .constant_exact(SchemaBody::IntegerInterval(interval), value),
-                )
-            } else {
-                None
-            };
-            return Ok(Scalar {
-                number,
-                edge,
-                nominal: None,
-            });
-        }
-        match expr {
-            Expr::Number(n, Some(suffix), _) if matches!(suffix.as_ref(), Kind::Nominal { .. }) => {
-                let raw = Scalar {
-                    number: (**n).clone(),
-                    edge: None,
-                    nominal: None,
-                };
-                self.convert_kind(module, raw, suffix, Destination::Initializer)
-            }
-            _ => Err(self.error("missing numeric literal")),
-        }
-    }
-
+impl<'g> Emitter<'g> {
     /// Native kernels receive no provider handles. Their sends are ordinary
     /// guarded graph sites with the same grants, ordinals and failure order
     /// as a source implementation. The result edge is evaluated only once.
@@ -771,7 +82,7 @@ impl<'g> Scalars<'g> {
         let syntax = self.syntax;
         let emission = &mut *self.emission;
         let body = |builder: &mut SemanticBuilder, emission: &mut Emission, target: Target<'_>| {
-            let mut frame = Scalars {
+            let mut frame = Emitter {
                 builder,
                 program,
                 depth,
@@ -879,7 +190,7 @@ impl<'g> Scalars<'g> {
                             crate::draft16::CheckedRepeat::CARRIER,
                             Operand::Value(edge, carrier, None),
                         );
-                        let mut body = Scalars {
+                        let mut body = Emitter {
                             builder,
                             program: self.program,
                             depth: self.depth,
@@ -1002,7 +313,7 @@ impl<'g> Scalars<'g> {
             return self
                 .builder
                 .lift_collection(source, name, syntax, |builder, item| {
-                    let mut body = Scalars {
+                    let mut body = Emitter {
                         builder,
                         program: self.program,
                         depth: self.depth,
@@ -1062,7 +373,7 @@ impl<'g> Scalars<'g> {
                             };
                             scope.insert(name, Operand::Value(*edge, kind, None));
                         }
-                        let mut child = Scalars {
+                        let mut child = Emitter {
                             depth,
                             scope: &scope,
                             builder,
@@ -1097,119 +408,6 @@ impl<'g> Scalars<'g> {
             return Ok(result);
         }
         self.invoke(name, plan, values, target, labels, syntax)
-    }
-
-    /// Projections are consumers of the statement result, never a second
-    /// evaluation of the producer or a binding in the source namespace.
-    pub(super) fn tuple_bindings<'a>(
-        &mut self,
-        module: &'a Module,
-        statement: &'a Statement,
-        tuple: &Operand<'a>,
-    ) -> Result<Vec<(&'a str, Operand<'a>)>> {
-        let Form::Destructure { names, .. } = &statement.form else {
-            return Ok(Vec::new());
-        };
-        let Operand::Value(edge, kind, _) = tuple else {
-            return Err(self.error("missing tuple producer"));
-        };
-        let kind = match *kind {
-            Kind::Nominal { repr, .. } => repr.as_ref(),
-            kind => kind,
-        };
-        let Kind::Tuple(fields) = kind else {
-            return Err(self.error("missing tuple fields"));
-        };
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(names.len())
-            .ok_or_else(|| self.error("excessive tuple specialization"))?;
-        let mut bindings = Vec::with_capacity(names.len());
-        for (ordinal, (name, site)) in names.iter().enumerate() {
-            let checked = site
-                .get()
-                .ok_or_else(|| self.error("missing checked tuple binding"))?;
-            let syntax = site.source.as_ref().unwrap_or(self.syntax);
-            let external = (self.depth == 0 && module.external_definitions.contains(name))
-                .then_some(name.as_str());
-            let mut member = self
-                .builder
-                .destructured_member(*edge, ordinal, syntax, external)?;
-            if checked.site == Destination::Return {
-                member = self.receive_edge(
-                    module,
-                    Operand::Value(member, &fields[ordinal], None),
-                    &checked.kind,
-                    checked.site,
-                )?;
-            }
-            bindings.push((name.as_str(), Operand::binding(member, checked)));
-        }
-        Ok(bindings)
-    }
-
-    /// Function bodies and machine arms share one receiver and one
-    /// implementation of local updates. Only the enclosing control block
-    /// decides where a binding lives and which edge becomes its result.
-    pub(super) fn lexical_statement<'a>(
-        &mut self,
-        module: &'a Module,
-        stmt: &'a Statement,
-        scope: &Scope<'a>,
-    ) -> Result<(Option<&'a str>, Operand<'a>)> {
-        let (expr, binding) = match &stmt.form {
-            Form::Function(function, site) => {
-                let literal = site
-                    .get()
-                    .ok_or_else(|| self.error("unchecked local function"))?;
-                let target = Operand::lambda(module, literal, scope, self.syntax)?;
-                return Ok((Some(&function.name), target));
-            }
-            Form::Evaluate(expr) | Form::Destructure { value: expr, .. } => (expr, None),
-            Form::Define { name, value, .. } => (value, Some(name.as_str())),
-            Form::Update {
-                target,
-                operator,
-                value,
-                checked,
-            } => {
-                let name = target
-                    .place_root()
-                    .ok_or_else(|| self.error("missing local place"))?;
-                let Some(Operand::Value(current, kind, _)) = scope.get(name) else {
-                    return Err(self.error("invalid local update"));
-                };
-                let edge = self.updated_value(
-                    module,
-                    target,
-                    operator,
-                    value,
-                    *current,
-                    kind,
-                    checked.get().map(Box::as_ref),
-                    stmt.checked.get().map(|receiver| &receiver.kind),
-                )?;
-                return Ok((Some(name), Operand::Value(edge, kind, None)));
-            }
-            Form::Assert(label, expr) => {
-                let edge = self.value(module, expr, &Kind::Bool, Destination::Operand)?;
-                self.builder
-                    .lexical_assertion(edge, label.clone(), self.syntax)?;
-                return Ok((None, Operand::Value(edge, &Kind::Bool, None)));
-            }
-        };
-        let checked = stmt
-            .checked
-            .get()
-            .ok_or_else(|| self.error("missing checked local value"))?;
-        if binding.is_some()
-            && let Some(target) = Operand::declared(module, stmt, expr, scope, self.syntax)?
-        {
-            return Ok((binding, target));
-        }
-        let edge = self.checked_value(module, expr, checked)?;
-        Ok((binding, Operand::binding(edge, checked)))
     }
 
     fn call_target<'a>(
@@ -1268,7 +466,7 @@ impl<'g> Scalars<'g> {
                     syntax,
                     |builder, state, index| {
                         let cell = builder.select_values(*sequence, vec![Some(index)], syntax)?;
-                        let mut frame = Scalars {
+                        let mut frame = Emitter {
                             builder,
                             depth: self.depth,
                             syntax,
@@ -1400,7 +598,7 @@ impl<'g> Scalars<'g> {
             values: &values,
             reads: &reads,
         };
-        let invoke = |frame: &mut Scalars<'_>| {
+        let invoke = |frame: &mut Emitter<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
             match target {
                 Operand::Selector(slot) => {
@@ -1497,7 +695,7 @@ impl<'g> Scalars<'g> {
             }
             _ => return Err(self.error("missing callable body")),
         };
-        let invoke = |frame: &mut Scalars<'_>| {
+        let invoke = |frame: &mut Emitter<'_>| {
             frame.inline_body(
                 home,
                 body,
@@ -1620,7 +818,7 @@ impl<'g> Scalars<'g> {
                 packed,
                 Some(bindings),
                 |builder, partial| {
-                    Scalars {
+                    Emitter {
                         builder,
                         program: self.program,
                         syntax,
@@ -1677,7 +875,7 @@ impl<'g> Scalars<'g> {
                             }),
                     })
                     .collect::<Result<Vec<_>>>()?;
-                let mut frame = Scalars {
+                let mut frame = Emitter {
                     builder,
                     program: self.program,
                     syntax,
@@ -1706,14 +904,14 @@ impl<'g> Scalars<'g> {
     /// possible. A root publication constraint would run too late.
     pub(super) fn ordered_value(
         &mut self,
-        build: impl FnOnce(&mut Scalars<'_>) -> Result<PendingValue>,
+        build: impl FnOnce(&mut Emitter<'_>) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
         if self.builder.control_depth != 0 {
             return build(self);
         }
         self.builder
             .ordered_region(Region::Sequence, self.syntax, |builder| {
-                build(&mut Scalars {
+                build(&mut Emitter {
                     builder,
                     depth: self.depth,
                     syntax: self.syntax,
@@ -1754,7 +952,7 @@ impl<'g> Scalars<'g> {
                 .program
                 .constant_source(module, *source)
                 .map_err(|e| self.error(e))?;
-            let mut declaration = Scalars {
+            let mut declaration = Emitter {
                 depth,
                 builder: self.builder,
                 scope: &scope,
@@ -1810,7 +1008,7 @@ impl<'g> Scalars<'g> {
         let statements = match &f.body {
             Body::Block(statements) => statements,
             Body::Match(arms) => {
-                let mut frame = Scalars {
+                let mut frame = Emitter {
                     depth,
                     builder: self.builder,
                     scope: &scope,
@@ -1835,7 +1033,7 @@ impl<'g> Scalars<'g> {
             _ => None, // Expression body, including a declared tuple of results.
         };
         for (ordinal, stmt) in statements.iter().enumerate() {
-            let mut callee = Scalars {
+            let mut callee = Emitter {
                 depth,
                 builder: self.builder,
                 scope: &scope,
@@ -1875,7 +1073,7 @@ impl<'g> Scalars<'g> {
     }
 }
 
-impl Scalars<'_> {
+impl Emitter<'_> {
     /// The subject is built once from the converted arguments, in declaration
     /// order. Pattern literals have their input kinds. Only the selected body
     /// executes its return conversion and any checks nested in that conversion.
@@ -1934,7 +1132,7 @@ impl Scalars<'_> {
 
     /// Expression and function matches share pattern conversion, guard
     /// ordering and the graph's lazy arm blocks.
-    fn match_result(
+    pub(super) fn match_result(
         &mut self,
         module: &Module,
         subject: PendingValue,
@@ -2116,7 +1314,7 @@ impl Scalars<'_> {
             } else {
                 scope
             };
-            let mut frame = Scalars {
+            let mut frame = Emitter {
                 depth,
                 builder,
                 scope,

@@ -1808,11 +1808,10 @@ impl Verify<'_> {
                     ));
                 }
             }
-            Expr::Name(_)
-            | Expr::Number(..)
-            | Expr::Key(_)
-            | Expr::IndexLiteral(_)
-            | Expr::Kind(..) => {}
+            Expr::Kind(site) => {
+                self.record(site, "type literal")?;
+            }
+            Expr::Name(_) | Expr::Number(..) | Expr::Key(_) | Expr::IndexLiteral(_) => {}
         }
         Ok(())
     }
@@ -5494,6 +5493,29 @@ out := measure(@feed)"#,
             };
             **element = Kind::Numeric(NumericKind::scalar(Repr::U8));
         });
+    }
+
+    #[test]
+    fn reified_kind_requires_its_checked_public_encoding() {
+        let mut module = Module::compile("app", "x := <u8>\nx", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Kind(site),
+            ..
+        } = &mut module.globals[0].form
+        else {
+            panic!("missing type literal");
+        };
+        let source = site.source.clone().unwrap();
+        assert!(site.get().is_some());
+        *site = Site::at(&source);
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, error) = program
+            .verify_checked(|node, message| (node.unwrap().range(), message))
+            .err()
+            .expect("unchecked type literal");
+        assert_eq!(range, source.range());
+        assert!(error.contains("type literal"), "{error}");
     }
 
     #[test]

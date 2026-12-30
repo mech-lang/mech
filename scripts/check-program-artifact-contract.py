@@ -279,6 +279,12 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
     # Match each receiver independently of rustfmt's parameter wrapping.
     frontend = re.sub(r"pub fn compile\(\s*", "pub fn compile(", frontend)
     entries = {
+        "pub fn compile_expression(": (
+            "reject_recovered_syntax(expression)?", "document_lowering::compile_fragment(self,expression.syntax())",
+        ),
+        "pub fn compile_definition(": (
+            "reject_recovered_syntax(definition)?", "document_lowering::compile_fragment(self,definition.syntax())",
+        ),
         "pub fn compile_document(": ("self.compile(document)",),
         "pub fn compile(&self,": ("DocumentCompiler{frontend:self.clone()", ".compile(document)"),
         "pub fn with_catalog<": ("DocumentCompiler{frontend:self.clone(),catalog:Some(catalog)",),
@@ -326,7 +332,7 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
     failures.extend(validate_compiler_owners(
         frontend, entries,
         forbidden=("ProjectionResources::Runtime", "compile_collected_document(", ".or_else("),
-        single=(".compile(", ".compile_document_projection("),
+        single=(".compile(", ".compile_document_projection(", "::compile_fragment("),
     ))
     roots = {
         projection: ("self.compile_selection(", "Selection::document(document)?",
@@ -341,6 +347,10 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
             "local.collect_checked_module(", "local.check_projection_grants(",
             "ProjectionResources::Resolved(&root.resource_writes)", "program.link(module)?",
             "frontend.emit_checked_graph(",
+        ),
+        "fn compile_fragment(": (
+            "RetainedRoot{source:source.clone(),owner:None}", "DocumentUnit::Statement(source.clone())",
+            ".isolated(frontend)",
         ),
         "fn compile_named_scope(": ("collect_document_units(", ".isolated(frontend)"),
         "fn compile_mika_section(": ("compile_named_scope(", "collect_document_units(", ".isolated(frontend)"),
@@ -793,7 +803,7 @@ def run(root: Path = ROOT) -> list[str]:
         (engine / "document_lowering.rs").read_text(),
     ))
     failures.extend(validate_graph_emission(
-        (engine / "typed_calls.rs").read_text(),
+        (engine / "emission/mod.rs").read_text(),
         (engine / "output_projection.rs").read_text(),
     ))
     failures.extend(validate_import_resolution(

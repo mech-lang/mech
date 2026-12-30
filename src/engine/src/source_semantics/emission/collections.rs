@@ -6,7 +6,7 @@ use crate::draft16::{Extent, MatrixAxis, SizeChecks};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
-impl Scalars<'_> {
+impl Emitter<'_> {
     /// Matrix layout comes from the actual edge, never from a destination
     /// axis. Preserve the producer's representation until after arithmetic.
     pub(super) fn store_matrix(
@@ -406,7 +406,7 @@ impl Scalars<'_> {
                         let mut scope = self.scope.clone();
                         let mut sources = plan.sources.iter();
                         for (i, step) in steps.into_iter().enumerate() {
-                            let mut frame = Scalars {
+                            let mut frame = Emitter {
                                 builder,
                                 depth: self.depth,
                                 scope: &scope,
@@ -502,7 +502,7 @@ impl Scalars<'_> {
                                 scope.insert(name, Operand::Value(*item, field, None));
                             }
                         }
-                        let mut body = Scalars {
+                        let mut body = Emitter {
                             builder,
                             depth: self.depth,
                             scope: &scope,
@@ -680,7 +680,7 @@ impl Scalars<'_> {
     }
 }
 
-impl<'g> Scalars<'g> {
+impl<'g> Emitter<'g> {
     /// Each occurrence captures a new candidate matrix. A later occurrence
     /// sees the stored lane, including rounding. The selector and RHS are
     /// evaluated outside the loop and are stable through all the updates.
@@ -726,7 +726,7 @@ impl<'g> Scalars<'g> {
                     syntax,
                     true,
                 )?;
-                let mut step = Scalars {
+                let mut step = Emitter {
                     builder,
                     depth: self.depth,
                     syntax,
@@ -1132,7 +1132,7 @@ impl<'g> Scalars<'g> {
                         "expected an absent option",
                     );
                 };
-                let mut graph = Scalars {
+                let mut graph = Emitter {
                     depth: 0,
                     builder,
                     scope: &Scope::new(),

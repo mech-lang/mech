@@ -488,7 +488,7 @@ impl CanonicalSourceFrontend {
             &program,
             catalog,
             options,
-            typed_calls::Publication::Document(published, &exports),
+            emission::Publication::Document(published, &exports),
             defaults,
         )?;
         // Host samples store the representation alone. A synthetic output
@@ -2723,7 +2723,7 @@ pub(super) fn compile_ordered_documents(
         &program,
         Some(catalog),
         Default::default(),
-        typed_calls::Publication::Ordered(typed_calls::Requested::Explicit(&published)),
+        emission::Publication::Ordered(emission::Requested::Explicit(&published)),
         None,
     )?;
     let constants = graph

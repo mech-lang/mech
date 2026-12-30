@@ -4,8 +4,8 @@ pub(crate) use document_lowering::{
 };
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
-#[path = "typed_calls.rs"]
-mod typed_calls;
+#[path = "emission/mod.rs"]
+mod emission;
 use ordered_effects::Region;
 
 #[path = "numeric_boundaries.rs"]
@@ -4770,6 +4770,20 @@ pub(crate) struct ScalarLiteral {
     storage: BuiltinSchema,
 }
 
+/// Keep a type literal's domain and its canonical public encoding together.
+/// Only the resolver can construct it, including the optional dynamic case.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeLiteral {
+    kind: crate::draft16::Kind,
+    data: ValueDataDraft,
+}
+
+impl TypeLiteral {
+    pub(crate) fn kind(&self) -> &crate::draft16::Kind {
+        &self.kind
+    }
+}
+
 impl ScalarLiteral {
     pub(crate) fn schema(&self) -> SchemaBody {
         builtin_schema_draft(self.storage).body
@@ -4812,7 +4826,7 @@ impl DocumentTypes {
         syntax: &KindAnnotationSyntax,
         annotation: Option<&KindAnnotationSyntax>,
         resolved: Result<crate::draft16::Kind, String>,
-    ) -> Result<(crate::draft16::Kind, ValueDataDraft), SourceSemanticError> {
+    ) -> Result<TypeLiteral, SourceSemanticError> {
         use crate::draft16::Kind;
         let anchor = SourceSemanticAnchor::for_node(syntax.syntax());
         let storage = annotation
@@ -4854,7 +4868,7 @@ impl DocumentTypes {
         } else {
             Kind::Meta(Box::new(domain))
         };
-        Ok((kind, data))
+        Ok(TypeLiteral { kind, data })
     }
 
     pub(crate) fn scalar_literal(
@@ -7965,13 +7979,17 @@ impl SemanticBuilder {
 
     fn emit_type_literal(
         &mut self,
-        kind: &crate::draft16::Kind,
-        data: &ValueDataDraft,
+        literal: &TypeLiteral,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let annotation =
-            matches!(kind, crate::draft16::Kind::Option(_)).then_some(BuiltinSchema::OptionDynamic);
-        self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data.clone(), syntax)
+        let annotation = matches!(literal.kind, crate::draft16::Kind::Option(_))
+            .then_some(BuiltinSchema::OptionDynamic);
+        self.exact_literal_constant(
+            annotation,
+            SchemaBody::ReifiedType,
+            literal.data.clone(),
+            syntax,
+        )
     }
 
     fn reified_data(

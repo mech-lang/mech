@@ -329,7 +329,11 @@ impl Module {
                                             syntax::retained::integer_parts(&integer)?;
                                         Expr::Index(
                                             Box::new(value),
-                                            Box::new(self.resolve_number(digits, suffix)?),
+                                            Box::new(self.resolve_number(
+                                                digits,
+                                                suffix,
+                                                Some(integer.syntax()),
+                                            )?),
                                             Site::at(&sub),
                                         )
                                     }
@@ -703,9 +707,22 @@ impl Module {
         })
     }
 
-    fn resolve_number(&self, digits: String, suffix: Option<String>) -> CheckResult<Expr> {
+    fn resolve_number(
+        &self,
+        digits: String,
+        suffix: Option<String>,
+        token: Option<&Node>,
+    ) -> CheckResult<Expr> {
         let suffix = match suffix {
-            Some(k) => Some(self.kinds.suffix(&k)?),
+            Some(k) => Some(self.kinds.suffix(&k).map_err(|message| {
+                match token {
+                    Some(node) => {
+                        CheckError::new("source-semantics/unsupported-number-kind-suffix", message)
+                            .at(node)
+                    }
+                    None => CheckError::from(message),
+                }
+            })?),
             None if crate::source_semantics::explicitly_based_integer(&digits) => {
                 Some(Kind::Numeric(NumericKind::scalar(Repr::I64)))
             }
@@ -755,14 +772,8 @@ impl Module {
                 } else {
                     digits
                 };
-                if lit.annotation().is_none()
-                    && let Some(k) = &suffix
-                    && let Err(message) = self.kinds.suffix(k)
-                {
-                    return Err(CheckError::new("source-semantics/unsupported-number-kind-suffix", message)
-                        .at(number.syntax()));
-                }
-                self.resolve_number(digits, suffix)?
+                let token = lit.annotation().is_none().then(|| number.syntax());
+                self.resolve_number(digits, suffix, token)?
             };
             if let Expr::Number(_, Some(kind), schema) = &mut value
                 && let Some(annotation) = lit.annotation()
@@ -821,12 +832,14 @@ impl Module {
                 Ok(Expr::Key(text(name.syntax())?))
             }
             Some(Value::KindAnnotation(k)) => {
-                let (kind, data) = self.types.type_literal(
+                let literal = self.types.type_literal(
                     &k,
                     lit.annotation().as_ref(),
                     self.kinds.resolve(&kirby(k.syntax())?),
                 )?;
-                Ok(Expr::Kind(Box::new(kind), Box::new(data)))
+                let site = Site::at(k.syntax());
+                site.get_or_init(|| Box::new(literal));
+                Ok(Expr::Kind(site))
             }
             _ => Err(unsupported(n).into()),
         }

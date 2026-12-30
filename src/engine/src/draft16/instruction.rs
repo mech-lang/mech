@@ -1531,7 +1531,7 @@ pub(crate) enum Expr {
     Key(String),
     // The source type can have more information than the arithmetic
     // domain, including an open interval endpoint or a typed dimension.
-    Kind(Box<Kind>, Box<mech_core::ValueDataDraft>),
+    Kind(Site<crate::source_semantics::TypeLiteral>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Range(

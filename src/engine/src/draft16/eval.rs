@@ -1807,14 +1807,17 @@ impl<'a> Frame<'a> {
                 data: Data::Id(mech_core::hash_str(name)),
             }),
             Expr::IndexLiteral(index) => Ok(Value::index(*index)),
-            Expr::Kind(k, _) => Ok(Value {
-                kind: (**k).clone(),
-                data: if matches!(k.as_ref(), Kind::Meta(_)) {
-                    Data::Kind
-                } else {
-                    Data::Unknown
-                },
-            }),
+            Expr::Kind(site) => {
+                let kind = site.get().ok_or("missing type literal")?.kind();
+                Ok(Value {
+                    kind: kind.clone(),
+                    data: if matches!(kind, Kind::Meta(_)) {
+                        Data::Kind
+                    } else {
+                        Data::Unknown
+                    },
+                })
+            }
             Expr::Number(number, suffix, _) => {
                 let v = Value::numeric((**number).clone());
                 match suffix {
