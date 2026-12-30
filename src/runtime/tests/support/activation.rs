@@ -668,3 +668,156 @@ fn activation_tree_restart_keeps_last_complete_tag() {
     }
     std::fs::remove_dir_all(path).unwrap();
 }
+
+#[test]
+fn activation_tree_decode_rejects_swapped_protected_ports() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    crate::each_recovery_executor(|_, opt| {
+        let program = feed
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(DUAL)
+            .unwrap();
+        let mut sections =
+            mech_engine::encode_program_artifact_sections(program.artifact()).unwrap();
+        let nodes: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
+        assert_eq!(nodes["revision"], 24);
+        for mutation in 0..3 {
+            let mut wire = nodes.clone();
+            let tree = wire["nodes"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find_map(|n| n["body"].get_mut("Trigger"))
+                .unwrap()
+                .as_array_mut()
+                .unwrap();
+            match mutation {
+                0 => tree.swap(0, 1),
+                1 => tree[0]["Input"]["producer"][1] = serde_json::json!("another-fix"),
+                _ => wire["revision"] = serde_json::json!(23),
+            }
+            sections.nodes = serde_json::to_vec(&wire).unwrap();
+            let reason = mech_engine::decode_program_artifact_sections(&sections)
+                .err()
+                .expect("changed graph must be rejected");
+            let category = if mutation < 2 {
+                "trigger producer does not match its linked sample"
+            } else {
+                "graph revision"
+            };
+            assert!(format!("{reason:?}").contains(category), "{reason:?}");
+            eprintln!("activation mutation {mutation} {reason:?}");
+        }
+    });
+}
+
+#[test]
+fn activation_tree_suspension_expires_data_and_consumes_once() {
+    // The state machine yields through a separate execution of the existing
+    // continuation route. No input may be replayed as a wakeup on resume.
+    let carry = r#"#Pending(x<f64>) => <f64>
+  | :Start(x<f64>)
+  | :Saved(x<f64>).
+#Pending(x) -> :Start(x)
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => x.
+"#;
+    let checked = format!(
+        "{carry}{}#Pending(answer)",
+        DUAL.strip_suffix("answer").unwrap()
+    );
+    let stale = checked.replace(":Saved(x) => x.", ":Saved(x) => fuse(x).");
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        let error = feed
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&stale)
+            .err()
+            .expect("expired simultaneous evidence");
+        assert!(
+            error
+                .kind_message()
+                .contains("requires {:fresh(gps), :fresh(imu)}"),
+            "{error:?}"
+        );
+        let document = declared_document(&checked);
+        on_resolved_input(
+            ex,
+            opt,
+            &checked,
+            Default::default(),
+            builder,
+            Some(feed),
+            Some(&document),
+            |rt| {
+                let joint = |v| [("row", 10., Some(v)), ("accel", 2., Some(v))];
+                for v in 1..=2 {
+                    versioned(rt, &joint(v)).unwrap();
+                    let p = rt.resident_production_probe();
+                    assert_eq!(p.activation_firings, v);
+                    assert_eq!(p.live_sample_checks, 2 * v);
+                    assert_eq!(
+                        output(rt),
+                        Data::F64(mech_core::snapshot::F64Bits::from_f64(12.))
+                    );
+                    assert!(versioned(rt, &joint(v)).is_err());
+                }
+            },
+        );
+    });
+    let source = format!(
+        "{}{}",
+        carry.replace("f64", "u64"),
+        C.strip_suffix("result\n").unwrap().to_owned() + "#Pending(result)"
+    );
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "c"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        let document = declared_document(&source);
+        on_resolved_input(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            builder,
+            Some(feed),
+            Some(&document),
+            |rt| {
+                for (k, v, n) in [
+                    ("a", 2, 0),
+                    ("b", 3, 0),
+                    ("c", 10, 30),
+                    ("c", 11, 30),
+                    ("a", 2, 13),
+                ] {
+                    numbers(rt, &[(k, v)]);
+                    let held = rt
+                        .root_symbol_value("result")
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap();
+                    assert_eq!(held, Data::U64(n));
+                    if n != 0 {
+                        assert_eq!(output(rt), Data::U64(n), "after {k}({v})");
+                    }
+                }
+                assert_eq!(rt.resident_production_probe().activation_firings, 2);
+            },
+        );
+    });
+}

@@ -1258,7 +1258,10 @@ fn temporal_dormant_branch_does_not_require_a_current_version() {
                 assert_eq!(output(rt), expected(11., 2));
                 GPS.submit_versioned(rt, [("row", -1.)], Some(("row", 1)))
                     .unwrap();
-                rt.drain_host_inputs(1).unwrap();
+                let replay = rt.drain_host_inputs(1).unwrap_err();
+                assert!(replay.kind_message().contains("committed version"),"{replay:?}");
+                assert_eq!(output(rt), expected(11., 2));
+                one(GPS,rt,-1.).expect("an unversioned packet may take the dormant branch");
                 assert_eq!(output(rt), expected(0., 3));
                 assert_eq!(rt.resident_production_probe().live_sample_checks, 2);
                 GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
@@ -1407,7 +1410,8 @@ fn temporal_suspended_payload_keeps_its_value_and_loses_its_proof() {
                     .unwrap();
                 rt.drain_host_inputs(1).unwrap();
                 assert_eq!(output(rt), f(8.));
-                assert_eq!(rt.resident_production_probe().live_sample_checks, 3);
+                // The duplicate failed admission before it could reach a use.
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 2);
             },
         );
     });
@@ -1511,4 +1515,128 @@ fn temporal_ekf_and_array_orbits_keep_their_payloads_and_work() {
             assert_eq!(run(ordinary, false), run(&qualified, true));
         });
     }
+}
+
+#[test]
+fn temporal_callback_replacement_preserves_the_last_compatible_target() {
+    const PROGRAM: &str = r#"<reader> := <(x<u64 ~ :on(tick)>) => u64>
+any-time(x<u64>) => <u64> := x + 1u64.
+each-tick(x<u64 ~ :on(tick)>) => <u64> := x + 2u64.
+only-fixed(x<u64 ~ :fixed>) => <u64> := x + 3u64.
+<+ any-time
+<+ each-tick
+<+ only-fixed
+~read<reader> := any-time
+~n<u64> := 0
+~> tick { n = read(n) }
+n
+"#;
+    crate::each_recovery_executor(|ex, opt| {
+        for open in [false, true] {
+            let source = if open {
+                PROGRAM.replace("<reader> := <(x<u64 ~ :on(tick)>)", "<reader> := <(x<u64>)")
+            } else {
+                PROGRAM.to_owned()
+            };
+            on_routes(ex, opt, &source, |rt| {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(1));
+                assert_eq!(
+                    rt.select_callback("read", "main", "each-tick").is_ok(),
+                    !open
+                );
+                assert!(rt.select_callback("read", "main", "only-fixed").is_err());
+                rt.step_active_program().unwrap();
+                let n = if open { 2 } else { 3 };
+                assert_eq!(output(rt), Data::U64(n));
+                rt.select_callback("read", "main", "any-time").unwrap();
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(n + 1));
+            });
+        }
+    });
+}
+
+const RETURNS: &str = r#"<reader> := <(x<u64>) => u64 ~ :constant>
+first(x<u64>) => <u64 ~ :constant> := 11u64.
+second(x<u64>) => <u64 ~ :constant> := 22u64.
+weaker(x<u64>) => <u64 ~ :fixed> := 33u64.
+<+ first
+<+ second
+<+ weaker
+"#;
+
+#[test]
+fn temporal_callback_selection_is_a_dependency_even_for_constant_returns() {
+    let dynamic =
+        format!("{RETURNS}~read<reader> := first\n~n<u64> := 0\n~> tick {{ n = read(n) }}\nn");
+    let static_call =
+        format!("{RETURNS}read<reader> := first\nn<u64 ~ :constant> := read(0u64)\nn");
+    let changing = format!("{RETURNS}~read<reader> := first\nn<u64 ~ :fixed> := read(0u64)\nn");
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, &static_call, |rt| {
+            assert_eq!(output(rt), Data::U64(11))
+        });
+        on_routes(ex, opt, &dynamic, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(11));
+            rt.select_callback("read", "main", "second").unwrap();
+            assert!(rt.select_callback("read", "main", "weaker").is_err());
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(22));
+        });
+        rejects(opt, &changing, "requires :fixed");
+        rejects(
+            opt,
+            &changing.replace(":fixed> := read", ":constant> := read"),
+            "requires :constant",
+        );
+    });
+}
+
+#[test]
+fn temporal_callback_branches_keep_activation_and_gps_selection_distinct() {
+    let choose = format!(
+        "{RETURNS}pick(flag<bool>) => <u64> := flag? | true => first(0u64) | false => second(0u64).\n"
+    );
+    let activated = format!("{choose}~flag<bool> := true\nn<u64 ~ :fixed> := pick(flag)\nn");
+    let gps = format!(
+        r#"{choose}@feed := sensor://flight/events{{:read(row<f64>)}}
+gps := @feed/row
+~flag<bool> := false
+~> gps {{ flag = gps > 0.0 }}
+n<u64 ~ :on(gps)> := pick(flag)
+n"#
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, &activated, |rt| {
+            assert_eq!(output(rt), Data::U64(11))
+        });
+        rejects(
+            opt,
+            &activated.replace(":fixed> := pick", ":constant> := pick"),
+            "requires :constant",
+        );
+        on_host(ex, opt, &gps, Default::default(), &[], Some(GPS), |rt| {
+            for (x, y) in [(1., 11), (-1., 22), (2., 11)] {
+                one(GPS, rt, x).unwrap();
+                assert_eq!(output(rt), Data::U64(y));
+            }
+        });
+        let bad = gps.replace(":on(gps)", ":fixed");
+        let error = GPS
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&bad)
+            .err()
+            .expect("the selector can change on gps");
+        assert!(
+            error
+                .kind_message()
+                .contains("requires :fixed, inferred :on(gps)"),
+            "{error:?}"
+        );
+    });
 }

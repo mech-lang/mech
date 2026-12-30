@@ -149,19 +149,49 @@ log(@out, "hi")"#
     independent_arguments(executor, options);
     named_arguments(executor, options);
     composed_calls(executor, options);
+    writer_substitutions(executor, options, RELAY, CLIENT);
+}
+
+#[test]
+fn temporal_writer_slots_preserve_authority_and_delivery_counts() {
+    let relay = RELAY
+        .replace("(logger, string)", "(logger, string ~ :fixed)")
+        .replace("x<string>", "x<string ~ :fixed>")
+        .replace("message<string>", "message<string ~ :fixed>");
+    let client = CLIENT.replace("s<string>", "s<string ~ :fixed>");
+    crate::each_recovery_executor(|ex, opt| writer_substitutions(ex, opt, &relay, &client));
+}
+
+fn writer_substitutions(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    relay: &str,
+    client: &str,
+) {
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
         ("quiet", "slot(@out, \"x\")"),
         ("writer", "emit(slot, @out, \"x\")"),
     ] {
-        let source = CLIENT
+        let source = client
             .replace("slot<limited>", &format!("slot<{kind}>"))
             .replace("slot(@out, \"x\")", call);
-        writer_routes(
+        writer_routes_in(
             executor,
             options,
             &source,
             kind != "quiet",
+            |sink, sources| {
+                let host = builder(sink, false);
+                if sources {
+                    host.source_resolver(
+                        InMemorySourceResolver::new().with_string("./relay.mec", relay),
+                    )
+                } else {
+                    host
+                }
+            },
+            |_| {},
             |rt, sink, enabled| {
                 let output = || sink.0.lock().unwrap().concat();
                 assert!(output().is_empty());
@@ -170,6 +200,8 @@ log(@out, "hi")"#
                 if kind == "quiet" {
                     assert!(rt.select_callback("slot", "relay", "log").is_err());
                     assert!(rt.select_callback("slot", "main", "twice").is_err());
+                    rt.step_active_program().unwrap();
+                    assert!(output().is_empty());
                     return;
                 }
                 rt.select_callback("slot", "relay", "log").unwrap();

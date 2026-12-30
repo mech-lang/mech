@@ -122,10 +122,30 @@ fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
         );
         let mut catalog = FunctionCatalogBuilder::new();
         mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = catalog.build().unwrap();
+        #[cfg(feature = "native-artifact")]
+        {
+            use mech_engine::native_artifact::{
+                NativeArtifactLoweringError as Error, lower_pure_native_artifact,
+                lower_scalar_match_artifact,
+            };
+            for refusal in [
+                lower_pure_native_artifact(graph, &catalog).err(),
+                lower_scalar_match_artifact(graph, &catalog).err(),
+            ] {
+                eprintln!("C standalone {refusal:?}");
+                assert!(matches!(
+                    refusal,
+                    Some(Error::UnsupportedProgram {
+                        feature: "state or initializers"
+                    })
+                ));
+            }
+        }
         let mut engine = activate(
             ReactiveInstanceId::new(0xC03, 0),
             graph,
-            &catalog.build().unwrap(),
+            &catalog,
             &ActivationFacts::default(),
         )
         .unwrap();

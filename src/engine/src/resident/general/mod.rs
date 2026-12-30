@@ -5078,7 +5078,7 @@ fn closed_binary_numeric_operation(
 fn closed_unary_numeric_operation(
     operation: &OperationReference,
 ) -> Option<ClosedUnaryNumericOperation> {
-    if operation.module_path.as_ref() == ["core"] && operation.operation_name == "require-finite" {
+    if operation.is_finite_check() {
         return Some(ClosedUnaryNumericOperation::RequireFinite);
     }
     if operation.module_path.as_ref() == ["math"] {

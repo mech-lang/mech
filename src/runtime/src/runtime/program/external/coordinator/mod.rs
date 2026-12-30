@@ -1327,25 +1327,23 @@ impl ResidentExternalCoordinator {
                 let Some(&committed) = self.committed_samples.get(&slot) else {
                     continue;
                 };
-                if self.artifact.sample_producer(slot).is_none() {
-                    // Ordinary host packets need no sample attestation. Explicit
-                    // versions use the same transactional watermark as samples.
+                let producer = self.artifact.sample_producer(slot);
+                if producer.is_none() || self.artifact.sample_at_use(slot) {
+                    // A repeated occurrence cannot start an arm, including an
+                    // arm with no protected uses. A plain packet can still
+                    // take an unprotected branch. The selected consumer alone
+                    // checks for missing live evidence.
                     if let Some(version) = version {
                         if version.get() <= committed {
+                            let port = producer.map_or_else(
+                                || format!("input {}", slot.get()),
+                                |(module, event)| format!(":fresh({event}) from {module}"),
+                            );
                             return Err(invalid_value(format!(
-                                "attempt {} repeats input {} version {version} after committed version {committed}",
-                                turn.get(),
-                                slot.get()
+                                "attempt {} repeats {port} version {version} after committed version {committed}",
+                                turn.get()
                             )));
                         }
-                        updates.push((slot, version.get()));
-                    }
-                    continue;
-                }
-                if self.artifact.sample_at_use(slot) {
-                    // An invalid or absent claim cannot satisfy the protected
-                    // use. Reaching a different branch is still legal.
-                    if let Some(version) = version.filter(|v| v.get() > committed) {
                         updates.push((slot, version.get()));
                     }
                     continue;

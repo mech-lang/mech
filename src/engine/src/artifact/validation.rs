@@ -674,6 +674,7 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
             .unwrap_or(NodeId(0));
         return Err(ArtifactBuildError::BindingRangeMismatch { node });
     }
+    validate_trigger_consumers(draft)?;
     validate_activation_trigger_writes(draft, &state_writers)?;
     for slot in &draft.slots {
         if slot.role == SlotRole::State {
@@ -790,6 +791,73 @@ fn source_state_dependencies(
         }));
     }
     Ok(states)
+}
+
+// A reduction has no ordinary value on an incomplete turn. Its only
+// legal consumers are the activation regions protected by its fire bit.
+// Check after binding validation so ranges and slot identities are trusted.
+fn validate_trigger_consumers(draft: &ProgramArtifactDraft) -> Result<(), ArtifactBuildError> {
+    use super::ExecutableNodeBody;
+    let mut triggers = BTreeMap::new();
+    for node in &draft.nodes {
+        if matches!(node.body, ExecutableNodeBody::Trigger(_))
+            && let BindingDeclaration::Output { target, .. } =
+                draft.bindings[node.output_bindings.start as usize]
+        {
+            triggers.insert(target, (node.node, false));
+        }
+    }
+    if triggers.is_empty() {
+        return Ok(());
+    }
+    let invalid = |node| ArtifactBuildError::InvalidControl {
+        node,
+        reason: "a trigger payload is only defined at its activation scrutinee",
+    };
+    for binding in &draft.bindings {
+        if let BindingDeclaration::Input {
+            source: ArtifactSource::Slot(id),
+            node,
+            port_ordinal,
+            ..
+        } = binding
+            && let Some((owner, used)) = triggers.get_mut(id)
+        {
+            let consumer = require_node(draft, *node)?;
+            if !matches!(&consumer.body,ExecutableNodeBody::Activation(control) if *port_ordinal == control.scrutinee)
+            {
+                return Err(invalid(*owner));
+            }
+            *used = true;
+        }
+    }
+    for slot in &draft.slots {
+        let source = match (slot.producer, slot.initializer) {
+            (
+                ProducerReference::Output {
+                    source: ArtifactSource::Slot(id),
+                    ..
+                },
+                _,
+            )
+            | (_, Some(InitializerReference::Activation(id))) => id,
+            _ => continue,
+        };
+        if let Some((owner, _)) = triggers.get(&source) {
+            return Err(invalid(*owner));
+        }
+    }
+    for out in &draft.outputs {
+        if let Some((owner, _)) = triggers.get(&out.source) {
+            return Err(invalid(*owner));
+        }
+    }
+    for (owner, used) in triggers.into_values() {
+        if !used {
+            return Err(invalid(owner));
+        }
+    }
+    Ok(())
 }
 
 fn validate_activation_trigger_writes(

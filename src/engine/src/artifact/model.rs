@@ -244,6 +244,10 @@ impl OperationReference {
         self.resource_write().is_some_and(|(_, guarded)| guarded)
     }
 
+    pub(crate) fn is_finite_check(&self) -> bool {
+        self.module_is(&["core"]) && self.operation_name == "require-finite"
+    }
+
     pub fn is_consuming_input(&self) -> bool {
         self.module_is(&["resource"]) && self.operation_name == "consume"
     }
@@ -915,6 +919,36 @@ impl ProgramArtifact {
         &self.sample_producers
     }
 
+    // Transparent finite checks preserve the observation identity. Stop
+    // at any other operation, even if it happens to have just one input.
+    fn direct_observation(&self, mut source: ArtifactSource) -> Option<CellSlotId> {
+        for _ in 0..self.slots.len() {
+            let ArtifactSource::Slot(id) = source else {
+                return None;
+            };
+            if self.observation_request(id).is_some() {
+                return Some(id);
+            }
+            source = match self.slots.get(id.get() as usize)?.producer {
+                ProducerReference::Output { source, .. } => source,
+                ProducerReference::NodeOutput { node, .. } => {
+                    let check = self.nodes.get(node.get() as usize)?;
+                    if !check.as_operation()?.operation.is_finite_check() {
+                        return None;
+                    }
+                    let BindingDeclaration::Input { source, .. } =
+                        self.bindings.get(check.input_bindings.start as usize)?
+                    else {
+                        return None;
+                    };
+                    *source
+                }
+                _ => return None,
+            };
+        }
+        None
+    }
+
     pub(crate) fn with_sample_producers(
         mut self,
         producers: SampleProducers,
@@ -954,6 +988,32 @@ impl ProgramArtifact {
                 node,
                 reason: "protected sample use without a linked observation",
             });
+        }
+        if !producers.is_empty() {
+            for node in &self.nodes {
+                let ExecutableNodeBody::Trigger(tree) = &node.body else {
+                    continue;
+                };
+                let labels = tree.iter().filter_map(|op| match op {
+                    TriggerOp::Input { producer, .. } => Some(producer),
+                    _ => None,
+                });
+                for (input, name) in node.input_bindings.clone().zip(labels) {
+                    let BindingDeclaration::Input { source, .. } = self.bindings[input as usize]
+                    else {
+                        return Err(ArtifactBuildError::BindingRangeMismatch { node: node.node });
+                    };
+                    let linked = self
+                        .direct_observation(source)
+                        .and_then(|slot| producers.get(&slot));
+                    if linked.map(|sample| &sample.producer) != events.get(name).copied() {
+                        return Err(ArtifactBuildError::InvalidControl {
+                            node: node.node,
+                            reason: "trigger producer does not match its linked sample",
+                        });
+                    }
+                }
+            }
         }
         if self.sample_producers == producers {
             return Ok(self);
