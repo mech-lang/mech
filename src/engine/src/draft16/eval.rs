@@ -584,6 +584,11 @@ impl<'a> Frame<'a> {
                         else {
                             return self.finish_receiver(value, source, dest, site);
                         };
+                        if matches!(cast.plan, CastPlan::CollectSet) {
+                            let result = Value::unknown(&cast.result);
+                            conversion = Some(Box::new(cast));
+                            return Ok(result);
+                        }
                         if matches!(cast.result, Kind::Matrix(..)) {
                             let result = cast.text_row(&source)?;
                             conversion = Some(Box::new(cast));
@@ -607,8 +612,11 @@ impl<'a> Frame<'a> {
                             _ => None,
                         };
                         let result = if let Some(data) = data {
+                            let CastPlan::Convert(plan) = &cast.plan else {
+                                return Err("expected a scalar conversion".into());
+                            };
                             let mech_core::ValueDataDraft::String(text) =
-                                mech_core::execute_conversion_draft(data, &cast.plan.step)
+                                mech_core::execute_conversion_draft(data, &plan.step)
                                     .map_err(|error| error.to_string())?
                             else {
                                 return Err(

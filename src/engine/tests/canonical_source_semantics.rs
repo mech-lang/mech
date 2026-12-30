@@ -4660,6 +4660,29 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_set_rows_keep_canonical_order_and_actual_cardinality() {
+    for (expr, expected) in [
+        ("result<[u64]> := left\nresult", vec![1, 2, 3]),
+        ("result<[u64]> := {x | x <- left, x > 9u64}\nresult", vec![]),
+        ("left<[u64]>", vec![1, 2, 3]),
+        ("result := right\nresult<[u64]>", vec![2, 4]),
+    ] {
+        let source = format!(
+            "left<{{u64}}> := [3u64 1u64 2u64 1u64]\nright<{{u64}}> := [2u64 4u64]\n{expr}\n"
+        );
+        check_projected_result(
+            &source,
+            ValueDataDraft::Matrix(expected.into_iter().map(ValueDataDraft::U64).collect()),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_generator_annotations_resolve_aliases_and_optional_payloads() {
     for source in [
         "<count> := <u64>\nvalues := [20u64 22u64]\n[x | x<count> <- values]\n",

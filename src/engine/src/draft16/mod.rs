@@ -43,10 +43,10 @@ pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, 
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CallSizes, CheckedAssembly, CheckedBinary, CheckedCall, CheckedIteration,
-    CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat, CheckedUnary, CheckedValue,
-    Clause, Dispatch, Expr, Extent, Form, Function, MatrixAxis, ReceiverSizes, SizeChecks,
-    Statement, UnarySite,
+    Arm, Body, CallSizes, CastPlan, CheckedAssembly, CheckedBinary, CheckedCall, CheckedCast,
+    CheckedIteration, CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat,
+    CheckedUnary, CheckedValue, Clause, Dispatch, Expr, Extent, Form, Function, MatrixAxis,
+    ReceiverSizes, SizeChecks, Statement, UnarySite,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{

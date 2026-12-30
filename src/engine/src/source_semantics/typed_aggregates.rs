@@ -584,12 +584,7 @@ impl Scalars<'_> {
                                 )?
                             };
                             let edge = if let Some(cast) = &binding.conversion {
-                                frame.builder.apply_resolved_conversion(
-                                    edge,
-                                    &cast.plan,
-                                    None,
-                                    pattern.syntax.syntax(),
-                                )?
+                                frame.checked_cast(edge, cast, false, pattern.syntax.syntax())?
                             } else {
                                 edge
                             };

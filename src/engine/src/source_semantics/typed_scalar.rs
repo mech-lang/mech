@@ -164,6 +164,48 @@ impl<'g> Scalars<'g> {
         Ok(Scalar::stored(edge, target))
     }
 
+    pub(super) fn checked_cast(
+        &mut self,
+        raw: PendingValue,
+        cast: &crate::draft16::CheckedCast,
+        explicit: bool,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        use crate::draft16::CastPlan;
+        let plan = match &cast.plan {
+            CastPlan::Convert(plan) => plan,
+            CastPlan::CollectSet => {
+                // The ordinary set_row builder owns the iteration order and
+                // creates the result-width witness for this execution.
+                let target = SemanticBuilder::checked_payload_schema(&cast.result, syntax)?;
+                return self.builder.conform_schema_draft(
+                    raw,
+                    &target,
+                    syntax,
+                    "source-semantics/incompatible-set-element-kind",
+                    "cannot collect the set elements into the declared row",
+                );
+            }
+        };
+        let declared = if matches!(cast.result, Kind::Map(..)) {
+            Some(materialize_source_output_draft::<SchemaDraft>(
+                &plan.target,
+                &ResolvedOutputSchemaRule::DynamicMap,
+                &[],
+                SourceSemanticAnchor::for_node(syntax),
+            )?)
+        } else if explicit {
+            Some(SemanticBuilder::checked_payload_schema(
+                &cast.result,
+                syntax,
+            )?)
+        } else {
+            None
+        };
+        self.builder
+            .apply_resolved_conversion(raw, plan, declared.as_ref(), syntax)
+    }
+
     /// A binding, result, or parameter consumes its checked destination. The
     /// shape of the expression only determines which graph nodes to emit.
     pub(super) fn checked_value(
@@ -174,22 +216,7 @@ impl<'g> Scalars<'g> {
     ) -> Result<PendingValue> {
         let mut edge = if let Some(cast) = checked.conversion.as_deref() {
             let raw = self.value(module, expr, &cast.source, checked.site)?;
-            let declared = if matches!(cast.result, Kind::Map(..)) {
-                Some(materialize_source_output_draft::<SchemaDraft>(
-                    &cast.plan.target,
-                    &ResolvedOutputSchemaRule::DynamicMap,
-                    &[],
-                    SourceSemanticAnchor::for_node(self.syntax),
-                )?)
-            } else {
-                None
-            };
-            self.builder.apply_resolved_conversion(
-                raw,
-                &cast.plan,
-                declared.as_ref(),
-                self.syntax,
-            )?
+            self.checked_cast(raw, cast, false, self.syntax)?
         } else {
             self.value(module, expr, &checked.kind, checked.site)?
         };
@@ -311,13 +338,7 @@ impl<'g> Scalars<'g> {
                 }
                 let edge = self.read_retained(key, *edge)?;
                 let syntax = site.source.as_ref().unwrap_or(self.syntax);
-                let target = SemanticBuilder::checked_payload_schema(&cast.result, syntax)?;
-                let converted = self.builder.apply_resolved_conversion(
-                    edge,
-                    &cast.plan,
-                    Some(&target),
-                    syntax,
-                )?;
+                let converted = self.checked_cast(edge, cast, true, syntax)?;
                 (converted, &cast.result)
             }
             Expr::Name(key) => {

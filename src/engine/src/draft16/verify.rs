@@ -3100,6 +3100,40 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn set_row_conversions_preserve_keys_and_require_a_fresh_width() {
+        for target in ["[bool]", "[u64]:2,1"] {
+            let source = format!("items := {{1u64, 2u64}}\nvalues := items<{target}>");
+            assert!(Module::compile("sets", &source, &[]).is_err(), "{source}");
+        }
+        let mut module =
+            Module::compile("sets", "items := {1u64, 2u64}\nvalues := items<[u64]>", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Cast(_, _, checked),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected conversion")
+        };
+        let source = checked.source.clone().unwrap();
+        let mut cast = checked.get().unwrap().clone();
+        let Kind::Matrix(_, axes) = &mut cast.result else {
+            panic!("expected row")
+        };
+        assert_eq!(axes, &[Size::Fixed(1), Size::Any]);
+        axes[1] = Size::Fixed(2);
+        *checked = Site::at(&source);
+        checked.set(cast).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("the width must be witnessed by the collection");
+        assert_eq!(range, source.range());
+        assert!(message.contains("inconsistent local conversion"));
+    }
+
+    #[test]
     fn checked_set_yields_cannot_be_relabelled_as_rows() {
         let mut module = Module::compile(
             "sets",
@@ -3996,7 +4030,11 @@ out := pick(width,j)"#,
             let site = receiver.source.clone().unwrap();
             let mut plan = receiver.get().unwrap().clone();
             let store = plan.conversion.as_mut().unwrap();
-            let mech_core::ConversionStep::MatrixToMap { key, value } = &store.plan.step else {
+            let CastPlan::Convert(mech_core::ConversionPlan {
+                step: mech_core::ConversionStep::MatrixToMap { key, value },
+                ..
+            }) = &store.plan
+            else {
                 panic!("missing map conversion")
             };
             assert!(

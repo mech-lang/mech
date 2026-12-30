@@ -208,8 +208,13 @@ impl instruction::CheckedCast {
     // A live source keeps its checked shape and never invents a parse result.
     pub(super) fn text_row(&self, source: &Value) -> Result<Value> {
         use mech_core::{ConversionStep, ValueDataDraft};
-        let (Kind::Matrix(element, _), ConversionStep::MatrixElements(cell)) =
-            (&self.result, &self.plan.step)
+        let (
+            Kind::Matrix(element, _),
+            CastPlan::Convert(mech_core::ConversionPlan {
+                step: ConversionStep::MatrixElements(cell),
+                ..
+            }),
+        ) = (&self.result, &self.plan)
         else {
             return Err("missing matrix conversion".into());
         };

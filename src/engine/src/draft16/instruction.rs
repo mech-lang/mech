@@ -968,26 +968,54 @@ pub(crate) enum CheckedAssembly {
 pub(crate) struct CheckedCast {
     pub source: Kind,
     pub result: Kind,
-    pub plan: mech_core::ConversionPlan,
+    pub plan: CastPlan,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CastPlan {
+    Convert(mech_core::ConversionPlan),
+    CollectSet,
 }
 
 impl CheckedCast {
+    // A set exposes canonical iteration order. It never transfers an
+    // element owner or carries the source expression's input length.
+    fn collect_set(source: &Kind, requested: &Kind) -> Option<Self> {
+        let (Kind::Set(element), Kind::Matrix(target, axes)) = (source, requested) else {
+            return None;
+        };
+        if !matches!(
+            axes.as_slice(),
+            [] | [Size::Fixed(1) | Size::Any, Size::Any]
+        ) || target.affine()
+            || !target.accepts(element)
+            || !matches!(
+                target.as_ref(),
+                Kind::Numeric(_) | Kind::Bool | Kind::String | Kind::Index
+            )
+        {
+            return None;
+        }
+        Some(Self {
+            source: source.clone(),
+            result: Kind::Matrix(target.clone(), vec![Size::Fixed(1), Size::Any]),
+            plan: CastPlan::CollectSet,
+        })
+    }
+
     /// A declared receiver can require an aggregate store plan. Keep
     /// its input independent of the destination's key and value types.
     pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
+        if let Some(row) = Self::collect_set(source, result) {
+            return Ok(Some(row));
+        }
         let result = match (source, result) {
             (Kind::Matrix(a, actual), Kind::Matrix(b, axes))
                 if **a == Kind::String
-                    && matches!(b.as_ref(), Kind::Option(_))
+                    && let Kind::Option(payload) = b.as_ref()
+                    && matches!(payload.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none())
                     && (axes.is_empty() || axes == actual) =>
             {
-                let Kind::Option(payload) = b.as_ref() else {
-                    unreachable!()
-                };
-                if !matches!(payload.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none())
-                {
-                    return Ok(None);
-                }
                 // Retain the text producer's axes even for an unranked receiver.
                 Kind::Matrix(b.clone(), actual.clone())
             }
@@ -1008,11 +1036,14 @@ impl CheckedCast {
         Ok(Some(Self {
             source: source.clone(),
             result,
-            plan,
+            plan: CastPlan::Convert(plan),
         }))
     }
 
     pub(super) fn new(source: &Kind, requested: &Kind) -> Result<Self> {
+        if let Some(row) = Self::collect_set(source, requested) {
+            return Ok(row);
+        }
         // A storage conversion cannot discard a unit, owner, refinement or
         // nominal identity. Open destination axes preserve the source shape.
         let scalar = |kind: &Kind| {
@@ -1039,7 +1070,7 @@ impl CheckedCast {
         Ok(Self {
             source: source.clone(),
             result,
-            plan,
+            plan: CastPlan::Convert(plan),
         })
     }
 }
