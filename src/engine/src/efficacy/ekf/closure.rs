@@ -1261,11 +1261,9 @@ fn compile_frozen_ekf_product(
             frozen_service_error("canonical EKF source did not produce a document root")
         })?;
     let canonical_program = CanonicalSourceFrontend
-        .compile_document_with_catalog_and_input_schemas(
-            &document,
-            catalog,
-            std::collections::BTreeMap::from([("@trace/sample".to_owned(), planning_schema)]),
-        )
+        .with_catalog(catalog)
+        .inputs([("@trace/sample".to_owned(), planning_schema)])
+        .compile(&document)
         .map_err(|error| frozen_service_error(error.to_string()))?;
     let [observation_input] = canonical_program.program().inputs.as_ref() else {
         return Err(frozen_service_error(

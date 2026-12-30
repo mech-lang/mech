@@ -135,7 +135,7 @@ impl CanonicalDocumentCompilation {
     /// No declaration is reparsed or translated through the legacy Program AST.
     pub fn from_document(document: &DocumentSyntax) -> Result<Self, CanonicalDocumentHandoffError> {
         let index = SourceIndex::from_document(document)?;
-        let program = CanonicalSourceFrontend.compile_document(document)?;
+        let program = CanonicalSourceFrontend.compile(document)?;
         Self::from_parts(index, SourceScope::Program, program)
     }
 
@@ -147,7 +147,7 @@ impl CanonicalDocumentCompilation {
     ) -> Result<Self, CanonicalDocumentHandoffError> {
         let syntax = document.document();
         let index = SourceIndex::from_document(&syntax)?;
-        let program = document.canonical_frontend().compile_document(&syntax)?;
+        let program = document.canonical_frontend().compile(&syntax)?;
         Self::from_parts(index, SourceScope::Program, program)
     }
 

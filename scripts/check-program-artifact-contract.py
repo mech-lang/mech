@@ -275,21 +275,44 @@ def validate_compiler_owners(
 
 def validate_document_roots(frontend: str, lowering: str) -> list[str]:
     """All root documents enter the same checked graph with the host's inputs."""
-    roots = (
-        "compile_document",
-        "compile_document_with_catalog",
-        "compile_interactive_document_with_catalog",
-        "compile_document_with_catalog_and_input_schemas_schema_drafts",
-        "compile_document_with_catalog_and_resources_schema_drafts",
-        "compile_interactive_document_with_catalog_and_resources_schema_drafts",
-        "compile_document_with_planning_contract_schema_drafts",
-        "compile_interactive_document_with_planning_contract_schema_drafts",
-        "compile_interactive_document_with_retained_result_schema_drafts",
-    )
-    entries = {f"pub fn {root}(": ("self.compile_root(document,",) for root in roots}
-    entries["fn compile_root("] = (
-        "frontend.interactive_bindings=inputs.interactive",
-        "frontend.retained_result_boundary=inputs.boundary",
+    # Match each receiver independently of rustfmt's parameter wrapping.
+    frontend = re.sub(r"pub fn compile\(\s*", "pub fn compile(", frontend)
+    entries = {
+        "pub fn compile_document(": ("self.compile(document)",),
+        "pub fn compile(&self,": ("DocumentCompiler{frontend:self.clone()", ".compile(document)"),
+        "pub fn with_catalog<": ("DocumentCompiler{frontend:self.clone(),catalog:Some(catalog)",),
+        "pub fn interactive(": ("self.frontend.interactive_bindings=true",),
+        "pub fn retain_at(": ("self.frontend.retained_result_boundary=Some(boundary)",),
+        "pub fn inputs<": ("self.schemas.extend(", "schema.into()"),
+        "pub fn reads(": ("self.reads=reads",),
+        "pub fn writes(": ("self.writes=writes",),
+        "pub fn bindings(": ("self.external=Some(external)", "self.published=Some(published)"),
+        "pub fn modules(": ("self.modules=Some(modules)",),
+    }
+    # Check every compatibility signature, including the schema-body aliases.
+    for mode in ("", "interactive_"):
+        prefix = f"pub fn compile_{mode}document_with_"
+        common = ("self.with_catalog(catalog)",) + ((".interactive()",) if mode else ())
+        entries[prefix + "catalog("] = (*common, ".compile(document)")
+        for schema in ("", "_schema_drafts"):
+            base = (*common, ".inputs(input_schemas)")
+            if not mode:
+                entries[prefix + "catalog_and_input_schemas" + schema + "("] = (
+                    *base, ".compile(document)",
+                )
+            entries[prefix + "catalog_and_resources" + schema + "("] = (
+                *base, ".reads(resource_reads)", ".writes(resource_writes)", ".compile(document)",
+            )
+            entries[prefix + "planning_contract" + schema + "("] = (
+                *base, ".writes(resource_writes)", ".bindings(external_definitions,published_bindings)",
+                ".modules(resolved_source_modules)", ".compile(document)",
+            )
+            if mode:
+                entries[prefix + "retained_result" + schema + "("] = (
+                    *base, ".writes(resource_writes)", ".modules(resolved_source_modules)",
+                    ".retain_at(boundary)", ".compile(document)",
+                )
+    entries["pub fn compile(self,"] = (
         "frontend.resolve_observation_origins(document,&inputs.reads)",
         "frontend.compile_document_projection(",
         "document,inputs.catalog,&inputs.schemas,inputs.external.unwrap_or(&empty),published,",
@@ -303,7 +326,7 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
     failures.extend(validate_compiler_owners(
         frontend, entries,
         forbidden=("ProjectionResources::Runtime", "compile_collected_document(", ".or_else("),
-        single=(".compile_root(", ".compile_document_projection("),
+        single=(".compile(", ".compile_document_projection("),
     ))
     failures.extend(validate_compiler_owners(lowering, {
         projection: ("self.collect_checked_module(", "module.requirements()",

@@ -254,15 +254,7 @@ fn closed_input_schema_drafts(
 ) -> BTreeMap<String, SchemaDraft> {
     schemas
         .into_iter()
-        .map(|(name, body)| {
-            (
-                name,
-                SchemaDraft {
-                    body,
-                    dimension_parameters: Box::new([]),
-                },
-            )
-        })
+        .map(|(name, body)| (name, body.into()))
         .collect()
 }
 
@@ -1065,11 +1057,13 @@ pub(crate) struct ImportedContext {
     pub reads: BTreeSet<String>,
 }
 
-/// Inputs already resolved by a standalone document client. The same
-/// projection owns the root whether the client supplies a catalog, named
-/// ports, a retained boundary, or only syntax.
+/// Options for one document. Start with [`CanonicalSourceFrontend::with_catalog`]
+/// and supply only the inputs needed by this compilation. The shared frontend
+/// is unchanged, so interactive bindings and grants stay local to the request.
 #[derive(Default)]
-struct DocumentInputs<'a> {
+#[must_use]
+pub struct DocumentCompiler<'a> {
+    frontend: CanonicalSourceFrontend,
     catalog: Option<Arc<mech_core::FunctionCatalog>>,
     schemas: BTreeMap<String, SchemaDraft>,
     reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
@@ -1077,8 +1071,107 @@ struct DocumentInputs<'a> {
     external: Option<&'a BTreeSet<String>>,
     published: Option<&'a BTreeSet<String>>,
     modules: Option<&'a BTreeSet<String>>,
-    interactive: bool,
-    boundary: Option<mech_syntax::document::TextSize>,
+}
+
+impl<'a> DocumentCompiler<'a> {
+    /// Expose the document's lexical bindings to the interactive session.
+    pub fn interactive(mut self) -> Self {
+        self.frontend.interactive_bindings = true;
+        self
+    }
+
+    /// Preserve the value at a source boundary when appending more code.
+    pub fn retain_at(mut self, boundary: mech_syntax::document::TextSize) -> Self {
+        self.frontend.retained_result_boundary = Some(boundary);
+        self
+    }
+
+    /// Specialize named inputs with closed schema bodies or full schema drafts.
+    /// Supplying a schema alone grants no provider access.
+    pub fn inputs<S: Into<SchemaDraft>>(
+        mut self,
+        schemas: impl IntoIterator<Item = (String, S)>,
+    ) -> Self {
+        self.schemas.extend(
+            schemas
+                .into_iter()
+                .map(|(name, schema)| (name, schema.into())),
+        );
+        self
+    }
+
+    /// Bind named observations to requests resolved by the host.
+    pub fn reads(mut self, reads: BTreeMap<String, mech_core::ExecutionResourceRequest>) -> Self {
+        self.reads = reads;
+        self
+    }
+
+    /// Admit only the specified write destinations.
+    pub fn writes(mut self, writes: BTreeMap<String, mech_core::ExecutionResourceRequest>) -> Self {
+        self.writes = writes;
+        self
+    }
+
+    /// Select the definitions supplied externally and the names to publish.
+    pub fn bindings(
+        mut self,
+        external: &'a BTreeSet<String>,
+        published: &'a BTreeSet<String>,
+    ) -> Self {
+        self.external = Some(external);
+        self.published = Some(published);
+        self
+    }
+
+    /// Paths owned by source modules already resolved by the host.
+    pub fn modules(mut self, modules: &'a BTreeSet<String>) -> Self {
+        self.modules = Some(modules);
+        self
+    }
+
+    /// Check and compile the document using the configured inputs.
+    pub fn compile(
+        self,
+        document: &DocumentSyntax,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        let inputs = self;
+        let mut frontend = inputs.frontend;
+        if !inputs.reads.is_empty() {
+            reject_recovered_syntax(document)?;
+            frontend.resolve_observation_origins(document, &inputs.reads)?;
+        }
+        let empty = BTreeSet::new();
+        let published = inputs.published.unwrap_or(&empty);
+        let (mut live, _) = frontend.compile_document_projection(
+            "main",
+            document,
+            inputs.catalog,
+            &inputs.schemas,
+            inputs.external.unwrap_or(&empty),
+            published,
+            Default::default(),
+            ProjectionResources::Resolved(&inputs.writes),
+            inputs.modules,
+            |_, _| Ok(None),
+        )?;
+        for name in published {
+            if live.named_output(name).is_none() {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unknown-published-binding",
+                    message: format!("document does not define requested output {name}"),
+                    anchor: SourceSemanticAnchor::for_node(document.syntax()),
+                });
+            }
+        }
+        // A local function can leave a declared read unused. Bind only
+        // inputs referenced by this graph, after any defaults were split.
+        for (name, request) in inputs.reads {
+            if live.program.inputs.iter().any(|input| input.name == name) {
+                live = live.bind_resource_input(&name, request)?;
+            }
+        }
+        Ok(live)
+    }
 }
 
 /// Engine entry point for canonical typed source.
@@ -1261,25 +1354,52 @@ impl CanonicalSourceFrontend {
         builder.finish()
     }
 
-    /// Compile root program statements in source order and bind document
-    /// presentation expressions to that program's completed root scope.
+    /// Compile a standalone document in source order and bind presentation
+    /// expressions to the completed root scope. Use [`Self::with_catalog`]
+    /// to configure a host catalog, inputs or interactive bindings.
+    pub fn compile(
+        &self,
+        document: &DocumentSyntax,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        DocumentCompiler {
+            frontend: self.clone(),
+            ..Default::default()
+        }
+        .compile(document)
+    }
+
+    /// Configure one document with the function catalog used to activate it.
+    /// For example, `frontend.with_catalog(catalog).interactive().compile(&doc)`.
+    pub fn with_catalog<'a>(
+        &self,
+        catalog: Arc<mech_core::FunctionCatalog>,
+    ) -> DocumentCompiler<'a> {
+        DocumentCompiler {
+            frontend: self.clone(),
+            catalog: Some(catalog),
+            ..Default::default()
+        }
+    }
+
+    // Compatibility for clients using the previous document method names.
+    #[doc(hidden)]
     pub fn compile_document(
         &self,
         document: &DocumentSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(document, DocumentInputs::default())
+        self.compile(document)
     }
 
     /// Compile nominal declarations using the defining package and module
     /// namespace. The first origin segment is the manifest package name; any
     /// remaining segments are the canonical defining module path.
+    #[doc(hidden)]
     pub fn compile_document_with_nominal_origin(
         &self,
         document: &DocumentSyntax,
         origin: &CanonicalNominalPath,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.with_nominal_origin(origin.clone())
-            .compile_document(document)
+        self.with_nominal_origin(origin.clone()).compile(document)
     }
 
     /// Executable root statements selected by the document compiler.
@@ -1377,70 +1497,55 @@ impl CanonicalSourceFrontend {
     /// Compile through the exact function catalog that will activate the
     /// resulting artifact. This preserves module-only source declarations and
     /// their semantic contracts without building or interpreting a legacy AST.
+    #[doc(hidden)]
     pub fn compile_document_with_catalog(
         &self,
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog).compile(document)
     }
 
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_catalog(
         &self,
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                interactive: true,
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog).interactive().compile(document)
     }
 
     /// Compile with detached planning-value schemas supplied by the product
     /// boundary. These schemas specialize source inputs but do not make them
     /// live ports; callers must explicitly retain or bind each input afterward.
+    #[doc(hidden)]
     pub fn compile_document_with_catalog_and_input_schemas(
         &self,
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
         input_schemas: BTreeMap<String, SchemaBody>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_with_catalog_and_input_schemas_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_document_with_catalog_and_input_schemas_schema_drafts(
         &self,
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
         input_schemas: BTreeMap<String, SchemaDraft>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .compile(document)
     }
 
     /// Compile a retained document after the product boundary has resolved
     /// external input schemas and context-addressed write destinations.
+    #[doc(hidden)]
     pub fn compile_document_with_catalog_and_resources(
         &self,
         document: &DocumentSyntax,
@@ -1449,16 +1554,15 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_with_catalog_and_resources_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-            resource_reads,
-            resource_writes,
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .reads(resource_reads)
+            .writes(resource_writes)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_document_with_catalog_and_resources_schema_drafts(
         &self,
         document: &DocumentSyntax,
@@ -1467,18 +1571,14 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                reads: resource_reads,
-                writes: resource_writes,
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .reads(resource_reads)
+            .writes(resource_writes)
+            .compile(document)
     }
 
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_catalog_and_resources(
         &self,
         document: &DocumentSyntax,
@@ -1487,16 +1587,16 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_interactive_document_with_catalog_and_resources_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-            resource_reads,
-            resource_writes,
-        )
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .reads(resource_reads)
+            .writes(resource_writes)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_catalog_and_resources_schema_drafts(
         &self,
         document: &DocumentSyntax,
@@ -1505,22 +1605,18 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                reads: resource_reads,
-                writes: resource_writes,
-                interactive: true,
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .reads(resource_reads)
+            .writes(resource_writes)
+            .compile(document)
     }
 
     /// Lower a retained document for the compiler's explicit input and output
     /// contract. Only selected definitions become live inputs; publication is
     /// restricted to requested names and the ordinary document outputs.
+    #[doc(hidden)]
     pub fn compile_document_with_planning_contract(
         &self,
         document: &DocumentSyntax,
@@ -1531,18 +1627,16 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_with_planning_contract_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-            resource_writes,
-            external_definitions,
-            published_bindings,
-            resolved_source_modules,
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .bindings(external_definitions, published_bindings)
+            .modules(resolved_source_modules)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_document_with_planning_contract_schema_drafts(
         &self,
         document: &DocumentSyntax,
@@ -1553,21 +1647,16 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                writes: resource_writes,
-                external: Some(external_definitions),
-                published: Some(published_bindings),
-                modules: Some(resolved_source_modules),
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog)
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .bindings(external_definitions, published_bindings)
+            .modules(resolved_source_modules)
+            .compile(document)
     }
 
     /// Use the same retained planning bindings while exposing interactive symbols.
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_planning_contract(
         &self,
         document: &DocumentSyntax,
@@ -1578,18 +1667,17 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_interactive_document_with_planning_contract_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-            resource_writes,
-            external_definitions,
-            published_bindings,
-            resolved_source_modules,
-        )
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .bindings(external_definitions, published_bindings)
+            .modules(resolved_source_modules)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_planning_contract_schema_drafts(
         &self,
         document: &DocumentSyntax,
@@ -1600,25 +1688,19 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                writes: resource_writes,
-                external: Some(external_definitions),
-                published: Some(published_bindings),
-                modules: Some(resolved_source_modules),
-                interactive: true,
-                boundary: self.retained_result_boundary,
-                ..Default::default()
-            },
-        )
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .bindings(external_definitions, published_bindings)
+            .modules(resolved_source_modules)
+            .compile(document)
     }
 
     /// Retain the original document result while compiling appended console
     /// source through the same semantic graph. The boundary belongs to an
     /// unchanged source prefix; it does not introduce executable syntax.
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_retained_result(
         &self,
         document: &DocumentSyntax,
@@ -1628,17 +1710,17 @@ impl CanonicalSourceFrontend {
         resolved_source_modules: &BTreeSet<String>,
         boundary: mech_syntax::document::TextSize,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_interactive_document_with_retained_result_schema_drafts(
-            document,
-            catalog,
-            closed_input_schema_drafts(input_schemas),
-            resource_writes,
-            resolved_source_modules,
-            boundary,
-        )
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .modules(resolved_source_modules)
+            .retain_at(boundary)
+            .compile(document)
     }
 
     /// Preserves the supplied schema parameter identities, bounds and lifetimes.
+    #[doc(hidden)]
     pub fn compile_interactive_document_with_retained_result_schema_drafts(
         &self,
         document: &DocumentSyntax,
@@ -1648,63 +1730,13 @@ impl CanonicalSourceFrontend {
         resolved_source_modules: &BTreeSet<String>,
         boundary: mech_syntax::document::TextSize,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_root(
-            document,
-            DocumentInputs {
-                catalog: Some(catalog),
-                schemas: input_schemas,
-                writes: resource_writes,
-                modules: Some(resolved_source_modules),
-                interactive: true,
-                boundary: Some(boundary),
-                ..Default::default()
-            },
-        )
-    }
-
-    fn compile_root(
-        &self,
-        document: &DocumentSyntax,
-        inputs: DocumentInputs<'_>,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        let mut frontend = self.clone();
-        frontend.interactive_bindings = inputs.interactive;
-        frontend.retained_result_boundary = inputs.boundary;
-        if !inputs.reads.is_empty() {
-            reject_recovered_syntax(document)?;
-            frontend.resolve_observation_origins(document, &inputs.reads)?;
-        }
-        let empty = BTreeSet::new();
-        let published = inputs.published.unwrap_or(&empty);
-        let (mut live, _) = frontend.compile_document_projection(
-            "main",
-            document,
-            inputs.catalog,
-            &inputs.schemas,
-            inputs.external.unwrap_or(&empty),
-            published,
-            Default::default(),
-            ProjectionResources::Resolved(&inputs.writes),
-            inputs.modules,
-            |_, _| Ok(None),
-        )?;
-        for name in published {
-            if live.named_output(name).is_none() {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unknown-published-binding",
-                    message: format!("document does not define requested output {name}"),
-                    anchor: SourceSemanticAnchor::for_node(document.syntax()),
-                });
-            }
-        }
-        // A local function can leave a declared read unused. Bind only
-        // inputs referenced by this graph, after any defaults were split.
-        for (name, request) in inputs.reads {
-            if live.program.inputs.iter().any(|input| input.name == name) {
-                live = live.bind_resource_input(&name, request)?;
-            }
-        }
-        Ok(live)
+        self.with_catalog(catalog)
+            .interactive()
+            .inputs(input_schemas)
+            .writes(resource_writes)
+            .modules(resolved_source_modules)
+            .retain_at(boundary)
+            .compile(document)
     }
 
     /// Whether a retained document declares at least one executable compute

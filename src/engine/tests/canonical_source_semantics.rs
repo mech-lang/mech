@@ -10026,3 +10026,67 @@ fn checked_document_ports_follow_first_use_in_evaluation_order() {
     );
     graph.compile_artifact().unwrap();
 }
+
+#[test]
+fn document_compiler_options_are_local_and_preserve_compatibility() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let api = CanonicalSourceFrontend::default();
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let prefix = "first := 41u64\nfirst\n";
+    let doc = document(&format!("{prefix}later := 42u64\nlater\n"));
+    let boundary = TextSize(prefix.len() as u32);
+    let plain = api.compile(&doc).unwrap();
+    let legacy = api.compile_document(&doc).unwrap();
+    assert_eq!(plain.program(), legacy.program());
+    assert_eq!(plain.source_map(), legacy.source_map());
+    let interactive = api
+        .with_catalog(catalog.clone())
+        .interactive()
+        .retain_at(boundary)
+        .modules(&BTreeSet::new())
+        .compile(&doc)
+        .unwrap();
+    let legacy = api
+        .compile_interactive_document_with_retained_result(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            boundary,
+        )
+        .unwrap();
+    assert_eq!(interactive.program(), legacy.program());
+    assert_eq!(interactive.source_map(), legacy.source_map());
+    assert!(
+        interactive
+            .program()
+            .outputs
+            .iter()
+            .any(|o| o.name == "document:captured-result")
+    );
+    assert!(
+        !plain
+            .program()
+            .outputs
+            .iter()
+            .any(|o| o.name == "document:captured-result")
+    );
+    assert_eq!(plain.program(), api.compile(&doc).unwrap().program());
+
+    let doc = document("x := signal\nx\n");
+    let body = mech_core::SchemaBody::Bool;
+    let from_body = api
+        .with_catalog(catalog.clone())
+        .inputs([("signal".into(), body.clone())])
+        .compile(&doc)
+        .unwrap();
+    let from_draft = api
+        .with_catalog(catalog)
+        .inputs([("signal".into(), mech_core::SchemaDraft::from(body))])
+        .compile(&doc)
+        .unwrap();
+    assert_eq!(from_body.program(), from_draft.program());
+    assert_eq!(from_body.source_map(), from_draft.source_map());
+    assert_eq!(from_body.program().inputs.len(), 1);
+}

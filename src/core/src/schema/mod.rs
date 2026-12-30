@@ -59,6 +59,16 @@ impl From<DimensionExpr> for CardinalitySpec {
     }
 }
 
+/// A body supplied on its own has no declared dimension parameters.
+impl From<SchemaBody> for SchemaDraft {
+    fn from(body: SchemaBody) -> Self {
+        Self {
+            body,
+            dimension_parameters: Box::new([]),
+        }
+    }
+}
+
 impl SchemaDraft {
     pub fn finalize(self) -> Result<Schema, SemanticModelError> {
         validation::finalize_schema(self.body, &self.dimension_parameters)

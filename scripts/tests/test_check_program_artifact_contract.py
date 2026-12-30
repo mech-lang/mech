@@ -26,8 +26,12 @@ class ProgramArtifactContractTests(unittest.TestCase):
         frontend = (engine / "frontend.rs").read_text()
         lowering = (engine / "document_lowering.rs").read_text()
         for before, after in (
-            ("self.compile_root(document,", "self.compile_other(document,"),
-            ("fn compile_root(", '#[cfg(feature = "source")] fn compile_root('),
+            ("self.compile(document)", "self.compile_other(document)"),
+            ("pub fn compile(", '#[cfg(feature = "source")] pub fn compile('),
+            (".inputs(input_schemas)", ".inputs(Default::default())"),
+            (".modules(resolved_source_modules)", ".modules(&empty)"),
+            ("self.frontend.interactive_bindings = true", "self.frontend.interactive_bindings = false"),
+            (".retain_at(boundary)", ".retain_at(other)"),
             ("ProjectionResources::Resolved(&inputs.writes)", "ProjectionResources::Runtime"),
             ("inputs.modules,", "None,"),
             ("live.bind_resource_input(", "live.discard("),
