@@ -2954,6 +2954,36 @@ fn patterned_activation_dispatches_first_successful_guard_and_samples_captures()
     let compiled = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap_or_else(|error| panic!("patterned activation did not compile: {error:?}"));
+    check_patterned_state_update(compiled);
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    {
+        use mech_engine::draft16::Optimizations;
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = std::sync::Arc::new(catalog.build().unwrap());
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend
+                .compile_document_projection_with_grants(
+                    "app",
+                    &document(source),
+                    catalog.clone(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap();
+            check_patterned_state_update(graph);
+        }
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_patterned_state_update(compiled: mech_engine::CanonicalSourceProgram) {
     let artifact = compiled.compile_artifact().unwrap();
     let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();

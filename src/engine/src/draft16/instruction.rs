@@ -1150,6 +1150,39 @@ impl Module {
                     .collect(),
                 value: self.resolve_operand(&value)?,
             },
+            S::MatchUpdate { subject, updates } => {
+                // All arms commit to the same state. Check the selected
+                // right-hand side as an ordinary lazy match, then perform
+                // one assignment through the activation's existing writer.
+                let mut destination = None;
+                let mut arms = Vec::with_capacity(updates.len());
+                for (target, operator, arm) in updates {
+                    let place = self.resolve_operand(&target)?;
+                    if !matches!(&place, Expr::Name(name) if !name.starts_with('@')) {
+                        return Err(format!(
+                            "line {line}: expected a state binding in an activation arm"
+                        ));
+                    }
+                    let update = (place, operator);
+                    if destination.get_or_insert_with(|| update.clone()) != &update {
+                        return Err(format!(
+                            "line {line}: activation arms require a common state update"
+                        ));
+                    }
+                    arms.push(self.lower_arm(&arm)?);
+                }
+                let (target, operator) = destination.ok_or("missing activation arm")?;
+                Form::Update {
+                    target,
+                    operator,
+                    value: Expr::Match(
+                        Box::new(self.resolve_operand(&subject)?),
+                        arms,
+                        Site::at(&stmt.node),
+                    ),
+                    checked: Site::at(&stmt.node),
+                }
+            }
             S::Update {
                 target,
                 operator,

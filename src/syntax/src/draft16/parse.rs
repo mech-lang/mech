@@ -158,15 +158,45 @@ pub fn statement(n: &Node) -> Result<Statement> {
         (K::ActivationScope, _) => {
             let handler =
                 d::ActivationScopeSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
-            if !handler.arms().is_empty() {
-                return Err(unsupported(n));
-            }
             let trigger = handler.trigger().ok_or_else(|| unsupported(n))?;
             let event = text(trigger.syntax())?;
             identifier(&event)?;
             let mut statements = Vec::new();
+            let alternatives = handler.arms();
             if let Some(body) = handler.body() {
                 collect(body.syntax(), &mut statements)?;
+            } else if !alternatives.is_empty() {
+                let mut updates = Vec::with_capacity(alternatives.len());
+                for alternative in alternatives {
+                    let mut choice = arm(alternative.syntax())?;
+                    let body = alternative
+                        .body()
+                        .ok_or_else(|| unsupported(alternative.syntax()))?;
+                    let mut items = Vec::new();
+                    collect(body.syntax(), &mut items)?;
+                    let mut items = items.into_iter();
+                    let (
+                        Some(Form::Update {
+                            target,
+                            operator,
+                            value,
+                        }),
+                        None,
+                    ) = (items.next().map(|s| s.form), items.next())
+                    else {
+                        return Err(unsupported(alternative.syntax()));
+                    };
+                    choice.value = value;
+                    updates.push((target, operator, choice));
+                }
+                statements.push(Statement {
+                    line: line(n),
+                    node: n.clone(),
+                    form: Form::MatchUpdate {
+                        subject: trigger.syntax().clone(),
+                        updates,
+                    },
+                });
             }
             if statements
                 .iter()

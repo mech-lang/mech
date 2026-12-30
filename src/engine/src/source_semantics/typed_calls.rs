@@ -1440,7 +1440,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         || published.contains(name)
                         || (mutable && module.planning_reads.is_some())
                         || (!module.handlers.is_empty()
-                            && (mutable || module.global_observations.is_empty())))
+                            && (mutable
+                                || (module.global_observations.is_empty()
+                                    && module.host_inputs.is_empty()))))
                 {
                     edges.bindings.push((name.as_str(), edge, key));
                 }
