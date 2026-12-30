@@ -1257,7 +1257,14 @@ impl<'g> Scalars<'g> {
                 site.source.as_ref().unwrap_or(self.syntax),
             );
         }
-        self.value(module, index, kind, Destination::Operand)
+        let selector = self.value(module, index, kind, Destination::Operand)?;
+        if matches!(kind, Kind::Matrix(cell, _) if matches!(cell.as_ref(), Kind::Tuple(_))) {
+            // Convert once against this view, before either the gather or
+            // the ordered compound store consumes the ordinal sequence.
+            let base = source(self.builder);
+            return self.builder.coordinate_indices(base, selector, self.syntax);
+        }
+        Ok(selector)
     }
 
     fn axis_selectors(

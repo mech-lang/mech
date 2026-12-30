@@ -1175,7 +1175,7 @@ impl Verify<'_> {
                             matches!(base, Kind::Matrix(source, shape) if source == element &&
                             !element.affine() && match cell.as_ref() {
                                 Kind::Bool => matches!(result.as_slice(), [Size::Fixed(_) | Size::Any, Size::Fixed(1)]),
-                                kind if instruction::CheckedSelection::ordinal_kind(kind) =>
+                                kind if instruction::CheckedSelection::gather_cell(shape, kind, axes) =>
                                     instruction::CheckedSelection::gather_axes(shape, axes, i.linear_selector(write)) == *result,
                                 _ => false,
                             })
@@ -4091,6 +4091,61 @@ out := measure(@feed)"#,
         ] {
             let source = format!("~xs := [1 2;3 4]\n{invalid}");
             assert!(Module::compile("bad", &source, &[]).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn coordinates_use_their_own_axis_and_preserve_the_selector_grid() {
+        let matrix = "xs := [1u64 2u64 3u64; 4u64 5u64 6u64]";
+        let source = format!("{matrix}\nids := [(1,-1) (-1,-2); (-2,1) (1,-1)]\nout := xs[ids]");
+        let mut module = Module::compile("grid", &source, &[]).unwrap();
+        let result = module.checked().get("out").unwrap();
+        assert!(matches!(result.kind(), Kind::Matrix(_, axes)
+            if axes.as_slice() == [Size::Fixed(2), Size::Fixed(2)]));
+        let cells = result
+            .items()
+            .unwrap()
+            .iter()
+            .map(|cell| cell.number().unwrap().as_u64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(cells, [3, 1, 5, 3]);
+        let mut program = Program::default();
+        program.link(module.clone()).unwrap();
+        program.verify_checked(|_, msg| msg).unwrap();
+
+        let Form::Define {
+            value: Expr::Index(_, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let mut plan = site.get().unwrap().clone();
+        let Some(Kind::Matrix(cell, _)) = &mut plan.indices else {
+            panic!()
+        };
+        let Kind::Tuple(fields) = cell.as_mut() else {
+            panic!()
+        };
+        fields[1] = Kind::Bool;
+        *site = Site::at(&site.source.clone().unwrap());
+        site.set(plan).unwrap();
+        let mut corrupt = Program::default();
+        corrupt.link(module).unwrap();
+        let error = corrupt.verify_checked(|_, msg| msg).err().unwrap();
+        assert!(error.contains("matrix selection"), "{error}");
+
+        for ids in [
+            "[(3,1)]",
+            "[(1,-4)]",
+            "[(0,1)]",
+            "[(true,1)]",
+            "[(1,1m)]",
+            "[(1,2,3)]",
+            "[(1,2)],:",
+        ] {
+            let source = format!("{matrix}\nout := xs[{ids}]");
+            assert!(Module::compile("grid", &source, &[]).is_err(), "{ids}");
         }
     }
 

@@ -652,10 +652,11 @@ impl Frame<'_> {
                 self.flow.may_fail = true;
                 return Ok((None, kind));
             }
-            let data = crate::numeric_storage::data(&number).ok_or("unsupported selector")?;
-            let position = mech_core::canonical_positional_ordinal_draft(&data)
-                .map_err(|_| "selector outside 1..=u32::MAX")?;
-            return Ok((self.ordinal_offset(position as i64, extent, None)?, kind));
+            let position = mech_core::selector::signed_float_ordinal(
+                number.as_f64().ok_or("unsupported selector")?,
+            )
+            .map_err(|_| "selector outside 1..=u32::MAX in magnitude")?;
+            return Ok((self.ordinal_offset(position, extent, None)?, kind));
         }
         self.ordinal(input, extent, None)
     }
@@ -1157,6 +1158,27 @@ impl Frame<'_> {
         self.expr(index, hint.as_ref(), Destination::Operand)
     }
 
+    fn coordinate_offset(&mut self, pair: &Value, source: &Kind) -> Result<Option<usize>> {
+        let Kind::Matrix(element, axes) = self.repr(source)? else {
+            return Err("expected a coordinate matrix".into());
+        };
+        let Some([row, column]) = pair.items() else {
+            self.flow.may_fail = true;
+            return Ok(None);
+        };
+        let extent = |axis: usize| Kind::Matrix(element.clone(), vec![axes[axis].clone()]);
+        let (row, _) = self.axis_ordinal(row, &extent(0))?;
+        let (column, _) = self.axis_ordinal(column, &extent(1))?;
+        let (Some(row), Some(column), Size::Fixed(rows)) = (row, column, &axes[0]) else {
+            self.flow.may_fail = true;
+            return Ok(None);
+        };
+        let rows = usize::try_from(*rows).map_err(|_| "selector extent overflow")?;
+        let ordinal = mech_core::selector::coordinate_ordinal(row, column, rows)
+            .map_err(|_| "coordinate exceeds the portable index domain")?;
+        Ok(Some((ordinal - 1) as usize))
+    }
+
     fn selector_offsets(
         &mut self,
         i: &Value,
@@ -1166,7 +1188,11 @@ impl Frame<'_> {
         Ok(if let Some(items) = i.items() {
             let mut known = Some(Vec::with_capacity(items.len()));
             for item in items {
-                let (offset, _) = self.ordinal(item, kind, len)?;
+                let offset = if matches!(item.kind, Kind::Tuple(_)) {
+                    self.coordinate_offset(item, kind)?
+                } else {
+                    self.ordinal(item, kind, len)?.0
+                };
                 if let (Some(offset), Some(indices)) = (offset, &mut known) {
                     indices.push(offset);
                 } else {
@@ -1278,7 +1304,7 @@ impl Frame<'_> {
             }
             return Ok(Selection::Scalar(None, input));
         }
-        if let Kind::Matrix(element, _) = &i.kind {
+        if let Kind::Matrix(element, axes) = &i.kind {
             let source = self.repr(kind)?;
             if **element == Kind::Bool && matches!(&source,Kind::Matrix(elem,_) if !elem.affine()) {
                 let offsets = self.mask_offsets(index, &i, source)?;
@@ -1288,11 +1314,11 @@ impl Frame<'_> {
                     offsets,
                 });
             }
-            if !matches!(source,Kind::Matrix(elem,_) if !elem.affine())
-                || !instruction::CheckedSelection::ordinal_kind(element)
+            if !matches!(source, Kind::Matrix(elem, shape) if !elem.affine()
+                && instruction::CheckedSelection::gather_cell(shape, element, axes))
             {
                 return Err(
-                    "gather requires integer selectors and copyable matrix elements".into(),
+                    "gather requires integer selectors or coordinate pairs and copyable matrix elements".into(),
                 );
             }
             let offsets = self.selector_offsets(&i, kind, len)?;

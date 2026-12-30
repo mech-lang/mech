@@ -774,6 +774,15 @@ impl CheckedSelection {
         }
     }
 
+    /// Only a single matrix selector can carry row/column pairs. Each
+    /// coordinate is positional in its own axis, never a flat ordinal.
+    pub(super) fn gather_cell(source: &[Size], cell: &Kind, selector: &[Size]) -> bool {
+        Self::ordinal_kind(cell)
+            || matches!(cell, Kind::Tuple(fields) if source.len() == 2
+                && selector.len() == 2 && fields.len() == 2
+                && fields.iter().all(Self::positional))
+    }
+
     /// An ordinal list and linear selection of a column by a vector use
     /// access/range. Other selector matrices retain their own two axes.
     pub(super) fn gather_axes(source: &[Size], selector: &[Size], range: bool) -> Vec<Size> {

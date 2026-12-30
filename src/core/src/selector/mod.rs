@@ -90,6 +90,30 @@ fn signed_ordinal(value: i128) -> Result<u128, CanonicalSelectorError> {
     Ok(value as u128)
 }
 
+/// Convert the represented coordinate before resolving it against a live axis.
+pub fn signed_float_ordinal(value: f64) -> Result<i64, CanonicalSelectorError> {
+    if value < 0.0 {
+        float_ordinal(-value).map(|n| -(n as i64))
+    } else {
+        float_ordinal(value).map(|n| n as i64)
+    }
+}
+
+/// Flatten two validated zero-based positions in column-major order. The
+/// resulting one-based selector must itself fit the portable index domain.
+pub fn coordinate_ordinal(
+    row: usize,
+    column: usize,
+    rows: usize,
+) -> Result<u64, CanonicalSelectorError> {
+    let index = column
+        .checked_mul(rows)
+        .and_then(|start| start.checked_add(row))
+        .filter(|_| row < rows)
+        .ok_or(CanonicalSelectorError::OutOfRange)?;
+    checked_ordinal(index as u128 + 1)
+}
+
 /// Retains the sign of a positional selector until the selected extent is known.
 pub fn signed_positional_ordinal(value: &ValueData) -> Result<i64, CanonicalSelectorError> {
     let magnitude = match value {
@@ -98,12 +122,8 @@ pub fn signed_positional_ordinal(value: &ValueData) -> Result<i64, CanonicalSele
         ValueData::I32(n) if *n < 0 => u128::from(n.unsigned_abs()),
         ValueData::I64(n) if *n < 0 => u128::from(n.unsigned_abs()),
         ValueData::I128(n) if *n < 0 => n.unsigned_abs(),
-        ValueData::F32(n) if n.to_f32() < 0.0 => {
-            return float_ordinal(-f64::from(n.to_f32())).map(|v| -(v as i64));
-        }
-        ValueData::F64(n) if n.to_f64() < 0.0 => {
-            return float_ordinal(-n.to_f64()).map(|v| -(v as i64));
-        }
+        ValueData::F32(n) => return signed_float_ordinal(f64::from(n.to_f32())),
+        ValueData::F64(n) => return signed_float_ordinal(n.to_f64()),
         _ => return canonical_positional_ordinal(value).map(|v| v as i64),
     };
     checked_ordinal(magnitude).map(|v| -(v as i64))
@@ -335,6 +355,19 @@ fn visit_sequence<E>(
 mod tests {
     use super::*;
     use crate::snapshot::{F32Bits, F64Bits};
+
+    #[test]
+    fn coordinate_ordinal_checks_the_flattened_portable_limit() {
+        let last = PORTABLE_SELECTOR_INDEX_MAX as usize;
+        assert_eq!(coordinate_ordinal(1, 2, 2), Ok(6));
+        assert_eq!(coordinate_ordinal(0, last - 1, 1), Ok(last as u64));
+        for (row, column, rows) in [(0, last, 1), (2, 0, 2), (0, usize::MAX, 2)] {
+            assert_eq!(
+                coordinate_ordinal(row, column, rows),
+                Err(CanonicalSelectorError::OutOfRange)
+            );
+        }
+    }
 
     #[test]
     fn relative_positions_use_the_current_extent_and_preserve_gather_order() {

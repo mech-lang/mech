@@ -9189,20 +9189,31 @@ impl SemanticBuilder {
         let Some(pairs) = self.coordinate_pair_selector(&selectors)? else {
             return Ok(selectors);
         };
+        Ok(vec![Some(self.coordinate_indices(source, pairs, syntax)?)])
+    }
+
+    fn coordinate_indices(
+        &mut self,
+        source: PendingValue,
+        pairs: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let mut schema = self.schema_draft_of(pairs)?.into_owned();
         let SchemaBody::Matrix { element, .. } = &mut schema.body else {
-            unreachable!("coordinate selectors are matrices")
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "expected a matrix of coordinates".to_owned(),
+            ));
         };
         **element = SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64);
-        let indices = self.emit_with_schema_draft(
+        Ok(self.emit_with_schema_draft(
             "access/coordinate-indices",
             vec![source, pairs],
             schema,
             syntax,
             "coordinate-selector",
             None,
-        );
-        Ok(vec![Some(indices)])
+        ))
     }
 
     fn prepare_selection(
