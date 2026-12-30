@@ -1308,7 +1308,23 @@ fn local_operations_have_capability_witnesses_and_report_the_enclosing_owner() {
         ResidentActivationOptions::default(),
     )
     .unwrap();
-    assert_eq!(witness.concrete_cases.len(), 3);
+    // The logical guard and both additions need witnesses. Each live
+    // floating-point result also carries a finite check owned by the match.
+    let checks = witness
+        .concrete_cases
+        .iter()
+        .filter(|case| case.operation.canonical_name() == "core/require-finite")
+        .count();
+    assert_eq!(checks, 2);
+    assert_eq!(witness.concrete_cases.len() - checks, 3);
+    assert_eq!(
+        witness
+            .concrete_cases
+            .iter()
+            .filter(|case| case.operation.canonical_name() == "logic/not")
+            .count(),
+        1
+    );
     assert!(
         witness
             .concrete_cases
@@ -1558,7 +1574,8 @@ fn long_blocks_keep_local_slots_outside_the_artifact_schedule() {
         &ActivationFacts::default(),
     )
     .unwrap();
-    assert_eq!(instance.plan.steps.len(), 81);
+    // One enclosing match, one add and one finite check per local result.
+    assert_eq!(instance.plan.steps.len(), 1 + 2 * 80);
     let slots = instance
         .plan
         .inputs
@@ -2128,8 +2145,12 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         let mut sections = sections.clone();
         let mut graph: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
         let outer = &mut graph["nodes"][0]["body"]["Match"]["arms"][0]["body"];
-        let nested = &mut outer["operations"][1]["body"]["Match"];
+        // The inner match consumes the checked sum. Both blocks contain
+        // an addition followed by a distinct finite check.
+        assert_eq!(outer["operations"].as_array().unwrap().len(), 3);
+        let nested = &mut outer["operations"][2]["body"]["Match"];
         let body = &mut nested["arms"][0]["body"];
+        assert_eq!(body["operations"].as_array().unwrap().len(), 2);
         match mutation {
             0 => body["id"] = serde_json::json!(0),
             1 => body["yield_value"] = serde_json::json!({"Local":{"block":0,"node":0}}),
@@ -2149,7 +2170,7 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         );
     }
     let exact = ArtifactDecodeLimits {
-        max_control_operations: 3,
+        max_control_operations: 5,
         max_control_blocks: 2,
         ..ArtifactDecodeLimits::default()
     };
@@ -2158,7 +2179,7 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         decode_program_artifact_sections_with_limits(
             &sections,
             ArtifactDecodeLimits {
-                max_control_operations: 2,
+                max_control_operations: 4,
                 ..exact
             }
         )
