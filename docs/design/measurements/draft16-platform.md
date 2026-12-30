@@ -6619,6 +6619,213 @@ and [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/5263
 also failed. The last two hit a path limit and a two-minute
 timeout respectively. Those results are for the preceding revision.
 
+### Write schemas and free inputs in ordered roots
+
+The [#1034](https://github.com/mech-lang/mech/issues/1034) work here
+starts at `3da096e1c6`. Two of the four differences in the linked
+source experiment also reproduced on the normal path with the
+same private declaration `tag<m> := 1` in the first requested file.
+The compilation of the valid scene retry stopped at the context
+declaration. The second program rejected an unqualified free
+input at its addition. Neither reached graph activation.
+
+#### Checking concrete writes
+
+At `083241ec76`, `Access::for_path` took over clause selection
+from `context_inputs::operation`, `Module::bind_view` and
+`Frame::access`. It picks the most specific clause of the
+requested protocol. This removed the first-match loops, including
+the alias loop that synthesized a clause before testing it.
+A wildcard cannot erase a narrower unit requirement by being
+listed first. A read cannot become a take. `Access::covers`
+still compares exact payloads in signatures and grants.
+
+For a host-checked write with no declared payload, `bind_view`
+keeps the view open until the concrete send or assignment.
+`Frame::statement` checks the value once, applies an explicit
+destination if present and records the resulting kind in the
+action. It rejects a transfer of an affine value. `Frame::access`
+no longer adds an action before the payload check. A read or
+take still needs a resolved reply. The runtime still has to
+validate the provider contract before accepting the graph.
+
+A mutation showed that changing a recorded payload could pass
+`Program::verify_checked`. The emitter's private match in
+`effect_site` is now `ProviderAccess::matches_port`. Both that
+site and `Verify::block` use the provider, path, operation,
+intent and kind. A missing kind or a change to bool fails at
+the affected statement, including a tick writing the same path
+as the top-level code. Each region needs its own evidence.
+`finish_effects` also returns an error on a dormant write with
+no payload.
+
+The wider engine suite caught a regression. The standalone
+module API accepted `other://cli/stderr` with an untyped write
+despite having no host to check it. At `4a882230c3`,
+`CanonicalSourceFrontend::check_module` checks completeness of
+the returned views, including silent ones. The terminal alias
+test passes. Explicit standalone payloads and the built-in CLI
+schemas still work.
+
+The invalid second root now has to report a missing selector.
+Compiling the corrected root sends the two-row matrix through the
+normal provider checks. The rejected attempt and the successful
+retry perform zero reads, preparations or deliveries. The retry's
+bytecode is identical to a fresh compiler's bytecode. In another
+control, an unannotated panel view preserves its named sample
+across assignment and send through both direct and narrowed aliases.
+
+#### Ordered input slots
+
+At `0bd7e5a9a7`, the list of binary operations in
+`SemanticBuilder::resolve_declared_call_context` moved to
+`infers_peer_input`. The ordinary call site and
+`infers_peer_operand` share that predicate. The latter uses
+`CheckedOperation` and `operator_name` for arithmetic and
+comparison expressions in a requested root. `check_source_modules`
+now uses `ModuleScope::Independent` for the hidden dependencies
+that previously received `Ordered(None)`. A dependency cannot
+borrow an earlier root or claim a host input through this path.
+`Program::ordered_dependencies` checks its eligibility before
+emission.
+
+`Frame::free_operand` excludes declarations, even later ones,
+existing bindings, captures, qualified names and provider paths.
+For an eligible bare name, the check evaluates its peer once.
+`bind_peer_input` uses the concrete representation, including a
+numeric suffix, without treating a literal's singleton range as
+the domain of future samples. The inferred slot is read-only.
+Two unknown peers, a quantity that would require inferring a
+unit and a free function capture are rejected. `Verify::module`
+rejects changed and duplicated slots. The existing
+`emit_body` and `input_for_name` consume the module's host
+inputs.
+
+The ordered-root tests use a dependency with a private
+`secret := 200`. The earlier root still publishes 41 and
+`seed + 1` produces 42. Supplying 20 and then 3 yields 21 and 4
+for both `secret + 1` and `1 + secret`, just as for `outside`.
+The same assertions run on the decoded artifact. A qualified
+reference to the hidden value fails during compilation.
+
+A sorted map reversed the input slots for `zeta` and `alpha`.
+Preserving insertion order fixed separate statements but left
+a second problem. At `0bd7e5a9a7`, the isolated experiment below
+still allocated `alpha` first for `zeta + (alpha + 1)` and
+`zeta + (1 + alpha)`. The inner expression established its type
+first. At `2f91d7f833`, `free_operand` records each occurrence
+before visiting its peer. `bind_peer_input` no longer allocates
+slots. After checking, `Module::check` takes the first occurrence
+of each name and reads its verified storage kind. Both examples
+now allocate `zeta` then `alpha` with and without the private
+quantity, as does `zeta + (alpha + (zeta + 1))`. Reusing the name
+adds no third slot. The direct and decoded plans agree.
+
+#### Isolated compiler comparison
+
+In a separate copy of `0bd7e5a9a7`, change the compiler-enabled
+condition in `compile_canonical_graph_document` to
+`let checked = linked;` and run the runtime command below. The
+normal and experimental runs selected identical test names.
+The experimental run passed 1,706 with two failures and one
+ignored manual profiler. The scene retry and the free input
+now pass, leaving two of the original 16 differences at
+`4f0a9e847a` and two of four at `38baf70043`. At `2f91d7f833`
+the focused rerun of both corrected cases includes the nested
+slot checks. The forcing change is confined to the separate copy.
+
+Both remaining programs pass on the normal path. In the
+experiment the first stops at the lazy match in
+`edge-index.mec` line 55. The first element must never evaluate
+the predecessor at index zero. The second stops at the filtered
+set comprehension in `graph/search/a-star.mec` line 65.
+Tuple patterns, interleaved steps and set generators need
+coverage beyond those first failing nodes. The ordered peer rule
+also leaves the general call and collection inference paths
+separate.
+
+A separate two-file probe on the unmodified compiler at
+`2f91d7f833` reproduces these differences without forcing a route.
+Use `seed := 41` in the first root, then repeat with
+`tag<m> := 1` before it. Use the body of `group-start` from
+`edge-index.mec` in the second root and call it with
+`[3u64; 3u64]`, `1u64` and `3u64`. The untagged pair compiles.
+The tagged pair rejects the match and, in isolation, the Boolean
+disjunction. For `open := {1u64,2u64}`, selecting
+`[item | item <- open]` or `{item | item <- open, item == 1u64}`
+also compiles without the tag. With the tag the former requires
+a matrix source and the latter rejects the set syntax. All four
+differences occur before activation.
+
+The retirement audit still exits 1. At `7e6bf7f6fa` seven files
+had 4,754 lines. Three remain with 4,771 lines. The seven hits
+are the environment predicate, two routing callers, the checked
+call wrapper and its handoff, the checked graph entry and one
+compatibility test. Separate scalar, aggregate and call emission
+and both routing decisions remain under C-0603.
+
+#### Counts and verification at 2f91d7f833
+
+The counts use `git diff --numstat BASE HEAD -- src scripts`.
+Test paths and inline test hunks in `verify.rs` and
+`comprehension.rs` count as tests.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `3da096e1c6` | `083241ec76` | +102/−78 | +108/−12 |
+| `083241ec76` | `4a882230c3` | +15/−3 | +18/−12 |
+| `4a882230c3` | `0bd7e5a9a7` | +135/−41 | +105/−5 |
+| `0bd7e5a9a7` | `2f91d7f833` | +27/−17 | +20/−10 |
+| `3da096e1c6` | `2f91d7f833` | +262/−122 | +231/−19 |
+
+Core passed 495 tests at `083241ec76`, the last core change.
+At `2f91d7f833`, engine passed 1,353, runtime passed 1,708
+and CLI passed 216. One manual profiler was ignored. The 390
+graph checks took 115.78 seconds. Both architecture checks,
+78 contract tests and seven feature profiles passed. The ledger
+audit verified references for 577 completed-group rows from 88
+revisions. The seven new partial rows cite eight distinct tests.
+Each name was also checked at its cited revision and in the
+passing logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-core --features full --lib
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+The [preceding run at 3da096e1c6](https://github.com/mech-lang/mech/actions/runs/52642690193)
+recorded 63 passes, ten failures and two ignored tests in the
+[same-binary job](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908512270)
+([#1055](https://github.com/mech-lang/mech/issues/1055)). The
+[public native CLI check](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908512565)
+expected three tests and selected exactly the 101 names from
+the parent rehearsal at `63d62d9512`. The
+[static checks](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908511603)
+stopped at formatting and the
+[native codegen check](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908380326)
+reported fixture and process changes. The
+[Windows checkout](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908511551)
+hit a path limit. A
+[hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908512171)
+exceeded two minutes. These results predate this set of changes.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
