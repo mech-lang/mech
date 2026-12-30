@@ -479,6 +479,9 @@ struct Binding {
     // Filtering bare integer lanes preserves their eligibility as ordinals.
     // Its ordinary value still has the default matrix representation.
     integer_grid: bool,
+    // A rounding operation can prove that an immutable scalar is whole.
+    // Keep its floating representation until an actual ordinal use.
+    rounded_position: bool,
     moved: Option<Box<OwnerMove>>,
     line: usize,
 }

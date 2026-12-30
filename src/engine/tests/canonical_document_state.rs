@@ -1712,11 +1712,14 @@ fn mixed_dynamic_table_cells_survive_live_row_assembly_and_decode() {
 }
 
 #[test]
-fn flat_matrix_reads_use_the_same_positional_contract_as_axis_reads() {
-    let source = "a := [10; 20; 30]\n~i := 1.75\ni += 1.0\nx := a[i]\ny := a[i,1]\nx + y\n";
-    turns(source, &[40.0, 60.0]);
-    turns("a := [10; 20; 30]\na[-1.5]\n", &[30.0, 30.0]);
+fn flat_matrix_reads_keep_whole_positions_from_checked_rounding() {
+    let source = "a := [10; 20; 30]\n~i := 0.75\ni += 1.0\np := (math/floor(i) % 3.0) + 1.0\nx := a[p]\ny := a[p,1]\nx + y\n";
+    turns(source, &[40.0, 60.0, 20.0]);
+    turns("a := [10; 20; 30]\na[math/floor(-1.5)]\n", &[20.0, 20.0]);
     for rejected in [
+        "a := [10; 20]\n~i := 1.5\na[i]\n",
+        "a := [10; 20]\nfloor(n<f64>) => <f64> := n.\na[floor(1.5)]\n",
+        "a := [10; 20]\na[math/floor(1.5) + 0.5]\n",
         "a := [10; 20]\ni<m_f64> := 1\na[i]\n",
         "a := (10, 20)\ni := 1.0\na[i]\n",
         "a := [10; 20]\na[[1f64 2f64]]\n",

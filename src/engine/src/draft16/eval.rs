@@ -159,6 +159,7 @@ impl<'a> Frame<'a> {
                 borrowed,
                 constant: false,
                 integer_grid: false,
+                rounded_position: false,
                 moved: None,
                 line: self.line,
             },
@@ -754,6 +755,11 @@ impl<'a> Frame<'a> {
                 let v = self.snapshot_value(v, *mutable);
                 let integer_grid =
                     !external && !*mutable && dest.is_none() && self.integer_grid(value);
+                let rounded_position = !external
+                    && !*mutable
+                    && dest.is_none()
+                    && matches!(&v.kind, Kind::Numeric(k) if k.unit.is_scalar())
+                    && self.rounded_position(value);
                 if let Some(scope) = scope {
                     scope.enter(&mut self.locals, name)?;
                 }
@@ -771,6 +777,7 @@ impl<'a> Frame<'a> {
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
                 binding.integer_grid = integer_grid;
+                binding.rounded_position = rounded_position;
                 if *mutable
                     && matches!(dest, Some(Kind::Matrix(_, axes))
                     if axes.is_empty() || axes.contains(&Size::Any))
