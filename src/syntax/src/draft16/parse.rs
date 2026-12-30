@@ -158,9 +158,7 @@ pub fn statement(n: &Node) -> Result<Statement> {
         (K::ActivationScope, _) => {
             let handler =
                 d::ActivationScopeSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
-            let trigger = handler.trigger().ok_or_else(|| unsupported(n))?;
-            let event = text(trigger.syntax())?;
-            identifier(&event)?;
+            let trigger = handler.trigger().map_err(|node| unsupported(&node))?;
             let mut statements = Vec::new();
             let alternatives = handler.arms();
             if let Some(body) = handler.body() {
@@ -192,10 +190,7 @@ pub fn statement(n: &Node) -> Result<Statement> {
                 statements.push(Statement {
                     line: line(n),
                     node: n.clone(),
-                    form: Form::MatchUpdate {
-                        subject: trigger.syntax().clone(),
-                        updates,
-                    },
+                    form: Form::MatchUpdate { updates },
                 });
             }
             if statements
@@ -204,7 +199,10 @@ pub fn statement(n: &Node) -> Result<Statement> {
             {
                 return Err("a turn handler cannot contain a declaration".into());
             }
-            Form::Handler { event, statements }
+            Form::Handler {
+                trigger,
+                statements,
+            }
         }
         (K::InvariantDefine, [name, rhs]) => Form::Assert(text(name)?, rhs.clone()),
         (K::TupleDestructure, _) => {

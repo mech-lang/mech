@@ -11,6 +11,8 @@ mod closed_set_conversion_tests;
 mod collection_reductions;
 mod comprehension;
 mod execution;
+mod trigger;
+pub use trigger::ActivatedTrigger;
 mod intent_bounds;
 #[cfg(feature = "pure_text")]
 mod observed_text;
@@ -375,6 +377,7 @@ pub enum ActivatedTurnStep {
     Assert(ActivatedAssertion),
     Iteration(std::sync::Arc<ActivatedIterationNode>),
     Match(ActivatedMatchNode),
+    Trigger(std::sync::Arc<ActivatedTrigger>),
     Recur(ActivatedRecursiveCall),
     Suspend(ActivatedSuspension),
     Publish(ActivatedPublication),
@@ -420,6 +423,7 @@ impl ActivatedTurnStep {
             Self::Assert(node) => node.artifact_node,
             Self::Kernel(node) => node.artifact_node,
             Self::Match(node) => node.artifact_node,
+            Self::Trigger(node) => node.node,
             Self::Iteration(node) => node.artifact_node,
             Self::Recur(node) => node.artifact_node,
             Self::Suspend(node) => node.artifact_node,
@@ -538,7 +542,8 @@ fn read_location_depends_on_match(
             ActivatedTurnStep::Recur(node) => Some(node.write),
             ActivatedTurnStep::Comprehension(node) => Some(node.write),
             ActivatedTurnStep::Iteration(node) => Some(node.write),
-            ActivatedTurnStep::External(_)
+            ActivatedTurnStep::Trigger(_)
+            | ActivatedTurnStep::External(_)
             | ActivatedTurnStep::Suspend(_)
             | ActivatedTurnStep::Publish(_) => None,
         };
@@ -624,6 +629,7 @@ pub struct ActivatedPlan {
     /// A driven observation can remain absent when every activation using
     /// it is dormant. Each of those activations must include it as a root.
     trigger_scoped_inputs: Box<[CellSlotId]>,
+    reductions: trigger::Reductions,
     live_sample_inputs: Box<[(CellSlotId, bool)]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
@@ -715,8 +721,13 @@ impl ActivatedPlan {
     ) -> bool {
         self.trigger_scoped_inputs.contains(&slot)
             && !self
-                .activation_input_groups()
-                .any(|group| group.contains(&slot) && group.iter().copied().any(&active))
+                .activation_turn_inputs
+                .iter()
+                .any(|(node, group, _, _)| {
+                    !self.reductions.handlers.contains_key(&node.get())
+                        && group.contains(&slot)
+                        && group.iter().copied().any(&active)
+                })
     }
 
     /// Existing activation roots for checking live obligations against the
@@ -1508,6 +1519,7 @@ impl StateArena {
 pub struct TurnWorkspace {
     // Only protected observation slots participate. Never capture this
     // attempt's claims in a continuation or a published value.
+    trigger_attempt: trigger::Attempt,
     attempt_samples: Vec<(CellSlotId, bool)>,
     sample_checks: usize,
     pub(crate) input: TypedResidentArena,
@@ -1565,6 +1577,7 @@ impl TurnWorkspace {
                 ResidentStorageClass::Scratch,
                 memory,
             )?,
+            trigger_attempt: trigger::Attempt::new(&plan.reductions),
             attempt_samples: Vec::with_capacity(
                 plan.live_sample_inputs
                     .iter()
@@ -1704,6 +1717,7 @@ pub struct ReactiveInstance {
     next_epoch: Option<InstanceEpoch>,
     candidate_active: bool,
     candidate_epoch: Option<InstanceEpoch>,
+    pending_arrivals: Vec<Option<mech_core::ValueDataDraft>>,
     continuations: Vec<Option<ResidentContinuation>>,
     // Stamp only published frames. Aborts leave the old frame and token intact.
     ready_continuations: VecDeque<(ActivatedNodeIndex, InstanceEpoch)>,
@@ -3091,6 +3105,7 @@ fn realize_resident_plan(
     let continuation_words = plan.steps.len().div_ceil(64);
     let mut instance = ReactiveInstance {
         id,
+        pending_arrivals: vec![None; plan.reductions.retained],
         plan,
         activation,
         state,
@@ -3557,7 +3572,10 @@ fn classify_nodes(
             // Activation scopes are turn owners even when their trigger and
             // captures are closed. Loading may allocate their lexical control
             // but must never execute the scope body.
-            if matches!(&node.body, crate::ExecutableNodeBody::Activation(_)) {
+            if matches!(
+                &node.body,
+                crate::ExecutableNodeBody::Activation(_) | crate::ExecutableNodeBody::Trigger(_)
+            ) {
                 continue;
             }
             if matches!(
@@ -13807,6 +13825,13 @@ fn build_plan(
         mut topology,
     } = schedule;
     let mut effect_ordinal = 0_u32;
+    let mut reductions = trigger::Reductions::default();
+    let input_slots = layout
+        .slots
+        .iter()
+        .filter(|slot| slot.storage == ResidentStorageClass::Input)
+        .map(|slot| slot.artifact_id)
+        .collect::<BTreeSet<_>>();
     let activation_control = |node: &&crate::NodeDeclaration| {
         classes[node.node.get() as usize] == NodeClass::Activation && node.as_operation().is_none()
     };
@@ -13832,6 +13857,12 @@ fn build_plan(
                     body: ActivatedOnceBody::Control(index),
                 });
             }
+        }
+        if let crate::ExecutableNodeBody::Trigger(tree) = &node.body {
+            reductions.nodes.push(steps.len() as u32);
+            let trigger = reductions.add(artifact, node.node, tree, &layout, &input_slots)?;
+            steps.push(ActivatedTurnStep::Trigger(std::sync::Arc::new(trigger)));
+            continue;
         }
         if let crate::ExecutableNodeBody::Iteration(control) = &node.body {
             let sources = node_inputs(artifact, node.node)?;
@@ -14257,10 +14288,7 @@ fn build_plan(
         })
         .collect::<Vec<_>>()
         .into_boxed_slice();
-    let input_slots = inputs
-        .iter()
-        .map(|input| input.artifact_slot)
-        .collect::<BTreeSet<_>>();
+
     let mut consumers = BTreeMap::<CellSlotId, Vec<(NodeId, usize)>>::new();
     for node in artifact.nodes() {
         for (ordinal, source) in control_input_sources(artifact, node.node)?
@@ -14383,7 +14411,9 @@ fn build_plan(
         crate::ExecutableNodeBody::Match(_)
         | crate::ExecutableNodeBody::Comprehension(_)
         | crate::ExecutableNodeBody::Iteration(_) => true,
-        crate::ExecutableNodeBody::Activation(_) | crate::ExecutableNodeBody::Fsm(_) => false,
+        crate::ExecutableNodeBody::Trigger(_)
+        | crate::ExecutableNodeBody::Activation(_)
+        | crate::ExecutableNodeBody::Fsm(_) => false,
     };
     // Pure nodes used only to compute an activation capture belong to that
     // capture's sampled dependency cone. Host updates may refresh their input
@@ -14462,6 +14492,13 @@ fn build_plan(
             &mut BTreeSet::new(),
             &mut dependencies,
         )?;
+        if let ArtifactSource::Slot(slot) = source
+            && let Some(&root) = reductions.outputs.get(&slot)
+        {
+            let index = artifact_to_activated[node.node.get() as usize]
+                .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
+            reductions.handlers.insert(index.get(), root);
+        }
         triggers.insert(node.node, dependencies);
     }
     for node in artifact.nodes() {
@@ -14578,6 +14615,27 @@ fn build_plan(
         let Some(uses) = consumers.get(&output) else {
             continue;
         };
+        // A numeric admission check belongs to its own occurrence, even
+        // when an enclosing conjunction or rendezvous does not fire.
+        if !uses.is_empty()
+            && uses
+                .iter()
+                .all(|(owner, _)| reductions.leaves.contains_key(owner))
+        {
+            let mut roots = BTreeSet::new();
+            collect_resident_input_dependencies(
+                artifact,
+                ArtifactSource::Slot(output),
+                &input_slots,
+                &mut BTreeSet::new(),
+                &mut roots,
+            )?;
+            let index = artifact_to_activated[node.node.get() as usize]
+                .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
+            reductions.prerequisites.insert(index.get(), roots.clone());
+            reductions.leaves.insert(node.node, roots);
+            continue;
+        }
         if uses.iter().all(|(owner, _)| {
             if triggers.contains_key(owner) {
                 owners.insert(*owner);
@@ -14608,6 +14666,10 @@ fn build_plan(
             triggers
                 .get(node)
                 .is_some_and(|roots| roots.contains(&slot))
+                || reductions
+                    .leaves
+                    .get(node)
+                    .is_some_and(|roots| roots.contains(&slot))
         };
         if consumers.get(&slot).is_some_and(|uses| {
             !uses.is_empty()
@@ -14871,7 +14933,8 @@ fn build_plan(
                         unreachable!("assertion is not a library kernel")
                     }
                     ActivatedTurnStep::Kernel(node) => node.clone(),
-                    ActivatedTurnStep::External(_)
+                    ActivatedTurnStep::Trigger(_)
+                    | ActivatedTurnStep::External(_)
                     | ActivatedTurnStep::Match(_)
                     | ActivatedTurnStep::Recur(_)
                     | ActivatedTurnStep::Suspend(_)
@@ -14945,6 +15008,7 @@ fn build_plan(
         | ActivatedTurnStep::Recur(_)
         | ActivatedTurnStep::Suspend(_)
         | ActivatedTurnStep::Publish(_)
+        | ActivatedTurnStep::Trigger(_)
         | ActivatedTurnStep::External(_) => None,
     });
     let mut structural_metadata = mech_core::ResourceDemand::default();
@@ -15039,6 +15103,7 @@ fn build_plan(
         topology,
         inputs,
         turn_trigger_inputs,
+        reductions,
         trigger_scoped_inputs: trigger_scoped_inputs.into_boxed_slice(),
         live_sample_inputs: artifact
             .sample_producers()

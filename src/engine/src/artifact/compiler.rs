@@ -88,6 +88,7 @@ pub enum SourceNodeBody {
     Match(super::MatchDeclaration<OperationContractDeclaration>),
     Activation(super::MatchDeclaration<OperationContractDeclaration>),
     Comprehension(super::ComprehensionDeclaration<OperationContractDeclaration>),
+    Trigger(Box<[super::TriggerOp]>),
     Fsm(super::FsmDeclaration),
     Iteration(super::IterationDeclaration<OperationContractDeclaration>),
 }
@@ -106,6 +107,7 @@ impl SourceNode {
             SourceNodeBody::Match(_)
             | SourceNodeBody::Activation(_)
             | SourceNodeBody::Comprehension(_)
+            | SourceNodeBody::Trigger(_)
             | SourceNodeBody::Fsm(_)
             | SourceNodeBody::Iteration(_) => None,
         }
@@ -486,6 +488,7 @@ fn compile_source_program_with_metadata(
                         Ok::<_, ArtifactBuildError>(OperationContractId::new(0))
                     })?)
                 }
+                SourceNodeBody::Trigger(tree) => crate::ExecutableNodeBody::Trigger(tree.clone()),
                 SourceNodeBody::Fsm(control) => crate::ExecutableNodeBody::Fsm(control.clone()),
                 SourceNodeBody::Iteration(control) => {
                     control.validate_depth(node)?;

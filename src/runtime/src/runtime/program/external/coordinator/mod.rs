@@ -142,6 +142,8 @@ pub enum ResidentExternalTurnOutcome {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ResidentExternalStructuralProbe {
     pub live_sample_checks: usize,
+    pub activation_firings: usize,
+    pub activation_guards: usize,
     pub publication_store_count: usize,
     pub outbox_batch_append_count: usize,
     pub commit_runtime_call_count: usize,
@@ -1610,6 +1612,15 @@ impl ResidentExternalCoordinator {
                 prepublication,
             )
         })();
+        let (fired, guards) = instance.take_activation_counts();
+        self.structural_probe.activation_firings = self
+            .structural_probe
+            .activation_firings
+            .saturating_add(fired);
+        self.structural_probe.activation_guards = self
+            .structural_probe
+            .activation_guards
+            .saturating_add(guards);
         self.structural_probe.live_sample_checks = self
             .structural_probe
             .live_sample_checks

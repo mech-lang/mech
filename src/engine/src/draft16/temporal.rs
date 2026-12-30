@@ -90,7 +90,7 @@ impl Signal {
         }
     }
 
-    fn aggregate(parts: impl IntoIterator<Item = (String, Self)>) -> Self {
+    pub(super) fn aggregate(parts: impl IntoIterator<Item = (String, Self)>) -> Self {
         let mut out = Self::constant();
         for (key, part) in parts {
             out.combine(&part);
@@ -108,6 +108,11 @@ impl Signal {
         } else {
             self.project_unknown()
         }
+    }
+
+    pub(super) fn with_parts(mut self, parts: Vec<(String, Self)>) -> Self {
+        self.parts = parts;
+        self
     }
 
     pub fn part(&self, i: usize) -> Self {
@@ -249,7 +254,9 @@ impl Module {
         };
         scan(&self.globals, Event::Tick);
         for handler in &self.handlers {
-            scan(&handler.body, handler.producer.clone());
+            for producer in handler.producers.values() {
+                scan(&handler.body, producer.clone());
+            }
         }
         self.writers = writers;
     }

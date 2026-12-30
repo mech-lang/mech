@@ -20,7 +20,7 @@ impl Module {
             for &other in &self.schedule {
                 let candidate = &self.handlers[other];
                 let part = &candidate.body;
-                if handler.producer == candidate.producer
+                if handler.producers.values().eq(candidate.producers.values())
                     || !candidate.packet
                     || part.is_empty()
                     || handler.position != candidate.position
@@ -60,7 +60,7 @@ impl Module {
                 let part = &self.handler_contracts[index];
                 handler.packet
                     && handler.position == self.handlers[alias].position
-                    && handler.producer != combined.producer
+                    && !handler.producers.values().eq(combined.producers.values())
                     && !part.observations.is_empty()
                     && part.observations.iter().all(|path| seen.insert(path))
                     && part
@@ -100,7 +100,8 @@ impl Module {
         self.handler_contracts.iter().filter_map(move |contract| {
             (!contract.components.is_empty()
                 && contract.live_samples.get(origin).is_some_and(|p| p == path))
-            .then_some(&contract.producer)
+            .then(|| contract.producers.values().next())
+            .flatten()
         })
     }
 
@@ -157,6 +158,129 @@ impl Module {
         })
     }
 
+    /// Form the single lexical input of an activation from checked bindings.
+    /// Crossing a comma makes each child potentially historical, even when
+    /// this particular invocation happens to receive both observations.
+    pub(super) fn trigger_payload(&self, handler: &Handler) -> Result<Option<(Kind, Signal)>> {
+        use crate::source_semantics::CheckedPattern;
+        use mech_core::{CanonicalNominalPath, EnumVariantSchema, NominalKey, NominalKind};
+        use mech_syntax::document::ActivationTriggerSyntax as Trigger;
+        fn tuple(parts: Vec<(Kind, Signal)>) -> (Kind, Signal) {
+            let (kinds, fields): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
+            (
+                Kind::Tuple(kinds),
+                Signal::aggregate(
+                    fields
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, s)| (i.to_string(), s)),
+                ),
+            )
+        }
+        fn visit(
+            module: &Module,
+            h: &Handler,
+            tree: &Trigger,
+            current: bool,
+        ) -> Result<(Kind, Signal)> {
+            Ok(match tree {
+                Trigger::Name { name, node } => {
+                    let producer = &h.producers[name];
+                    let kind = if *producer == Event::Tick {
+                        Kind::Bool
+                    } else {
+                        let value = module.checked.get(name).ok_or_else(|| {
+                            CheckError::new(
+                                "source-semantics/invalid-activation-trigger",
+                                format!("unknown activation producer {name}"),
+                            )
+                            .at(node)
+                        })?;
+                        if value.kind.affine()
+                            || matches!(value.kind, Kind::Function(_) | Kind::Context(_))
+                        {
+                            return Err(
+                                CheckError::from("activation needs a copyable payload").at(node)
+                            );
+                        }
+                        value.kind.clone()
+                    };
+                    let signal = if module.sample_source(name, h.position).is_some() {
+                        let sample = Signal::sample(producer.clone());
+                        if current {
+                            sample
+                        } else {
+                            sample.project_unknown()
+                        }
+                    } else {
+                        Signal::default()
+                    };
+                    (kind, signal)
+                }
+                Trigger::Rendezvous { children, .. } => tuple(
+                    children
+                        .iter()
+                        .map(|t| visit(module, h, t, false))
+                        .collect::<Result<_>>()?,
+                ),
+                Trigger::And { left, right, .. } => tuple(vec![
+                    visit(module, h, left, current)?,
+                    visit(module, h, right, current)?,
+                ]),
+                Trigger::Or {
+                    left,
+                    right,
+                    operator,
+                } => {
+                    let names = match (left.single(), right.single()) {
+                        (Some(a), Some(b)) if a != b && a != "both" && b != "both" => {
+                            [a, b, "both"]
+                        }
+                        _ => ["left", "right", "both"],
+                    };
+                    let a = visit(module, h, left, current)?;
+                    let b = visit(module, h, right, current)?;
+                    let both = tuple(vec![a.clone(), b.clone()]);
+                    let mut signal = a.1.clone();
+                    signal.join(&b.1);
+                    signal.join(&both.1);
+                    let mut variants = Vec::new();
+                    let mut parts = Vec::new();
+                    for (label, (kind, part)) in names.into_iter().zip([a, b, both]) {
+                        let schema = CheckedPattern::payload(&kind, operator)?;
+                        if !schema.dimension_parameters.is_empty() {
+                            return Err(CheckError::from("open activation variant").at(operator));
+                        }
+                        variants.push(EnumVariantSchema {
+                            name: label.into(),
+                            payload: Some(schema.body),
+                        });
+                        parts.push((label.to_owned(), part));
+                    }
+                    let path = CanonicalNominalPath::new(vec![
+                        module.name.clone(),
+                        "$activation".into(),
+                        operator.range().start.0.to_string(),
+                    ])
+                    .map_err(|_| CheckError::from("invalid activation namespace").at(operator))?;
+                    let key = NominalKey::from_path(NominalKind::Enum, &path);
+                    (
+                        Kind::Enum {
+                            key,
+                            variants: variants.into_boxed_slice(),
+                        },
+                        signal.with_parts(parts),
+                    )
+                }
+            })
+        }
+        if handler.trigger.single().is_some() && !handler.body.iter().any(|stmt|
+            matches!(&stmt.form,Form::Update {value: Expr::Match(subject,..),..} if matches!(subject.as_ref(), Expr::Name(n) if n==ACTIVATION_PAYLOAD))) {
+            return Ok(None)
+        }
+        visit(self, handler, &handler.trigger, true).map(Some)
+    }
+
     pub(super) fn required_samples(
         &self,
         handler: &Handler,
@@ -167,14 +291,21 @@ impl Module {
         if required.is_empty() {
             return Ok(ports);
         }
-        let event = &handler.producer;
-        if required.contains(event)
-            && let Some(port) = self.sample_source(&handler.event, handler.position)
-        {
-            ports.insert(event.clone(), port.to_owned());
+        for (name, event) in &handler.producers {
+            if required.contains(event)
+                && let Some(port) = self.sample_source(name, handler.position)
+                && ports
+                    .insert(event.clone(), port.to_owned())
+                    .is_some_and(|prior| prior != port)
+            {
+                return Err("ambiguous protected producer".into());
+            }
         }
         for path in reads {
-            if let Some(producer) = self.supplied_observation(event, path)
+            if let Some(producer) = handler
+                .trigger
+                .single()
+                .and_then(|name| self.supplied_observation(&handler.producers[name], path))
                 && required.contains(&producer)
             {
                 if !handler.packet
@@ -189,7 +320,7 @@ impl Module {
         if !ports.keys().eq(required) {
             return Err(format!(
                 "handler {} lacks a required current observation",
-                handler.event
+                handler.trigger.single().unwrap_or("compound activation")
             )
             .into());
         }
@@ -202,24 +333,31 @@ impl Module {
         requirements: &mut Vec<ProviderAccess>,
     ) -> Result<Vec<HandlerContract>> {
         let mut contracts = Vec::with_capacity(self.handlers.len());
-        for handler @ Handler {
-            producer,
-            event,
-            body,
-            position,
-            ..
-        } in &self.handlers
-        {
+        for handler in &self.handlers {
+            let Handler { body, position, .. } = handler;
             let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
-            frame.activation = Some(producer.clone());
-            let sample = self.sample_source(event, *position);
-            if sample.is_some()
-                && let Some(binding) = frame.locals.bindings.get_mut(event)
-            {
-                // This evidence exists only in this invocation. Any dependent
-                // use adds a mandatory live obligation at the producer link.
-                *binding.signal = Signal::sample(producer.clone());
+            let event = handler.trigger.single().unwrap_or("compound activation");
+            if let Some(name) = handler.trigger.single() {
+                let producer = &handler.producers[name];
+                frame.activation = Some(producer.clone());
+                if self.sample_source(name, *position).is_some()
+                    && let Some(binding) = frame.locals.bindings.get_mut(name)
+                {
+                    *binding.signal = Signal::sample(producer.clone());
+                }
             }
+            let payload = if let Some((kind, signal)) = self.trigger_payload(handler)? {
+                frame.bind(ACTIVATION_PAYLOAD, Value::unknown(&kind), false, false)?;
+                *frame
+                    .locals
+                    .bindings
+                    .get_mut(ACTIVATION_PAYLOAD)
+                    .unwrap()
+                    .signal = signal;
+                Some(kind)
+            } else {
+                None
+            };
             frame.reads = Some(Default::default());
             frame
                 .block(body, None)
@@ -235,7 +373,8 @@ impl Module {
             // observe the candidate on the same turn, as equations below do.
             // Keep the entire input prefix, including transitive producers.
             let mut reads = frame.reads.take().unwrap().into_inner().locals;
-            reads.insert(event.clone());
+            reads.remove(ACTIVATION_PAYLOAD);
+            reads.extend(handler.producers.keys().cloned());
             let entry = crate::source_semantics::activation_entry(
                 &self.globals[..*position],
                 &reads,
@@ -258,7 +397,8 @@ impl Module {
             contracts.push(HandlerContract {
                 components: Vec::new(),
                 live_samples,
-                producer: producer.clone(),
+                producers: handler.producers.clone(),
+                payload,
                 entry,
                 observations: frame.flow.observations.clone(),
                 writes: frame.flow.writes(),

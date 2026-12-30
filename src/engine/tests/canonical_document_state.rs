@@ -5804,8 +5804,8 @@ fn temporal_unannotated_arithmetic_keeps_one_numeric_representation() {
 
 #[test]
 fn temporal_inference_survives_identity_and_checks_each_writer() {
-    use mech_engine::draft16::Module;
     use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::Module;
     for source in [
         include_str!("fixtures/temporal/01-implicit.mec"),
         include_str!("fixtures/temporal/02-qualified.mec"),
@@ -6098,6 +6098,221 @@ n
             assert!(error.to_string().contains(timing), "{error}");
             let range = error.anchor.range;
             assert!(dynamic[range.start.0 as usize..range.end.0 as usize].contains("read(0u64)"));
+        }
+    }
+}
+
+#[test]
+fn activation_trigger_payloads_are_checked_before_lowering() {
+    use mech_engine::draft16::Module;
+    let mut failures = Vec::new();
+    for (name, source) in [
+        (
+            "a-observers",
+            include_str!("fixtures/activation/a-observers.mec"),
+        ),
+        (
+            "b-variants",
+            include_str!("fixtures/activation/b-variants.mec"),
+        ),
+        ("c-latest", include_str!("fixtures/activation/c-latest.mec")),
+        ("d-guard", include_str!("fixtures/activation/d-guard.mec")),
+        ("e-gps", include_str!("fixtures/activation/e-gps.mec")),
+    ] {
+        if let Err(error) = Module::compile(name, source, &[]) {
+            failures.push((name, error));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn activation_trigger_refuses_incomplete_or_untyped_patterns() {
+    use mech_engine::draft16::Module;
+    let b = include_str!("fixtures/activation/b-variants.mec");
+    let missing = b
+        .lines()
+        .filter(|line| !line.contains(":both"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let d = include_str!("fixtures/activation/d-guard.mec");
+    let e = include_str!("fixtures/activation/e-gps.mec");
+    for source in [
+        missing.clone(),
+        b.replace(":a(n)", ":other(n)"),
+        d.replace("z > limit", "limit"),
+        d.replace("~> a,", "~> absent,"),
+        e.replace("gps<m>", "gps<m/s^2>")
+            .replace("imu<m/s^2>", "imu<m>"),
+    ] {
+        let message = Module::compile("negative", &source, &[]).expect_err(&source);
+        if source == missing {
+            assert!(message.contains(":both"), "{message}");
+        }
+        eprintln!("{message}");
+        assert!(!message.contains("invalid Platform syntax"));
+    }
+    Module::compile(
+        "fallback",
+        &missing.replace("\n\nout", "\n  | * => { out = 99u64 }\n\nout"),
+        &[],
+    )
+    .unwrap();
+}
+
+#[test]
+fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
+    use mech_engine::ExecutableNodeBody;
+    use mech_engine::resident::CapturedValueInput;
+    let source = include_str!("fixtures/activation/c-latest.mec");
+    let (_, body) = source.split_once("\n\n").unwrap();
+    let source = format!("a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\n{body}");
+    let product = compiled(&source);
+    let result = product
+        .document_outputs()
+        .iter()
+        .find(|output| output.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
+    let artifact = product.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    assert_eq!(artifact.nodes(), decoded.nodes());
+    let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
+    for mutation in 0..5 {
+        let mut invalid = sections.clone();
+        let mut wire: serde_json::Value = serde_json::from_slice(&invalid.nodes).unwrap();
+        let tree = wire["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find_map(|node| node["body"].get_mut("Trigger"))
+            .unwrap()
+            .as_array_mut()
+            .unwrap();
+        match mutation {
+            0 => tree[4]["Rendezvous"] = serde_json::json!(3),
+            1 => tree[3] = serde_json::json!("And"),
+            2 => tree[1]["Input"]["label"] = serde_json::json!("wrong"),
+            3 => {
+                tree.pop();
+            }
+            _ => tree[0]["Input"]["producer"][1] = serde_json::json!(""),
+        }
+        invalid.nodes = serde_json::to_vec(&wire).unwrap();
+        assert!(
+            mech_engine::decode_program_artifact_sections(&invalid).is_err(),
+            "mutation {mutation}"
+        );
+    }
+    for graph in [&artifact, &decoded] {
+        assert_eq!(
+            graph
+                .nodes()
+                .iter()
+                .filter(|n| matches!(n.body, ExecutableNodeBody::Activation(_)))
+                .count(),
+            1
+        );
+        let triggers = graph
+            .nodes()
+            .iter()
+            .filter_map(|n| {
+                if let ExecutableNodeBody::Trigger(ops) = &n.body {
+                    Some(ops)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(triggers.len(), 1);
+        assert_eq!(
+            triggers[0]
+                .iter()
+                .filter_map(|op| if let mech_engine::TriggerOp::Rendezvous(n) = op {
+                    Some(*n)
+                } else {
+                    None
+                })
+                .sum::<u16>(),
+            2
+        );
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let mut engine = activate(
+            ReactiveInstanceId::new(0xC03, 0),
+            graph,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let schemas = std::sync::Arc::new(graph.schemas().clone());
+        let number = |n: u64| {
+            mech_core::snapshot::ValueDraft {
+                schema: engine.plan.inputs[0].schema,
+                shape_values: Box::new([]),
+                data: mech_core::ValueDataDraft::U64(n),
+            }
+            .finalize(
+                &mech_core::snapshot::SnapshotValidationContext::with_shared_schemas(&schemas),
+            )
+            .unwrap()
+        };
+        let values = [number(2), number(3), number(10)];
+        let ports = ["a-source", "b-source", "c-source"].map(|name| {
+            graph.inputs()[product
+                .program()
+                .inputs
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()]
+            .slot
+        });
+        let captures = ports
+            .iter()
+            .zip(&values)
+            .map(|(&id, value)| CapturedValueInput {
+                slot: engine
+                    .plan
+                    .inputs
+                    .iter()
+                    .find(|p| p.artifact_slot == id)
+                    .unwrap()
+                    .slot,
+                value,
+            })
+            .collect::<Vec<_>>();
+        engine
+            .prepare_initial_turn_values(&captures)
+            .unwrap()
+            .publish()
+            .unwrap();
+        for (input, abort, expected, fires) in [
+            (0, false, 0, 0),
+            (1, true, 0, 0),
+            (2, false, 12, 1),
+            (0, false, 12, 0),
+            (1, false, 12, 0),
+            (2, true, 12, 1),
+            (2, false, 30, 1),
+            (2, false, 30, 0),
+        ] {
+            let prepared = engine
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[input]])
+                .unwrap();
+            if abort {
+                prepared.abort()
+            } else {
+                prepared.publish().unwrap();
+            }
+            let actual = engine
+                .copied_output(result)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap();
+            assert_eq!(actual, mech_core::ValueDataDraft::U64(expected));
+            assert_eq!(engine.take_activation_counts(), (fires, 0));
+            eprintln!("C input={input} abort={abort} result={actual:?} firings={fires}");
         }
     }
 }

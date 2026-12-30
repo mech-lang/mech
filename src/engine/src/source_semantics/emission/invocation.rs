@@ -535,7 +535,7 @@ impl<'g> Emitter<'g> {
                 {
                     return Err(SemanticBuilder::missing_export(name, syntax));
                 }
-                use mech_syntax::document::{NotOperationSyntax, OperatorSyntax, FactorSyntax};
+                use mech_syntax::document::{FactorSyntax, NotOperationSyntax, OperatorSyntax};
                 let (role, origin, detail) = if NotOperationSyntax::cast(syntax.clone()).is_some() {
                     ("unary", self.syntax, None)
                 } else if OperatorSyntax::cast(syntax.clone()).is_some() {
@@ -1162,7 +1162,7 @@ impl Emitter<'_> {
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
             if let Some(plan) = arm.structural() {
-                if effectful && !plan.bindings().is_empty() {
+                if effectful && !activation && !plan.bindings().is_empty() {
                     return Err(self.error("provider effects cannot capture structural bindings"));
                 }
                 let samples = plan
@@ -1332,6 +1332,112 @@ impl Emitter<'_> {
                 frame.value(module, expr, result, destination)
             }
         };
+        if activation && effectful {
+            // The activation selects its arm exactly once. Export the selector
+            // and its lexical payload from the ordinary match block so that
+            // provider nodes outside that block use the same decision.
+            // Share a lane between mutually exclusive locals of the same schema.
+            let mut lanes = Vec::<SchemaDraft>::new();
+            let mut fields = Vec::new();
+            for arm in alternatives {
+                let mut slots = Vec::new();
+                if let Some(pattern) = arm.structural() {
+                    for (_, kind) in pattern.bindings() {
+                        let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
+                        let index = lanes
+                            .iter()
+                            .enumerate()
+                            .position(|(i, k)| *k == schema && !slots.contains(&i))
+                            .unwrap_or_else(|| {
+                                lanes.push(schema);
+                                lanes.len() - 1
+                            });
+                        slots.push(index);
+                    }
+                }
+                fields.push(slots);
+            }
+            let empty = lanes
+                .iter()
+                .map(|schema| self.builder.inactive_edge(schema, syntax))
+                .collect::<Result<Vec<_>>>()?;
+            let selected = self.builder.guarded_case_values(
+                inputs,
+                patterns
+                    .into_iter()
+                    .zip(alternatives.iter().map(|a| a.guard.is_some())),
+                None,
+                partial,
+                syntax,
+                |builder, i, guard, locals, _| {
+                    let arm = &alternatives[i];
+                    if guard {
+                        return evaluate(
+                            builder,
+                            self.emission,
+                            arm,
+                            locals,
+                            arm.guard.as_ref().expect("checked guard"),
+                            true,
+                        );
+                    }
+                    let ordinal = builder
+                        .constant_exact(SchemaBody::Index, ValueDataDraft::Index(i as u64 + 1));
+                    let mut result = vec![ordinal];
+                    result.extend_from_slice(&empty);
+                    for (&slot, &value) in fields[i].iter().zip(locals) {
+                        result[slot + 1] = value;
+                    }
+                    builder.pack_activation_values(result, syntax)
+                },
+            )?;
+            let mut projections = Vec::new();
+            for i in 0..=lanes.len() {
+                let key = self
+                    .builder
+                    .constant_exact(SchemaBody::Index, ValueDataDraft::Index(i as u64 + 1));
+                projections.push(
+                    self.builder
+                        .select_values(selected, vec![Some(key)], syntax)?,
+                );
+            }
+            let selector = projections[0];
+            let parent = self.emission.guard;
+            let prefix = self.emission.writes;
+            let mut longest = prefix;
+            let mut values = Vec::new();
+            self.emission
+                .trigger
+                .as_mut()
+                .expect("checked trigger")
+                .dispatched = true;
+            for (i, arm) in alternatives.iter().enumerate() {
+                let taken = self.builder.selector_guard(selector, i, parent, syntax)?;
+                let bindings = fields[i]
+                    .iter()
+                    .map(|slot| projections[slot + 1])
+                    .collect::<Vec<_>>();
+                self.emission.guard = Some(taken);
+                self.emission.writes = prefix;
+                values.push(
+                    self.builder
+                        .ordered_region(Region::Guard(taken), syntax, |b| {
+                            evaluate(b, self.emission, arm, &bindings, &arm.value, false)
+                        })?,
+                );
+                longest = longest.max(self.emission.writes);
+            }
+            self.emission
+                .trigger
+                .as_mut()
+                .expect("checked trigger")
+                .dispatched = false;
+            self.emission.guard = parent;
+            self.emission.writes = longest;
+            return self
+                .builder
+                .select_cases(selector, values.len(), syntax, |_, i| Ok(values[i]));
+        }
         // A pure match can remain a single control node. Ordered provider
         // sites must be graph nodes. Thread a live predicate through their
         // original arms and reuse the same guard and result emitter.

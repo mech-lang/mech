@@ -480,9 +480,27 @@ pub enum ExecutableNodeBody {
     /// Trigger-owned lexical control. Its first input is the sole reactive
     /// trigger; remaining inputs are sampled captures.
     Activation(super::MatchDeclaration),
+    /// One bounded occurrence reduction. The result is a lexical activation
+    /// payload, consumed only on turns when the root emits.
+    Trigger(Box<[TriggerOp]>),
     Comprehension(super::ComprehensionDeclaration),
     Fsm(super::FsmDeclaration),
     Iteration(super::IterationDeclaration),
+}
+
+/// Postorder. Inputs consume successive graph edges. The leaf name is a
+/// pattern label, independent of the resolved event identity.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum TriggerOp {
+    Input {
+        label: String,
+        producer: (String, String),
+    },
+    Tick,
+    And,
+    Or,
+    Rendezvous(u16),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -529,6 +547,7 @@ impl NodeDeclaration {
             ExecutableNodeBody::Match(_)
             | ExecutableNodeBody::Activation(_)
             | ExecutableNodeBody::Comprehension(_)
+            | ExecutableNodeBody::Trigger(_)
             | ExecutableNodeBody::Fsm(_)
             | ExecutableNodeBody::Iteration(_) => None,
         }
@@ -610,7 +629,7 @@ fn node_operation_references(body: &ExecutableNodeBody, references: &mut Referen
         ExecutableNodeBody::Match(control) | ExecutableNodeBody::Activation(control) => {
             match_operation_references(control, references);
         }
-        ExecutableNodeBody::Fsm(_) => {}
+        ExecutableNodeBody::Fsm(_) | ExecutableNodeBody::Trigger(_) => {}
         ExecutableNodeBody::Iteration(control) => {
             for operation in &control.body.operations {
                 control_body_operation_references(&operation.body, references);
@@ -1355,6 +1374,20 @@ impl ProgramArtifactDraft {
                 node_handles.push(None);
                 continue;
             }
+            if let super::SourceNodeBody::Trigger(tree) =
+                &graph.nodes[node.node.get() as usize].body
+            {
+                if declaration.is_some()
+                    || !matches!(&node.body, ExecutableNodeBody::Trigger(actual) if actual == tree)
+                {
+                    return Err(ArtifactBuildError::InvalidControl {
+                        node: node.node,
+                        reason: "mismatched activation trigger",
+                    });
+                }
+                node_handles.push(None);
+                continue;
+            }
             if let super::SourceNodeBody::Fsm(control) = &graph.nodes[node.node.get() as usize].body
             {
                 if declaration.is_some() {
@@ -1471,7 +1504,7 @@ impl ProgramArtifactDraft {
                             Ok::<_, ArtifactBuildError>(build.resolve(*contract)?)
                         })?;
                 }
-                (ExecutableNodeBody::Fsm(_), None) => {}
+                (ExecutableNodeBody::Fsm(_) | ExecutableNodeBody::Trigger(_), None) => {}
                 _ => {
                     return Err(ArtifactBuildError::InvalidControl {
                         node: node.node,

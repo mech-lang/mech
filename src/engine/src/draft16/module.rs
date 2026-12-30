@@ -302,8 +302,11 @@ impl Module {
                         ExportDeclarationSyntax::cast(node).ok_or("missing export declaration")?;
                     m.selections.push((s, site));
                 }
-                Form::Handler { event, statements } => {
-                    handlers.push((event, globals.len(), stmt.node, statements));
+                Form::Handler {
+                    trigger,
+                    statements,
+                } => {
+                    handlers.push((trigger, globals.len(), stmt.node, statements));
                 }
                 Form::Kind {
                     name: lhs,
@@ -341,7 +344,7 @@ impl Module {
         }
         // Resolve temporal clauses only after collecting the entire event scope.
         // A local activation named tick shadows the reserved fallback.
-        for (event, ..) in &handlers {
+        for (event, _) in handlers.iter().flat_map(|(trigger, ..)| trigger.leaves()) {
             use mech_core::type_system::turn::temporal::Event;
             if m.kinds.bound_event(event).is_none()
                 && (event != "tick" || declarations.declares_value(event))
@@ -350,7 +353,7 @@ impl Module {
                     event,
                     Event::Named {
                         module: name.clone(),
-                        name: event.clone(),
+                        name: event.to_owned(),
                     },
                 )?;
             }
@@ -362,7 +365,7 @@ impl Module {
                 && binding.producer.0 == name
                 && handlers
                     .iter()
-                    .any(|(event, ..)| event == &binding.activation.1)
+                    .any(|(trigger, ..)| trigger.single() == Some(binding.activation.1.as_str()))
             {
                 m.kinds.bind_event(
                     &binding.producer.1,
@@ -516,16 +519,25 @@ impl Module {
                     .map_err(|e| e.at(node))
             })
             .collect::<CheckResult<_>>()?;
-        for (event, position, syntax, body) in handlers {
+        for (trigger, position, syntax, body) in handlers {
             let body = m.lower_block(body)?;
+            let mut producers = BTreeMap::new();
+            for (name, node) in trigger.leaves() {
+                let producer = m
+                    .kinds
+                    .event(name)
+                    .map_err(|e| CheckError::from(e).at(node))?;
+                producers.insert(name.to_owned(), producer);
+            }
+            let packet = trigger.single().is_some_and(|name| {
+                producers[name] != mech_core::type_system::kind::Event::Tick
+                    && !declarations.declares_value(name)
+            });
             m.schedule.push(m.handlers.len());
-            let producer = m.kinds.event(&event)?;
-            let packet = producer != mech_core::type_system::kind::Event::Tick
-                && !declarations.declares_value(&event);
             m.handlers.push(Handler {
-                producer,
+                trigger,
+                producers,
                 packet,
-                event,
                 position,
                 syntax,
                 body,

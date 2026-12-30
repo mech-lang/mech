@@ -595,7 +595,7 @@ impl Frame<'_> {
                         &resolved
                     }
                 };
-                for (name, kind) in plan.bindings() {
+                for (local, (name, kind)) in plan.bindings().iter().enumerate() {
                     if !Arm::can_bind(kind) {
                         return Err(
                             CheckError::from("a pattern needs a copyable payload").at(syntax)
@@ -604,8 +604,12 @@ impl Frame<'_> {
                     scope.enter(&mut self.locals, name)?;
                     self.bind(name, Value::unknown(kind), false, false)?;
                     if let [subject] = fields {
+                        let projection = plan.binding_path(local).map(|path| {
+                            path.into_iter()
+                                .fold(subject.clone(), |signal, index| signal.part(index))
+                        });
                         *self.locals.bindings.get_mut(name).unwrap().signal =
-                            subject.project_unknown();
+                            projection.unwrap_or_else(|| subject.project_unknown());
                     }
                 }
             } else if arm.fields().len() != kinds.len() && !matches!(arm.fields(), [None]) {
@@ -673,7 +677,8 @@ impl Frame<'_> {
             }
             if let Some(guard) = &arm.guard {
                 let operand = self.expr(guard, Some(&Kind::Bool), Destination::Operand)?;
-                let test = self.finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)
+                let test = self
+                    .finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)
                     .map_err(|e| e.receiver("source-semantics/non-boolean-operator-kind"))?;
                 if self.selecting {
                     match test.boolean() {
@@ -1439,7 +1444,10 @@ impl Frame<'_> {
         let mut failures = Vec::new();
         for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
             let position = order.parameter(index);
-            let v = if collection_lift.as_ref().is_some_and(|(i, _)| *i == position) {
+            let v = if collection_lift
+                .as_ref()
+                .is_some_and(|(i, _)| *i == position)
+            {
                 let cell = CheckedCall::lift_element(&v.kind).ok_or("missing lifted collection")?;
                 let item = Value::unknown(cell);
                 #[cfg(test)]
@@ -1723,7 +1731,10 @@ impl Frame<'_> {
                     Kind::Set(key) => aggregate::set_data(lanes, key)?,
                     _ => Data::Items(lanes),
                 };
-                return Ok(Value { kind: *result, data });
+                return Ok(Value {
+                    kind: *result,
+                    data,
+                });
             }
             return Ok(Value::unknown(&result));
         }

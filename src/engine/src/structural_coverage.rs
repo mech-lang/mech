@@ -30,6 +30,7 @@ pub(crate) enum StructuralCoveragePattern {
     },
 }
 
+#[derive(Clone)]
 pub(crate) struct StructuralPatternCoverage {
     space: StructuralCoverageSpace,
     patterns: Vec<StructuralCoveragePattern>,

@@ -1,0 +1,14 @@
+@feed := sensor://activation/mixed{:read(a<u64>), :read(b<bool>)}
+a := @feed/a
+b := @feed/b
+
+~out<u64> := 0u64
+
+~> a || b
+  | :a(n) => { out = n }
+  | :b(true) => { out = 1u64 }
+  | :b(false) => { out = 0u64 }
+  | :both((n, true)) => { out = n + 1u64 }
+  | :both((n, false)) => { out = n }
+
+out

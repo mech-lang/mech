@@ -125,7 +125,7 @@ impl Program {
         for handler in module
             .handlers
             .iter()
-            .filter(|handler| handler.event == event)
+            .filter(|handler| handler.trigger.single() == Some(event))
         {
             frame
                 .block(&handler.body, None)

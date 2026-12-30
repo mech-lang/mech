@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use unicode_segmentation::UnicodeSegmentation;
@@ -21,9 +22,143 @@ use crate::document::{
     UlSubtitleSyntax, VariableAssignSyntax, VariableSyntax,
 };
 
+/// Operators retain their own source sites. Only a comma list at this
+/// level is flat. A parenthesized list is one child of its enclosing list.
+#[derive(Debug, Clone)]
+pub enum ActivationTriggerSyntax {
+    Name {
+        name: String,
+        node: SyntaxNode,
+    },
+    And {
+        operator: SyntaxNode,
+        left: Box<Self>,
+        right: Box<Self>,
+    },
+    Or {
+        operator: SyntaxNode,
+        left: Box<Self>,
+        right: Box<Self>,
+    },
+    Rendezvous {
+        commas: Vec<SyntaxToken>,
+        children: Vec<Self>,
+    },
+}
+
+impl ActivationTriggerSyntax {
+    pub fn single(&self) -> Option<&str> {
+        match self {
+            Self::Name { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn leaves(&self) -> Vec<(&str, &SyntaxNode)> {
+        fn visit<'a>(
+            trigger: &'a ActivationTriggerSyntax,
+            out: &mut Vec<(&'a str, &'a SyntaxNode)>,
+        ) {
+            use ActivationTriggerSyntax::*;
+            match trigger {
+                Name { name, node } => out.push((name, node)),
+                And { left, right, .. } | Or { left, right, .. } => {
+                    visit(left, out);
+                    visit(right, out);
+                }
+                Rendezvous { children, .. } => {
+                    for child in children {
+                        visit(child, out)
+                    }
+                }
+            }
+        }
+        let mut leaves = Vec::new();
+        visit(self, &mut leaves);
+        leaves
+    }
+
+    fn list(node: &SyntaxNode) -> Result<Self, SyntaxNode> {
+        let mut children = node
+            .children()
+            .filter(|c| c.kind() == SyntaxKind::Expression)
+            .map(Self::operand)
+            .collect::<Result<Vec<_>, _>>()?;
+        if children.len() == 1 {
+            return Ok(children.pop().unwrap());
+        }
+        let commas = node
+            .children_with_tokens()
+            .into_iter()
+            .filter_map(|element| match element {
+                crate::document::SyntaxElement::Token(t) if t.kind() == SyntaxKind::Comma => {
+                    Some(t)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if children.len() != commas.len() + 1 {
+            return Err(node.clone());
+        }
+        Ok(Self::Rendezvous { commas, children })
+    }
+
+    fn operand(mut n: SyntaxNode) -> Result<Self, SyntaxNode> {
+        use crate::document::{CanonicalOperator, OperatorSyntax, SyntaxKind as K};
+        loop {
+            let children = n.children().collect::<Vec<_>>();
+            match (n.kind(), children.as_slice()) {
+                (K::Expression | K::ParentheticalExpression | K::Structure, [child]) => {
+                    n = child.clone()
+                }
+                (K::Factor, [child])
+                    if crate::document::FactorSyntax::cast(n.clone())
+                        .is_some_and(|f| f.transpose().is_none()) =>
+                {
+                    n = child.clone()
+                }
+                (K::Variable, [id]) if id.kind() == K::Identifier => {
+                    return Ok(Self::Name {
+                        name: id.text().map_err(|_| id.clone())?,
+                        node: id.clone(),
+                    });
+                }
+                (K::Tuple, _) => return Self::list(&n),
+                (K::LogicExpression, [first, rest @ ..])
+                    if rest.len() <= 256 && rest.len() % 2 == 0 =>
+                {
+                    let mut value = Self::operand(first.clone())?;
+                    for pair in rest.chunks_exact(2) {
+                        let operator = pair[0].clone();
+                        let left = Box::new(value);
+                        let right = Box::new(Self::operand(pair[1].clone())?);
+                        value = match OperatorSyntax::cast(operator.clone())
+                            .and_then(|op| op.semantic())
+                        {
+                            Some(CanonicalOperator::And) => Self::And {
+                                operator,
+                                left,
+                                right,
+                            },
+                            Some(CanonicalOperator::Or) => Self::Or {
+                                operator,
+                                left,
+                                right,
+                            },
+                            _ => return Err(operator),
+                        }
+                    }
+                    return Ok(value);
+                }
+                _ => return Err(n),
+            }
+        }
+    }
+}
+
 impl ActivationScopeSyntax {
-    pub fn trigger(&self) -> Option<ExpressionSyntax> {
-        self.syntax().children().find_map(ExpressionSyntax::cast)
+    pub fn trigger(&self) -> Result<ActivationTriggerSyntax, SyntaxNode> {
+        ActivationTriggerSyntax::list(self.syntax())
     }
 
     pub fn body(&self) -> Option<MechCodeSyntax> {

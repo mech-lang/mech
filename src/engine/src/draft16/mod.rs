@@ -360,20 +360,24 @@ pub(crate) struct HandlerContract {
     pub(super) components: Vec<usize>,
     /// Checked producer and exact port of each required current reading.
     pub live_samples: BTreeMap<mech_core::type_system::kind::Event, String>,
-    pub producer: mech_core::type_system::kind::Event,
+    pub producers: BTreeMap<String, mech_core::type_system::kind::Event>,
+    pub payload: Option<Kind>,
     pub entry: usize,
     pub observations: Vec<String>,
     pub writes: Bound,
     pub required: Vec<ProviderAccess>,
 }
 
+/// Private lexical input of a pattern handler. Source names cannot contain NUL.
+pub(crate) const ACTIVATION_PAYLOAD: &str = "\0activation";
+
 /// A trigger can wake several separately checked lexical bodies. Keep their
 /// source positions, captures and effect contracts in declaration order.
 #[derive(Clone, Debug)]
 pub(crate) struct Handler {
-    producer: mech_core::type_system::kind::Event,
+    pub trigger: mech_syntax::document::ActivationTriggerSyntax,
+    producers: BTreeMap<String, mech_core::type_system::kind::Event>,
     packet: bool,
-    pub event: String,
     pub syntax: mech_syntax::document::SyntaxNode,
     pub body: Vec<Statement>,
     position: usize,
@@ -866,7 +870,9 @@ impl Module {
         self.handlers
             .iter()
             .zip(&self.handler_contracts)
-            .filter_map(|(handler, contract)| (handler.event == event).then_some(contract.writes))
+            .filter_map(|(handler, contract)| {
+                (handler.producers.contains_key(event)).then_some(contract.writes)
+            })
             .reduce(Bound::sequence)
     }
     pub(crate) fn global_requirements(&self) -> &[ProviderAccess] {
@@ -874,7 +880,9 @@ impl Module {
     }
 
     pub fn has_handler(&self, event: &str) -> bool {
-        self.handlers.iter().any(|handler| handler.event == event)
+        self.handlers
+            .iter()
+            .any(|handler| handler.producers.contains_key(event))
     }
     pub fn statement_count(&self) -> usize {
         self.globals.len()

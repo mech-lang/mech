@@ -67,7 +67,9 @@ impl<'a> Bindings<'a> {
                     return Err(graph.error("an update without a retained owner"));
                 };
                 if let Some(trigger) = &graph.emission.trigger {
-                    SemanticBuilder::check_trigger_write(root, &trigger.name, syntax)?;
+                    for name in &trigger.leaves {
+                        SemanticBuilder::check_trigger_write(root, name, syntax)?;
+                    }
                 } else {
                     graph.builder.claim_ordinary_state(state, syntax)?;
                 }

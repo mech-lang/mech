@@ -36,29 +36,11 @@ fn validate_activation(activation: &ActivationScopeSyntax) -> Result<(), SourceS
         Ok(item)
     }
 
-    let trigger_syntax = required_child(
-        activation.trigger(),
-        activation.syntax(),
-        "a stable trigger",
-    )?;
-    let trigger_variable =
-        standalone_pattern_variable(&trigger_syntax).ok_or_else(|| SourceSemanticError {
-            code: "source-semantics/invalid-activation-trigger",
-            message: "an activation trigger must be a stable variable reference".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(trigger_syntax.syntax()),
-        })?;
-    let trigger_stem = required_child(
-        trigger_variable.stem(),
-        trigger_variable.syntax(),
-        "a stable trigger name",
-    )?;
-    let VariableStemSyntax::Identifier(_) = trigger_stem else {
-        return Err(SourceSemanticError {
-            code: "source-semantics/invalid-activation-trigger",
-            message: "an activation trigger must be a local variable reference".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(trigger_variable.syntax()),
-        });
-    };
+    activation.trigger().map_err(|node| SourceSemanticError {
+        code: "source-semantics/invalid-activation-trigger",
+        message: "expected a producer name, conjunction, disjunction or rendezvous".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(&node),
+    })?;
     for body in activation
         .body()
         .into_iter()
@@ -1441,9 +1423,8 @@ pub(super) fn publish_document_exports<'a>(
                 anchor: SourceSemanticAnchor::for_node(export.syntax()),
             });
         }
-        let value =
-            resolve(builder, &name, export.syntax())?
-                .ok_or_else(|| SourceSemanticError::unknown_export(&name, export.syntax()))?;
+        let value = resolve(builder, &name, export.syntax())?
+            .ok_or_else(|| SourceSemanticError::unknown_export(&name, export.syntax()))?;
         let output = u32::try_from(builder.outputs.len()).map_err(|_| SourceSemanticError {
             code: "source-semantics/output-identity-exhausted",
             message: "canonical output count exceeds SourceProgram identity space".to_owned(),

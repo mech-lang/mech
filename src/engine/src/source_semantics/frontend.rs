@@ -703,6 +703,7 @@ impl CanonicalSourceProgram {
                         operation: operation.clone(),
                     }),
                 crate::SourceNodeBody::Match(_)
+                | crate::SourceNodeBody::Trigger(_)
                 | crate::SourceNodeBody::Activation(_)
                 | crate::SourceNodeBody::Comprehension(_)
                 | crate::SourceNodeBody::Iteration(_) => Ok(None),
@@ -779,6 +780,7 @@ impl CanonicalSourceProgram {
                     })
                 }
                 crate::SourceNodeBody::Match(_)
+                | crate::SourceNodeBody::Trigger(_)
                 | crate::SourceNodeBody::Activation(_)
                 | crate::SourceNodeBody::Comprehension(_)
                 | crate::SourceNodeBody::Iteration(_)
@@ -3829,6 +3831,7 @@ enum PendingNodeBody {
     },
     Match(PendingMatch),
     Activation(PendingMatch),
+    Trigger(Box<[crate::TriggerOp]>),
     Comprehension(PendingComprehension),
     Iteration(PendingIteration),
     Fsm(crate::FsmDeclaration),
@@ -9346,6 +9349,10 @@ impl SemanticBuilder {
                             &schemas.table,
                             &constant_ids,
                         ))
+                    }
+                    PendingNodeBody::Trigger(tree) => {
+                        contracts.push(None);
+                        crate::SourceNodeBody::Trigger(tree.clone())
                     }
                     PendingNodeBody::Activation(control) => {
                         contracts.push(None);

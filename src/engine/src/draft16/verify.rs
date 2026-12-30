@@ -280,7 +280,10 @@ impl instruction::CheckedMatch {
             {
                 return Err("inconsistent tuple match bindings".into());
             }
-            if self.effectful && arm.structural().is_some_and(|p| !p.bindings().is_empty()) {
+            if self.effectful
+                && !self.activation
+                && arm.structural().is_some_and(|p| !p.bindings().is_empty())
+            {
                 return Err("provider effects cannot capture structural bindings".into());
             }
         }
@@ -378,9 +381,36 @@ impl Arm {
             }
         }
         if !coverage.is_complete() {
+            // Specialize the same coverage matrix to a single variant by
+            // covering its siblings. A guarded match still needs a fallback.
+            let mut missing = Vec::new();
+            if activation && let [Kind::Enum { variants, .. }] = inputs {
+                for (id, variant) in variants.iter().enumerate() {
+                    let mut check = coverage.clone();
+                    for (ordinal, sibling) in variants.iter().enumerate() {
+                        if ordinal != id {
+                            check.cover(Pattern::Tuple(Box::new([Pattern::Enum {
+                                ordinal: ordinal as u32,
+                                payload: sibling
+                                    .payload
+                                    .as_ref()
+                                    .map(|_| Box::new(Pattern::Wildcard)),
+                            }])));
+                        }
+                    }
+                    if !check.is_complete() {
+                        missing.push(format!(":{}", variant.name));
+                    }
+                }
+            }
+            let message = if missing.is_empty() {
+                "missing unguarded cases".to_owned()
+            } else {
+                format!("missing unguarded cases for {}", missing.join(", "))
+            };
             return Err(CheckError::new(
                 "source-semantics/non-exhaustive-match",
-                "missing unguarded cases",
+                message,
             ));
         }
         Ok(())
@@ -2049,8 +2079,12 @@ impl Verify<'_> {
                     "inconsistent packet activation composition".into(),
                 ));
             }
-            if handler.producer != contract.producer
-                || m.kinds.event(&handler.event).as_ref() != Ok(&handler.producer)
+            if handler.producers != contract.producers
+                || handler.trigger.leaves().into_iter().any(|(name, _)| {
+                    m.kinds.event(name).ok().as_ref() != contract.producers.get(name)
+                })
+                || m.trigger_payload(handler).ok().map(|v| v.map(|(k, _)| k))
+                    != Some(contract.payload.clone())
             {
                 return Err(Failure(
                     Some(handler.syntax.clone()),
@@ -2686,7 +2720,7 @@ fix"#
             assert_eq!(
                 contract
                     .live_samples
-                    .get(&contract.producer)
+                    .get(&contract.producers["gps"])
                     .map(String::as_str),
                 Some("@feed/row")
             );
@@ -2694,7 +2728,7 @@ fix"#
             if let Some(port) = changed {
                 contract
                     .live_samples
-                    .insert(contract.producer.clone(), port);
+                    .insert(contract.producers["gps"].clone(), port);
             }
             let mut program = Program::default();
             program.link(module).unwrap();
@@ -2827,7 +2861,11 @@ fix"#
             &[],
         )
         .unwrap();
-        module.handler_contracts[0].producer = mech_core::type_system::kind::Event::Named {
+        *module.handler_contracts[0]
+            .producers
+            .values_mut()
+            .next()
+            .unwrap() = mech_core::type_system::kind::Event::Named {
             module: "other".into(),
             name: "tick".into(),
         };
@@ -5520,7 +5558,7 @@ out := measure(@feed)"#,
         } = &module
             .handlers
             .iter()
-            .find(|h| h.event == "tick")
+            .find(|h| h.trigger.single() == Some("tick"))
             .unwrap()
             .body[0]
             .form

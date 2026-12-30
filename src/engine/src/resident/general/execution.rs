@@ -524,6 +524,9 @@ impl PreparedResidentTurn<'_> {
     fn publish_inner(&mut self) -> ResidentTurnSummary {
         let instance = self.instance.take().expect("live prepared resident turn");
         instance.publish_continuation_candidates(self.working_epoch);
+        for (slot, value) in instance.workspace.trigger_attempt.writes.drain(..) {
+            instance.pending_arrivals[slot] = value;
+        }
         instance
             .published_epoch
             .store(self.working_epoch.get(), Ordering::Release);
@@ -1237,6 +1240,7 @@ impl ReactiveInstance {
                 | ActivatedTurnStep::Recur(_)
                 | ActivatedTurnStep::Suspend(_)
                 | ActivatedTurnStep::Publish(_)
+                | ActivatedTurnStep::Trigger(_)
                 | ActivatedTurnStep::External(_) => {
                     unavailable_nodes.insert(node);
                     continue;
@@ -1433,6 +1437,7 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
+        self.prepare_reductions(None);
         self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
@@ -1545,6 +1550,15 @@ impl ReactiveInstance {
     }
 
     #[doc(hidden)]
+    pub fn take_activation_counts(&mut self) -> (usize, usize) {
+        let attempt = &mut self.workspace.trigger_attempt;
+        (
+            std::mem::take(&mut attempt.firings),
+            std::mem::take(&mut attempt.guards),
+        )
+    }
+
+    #[doc(hidden)]
     pub fn take_sample_checks(&mut self) -> usize {
         std::mem::take(&mut self.workspace.sample_checks)
     }
@@ -1557,6 +1571,8 @@ impl ReactiveInstance {
         samples: &[(mech_core::CellSlotId, u64)],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         self.workspace.attempt_samples.clear();
+        self.workspace.trigger_attempt.firings = 0;
+        self.workspace.trigger_attempt.guards = 0;
         self.workspace.sample_checks = 0;
         if self.candidate_active {
             return Err(ResidentExecutionError::ActiveCandidate);
@@ -1590,7 +1606,7 @@ impl ReactiveInstance {
             return Err(error);
         }
         match roots {
-            ResidentTurnRoots::All => (),
+            ResidentTurnRoots::All => self.prepare_reductions(None),
             ResidentTurnRoots::Initial => {
                 self.clear_activation_roots();
                 self.seed_initial_state_readers();
@@ -1734,7 +1750,8 @@ impl ReactiveInstance {
             .filter_map(|(index, step)| match step {
                 ActivatedTurnStep::Assert(_) => None,
                 ActivatedTurnStep::Kernel(node) => Some((index, node)),
-                ActivatedTurnStep::External(_)
+                ActivatedTurnStep::Trigger(_)
+                | ActivatedTurnStep::External(_)
                 | ActivatedTurnStep::Match(_)
                 | ActivatedTurnStep::Recur(_)
                 | ActivatedTurnStep::Suspend(_)
@@ -1785,12 +1802,14 @@ impl ReactiveInstance {
         // turn. Drop every payload written by completed steps before erasing
         // their epoch/execution evidence so a failed turn cannot consume the
         // next turn's exact candidate headroom.
+        self.workspace.trigger_attempt.writes.clear();
         self.state.abort_payloads(working_epoch);
         for index in 0..self.plan.topology.linear_node_order.len() {
             if !bit_is_set(&self.workspace.executed_bits, index) {
                 continue;
             }
             let scratch = match &self.plan.steps[index] {
+                ActivatedTurnStep::Trigger(node) => Some(node.output.region),
                 ActivatedTurnStep::Assert(node) => Some(node.write.region),
                 ActivatedTurnStep::Kernel(node) => (node.write.storage
                     == ResidentStorageClass::Scratch)
@@ -1837,6 +1856,7 @@ impl ReactiveInstance {
         self.state.abort(working_epoch);
         self.workspace.initialized_output_bits.fill(0);
         self.workspace.all_outputs_initialized = false;
+        self.workspace.trigger_attempt.writes.clear();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -2097,6 +2117,7 @@ impl ReactiveInstance {
         self.workspace.touched_slots.clear();
         self.workspace.changed_slots.clear();
         self.workspace.effect_intents.clear();
+        self.workspace.trigger_attempt.writes.clear();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -2150,7 +2171,7 @@ impl ReactiveInstance {
         }
     }
 
-    fn select_activation_roots(&mut self, trigger_inputs: &[mech_core::CellSlotId]) {
+    fn suppress_activation_paths(&mut self) {
         for (node, _, sampled, updates) in &self.plan.activation_turn_inputs {
             clear_bit(&mut self.workspace.dirty_bits, node.get() as usize);
             set_bit(
@@ -2165,7 +2186,11 @@ impl ReactiveInstance {
                 );
             }
             for update in updates.iter() {
-                if *update != *node
+                // The guarded remainder of a compound activation can
+                // depend on an independent input, such as a divisor in
+                // a send arm. That input alone cannot enter the body.
+                if !self.plan.reductions.handlers.contains_key(&node.get())
+                    && *update != *node
                     && !sampled.contains(update)
                     && bit_is_set(&self.plan.topology.turn_root_mask, update.get() as usize)
                 {
@@ -2182,12 +2207,21 @@ impl ReactiveInstance {
                 );
             }
         }
+    }
+
+    fn select_activation_roots(&mut self, trigger_inputs: &[mech_core::CellSlotId]) {
+        self.prepare_reductions(Some(trigger_inputs));
+        self.suppress_activation_paths();
         for (node, inputs, sampled, updates) in &self.plan.activation_turn_inputs {
             // An input-free scope has no host fact that can name its trigger.
             // Every explicit turn therefore admits it; initial publication uses
             // the dedicated preparation path above to keep it dormant.
-            let active =
-                inputs.is_empty() || inputs.iter().any(|input| trigger_inputs.contains(input));
+            let active = match self.plan.reductions.handlers.get(&node.get()) {
+                Some(&root) => self.workspace.trigger_attempt.emitted[root],
+                None => {
+                    inputs.is_empty() || inputs.iter().any(|input| trigger_inputs.contains(input))
+                }
+            };
             if active {
                 set_bit(&mut self.workspace.dirty_bits, node.get() as usize);
                 clear_bit(
@@ -2240,37 +2274,18 @@ impl ReactiveInstance {
     }
 
     fn clear_activation_roots(&mut self) {
-        for (node, _, sampled, updates) in &self.plan.activation_turn_inputs {
-            clear_bit(&mut self.workspace.dirty_bits, node.get() as usize);
-            set_bit(
-                &mut self.workspace.suppressed_activation_bits,
-                node.get() as usize,
-            );
-            for sampled_node in sampled.iter() {
-                clear_bit(&mut self.workspace.dirty_bits, sampled_node.get() as usize);
-                set_bit(
-                    &mut self.workspace.suppressed_activation_bits,
-                    sampled_node.get() as usize,
-                );
-            }
-            for update in updates.iter() {
-                if *update != *node
-                    && !sampled.contains(update)
-                    && bit_is_set(&self.plan.topology.turn_root_mask, update.get() as usize)
-                {
-                    clear_bit(
-                        &mut self.workspace.suppressed_activation_bits,
-                        update.get() as usize,
-                    );
-                    continue;
-                }
-                clear_bit(&mut self.workspace.dirty_bits, update.get() as usize);
-                set_bit(
-                    &mut self.workspace.suppressed_activation_bits,
-                    update.get() as usize,
-                );
-            }
+        self.workspace.trigger_attempt.emitted.fill(false);
+        for &id in self
+            .plan
+            .reductions
+            .nodes
+            .iter()
+            .chain(self.plan.reductions.prerequisites.keys())
+        {
+            clear_bit(&mut self.workspace.dirty_bits, id as usize);
+            set_bit(&mut self.workspace.suppressed_activation_bits, id as usize);
         }
+        self.suppress_activation_paths();
         let Some(ready) = self.ready_continuation_node() else {
             return;
         };
@@ -3011,8 +3026,19 @@ impl ReactiveInstance {
         ) {
             budget::charge_planning_step()?;
         }
+        if let ActivatedTurnStep::Trigger(trigger) = &self.plan.steps[node_index.get() as usize] {
+            return self.reduce_trigger(trigger.clone(), working_epoch);
+        }
         if let ActivatedTurnStep::Assert(assertion) = self.plan.steps[node_index.get() as usize] {
             return self.execute_lexical_assertion(assertion, working_epoch);
+        }
+        if self
+            .plan
+            .reductions
+            .handlers
+            .contains_key(&node_index.get())
+        {
+            self.workspace.trigger_attempt.firings += 1;
         }
         if matches!(
             self.plan.steps[node_index.get() as usize],
@@ -3855,6 +3881,14 @@ impl ReactiveInstance {
                 continue;
             }
             if let Some(guard) = guard {
+                if self
+                    .plan
+                    .reductions
+                    .handlers
+                    .contains_key(&node_index.get())
+                {
+                    self.workspace.trigger_attempt.guards += 1;
+                }
                 let mut guard_live = ControlBlockLiveFootprint::default();
                 for step in guard.steps.iter() {
                     self.execute_control_step_with_live_demand(
@@ -7006,11 +7040,11 @@ fn bit_is_set(words: &[u64], bit: usize) -> bool {
         .is_some_and(|word| word & (1_u64 << (bit % 64)) != 0)
 }
 
-fn set_bit(words: &mut [u64], bit: usize) {
+pub(super) fn set_bit(words: &mut [u64], bit: usize) {
     words[bit / 64] |= 1_u64 << (bit % 64);
 }
 
-fn clear_bit(words: &mut [u64], bit: usize) {
+pub(super) fn clear_bit(words: &mut [u64], bit: usize) {
     words[bit / 64] &= !(1_u64 << (bit % 64));
 }
 

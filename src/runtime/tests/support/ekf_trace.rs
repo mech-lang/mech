@@ -47,7 +47,10 @@ fn source() -> String {
         .iter()
         .enumerate()
         .find_map(|(i, s)| match &s.form {
-            Form::Handler { event, statements } if event == "tick" => Some((i, statements)),
+            Form::Handler {
+                trigger,
+                statements,
+            } if trigger.single() == Some("tick") => Some((i, statements)),
             _ => None,
         })
         .unwrap();

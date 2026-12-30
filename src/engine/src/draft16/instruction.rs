@@ -1242,8 +1242,13 @@ pub(crate) struct CheckedTable {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TablePlan {
     /// Concrete producers of dynamic cells in row order.
-    Rows { dynamic: Vec<Kind> },
-    Columns { inputs: Vec<Kind>, extent: Size },
+    Rows {
+        dynamic: Vec<Kind>,
+    },
+    Columns {
+        inputs: Vec<Kind>,
+        extent: Size,
+    },
 }
 
 /// Scalar literals retain the document assembler's constant path. For
@@ -1690,7 +1695,7 @@ impl Module {
                     .collect(),
                 value: self.resolve_operand(&value)?,
             },
-            S::MatchUpdate { subject, updates } => {
+            S::MatchUpdate { updates } => {
                 // All arms commit to the same state. Check the selected
                 // right-hand side as an ordinary lazy match, then perform
                 // one assignment through the activation's existing writer.
@@ -1718,7 +1723,7 @@ impl Module {
                     target,
                     operator,
                     value: Expr::Match(
-                        Box::new(self.resolve_operand(&subject)?),
+                        Box::new(Expr::Name(ACTIVATION_PAYLOAD.into())),
                         arms,
                         Site::at(&stmt.node),
                     ),

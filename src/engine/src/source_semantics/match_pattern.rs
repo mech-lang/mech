@@ -15,6 +15,43 @@ pub(crate) struct CheckedPattern {
 }
 
 impl CheckedPattern {
+    /// The trigger checker and lexical patterns use exactly the same payload schemas.
+    pub(crate) fn payload(kind: &Kind, node: &SyntaxNode) -> CheckResult<SchemaDraft> {
+        Ok(SemanticBuilder::checked_payload_schema(kind, node)?)
+    }
+
+    /// Resolve the data projections of a successful structural binding.
+    pub(crate) fn binding_path(&self, local: usize) -> Option<Vec<usize>> {
+        fn path<S, V>(p: &CollectionPattern<S, V>, wanted: usize, out: &mut Vec<usize>) -> bool {
+            use CollectionPattern::*;
+            match p {
+                Bind { local, .. } => *local as usize == wanted,
+                Enum {
+                    ordinal,
+                    payload: Some(inner),
+                } => {
+                    out.push(*ordinal as usize);
+                    if path(inner, wanted, out) {
+                        return true;
+                    }
+                    out.pop();
+                    false
+                }
+                Tuple(items) => items.iter().enumerate().any(|(i, p)| {
+                    out.push(i);
+                    if path(p, wanted, out) {
+                        return true;
+                    }
+                    out.pop();
+                    false
+                }),
+                _ => false,
+            }
+        }
+        let mut out = Vec::new();
+        path(&self.layout, local, &mut out).then_some(out)
+    }
+
     pub(crate) fn resolve(
         module: &Module,
         node: &SyntaxNode,
@@ -113,14 +150,30 @@ impl CheckedPattern {
         if bindings.len() != slots.len() {
             return Err(invalid());
         }
-        Ok(Self {
+        let mut checked = Self {
             anchor,
             subject: subject.clone(),
             schema,
             layout,
             bindings,
             samples,
-        })
+        };
+        // A physical schema does not encode the unit of a numeric lane.
+        // Retain the semantic kind when opening a checked tuple.
+        for i in 0..checked.bindings.len() {
+            if let Some(path) = checked.binding_path(i)
+                && let Some(field) = path.into_iter().try_fold(subject, |kind, index| {
+                    if let Kind::Tuple(items) = kind {
+                        items.get(index)
+                    } else {
+                        None
+                    }
+                })
+            {
+                checked.bindings[i].1.clone_from(field);
+            }
+        }
+        Ok(checked)
     }
 
     pub(crate) fn samples(&self) -> &[(crate::draft16::Expr, Kind)] {

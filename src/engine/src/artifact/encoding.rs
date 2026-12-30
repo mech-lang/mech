@@ -619,6 +619,28 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.u8(1);
                 writer.match_declaration(control);
             }
+            super::ExecutableNodeBody::Trigger(tree) => {
+                use super::TriggerOp::*;
+                writer.u8(7);
+                writer.u64(tree.len() as u64);
+                for step in tree {
+                    match step {
+                        Input { label, producer } => {
+                            writer.u8(0);
+                            writer.string(label);
+                            writer.string(&producer.0);
+                            writer.string(&producer.1);
+                        }
+                        Tick => writer.u8(1),
+                        And => writer.u8(2),
+                        Or => writer.u8(3),
+                        Rendezvous(n) => {
+                            writer.u8(4);
+                            writer.u16(*n);
+                        }
+                    }
+                }
+            }
             super::ExecutableNodeBody::Activation(control) => {
                 writer.u8(4);
                 writer.match_declaration(control);

@@ -218,6 +218,8 @@ struct Trigger {
     first_node: usize,
     checks: BTreeMap<mech_core::type_system::kind::Event, CheckPoint>,
     name: String,
+    leaves: Vec<String>,
+    dispatched: bool,
     edge: PendingValue,
 }
 
@@ -1071,7 +1073,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             while let Some((handler, contract)) =
                 handlers.next_if(|(_, contract)| contract.entry == i)
             {
-                let event = handler.event.as_str();
+                let event = handler.trigger.single().unwrap_or("");
                 let syntax = &handler.syntax;
                 let required = &contract.required;
                 let mut frame = env.clone();
@@ -1085,8 +1087,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     syntax,
                 )?;
                 // Timing requirements cannot add or remove a trigger.
-                let trigger =
-                    self.activation_trigger(handler, &contract.producer, &frame, inputs)?;
+                let trigger = self.activation_trigger(handler, contract, &frame, inputs)?;
+                if let Some(kind) = &contract.payload {
+                    frame.bind_edge(crate::draft16::ACTIVATION_PAYLOAD, trigger, kind);
+                }
                 self.emission.remaining = outer.remaining;
                 // Keep a compound check together so that a later missing
                 // observation cannot mask an earlier failure.
@@ -1110,6 +1114,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                             })
                             .collect(),
                         name: event.into(),
+                        leaves: contract.producers.keys().cloned().collect(),
+                        dispatched: false,
                         edge: trigger,
                     }),
                 )?;
@@ -1145,7 +1151,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
                             _ => return Err(self.unsupported("missing protected sample use")),
                         },
                         activation: if contract.observations.contains(path) {
-                            Some(qualified(&contract.producer)?)
+                            Some(qualified(contract.producers.get(event).ok_or_else(
+                                || self.unsupported("missing packet activation"),
+                            )?)?)
                         } else {
                             None
                         },
@@ -1571,13 +1579,95 @@ impl<'a, 'd> Inliner<'a, 'd> {
     fn activation_trigger(
         &mut self,
         handler: &crate::draft16::Handler,
-        producer: &mech_core::type_system::kind::Event,
+        contract: &crate::draft16::HandlerContract,
         env: &Bindings<'_>,
         inputs: Vec<PendingValue>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let event = &handler.event;
         let syntax = &handler.syntax;
-        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event.as_str()) {
+        let Some(event) = handler.trigger.single() else {
+            use crate::TriggerOp as Op;
+            use mech_core::type_system::kind::Event;
+            use mech_syntax::document::ActivationTriggerSyntax as T;
+            fn lower(
+                tree: &T,
+                env: &Bindings<'_>,
+                contract: &crate::draft16::HandlerContract,
+                ops: &mut Vec<Op>,
+                edges: &mut Vec<PendingValue>,
+            ) -> Result<(), SourceSemanticError> {
+                let op = match tree {
+                    T::Name { name, node } => match &contract.producers[name] {
+                        Event::Tick => Op::Tick,
+                        Event::Named {
+                            module,
+                            name: producer,
+                        } => {
+                            let Some(&Operand::Value(edge, ..)) = env.values.get(name.as_str())
+                            else {
+                                return Err(SourceSemanticError {
+                                    code: "source-semantics/invalid-activation-trigger",
+                                    message: format!("unbound activation producer {name}"),
+                                    anchor: SourceSemanticAnchor::for_node(node),
+                                });
+                            };
+                            edges.push(edge);
+                            Op::Input {
+                                label: name.clone(),
+                                producer: (module.clone(), producer.clone()),
+                            }
+                        }
+                    },
+                    T::And { left, right, .. } | T::Or { left, right, .. } => {
+                        lower(left, env, contract, ops, edges)?;
+                        lower(right, env, contract, ops, edges)?;
+                        if matches!(tree, T::And { .. }) {
+                            Op::And
+                        } else {
+                            Op::Or
+                        }
+                    }
+                    T::Rendezvous { children, .. } => {
+                        for child in children {
+                            lower(child, env, contract, ops, edges)?;
+                        }
+                        Op::Rendezvous(children.len().try_into().map_err(|_| {
+                            internal(
+                                SourceSemanticAnchor::for_node(children[0].leaves()[0].1),
+                                "too many trigger inputs".into(),
+                            )
+                        })?)
+                    }
+                };
+                ops.push(op);
+                Ok(())
+            }
+            let mut ops = Vec::new();
+            let mut edges = Vec::new();
+            lower(&handler.trigger, env, contract, &mut ops, &mut edges)?;
+            let kind = contract
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.unsupported("missing checked trigger payload"))?;
+            let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
+            let index = self.builder.nodes.len() as u32;
+            self.builder.nodes.push(PendingNode {
+                body: PendingNodeBody::Trigger(ops.into_boxed_slice()),
+                inputs: edges,
+                schema: schema.into(),
+                inferable_projection: false,
+                exposes_output: true,
+                state: None,
+                semantic: SourceSemanticNode {
+                    operation: "activation-trigger".into(),
+                    role: "activation-trigger",
+                    detail: None,
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                },
+            });
+            return Ok(PendingValue::Node(index));
+        };
+        let producer = &contract.producers[event];
+        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event) {
             return Ok(trigger);
         }
         match inputs.as_slice() {
@@ -1603,7 +1693,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
     ) -> Result<(), SourceSemanticError> {
         let mut candidates = BTreeMap::new();
         let mut shifted = Vec::new();
-        let event = handler.event.as_str();
+        let event = handler.trigger.single().unwrap_or("");
         let syntax = &handler.syntax;
         let statements = &handler.body;
         let mut build = |builder: &mut SemanticBuilder| {

@@ -558,3 +558,37 @@ fn malformed_temporal_clauses_are_syntax_errors() {
         );
     }
 }
+
+#[test]
+fn trigger_comma_is_distinct_from_arm_and_guard_separators() {
+    for source in [
+        "~> c, (a || b)\n  | (x, :b(y)) => { result = x * y }",
+        "~> a, b, c\n  | (x, y, z), z > limit => { selected = x + y + z }\n  | (x, *, *) => { selected = x }",
+        "~> (a ∧ b), (c ∨ d) {}",
+        "~> (a, b), c {}",
+    ] {
+        let doc = retained(source);
+        let items = lower_document(&doc).unwrap();
+        let mut stream = DocumentStream::new(DocumentId(918), ParseConfig::default());
+        for c in source.chars() {
+            support::append(&mut stream, &c.to_string(), 17);
+        }
+        support::equivalent(&support::finish(&mut stream, 17), source);
+        use mech_syntax::document::ActivationTriggerSyntax::*;
+        let Form::Handler {
+            trigger: Rendezvous { commas, children },
+            ..
+        } = &items[0].form
+        else {
+            panic!("missing rendezvous")
+        };
+        assert_eq!(commas.len() + 1, children.len());
+        assert!(commas.iter().all(|s| s.text().unwrap() == ","));
+        if source.starts_with("~> c,") {
+            assert!(matches!(&children[1], Or { operator, left, right }
+                if operator.text().unwrap().trim() == "||" && left.single() == Some("a") && right.single() == Some("b")));
+        } else if source.starts_with("~> (a,") {
+            assert!(matches!(&children[0], Rendezvous {children, ..} if children.len() == 2));
+        }
+    }
+}

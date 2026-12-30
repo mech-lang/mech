@@ -497,6 +497,7 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
                 )
             }
             super::ExecutableNodeBody::Match(_)
+            | super::ExecutableNodeBody::Trigger(_)
             | super::ExecutableNodeBody::Activation(_)
             | super::ExecutableNodeBody::Comprehension(_)
             | super::ExecutableNodeBody::Fsm(_)
@@ -543,6 +544,9 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
                         &input_schemas,
                         output.schema,
                     )?,
+                    super::ExecutableNodeBody::Trigger(tree) => {
+                        validate_trigger(draft, node.node, tree, &input_schemas, output.schema)?
+                    }
                     super::ExecutableNodeBody::Activation(control) => {
                         if control.scrutinee != 0 || control.partial {
                             return Err(ArtifactBuildError::InvalidControl {
@@ -1289,4 +1293,96 @@ mod operation_identity_tests {
             validate_operation(&current).unwrap();
         }
     }
+}
+
+/// Check the encoded reduction against its actual input and output schemas.
+/// Descending from the output also verifies the exact nested enum payloads.
+fn validate_trigger(
+    draft: &ProgramArtifactDraft,
+    node: NodeId,
+    tree: &[super::TriggerOp],
+    inputs: &[SchemaId],
+    output: SchemaId,
+) -> Result<(), ArtifactBuildError> {
+    use super::TriggerOp::*;
+    use mech_core::SchemaBody;
+    fn check<'a>(
+        draft: &ProgramArtifactDraft,
+        tree: &mut std::iter::Rev<std::slice::Iter<'a, super::TriggerOp>>,
+        inputs: &mut std::iter::Rev<std::slice::Iter<'_, SchemaId>>,
+        body: &SchemaBody,
+        depth: usize,
+    ) -> Option<Option<&'a str>> {
+        if depth > 128 {
+            return None;
+        }
+        match tree.next()? {
+            Input { label, producer } => {
+                if label.is_empty() || producer.0.is_empty() || producer.1.is_empty() {
+                    return None;
+                }
+                let schema = draft.schemas.get(*inputs.next()?)?;
+                (schema.body() == body).then_some(Some(label.as_str()))
+            }
+            Tick => (*body == SchemaBody::Bool).then_some(Some("tick")),
+            op @ (And | Rendezvous(_)) => {
+                let SchemaBody::Tuple(fields) = body else {
+                    return None;
+                };
+                let n = if let Rendezvous(n) = op {
+                    *n as usize
+                } else {
+                    2
+                };
+                if n < 2 || n != fields.len() {
+                    return None;
+                }
+                for field in fields.iter().rev() {
+                    check(draft, tree, inputs, field, depth + 1)?;
+                }
+                Some(None)
+            }
+            Or => {
+                let SchemaBody::Enum { variants, .. } = body else {
+                    return None;
+                };
+                let [a, b, both] = variants.as_ref() else {
+                    return None;
+                };
+                let SchemaBody::Tuple(pair) = both.payload.as_ref()? else {
+                    return None;
+                };
+                if both.name != "both"
+                    || pair.len() != 2
+                    || &pair[0] != a.payload.as_ref()?
+                    || &pair[1] != b.payload.as_ref()?
+                {
+                    return None;
+                }
+                let right = check(draft, tree, inputs, &pair[1], depth + 1)?;
+                let left = check(draft, tree, inputs, &pair[0], depth + 1)?;
+                let (x, y) = match (left, right) {
+                    (Some(x), Some(y)) if x != y && x != "both" && y != "both" => (x, y),
+                    _ => ("left", "right"),
+                };
+                (x == a.name && y == b.name).then_some(None)
+            }
+        }
+    }
+    let mut ops = tree.iter().rev();
+    let mut schemas = inputs.iter().rev();
+    if draft
+        .schemas
+        .get(output)
+        .and_then(|schema| check(draft, &mut ops, &mut schemas, schema.body(), 0))
+        != Some(None)
+        || ops.next().is_some()
+        || schemas.next().is_some()
+    {
+        return Err(ArtifactBuildError::InvalidControl {
+            node,
+            reason: "invalid trigger reduction, arity, label or payload schema",
+        });
+    }
+    Ok(())
 }

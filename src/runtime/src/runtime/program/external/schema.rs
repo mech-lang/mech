@@ -237,7 +237,9 @@ pub fn artifact_has_closed_resource_payloads(artifact: &ProgramArtifact) -> bool
             .operations
             .iter()
             .all(|operation| pure_control(artifact, &operation.body)),
-        ExecutableNodeBody::Activation(_) | ExecutableNodeBody::Fsm(_) => false,
+        ExecutableNodeBody::Activation(_)
+        | ExecutableNodeBody::Trigger(_)
+        | ExecutableNodeBody::Fsm(_) => false,
     })
 }
 

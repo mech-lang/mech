@@ -128,7 +128,9 @@ impl CanonicalNativeResourcePlan {
             || artifact.nodes().iter().any(|node| {
                 matches!(
                     &node.body,
-                    ExecutableNodeBody::Activation(_) | ExecutableNodeBody::Fsm(_)
+                    ExecutableNodeBody::Activation(_)
+                        | ExecutableNodeBody::Trigger(_)
+                        | ExecutableNodeBody::Fsm(_)
                 )
             })
         {

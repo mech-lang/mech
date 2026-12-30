@@ -468,7 +468,8 @@ fn retain_node_requirements(
             | crate::SourceNodeBody::Activation(_)
             | crate::SourceNodeBody::Comprehension(_)
             | crate::SourceNodeBody::Iteration(_)
-            | crate::SourceNodeBody::Fsm(_) => None,
+            | crate::SourceNodeBody::Fsm(_)
+            | crate::SourceNodeBody::Trigger(_) => None,
         })
         .collect::<BTreeSet<_>>();
     let remap = retained

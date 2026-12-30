@@ -24,7 +24,7 @@ pub struct Statement {
 #[derive(Debug, Clone)]
 pub enum Form {
     Handler {
-        event: String,
+        trigger: crate::document::ActivationTriggerSyntax,
         statements: Vec<Statement>,
     },
     Import(crate::document::CanonicalModuleImportBodySyntax),
@@ -58,7 +58,6 @@ pub enum Form {
     /// Each arm retains its target and its own value occurrence. The
     /// checker resolves the destination in the enclosing state scope.
     MatchUpdate {
-        subject: SyntaxNode,
         updates: Vec<(SyntaxNode, String, Arm)>,
     },
     Assert(String, SyntaxNode),

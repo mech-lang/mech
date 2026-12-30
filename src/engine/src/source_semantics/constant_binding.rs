@@ -300,7 +300,9 @@ impl CanonicalSourceProgram {
                     relocation.comprehension(declaration)
                 }
                 crate::SourceNodeBody::Iteration(declaration) => relocation.iteration(declaration),
-                crate::SourceNodeBody::Operation { .. } | crate::SourceNodeBody::Fsm(_) => {}
+                crate::SourceNodeBody::Operation { .. }
+                | crate::SourceNodeBody::Fsm(_)
+                | crate::SourceNodeBody::Trigger(_) => {}
             }
             for input in &mut node.inputs {
                 remap(input);

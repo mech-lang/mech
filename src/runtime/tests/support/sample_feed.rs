@@ -161,6 +161,15 @@ impl RuntimeResourceProvider for SampleFeed {
     }
     fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
         assert!(self.fields.contains(&request.path.as_str()));
+        if self.base == "sensor://activation/mixed" && request.path == "b" {
+            return RuntimeHostInputValue::Bool(false).into_value();
+        }
+        if matches!(
+            self.base,
+            "sensor://activation/mixed" | "sensor://activation/integers"
+        ) {
+            return RuntimeHostInputValue::U64(0).into_value();
+        }
         if request.path == "values" {
             return RuntimeHostInputValue::F64Matrix {
                 rows: 1,

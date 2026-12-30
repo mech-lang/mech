@@ -23,6 +23,7 @@ pub(super) fn node_bodies_semantically_equal(
         (ExecutableNodeBody::Match(left), ExecutableNodeBody::Match(right)) => {
             comparison.match_declaration(left, right)
         }
+        (ExecutableNodeBody::Trigger(left), ExecutableNodeBody::Trigger(right)) => left == right,
         (ExecutableNodeBody::Activation(left), ExecutableNodeBody::Activation(right)) => {
             comparison.match_declaration(left, right)
         }

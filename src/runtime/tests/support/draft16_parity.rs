@@ -16,6 +16,8 @@ fn builder() -> RuntimeBuilder {
 
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
+#[path = "activation.rs"]
+mod activation;
 #[path = "callable_forms.rs"]
 pub(crate) mod callable_forms;
 #[path = "composable_options.rs"]
@@ -24,14 +26,14 @@ pub(crate) mod composable_options;
 mod composable_rows;
 #[path = "counted_calls.rs"]
 pub(crate) mod counted_calls;
-#[path = "temporal.rs"]
-mod temporal;
 #[path = "platform_composition.rs"]
 pub mod platform_composition;
 #[path = "review_composition.rs"]
 pub mod review_composition;
 #[path = "sample_feed.rs"]
 pub(crate) mod sample_feed;
+#[path = "temporal.rs"]
+mod temporal;
 
 pub(crate) fn retained_text(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_core::ValueDataDraft::String as Text;

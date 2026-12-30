@@ -363,7 +363,9 @@ impl<'g> Emitter<'g> {
         &mut self,
         value: PendingValue,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(trigger) = &self.emission.trigger {
+        if let Some(trigger) = &self.emission.trigger
+            && !trigger.dispatched
+        {
             self.builder
                 .event_value(&trigger.name, trigger.edge, value, self.syntax)
         } else {

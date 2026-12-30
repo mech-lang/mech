@@ -46,7 +46,7 @@ impl Capability for MutableResidentCapability {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Sink(Arc<Mutex<Vec<String>>>);
+pub(super) struct Sink(pub(super) Arc<Mutex<Vec<String>>>);
 
 impl mech_terminal::CliBackend for Sink {
     fn env_var(&self, _: &str) -> MResult<Option<String>> {

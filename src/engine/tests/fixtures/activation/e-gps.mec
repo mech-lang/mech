@@ -1,0 +1,13 @@
+@feed := sensor://flight/events{:read(gps<m>), :read(imu<m/s^2>)}
+gps := @feed/gps
+imu := @feed/imu
+
+dt<s> := 1
+~estimate<m> := 0
+
+~> gps, imu
+  | (position, accel) => {
+      estimate = position + 0.5 * accel * dt * dt
+    }
+
+estimate

@@ -48,6 +48,7 @@ const OBSERVATION_ACTIVATION_REVISION: u32 = 21;
 const GUARDED_SAMPLE_REVISION: u32 = 22;
 // The link must check the combined activation as well as its components.
 const COMPOSED_SAMPLE_REVISION: u32 = 23;
+const TRIGGER_REVISION: u32 = 24;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -253,6 +254,7 @@ enum WireNodeBody {
     Comprehension(WireComprehensionDeclaration),
     Match(WireMatchDeclaration),
     Activation(WireMatchDeclaration),
+    Trigger(Box<[super::TriggerOp]>),
     Fsm {
         machine: String,
         arguments: Box<[(Option<String>, u16)]>,
@@ -651,7 +653,15 @@ pub fn encode_program_artifact_sections(
             }),
         })
         .collect::<Vec<_>>();
-    let revision = wire_graph_revision(&slots, !artifact.opaque_outputs().is_empty());
+    let revision = if artifact
+        .nodes()
+        .iter()
+        .any(|n| matches!(n.body, super::ExecutableNodeBody::Trigger(_)))
+    {
+        TRIGGER_REVISION
+    } else {
+        wire_graph_revision(&slots, !artifact.opaque_outputs().is_empty())
+    };
     let producers = artifact
         .slots()
         .iter()
@@ -941,7 +951,15 @@ fn decode_program_artifact_sections_owned(
         .iter()
         .filter_map(|o| o.opaque_kind.map(|key| (OutputId(o.output), key)))
         .collect::<super::OpaqueOutputs>();
-    let expected_revision = wire_graph_revision(&slots, !opaque_outputs.is_empty());
+    let expected_revision = if graph
+        .nodes
+        .iter()
+        .any(|n| matches!(n.body, WireNodeBody::Trigger(_)))
+    {
+        TRIGGER_REVISION
+    } else {
+        wire_graph_revision(&slots, !opaque_outputs.is_empty())
+    };
     if graph.revision != expected_revision {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "graph revision",
@@ -2230,6 +2248,7 @@ fn wire_node_body(
         super::ExecutableNodeBody::Match(control) => {
             WireNodeBody::Match(wire_match(control, operations))
         }
+        super::ExecutableNodeBody::Trigger(tree) => WireNodeBody::Trigger(tree.clone()),
         super::ExecutableNodeBody::Activation(control) => {
             WireNodeBody::Activation(wire_match(control, operations))
         }
@@ -2525,6 +2544,7 @@ fn node_body_from_wire(
         WireNodeBody::Match(control) => {
             super::ExecutableNodeBody::Match(match_from_wire(control, operation)?)
         }
+        WireNodeBody::Trigger(tree) => super::ExecutableNodeBody::Trigger(tree),
         WireNodeBody::Activation(control) => {
             super::ExecutableNodeBody::Activation(match_from_wire(control, operation)?)
         }
@@ -2616,7 +2636,7 @@ fn wire_operation_ids(body: &WireNodeBody) -> Vec<u32> {
         WireNodeBody::Comprehension(control) => wire_comprehension_operation_ids(control),
         WireNodeBody::Match(control) => wire_match_operation_ids(control),
         WireNodeBody::Activation(control) => wire_match_operation_ids(control),
-        WireNodeBody::Fsm { .. } => Vec::new(),
+        WireNodeBody::Fsm { .. } | WireNodeBody::Trigger(_) => Vec::new(),
         WireNodeBody::Iteration(control) => wire_iteration_operation_ids(control),
     }
 }
