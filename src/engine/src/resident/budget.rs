@@ -3116,7 +3116,7 @@ fn borrowed_footprint_schema_supported(
             Ok(true)
         }
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 // Payload-free variants still require a header inspection.
                 meter.charge_compute_work(BORROWED_FOOTPRINT_METADATA_WORK)?;
                 if let Some(payload) = &variant.payload

@@ -634,8 +634,7 @@ mod tests {
                     name: "Record".into(),
                     payload: Some(record.clone()),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         };
         assert_eq!(
             body_clone_heap_bytes(&variants),
@@ -1395,7 +1394,7 @@ fn component_closure_cost_for_roots_with_budget(
                 let mut clone_bytes =
                     clone_slice_bytes::<super::EnumVariantSchema>(variants.len())?;
                 let mut encoding_bytes = 37_u64;
-                for variant in variants {
+                for variant in variants.iter() {
                     clone_bytes =
                         clone_bytes.checked_add(u64::try_from(variant.name.len()).ok()?)?;
                     encoding_bytes = encoding_bytes

@@ -3373,7 +3373,7 @@ fn inherit_reified_dynamic_cardinality_inner(
                 variants: target,
             },
         ) if source_key == target_key && source.len() == target.len() => {
-            for (source, target) in source.iter().zip(target.iter_mut()) {
+            for (source, target) in source.iter().zip(std::sync::Arc::make_mut(target).iter_mut()) {
                 if source.name == target.name {
                     if let (Some(source), Some(target)) = (&source.payload, target.payload.as_mut())
                     {
@@ -3907,7 +3907,7 @@ fn substitute_reified_target(
                     })
                 })
                 .collect::<MResult<Vec<_>>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         SchemaBody::Set {
             element,

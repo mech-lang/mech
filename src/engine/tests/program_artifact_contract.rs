@@ -2812,8 +2812,7 @@ fn bytecode_v1_round_trips_every_snapshot_family() {
             variants: vec![mech_core::EnumVariantSchema {
                 name: "payload".to_owned(),
                 payload: Some(SchemaBody::FloatingPoint(FloatWidth::W64)),
-            }]
-            .into_boxed_slice(),
+            }].into(),
         },
     );
     insert(

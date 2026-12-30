@@ -7925,7 +7925,7 @@ pub(crate) fn close_schema_body(body: &SchemaBody, shape: &ShapeInstance) -> MRe
                     })
                 })
                 .collect::<MResult<Vec<_>>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         SchemaBody::Option(element) => {
             SchemaBody::Option(Box::new(close_schema_body(element, shape)?))

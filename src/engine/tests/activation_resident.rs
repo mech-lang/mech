@@ -422,3 +422,95 @@ fn exercise_arrivals(migrate: bool) {
         );
     }
 }
+
+fn choice_source(n: usize) -> String {
+    let names = (0..n).map(|i| format!("p{i}")).collect::<Vec<_>>();
+    let mut source = String::new();
+    for name in &names {
+        source.push_str(&format!("{name} := {name}-source<u64>\n"));
+    }
+    source.push_str(&format!(
+        "~out<u64> := 0u64\n~> {}\n  | * => {{ out = 1u64 }}\nout",
+        names.join(" || ")
+    ));
+    source
+}
+
+#[test]
+fn activation_trigger_review_choice_cost() {
+    for n in [4, 8, 12, 16] {
+        let source = choice_source(n);
+        REQUESTS.set((0, 0));
+        let start = std::time::Instant::now();
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(0xC99), Revision(1), source).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean());
+        let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
+        let artifact = product.compile_artifact().unwrap();
+        let elapsed = start.elapsed();
+        let (allocations, bytes) = REQUESTS.get();
+        let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
+        assert!(sections.schemas.len() <= 512 * n, "expanded schema section");
+        let header: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
+        assert_eq!(header["revision"], 25);
+        if n == 4 {
+            let mut invalid = sections.clone();
+            let mut old = header.clone();
+            old["revision"] = serde_json::json!(24);
+            invalid.nodes = serde_json::to_vec(&old).unwrap();
+            assert!(mech_engine::decode_program_artifact_sections(&invalid).is_err());
+            for mutation in 0..3 {
+                let mut invalid = sections.clone();
+                let mut table: serde_json::Value =
+                    serde_json::from_slice(&invalid.schemas).unwrap();
+                let parts = table["parts"].as_array_mut().unwrap();
+                match mutation {
+                    0 => parts[0] = serde_json::json!({"Tuple":[0]}),
+                    1 => parts[0] = serde_json::json!({"Tuple":[99999999]}),
+                    _ => {
+                        for _ in 0..32 {
+                            let id = parts.len() - 1;
+                            parts.push(serde_json::json!({"Tuple":[id,id]}));
+                        }
+                    }
+                }
+                invalid.schemas = serde_json::to_vec(&table).unwrap();
+                let err = mech_engine::decode_program_artifact_sections(&invalid).unwrap_err();
+                assert!(
+                    format!("{err:?}").contains("shared schema reference"),
+                    "{err:?}"
+                );
+            }
+        }
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        eprintln!(
+            "activation choice producers={n} allocations={allocations} requested_bytes={bytes} compile_us={} schema_bytes={} wire_bytes={}",
+            elapsed.as_micros(),
+            sections.schemas.len(),
+            wire.len()
+        );
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        assert_eq!(artifact.nodes(), decoded.nodes());
+    }
+}
+
+#[test]
+fn activation_trigger_review_expansion_is_bounded_before_construction() {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0xC98), Revision(1), choice_source(32)).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let err = CanonicalSourceFrontend
+        .compile_document(&document)
+        .err()
+        .expect("unbounded expansion");
+    assert!(
+        format!("{err:?}").contains("activation-schema-limit"),
+        "{err:?}"
+    );
+}

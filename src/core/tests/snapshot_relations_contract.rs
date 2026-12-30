@@ -305,8 +305,7 @@ fn distinct_nominal_schemas_order_by_schema_key() {
         variants: vec![EnumVariantSchema {
             name: "Only".to_owned(),
             payload: None,
-        }]
-        .into_boxed_slice(),
+        }].into(),
     };
     let enum_data = || {
         ValueDataDraft::Enum(EnumDraft {

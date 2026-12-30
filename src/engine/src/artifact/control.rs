@@ -468,47 +468,9 @@ pub(crate) fn structurally_irrefutable_for_schema<V>(
 }
 
 fn structural_coverage_space(expected: &mech_core::Schema) -> StructuralCoverageSpace {
-    match expected.body() {
-        mech_core::SchemaBody::Option(_) => StructuralCoverageSpace::Bool,
-        mech_core::SchemaBody::Bool => StructuralCoverageSpace::Bool,
-        mech_core::SchemaBody::Enum { variants, .. } => StructuralCoverageSpace::Enum(
-            variants
-                .iter()
-                .map(|variant| {
-                    variant.payload.as_ref().map(|payload| {
-                        component_schema(expected, payload)
-                            .map_or(StructuralCoverageSpace::Opaque, |payload| {
-                                structural_coverage_space(&payload)
-                            })
-                    })
-                })
-                .collect(),
-        ),
-        mech_core::SchemaBody::Tuple(fields) => StructuralCoverageSpace::Tuple(
-            fields
-                .iter()
-                .map(|field| {
-                    component_schema(expected, field)
-                        .map_or(StructuralCoverageSpace::Opaque, |field| {
-                            structural_coverage_space(&field)
-                        })
-                })
-                .collect(),
-        ),
-        mech_core::SchemaBody::Matrix { element, .. } => {
-            super::comprehension::fixed_matrix_element_count(expected)
-                .and_then(|count| {
-                    component_schema(expected, element).map(|element| {
-                        StructuralCoverageSpace::Repeated {
-                            element: Box::new(structural_coverage_space(&element)),
-                            count,
-                        }
-                    })
-                })
-                .unwrap_or(StructuralCoverageSpace::Opaque)
-        }
-        _ => StructuralCoverageSpace::Opaque,
-    }
+    StructuralCoverageSpace::for_body(expected.body(), |matrix| {
+        super::comprehension::fixed_matrix_element_count(&component_schema(expected, matrix)?)
+    })
 }
 
 fn structural_coverage_pattern(
@@ -2687,8 +2649,7 @@ mod tests {
                         name: "Items".into(),
                         payload: Some(matrix.clone()),
                     },
-                ]
-                .into_boxed_slice(),
+                ].into(),
             },
         ] {
             let turn = schema(body.clone(), DimensionLifetime::Turn);

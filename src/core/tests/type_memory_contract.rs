@@ -201,8 +201,7 @@ fn every_schema_body_variant_has_the_complete_declared_mapping() {
                     name: "some".to_owned(),
                     payload: Some(SchemaBody::Bool),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         })
         .type_memory_contract()
         .unwrap(),
@@ -567,8 +566,7 @@ fn nested_contracts_propagate_evolution_without_copying_child_structure() {
                 element: Box::new(SchemaBody::Bool),
                 cardinality: CardinalitySpec::Dynamic { upper_bound: None },
             }),
-        }]
-        .into_boxed_slice(),
+        }].into(),
     });
     assert_eq!(
         enum_with_dynamic_collection.type_memory_contract().unwrap(),

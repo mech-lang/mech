@@ -155,8 +155,7 @@ fn duplicate_names_and_non_keyable_collection_members_fail() {
                     name: "x".to_owned(),
                     payload: Some(SchemaBody::Bool),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         },
     ] {
         assert!(matches!(
@@ -255,8 +254,7 @@ fn enum_record_and_table_order_is_semantic_and_preserved() {
                 name: "B".to_owned(),
                 payload: Some(SchemaBody::Bool),
             },
-        ]
-        .into_boxed_slice(),
+        ].into(),
     });
     let enum_right = schema(SchemaBody::Enum {
         key: nominal_key(3),
@@ -269,8 +267,7 @@ fn enum_record_and_table_order_is_semantic_and_preserved() {
                 name: "A".to_owned(),
                 payload: None,
             },
-        ]
-        .into_boxed_slice(),
+        ].into(),
     });
     assert_ne!(enum_left.key(), enum_right.key());
 

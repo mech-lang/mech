@@ -122,7 +122,7 @@ impl Type {
                 let mut words = 1usize;
                 let mut owners = vec![];
                 let mut result = Vec::with_capacity(variants.len());
-                for variant in variants {
+                for variant in variants.iter() {
                     let ty = variant.payload.as_ref().map(Self::derive).transpose()?;
                     let offset = words;
                     if let Some(ty) = &ty {

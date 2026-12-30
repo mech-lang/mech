@@ -1560,8 +1560,7 @@ fn exact_generic_enum_input_and_binding() {
         variants: vec![EnumVariantSchema {
             name: "value".into(),
             payload: Some(SchemaBody::FloatingPoint(FloatWidth::W64)),
-        }]
-        .into_boxed_slice(),
+        }].into(),
     };
     let data = |ordinal, payload| {
         D::Enum(EnumDraft {

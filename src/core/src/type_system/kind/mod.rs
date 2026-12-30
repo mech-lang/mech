@@ -56,7 +56,8 @@ pub enum Kind {
     Atom(crate::NominalKey),
     Enum {
         key: crate::NominalKey,
-        variants: Box<[crate::EnumVariantSchema]>,
+        // Reusing a checked branch must not copy every nested alternative.
+        variants: std::sync::Arc<[crate::EnumVariantSchema]>,
     },
     /// Inferred equality domain of keys with distinct storage units. The
     /// reference unit carries the dimension. The representation is the

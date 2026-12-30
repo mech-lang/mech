@@ -300,8 +300,7 @@ fn every_schema_body_family_finalizes_to_immutable_data() {
                 variants: vec![EnumVariantSchema {
                     name: "Some".to_owned(),
                     payload: Some(SchemaBody::Bool),
-                }]
-                .into_boxed_slice(),
+                }].into(),
             },
             ValueDataDraft::Enum(EnumDraft {
                 ordinal: 0,

@@ -85,7 +85,7 @@ fn body_walk(body: &SchemaBody) -> Option<Walk> {
             }
         }
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 result.nodes = result.nodes.checked_add(1)?;
                 result.work = result.work.checked_add(variant.name.len() as u64)?;
                 if let Some(child) = &variant.payload {

@@ -175,6 +175,27 @@ impl Module {
         use crate::source_semantics::CheckedPattern;
         use mech_core::{CanonicalNominalPath, EnumVariantSchema, NominalKey, NominalKind};
         use mech_syntax::document::ActivationTriggerSyntax as Trigger;
+        // Budget the expanded schema before constructing any nested choice.
+        // A sum's two children also occur in its simultaneous payload.
+        fn weight(tree: &Trigger) -> Result<usize> {
+            let size = match tree {
+                Trigger::Name { .. } => 1,
+                Trigger::Rendezvous { children, .. } => {
+                    children.iter().try_fold(1usize, |total, child| {
+                        weight(child).map(|cost| total.saturating_add(cost))
+                    })?
+                }
+                Trigger::And { left, right, .. } => 1 + weight(left)? + weight(right)?,
+                Trigger::Or { left, right, .. } => 2 * (1 + weight(left)? + weight(right)?),
+            };
+            if size > 262_144 {
+                return Err(CheckError::new(
+                    "source-semantics/activation-schema-limit",
+                    "activation payload exceeds the expanded schema budget",
+                ));
+            }
+            Ok(size)
+        }
         fn tuple(parts: Vec<(Kind, Signal)>) -> (Kind, Signal) {
             let (kinds, fields): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
             (
@@ -281,7 +302,7 @@ impl Module {
                     (
                         Kind::Enum {
                             key,
-                            variants: variants.into_boxed_slice(),
+                            variants: variants.into(),
                         },
                         signal.with_parts(parts),
                     )
@@ -292,6 +313,7 @@ impl Module {
             matches!(&stmt.form,Form::Update {value: Expr::Match(subject,..),..} if matches!(subject.as_ref(), Expr::Name(n) if n==ACTIVATION_PAYLOAD))) {
             return Ok(None)
         }
+        weight(&handler.trigger).map_err(|e| e.at(&handler.syntax))?;
         visit(self, handler, &handler.trigger, true, fields).map(Some)
     }
 

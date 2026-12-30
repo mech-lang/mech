@@ -1004,7 +1004,7 @@ fn collect_schema_extent_witnesses<'a>(
                 ..
             },
         ) if variants.len() == actual_variants.len() => {
-            for (expected, actual) in variants.iter().zip(actual_variants) {
+            for (expected, actual) in variants.iter().zip(actual_variants.iter()) {
                 match (&expected.payload, &actual.payload) {
                     (Some(expected), Some(actual)) => {
                         collect_schema_extent_witnesses(expected, actual, witnesses)?

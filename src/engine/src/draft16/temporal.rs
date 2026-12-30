@@ -2,6 +2,7 @@
 //! Argument evaluation order and access obligations remain independent.
 use super::*;
 use mech_core::type_system::turn::temporal::{Contract, Event, Facts};
+use std::sync::Arc;
 
 /// Formal indices refer to the declaration, never to a labelled call's
 /// evaluation order. Selectors influence changes but cannot supply data.
@@ -12,7 +13,9 @@ pub(super) struct Signal {
     control: BTreeSet<usize>,
     possible: BTreeSet<usize>,
     writers: BTreeSet<(Event, usize)>,
-    parts: Vec<(String, Signal)>,
+    // A choice and its joint alternative reference the same children.
+    // Copy only the branch whose evidence a join or selector changes.
+    parts: Arc<[(String, Signal)]>,
 }
 
 impl Signal {
@@ -63,7 +66,7 @@ impl Signal {
         self.base.select(&other.base);
         self.control.extend(other.dependencies());
         self.writers.extend(other.writers.iter().cloned());
-        for (_, part) in &mut self.parts {
+        for (_, part) in Arc::make_mut(&mut self.parts) {
             part.select(other);
         }
     }
@@ -82,27 +85,31 @@ impl Signal {
             .map(|p| &p.0)
             .eq(other.parts.iter().map(|p| &p.0))
         {
-            for ((_, a), (_, b)) in self.parts.iter_mut().zip(&other.parts) {
+            for ((_, a), (_, b)) in Arc::make_mut(&mut self.parts)
+                .iter_mut()
+                .zip(other.parts.iter())
+            {
                 a.join(b);
             }
         } else {
-            self.parts.clear();
+            self.parts = Arc::default();
         }
     }
 
     pub(super) fn aggregate(parts: impl IntoIterator<Item = (String, Self)>) -> Self {
         let mut out = Self::constant();
-        for (key, part) in parts {
-            out.combine(&part);
-            out.parts.push((key, part));
+        let parts: Arc<[_]> = parts.into_iter().collect();
+        for (_, part) in parts.iter() {
+            out.combine(part);
         }
+        out.parts = parts;
         out
     }
 
     /// A yield contributes data only when at least one iteration must
     /// succeed. The resulting collection has its own component layout.
     pub(super) fn collected(mut self, nonempty: bool) -> Self {
-        self.parts.clear();
+        self.parts = Arc::default();
         if nonempty {
             self
         } else {
@@ -111,7 +118,7 @@ impl Signal {
     }
 
     pub(super) fn with_parts(mut self, parts: Vec<(String, Self)>) -> Self {
-        self.parts = parts;
+        self.parts = parts.into();
         self
     }
 
@@ -124,7 +131,7 @@ impl Signal {
 
     pub(super) fn project_unknown(&self) -> Self {
         let mut result = self.clone();
-        result.parts.clear();
+        result.parts = Arc::default();
         result.base.clear_current();
         result.possible.append(&mut result.data);
         result
@@ -292,7 +299,7 @@ impl Frame<'_> {
             if !writers.is_empty() {
                 // A later version can contain a held sample of any origin.
                 signal.base = Facts::from_contract(&signal.base.stability());
-                signal.parts.clear();
+                signal.parts = Arc::default();
             }
             signal.writers = writers;
         }

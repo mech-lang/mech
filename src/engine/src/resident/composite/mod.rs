@@ -716,7 +716,7 @@ fn enum_payload_has_equivalent_draft_storage(
             enum_payload_has_equivalent_draft_storage(item, depth + 1, meter)
         }
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 // Payload-free variants still require a header inspection.
                 meter.charge_compute_work(64)?;
                 if let Some(item) = variant.payload.as_ref()

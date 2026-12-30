@@ -49,6 +49,8 @@ const GUARDED_SAMPLE_REVISION: u32 = 22;
 // The link must check the combined activation as well as its components.
 const COMPOSED_SAMPLE_REVISION: u32 = 23;
 const TRIGGER_REVISION: u32 = 24;
+const SHARED_SCHEMA_REVISION: u32 = 25;
+mod shared_schemas;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -653,7 +655,11 @@ pub fn encode_program_artifact_sections(
             }),
         })
         .collect::<Vec<_>>();
-    let revision = if artifact
+    let revision = if artifact.nodes().iter().any(|node| matches!(&node.body,
+        super::ExecutableNodeBody::Trigger(ops) if ops.iter().filter(|op| matches!(op, super::TriggerOp::Or)).nth(1).is_some()
+    )) {
+        SHARED_SCHEMA_REVISION
+    } else if artifact
         .nodes()
         .iter()
         .any(|n| matches!(n.body, super::ExecutableNodeBody::Trigger(_)))
@@ -681,7 +687,11 @@ pub fn encode_program_artifact_sections(
         })
         .collect::<Vec<_>>();
     Ok(BytecodeArtifactSections {
-        schemas: encode(&schemas)?,
+        schemas: if revision == SHARED_SCHEMA_REVISION {
+            shared_schemas::write(&schemas)?
+        } else {
+            encode(&schemas)?
+        },
         constants: encode(&constants)?,
         inputs: encode(
             &artifact
@@ -852,8 +862,17 @@ fn decode_program_artifact_sections_owned(
         return Err(ArtifactBytecodeError::MissingArtifactSections);
     }
     validate_section_bytes(sections, limits)?;
-    let schema_drafts: Vec<SchemaDraft> =
-        decode_vec("schemas", &sections.schemas, limits.max_schemas)?;
+    let shared = sections
+        .schemas
+        .iter()
+        .copied()
+        .find(|b| !b.is_ascii_whitespace())
+        == Some(b'{');
+    let schema_drafts: Vec<SchemaDraft> = if shared {
+        shared_schemas::read(&sections.schemas, limits)?
+    } else {
+        decode_vec("schemas", &sections.schemas, limits.max_schemas)?
+    };
     let schemas = finalize_schemas(schema_drafts)?;
     let value_drafts: Vec<ValueDraft> =
         decode_vec("constants", &sections.constants, limits.max_constants)?;
@@ -951,7 +970,18 @@ fn decode_program_artifact_sections_owned(
         .iter()
         .filter_map(|o| o.opaque_kind.map(|key| (OutputId(o.output), key)))
         .collect::<super::OpaqueOutputs>();
-    let expected_revision = if graph
+    let expected_revision = if shared {
+        if !graph.nodes.iter().any(|n| {
+            matches!(&n.body, WireNodeBody::Trigger(ops)
+            if ops.iter().filter(|op| matches!(op, super::TriggerOp::Or)).nth(1).is_some())
+        }) {
+            return Err(ArtifactBytecodeError::InvalidWireTag {
+                section: "shared schemas without nested trigger",
+                tag: 0,
+            });
+        }
+        SHARED_SCHEMA_REVISION
+    } else if graph
         .nodes
         .iter()
         .any(|n| matches!(n.body, WireNodeBody::Trigger(_)))
@@ -3152,7 +3182,7 @@ mod source_nominal_declaration_tests {
                 name: "Ready".to_owned(),
                 payload: None,
             }]
-            .into_boxed_slice(),
+            .into(),
         };
         let first = add(enum_body("First"));
         let second = add(enum_body("Second"));

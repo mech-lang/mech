@@ -19,9 +19,9 @@ use crate::{
 };
 
 #[cfg(feature = "no_std")]
-use alloc::{boxed::Box, string::String};
+use alloc::{boxed::Box, string::String, sync::Arc};
 #[cfg(not(feature = "no_std"))]
-use std::{boxed::Box, string::String};
+use std::{boxed::Box, string::String, sync::Arc};
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -135,7 +135,9 @@ pub enum SchemaBody {
     Atom(NominalKey),
     Enum {
         key: NominalKey,
-        variants: Box<[EnumVariantSchema]>,
+        // Immutable alternatives can occur both independently and in a
+        // joint tuple. Clone the reference, preserving the canonical schema.
+        variants: Arc<[EnumVariantSchema]>,
     },
     Option(Box<SchemaBody>),
     Tuple(Box<[SchemaBody]>),

@@ -33374,7 +33374,7 @@ mod tests {
                     payload: None,
                 })
                 .collect::<Vec<_>>()
-                .into_boxed_slice(),
+                .into(),
         };
         let (schemas, ids) = test_schema_table([enum_body, SchemaBody::Bool]);
         let [enumeration, boolean] = ids.as_slice() else {

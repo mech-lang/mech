@@ -20984,8 +20984,7 @@ mod shape_fact_tests {
                         variants: vec![mech_core::EnumVariantSchema {
                             name: "value".to_owned(),
                             payload: Some(SchemaBody::FloatingPoint(FloatWidth::W64)),
-                        }]
-                        .into_boxed_slice(),
+                        }].into(),
                     },
                 }
                 .finalize()

@@ -764,8 +764,7 @@ fn same_as_input_checks_enum_variant_and_payload_shapes() {
                 variants: vec![EnumVariantSchema {
                     name: "Value".to_owned(),
                     payload,
-                }]
-                .into_boxed_slice(),
+                }].into(),
             },
         }
         .finalize()

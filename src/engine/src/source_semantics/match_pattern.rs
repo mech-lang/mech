@@ -173,6 +173,9 @@ impl CheckedPattern {
                         Kind::Option(payload) => Some(payload.as_ref()),
                         _ => None,
                     })
+                // A typed pattern can narrow a dynamic payload. Its checked
+                // projection is stronger than the declared wildcard.
+                && !matches!(field, Kind::Any)
             {
                 checked.bindings[i].1.clone_from(field);
             }

@@ -3001,7 +3001,7 @@ fix"#
             let Kind::Enum { variants, .. } = k else {
                 panic!()
             };
-            variants[1].name = variants[0].name.clone();
+            std::sync::Arc::make_mut(variants)[1].name = variants[0].name.clone();
             let wire = serde_json::to_vec(&bad).unwrap();
             assert!(
                 Interface::decode(&wire)

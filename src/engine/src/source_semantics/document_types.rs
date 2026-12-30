@@ -178,7 +178,7 @@ fn enum_schema(
     Ok(SchemaDraft {
         body: SchemaBody::Enum {
             key,
-            variants: variants.into_boxed_slice(),
+            variants: variants.into(),
         },
         dimension_parameters: Box::new([]),
     })

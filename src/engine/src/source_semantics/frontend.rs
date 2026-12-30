@@ -3306,7 +3306,7 @@ fn remap_schema_body(
                     })
                 })
                 .collect::<Result<Vec<_>, ()>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         scalar => scalar.clone(),
     })
@@ -4108,45 +4108,9 @@ fn structurally_irrefutable<V>(
     }
 }
 pub(crate) fn structural_coverage_space(expected: &SchemaDraft) -> StructuralCoverageSpace {
-    match &expected.body {
-        SchemaBody::Option(_) => StructuralCoverageSpace::Bool,
-        SchemaBody::Bool => StructuralCoverageSpace::Bool,
-        SchemaBody::Enum { variants, .. } => StructuralCoverageSpace::Enum(
-            variants
-                .iter()
-                .map(|variant| {
-                    variant.payload.as_ref().map(|payload| {
-                        structural_component_schema_draft(expected, payload)
-                            .map_or(StructuralCoverageSpace::Opaque, |payload| {
-                                structural_coverage_space(&payload)
-                            })
-                    })
-                })
-                .collect(),
-        ),
-        SchemaBody::Tuple(fields) => StructuralCoverageSpace::Tuple(
-            fields
-                .iter()
-                .map(|field| {
-                    structural_component_schema_draft(expected, field)
-                        .map_or(StructuralCoverageSpace::Opaque, |field| {
-                            structural_coverage_space(&field)
-                        })
-                })
-                .collect(),
-        ),
-        SchemaBody::Matrix { element, .. } => fixed_matrix_element_count(expected)
-            .and_then(|count| {
-                structural_component_schema_draft(expected, element).map(|element| {
-                    StructuralCoverageSpace::Repeated {
-                        element: Box::new(structural_coverage_space(&element)),
-                        count,
-                    }
-                })
-            })
-            .unwrap_or(StructuralCoverageSpace::Opaque),
-        _ => StructuralCoverageSpace::Opaque,
-    }
+    StructuralCoverageSpace::for_body(&expected.body, |matrix| {
+        fixed_matrix_element_count(&structural_component_schema_draft(expected, matrix)?)
+    })
 }
 
 // Optional subjects have two cases. A literal absence covers the

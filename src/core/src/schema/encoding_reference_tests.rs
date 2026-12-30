@@ -364,8 +364,7 @@ fn schemas() -> Vec<Schema> {
                     name: "payload界".into(),
                     payload: Some(SchemaBody::Record(fields())),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         },
         SchemaBody::Option(Box::new(SchemaBody::Bool)),
         SchemaBody::Tuple(Box::new([])),

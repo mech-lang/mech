@@ -1,16 +1,68 @@
 //! Shared finite-product exhaustiveness accounting for source lowering and
 //! artifact validation.
 
+use std::{collections::BTreeMap, sync::Arc};
+
 #[derive(Clone)]
 pub(crate) enum StructuralCoverageSpace {
     Opaque,
     Bool,
-    Enum(Box<[Option<StructuralCoverageSpace>]>),
+    Enum(Arc<[Option<StructuralCoverageSpace>]>),
     Tuple(Box<[StructuralCoverageSpace]>),
     Repeated {
         element: Box<StructuralCoverageSpace>,
         count: usize,
     },
+}
+
+impl StructuralCoverageSpace {
+    /// Project the finite cases of an already checked schema. Only a
+    /// repeated pattern needs dimension resolution. Reopening an enum in
+    /// a tuple must reuse the same space as its individual alternative.
+    pub(crate) fn for_body(
+        body: &mech_core::SchemaBody,
+        count: impl Fn(&mech_core::SchemaBody) -> Option<usize>,
+    ) -> Self {
+        use mech_core::SchemaBody;
+        fn visit(
+            body: &SchemaBody,
+            count: &impl Fn(&SchemaBody) -> Option<usize>,
+            shared: &mut BTreeMap<*const mech_core::EnumVariantSchema, StructuralCoverageSpace>,
+        ) -> StructuralCoverageSpace {
+            use StructuralCoverageSpace as Space;
+            match body {
+                SchemaBody::Bool | SchemaBody::Option(_) => Space::Bool,
+                SchemaBody::Enum { variants, .. } => {
+                    // All schema slices remain owned by the root for this visit.
+                    let id = variants.as_ptr();
+                    if let Some(found) = shared.get(&id) {
+                        return found.clone();
+                    }
+                    let result = Space::Enum(
+                        variants
+                            .iter()
+                            .map(|variant| {
+                                variant.payload.as_ref().map(|p| visit(p, count, shared))
+                            })
+                            .collect(),
+                    );
+                    shared.insert(id, result.clone());
+                    result
+                }
+                SchemaBody::Tuple(fields) => {
+                    Space::Tuple(fields.iter().map(|p| visit(p, count, shared)).collect())
+                }
+                SchemaBody::Matrix { element, .. } => {
+                    count(body).map_or(Space::Opaque, |n| Space::Repeated {
+                        element: Box::new(visit(element, count, shared)),
+                        count: n,
+                    })
+                }
+                _ => Space::Opaque,
+            }
+        }
+        visit(body, &count, &mut BTreeMap::new())
+    }
 }
 
 #[derive(Clone)]

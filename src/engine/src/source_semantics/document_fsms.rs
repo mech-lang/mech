@@ -888,7 +888,7 @@ impl DocumentTypes {
             let state_schema = SchemaDraft {
                 body: SchemaBody::Enum {
                     key,
-                    variants: variants.into_boxed_slice(),
+                    variants: variants.into(),
                 },
                 dimension_parameters: state_dimensions.into_boxed_slice(),
             };

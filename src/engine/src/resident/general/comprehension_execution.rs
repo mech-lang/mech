@@ -9515,8 +9515,7 @@ mod tests {
                                 name: "small".to_owned(),
                                 payload: None,
                             },
-                        ]
-                        .into_boxed_slice(),
+                        ].into(),
                     },
                 }
                 .finalize()
@@ -10345,8 +10344,7 @@ mod tests {
                     ]
                     .into_boxed_slice(),
                 }),
-            }]
-            .into_boxed_slice(),
+            }].into(),
         };
         let mut builder = SchemaTableBuilder::new();
         let enumeration = builder
@@ -10394,8 +10392,7 @@ mod tests {
             variants: vec![mech_core::EnumVariantSchema {
                 name: "wrapped".to_owned(),
                 payload: Some(SchemaBody::Dynamic),
-            }]
-            .into_boxed_slice(),
+            }].into(),
         };
         let schema = |body| {
             SchemaDraft {
