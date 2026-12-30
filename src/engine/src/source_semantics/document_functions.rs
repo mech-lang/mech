@@ -1412,6 +1412,18 @@ impl SemanticBuilder {
         ))
     }
 
+    /// A partial function can fail when its caller selects an uncovered
+    /// value. An enum function must still cover the declared variants.
+    pub(in crate::source_semantics) fn partial_function_match(
+        &self,
+        scrutinee: PendingValue,
+    ) -> Result<bool, SourceSemanticError> {
+        Ok(!matches!(
+            self.schema_draft_of(scrutinee)?.body,
+            SchemaBody::Enum { .. }
+        ))
+    }
+
     fn inline_pattern_function_body(
         &mut self,
         name: &str,
@@ -1489,10 +1501,7 @@ impl SemanticBuilder {
                 }
             }
         }
-        let enum_input = matches!(
-            self.schema_draft_of(scrutinee)?.body,
-            SchemaBody::Enum { .. }
-        );
+        let partial = self.partial_function_match(scrutinee)?;
         self.enter_call_frame(
             name,
             expected.clone(),
@@ -1501,7 +1510,7 @@ impl SemanticBuilder {
             recursive,
         )?;
         let result =
-            self.lower_match_expression(scrutinee, &arms, body, !enum_input, Some(expected), false);
+            self.lower_match_expression(scrutinee, &arms, body, partial, Some(expected), false);
         self.active_recursive_outputs.pop();
         let result = result?;
         self.conform_schema_draft(

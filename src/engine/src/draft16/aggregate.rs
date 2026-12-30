@@ -621,20 +621,27 @@ impl Frame<'_> {
                 }
             }
             (Kind::Tuple(fields), Kind::Tuple(expected)) if fields.len() == expected.len() => {
-                if let Data::Items(xs) = &mut v.data {
+                // A converted member can retain producer axes under an open
+                // destination. Keep those axes in the tuple seen by the
+                // receiver, whether or not we have a materialized sample.
+                let converted = if let Data::Items(xs) = &mut v.data {
                     *xs = xs
                         .drain(..)
                         .zip(expected)
                         .map(|(x, k)| self.convert(x, k, site))
                         .collect::<Result<_>>()?;
+                    xs.iter().map(|x| x.kind.clone()).collect()
                 } else {
-                    // Erasing a sample must not erase its member kinds.
-                    // Apply the same destination, including call admission,
-                    // without assuming a particular retained payload.
-                    for (source, destination) in fields.iter().zip(expected) {
-                        self.convert(Value::unknown(source), destination, site)?;
-                    }
-                }
+                    fields
+                        .iter()
+                        .zip(expected)
+                        .map(|(source, destination)| {
+                            self.convert(Value::unknown(source), destination, site)
+                                .map(|x| x.kind)
+                        })
+                        .collect::<Result<_>>()?
+                };
+                result = Kind::Tuple(converted);
             }
             _ if target.accepts(&v.kind) => (),
             _ => {

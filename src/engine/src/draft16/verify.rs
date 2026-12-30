@@ -234,6 +234,9 @@ impl instruction::CheckedMatch {
             for (p, k) in arm.patterns.iter().zip(inputs) {
                 fields.push(match (p, k) {
                     (None, _) => Pattern::Wildcard,
+                    (Some(Expr::Name(_)), k) if arm.binding().is_some() && Arm::can_bind(k) => {
+                        Pattern::Wildcard
+                    }
                     (Some(Expr::Bool(b)), Kind::Bool) => Pattern::Bool(*b),
                     (Some(Expr::Text(_)), Kind::String)
                     | (Some(Expr::Number(..)), Kind::Numeric(_)) => Pattern::Never,
@@ -3058,6 +3061,26 @@ out := pick(width,j)"#,
             assert_eq!(range, site);
             assert_eq!(message, expected);
         }
+    }
+
+    #[test]
+    fn unranked_tuple_members_retain_independent_producer_axes() {
+        let module = Module::compile("pairs",
+            "pair<([f64],[f64])> := ([1.0 2.0], [3.0;4.0;5.0])\n(left, right) := pair\nresult := left[2] + right[3]",
+            &[]).unwrap();
+        for stmt in &module.globals[..2] {
+            let Kind::Tuple(fields) = &stmt.checked.get().unwrap().kind else {
+                panic!("expected a pair")
+            };
+            for (field, expected) in fields.iter().zip([[1, 2], [3, 1]]) {
+                assert!(
+                    matches!(field, Kind::Matrix(_, axes) if axes.as_slice() == expected.map(Size::Fixed))
+                );
+            }
+        }
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, message| message).unwrap();
     }
 
     #[test]

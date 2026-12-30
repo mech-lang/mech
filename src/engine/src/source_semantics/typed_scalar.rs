@@ -290,6 +290,7 @@ impl<'g> Scalars<'g> {
                     arms,
                     &checked.result,
                     checked.destination,
+                    false,
                     checked.effectful,
                 )?;
                 (edge, &checked.result)
@@ -1488,6 +1489,7 @@ impl Scalars<'_> {
             arguments.push(*edge);
         }
         let subject = self.builder.pack_tuple(arguments, self.syntax)?;
+        let partial = self.builder.partial_function_match(subject)?;
         self.match_result(
             module,
             subject,
@@ -1495,6 +1497,7 @@ impl Scalars<'_> {
             alternatives,
             result,
             Destination::Return,
+            partial,
             effectful,
         )
     }
@@ -1509,11 +1512,26 @@ impl Scalars<'_> {
         alternatives: &[crate::draft16::Arm],
         result: &Kind,
         destination: Destination,
+        partial: bool,
         effectful: bool,
     ) -> Result<PendingValue> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
+            if arm.binding().is_some() {
+                let pattern = if effectful {
+                    // A guarded provider region has the original selector
+                    // in scope. Pure arms receive a local block parameter.
+                    MatchPattern::Wildcard
+                } else {
+                    MatchPattern::Structural(CollectionPattern::Bind {
+                        local: 0,
+                        schema: self.builder.schema_draft_of(subject)?.as_ref().clone(),
+                    })
+                };
+                patterns.push(pattern);
+                continue;
+            }
             let mut items = Vec::new();
             for &(i, kind) in positions {
                 let Some(literal) = arm.patterns.get(i).and_then(Option::as_ref) else {
@@ -1545,22 +1563,50 @@ impl Scalars<'_> {
         let program = self.program;
         let depth = self.depth;
         let scope = self.scope;
-        let evaluate =
-            |builder: &mut SemanticBuilder, emission: &mut Emission, expr: &Expr, guard: bool| {
-                let mut frame = Scalars {
-                    depth,
-                    builder,
-                    scope,
-                    program,
-                    syntax,
-                    emission,
+        let evaluate = |builder: &mut SemanticBuilder,
+                        emission: &mut Emission,
+                        arm: &crate::draft16::Arm,
+                        payload: Option<PendingValue>,
+                        expr: &Expr,
+                        guard: bool| {
+            let mut bound;
+            let scope = if let Some(name) = arm.binding() {
+                let [(_, kind)] = positions else {
+                    return Err(internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "missing match subject".into(),
+                    ));
                 };
-                if guard {
-                    frame.value(module, expr, &Kind::Bool, Destination::Operand)
+                bound = scope.clone();
+                let edge = if effectful {
+                    subject
                 } else {
-                    frame.value(module, expr, result, destination)
-                }
+                    payload.ok_or_else(|| {
+                        internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "missing match arm binding".into(),
+                        )
+                    })?
+                };
+                bound.insert(name, Operand::Value(edge, kind, None));
+                &bound
+            } else {
+                scope
             };
+            let mut frame = Scalars {
+                depth,
+                builder,
+                scope,
+                program,
+                syntax,
+                emission,
+            };
+            if guard {
+                frame.value(module, expr, &Kind::Bool, Destination::Operand)
+            } else {
+                frame.value(module, expr, result, destination)
+            }
+        };
         // A pure match can remain a single control node. Ordered provider
         // sites must be graph nodes. Thread a live predicate through their
         // original arms and reuse the same guard and result emitter.
@@ -1586,7 +1632,7 @@ impl Scalars<'_> {
                 let mut guarded = |on, expr: &Expr, guard| {
                     self.emission.guard = Some(on);
                     self.builder.ordered_region(Region::Guard(on), syntax, |b| {
-                        evaluate(b, self.emission, expr, guard)
+                        evaluate(b, self.emission, arm, None, expr, guard)
                     })
                 };
                 let taken = if let Some(condition) = &arm.guard {
@@ -1609,7 +1655,7 @@ impl Scalars<'_> {
                 let value = self
                     .builder
                     .ordered_region(Region::Guard(taken), syntax, |b| {
-                        evaluate(b, self.emission, &arm.value, false)
+                        evaluate(b, self.emission, arm, None, &arm.value, false)
                     })?;
                 longest = longest.max(self.emission.writes);
                 self.emission.writes = prefix;
@@ -1637,8 +1683,9 @@ impl Scalars<'_> {
                 .into_iter()
                 .zip(alternatives.iter().map(|arm| arm.guard.is_some())),
             declared.as_ref(),
+            partial,
             syntax,
-            |builder, i, guard, _, _| {
+            |builder, i, guard, payload, _| {
                 // Effectful alternatives already have guarded graph edges.
                 if let Some(&(taken, value)) = selected.get(i) {
                     return Ok(if guard { taken } else { value });
@@ -1649,7 +1696,7 @@ impl Scalars<'_> {
                 } else {
                     &arm.value
                 };
-                evaluate(builder, self.emission, expr, guard)
+                evaluate(builder, self.emission, arm, payload, expr, guard)
             },
         )
     }

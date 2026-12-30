@@ -296,9 +296,17 @@ impl Frame<'_> {
             if arm.patterns.len() != kinds.len() && !matches!(arm.patterns.as_slice(), [None]) {
                 return Err("match all inputs together in a tuple".into());
             }
+            let binding = arm.binding();
             let mut matched = true;
             for (i, pattern) in arm.patterns.iter().enumerate() {
                 let Some(expr) = pattern else { continue };
+                if let Some(name) = binding {
+                    if !Arm::can_bind(kinds[i]) {
+                        return Err("a pattern needs a copyable subject".into());
+                    }
+                    self.bind(name, actual(self, i)?, false, false)?;
+                    continue;
+                }
                 if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
                     return Err("expected a literal pattern or *".into());
                 }
@@ -322,8 +330,16 @@ impl Frame<'_> {
                 if self.selecting {
                     match test.boolean() {
                         Some(true) => {}
-                        Some(false) => continue,
-                        None => return symbolic(),
+                        other => {
+                            if let Some(name) = binding {
+                                self.locals.bindings.remove(name);
+                                self.facts.update(name);
+                            }
+                            if other.is_none() {
+                                return symbolic();
+                            }
+                            continue;
+                        }
                     }
                 }
             }
@@ -337,6 +353,11 @@ impl Frame<'_> {
                 self.enter_guard(guard)?;
             }
             results.push(result(self, arm)?);
+            if let Some(name) = binding {
+                self.locals.bindings.remove(name);
+                saved.bindings.remove(name);
+                self.facts.update(name);
+            }
             if self.selecting {
                 return Ok(results);
             }

@@ -159,6 +159,21 @@ pub(crate) struct Arm {
     pub value: Expr,
 }
 
+impl Arm {
+    /// The subject is evaluated before the guard. A single name binds that
+    /// value inside its own guard and result without evaluating it again.
+    pub(crate) fn binding(&self) -> Option<&str> {
+        match self.patterns.as_slice() {
+            [Some(Expr::Name(name))] => Some(name.as_str()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn can_bind(kind: &Kind) -> bool {
+        !kind.affine() && !stores_context(kind) && !matches!(kind, Kind::Function(_))
+    }
+}
+
 /// The receiving context applies inside the selected arm. The subject
 /// has its own type and is evaluated exactly once before the first guard.
 #[derive(Clone, Debug, PartialEq)]
@@ -995,7 +1010,24 @@ impl Module {
             }
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
-                    .map(|arm| self.lower_arm(arm))
+                    .map(|arm| {
+                        let mut arm = self.lower_arm(arm)?;
+                        // Rebinding a parameter at its own position places no
+                        // constraint on that input. The body and guard already
+                        // share its checked binding. A different name or arity
+                        // still needs an explicit pattern binding.
+                        if arm.patterns.len() == signature.inputs.len() {
+                            for (pattern, param) in arm.patterns.iter_mut().zip(&signature.inputs) {
+                                if let Some(Expr::Name(name)) = pattern
+                                    && param.name.as_deref() == Some(name.as_str())
+                                    && !matches!(param.kind, Kind::Context(_) | Kind::Function(_))
+                                {
+                                    *pattern = None;
+                                }
+                            }
+                        }
+                        Ok(arm)
+                    })
                     .collect::<Result<_>>()?,
             ),
         };

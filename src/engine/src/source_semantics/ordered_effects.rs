@@ -113,6 +113,7 @@ impl SemanticBuilder {
             selector,
             cases.into_iter().map(|pattern| (pattern, false)),
             None,
+            false,
             syntax,
             |builder, i, _, payload, output| build(builder, i, payload, output),
         )
@@ -123,6 +124,7 @@ impl SemanticBuilder {
         selector: PendingValue,
         cases: impl IntoIterator<Item = (crate::MatchPattern<usize, SchemaDraft>, bool)>,
         declared: Option<&SchemaDraft>,
+        partial: bool,
         syntax: &SyntaxNode,
         mut build: impl FnMut(
             &mut Self,
@@ -200,7 +202,7 @@ impl SemanticBuilder {
                 "missing selector cases".into(),
             )
         })?;
-        Ok(self.push_selected(None, inputs, captures, arms, schema, syntax))
+        Ok(self.push_selected(None, inputs, captures, arms, schema, partial, syntax))
     }
 
     pub(super) fn push_selected(
@@ -210,11 +212,12 @@ impl SemanticBuilder {
         captures: Vec<(u16, PendingSchema, bool)>,
         arms: Vec<PendingMatchArm>,
         schema: SchemaDraft,
+        partial: bool,
         syntax: &SyntaxNode,
     ) -> PendingValue {
         let index = self.nodes.len() as u32;
         let control = PendingMatch {
-            partial: false,
+            partial,
             captures,
             arms,
         };
@@ -534,6 +537,7 @@ impl SemanticBuilder {
             captures,
             arms,
             schema,
+            false,
             syntax,
         ))
     }
@@ -626,6 +630,7 @@ impl SemanticBuilder {
                 body: block,
             }],
             schema,
+            false,
             syntax,
         );
         Ok(output)
