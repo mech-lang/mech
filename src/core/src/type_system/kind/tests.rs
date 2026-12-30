@@ -18,8 +18,8 @@ fn dynamic_storage_requires_a_concrete_data_schema() {
         Kind::Any,
         Kind::Parameter("A".to_owned()),
         Kind::Context(vec![]),
-        kinds.resolve("m_f64").unwrap(),
-        kinds.resolve("u8:1..=10").unwrap(),
+        kinds.resolve("<m_f64>").unwrap(),
+        kinds.resolve("<u8:1..=10>").unwrap(),
         Kind::Nominal {
             origin: "main.Ticket".to_owned(),
             args: vec![],
