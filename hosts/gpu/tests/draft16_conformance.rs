@@ -6,6 +6,9 @@ mod decision_recovery;
 mod parity;
 #[path = "../../../src/runtime/tests/support/queue.rs"]
 mod queue;
+#[cfg(all(feature = "draft16-native", feature = "draft16-gpu"))]
+#[path = "support/temporal_flight.rs"]
+mod temporal_flight;
 #[path = "../../../src/runtime/tests/support/typed_physics.rs"]
 mod typed_physics;
 #[path = "../../../src/runtime/tests/support/writer_parity.rs"]

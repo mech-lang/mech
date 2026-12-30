@@ -141,6 +141,15 @@ fn packet(runtime: &MechRuntime, sensor: &Sensor, frame: &Frame) -> MResult<Runt
 }
 
 pub fn turn(runtime: &mut MechRuntime, sensor: &Sensor, frame: &Rc<Frame>) -> MResult<()> {
+    turn_with_versions(runtime, sensor, frame, &[])
+}
+
+pub(super) fn turn_with_versions(
+    runtime: &mut MechRuntime,
+    sensor: &Sensor,
+    frame: &Rc<Frame>,
+    versions: &[(&str, u64)],
+) -> MResult<()> {
     #[cfg(feature = "gps-imu-profile")]
     let acquisition = {
         use mech_engine::resident::turn_profile::{Phase, enter};
@@ -149,7 +158,11 @@ pub fn turn(runtime: &mut MechRuntime, sensor: &Sensor, frame: &Rc<Frame>) -> MR
     sensor.set(frame);
     let updates = packet(runtime, sensor, frame);
     sensor.end_capture();
-    runtime.ingress().submit(updates?)?;
+    let mut packet = updates?;
+    for &(path, version) in versions {
+        packet = packet.with_sample_version(RuntimeHostInputSource::new(BASE, path)?, version)?;
+    }
+    runtime.ingress().submit(packet)?;
     #[cfg(feature = "gps-imu-profile")]
     drop(acquisition);
     let outcomes = runtime.drain_host_inputs(1)?;

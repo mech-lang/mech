@@ -396,6 +396,8 @@ total
     assert_eq!(joined.plan.turn_trigger_inputs.len(), 2);
     for slot in &joined.plan.turn_trigger_inputs {
         assert!(!joined.plan.is_isolated_trigger_input(*slot));
+        assert!(joined.plan.can_omit_trigger_input(*slot, |_| false));
+        assert!(!joined.plan.can_omit_trigger_input(*slot, |other| other != *slot));
     }
 }
 
@@ -1409,4 +1411,104 @@ fn temporal_suspended_payload_keeps_its_value_and_loses_its_proof() {
             },
         );
     });
+}
+
+#[test]
+fn temporal_ekf_and_array_orbits_keep_their_payloads_and_work() {
+    const EKF: &str = include_str!("../../../../examples/draft16/ekf.mec");
+    const ARRAYS: &str = include_str!("../../../../examples/draft16/n-body-arrays.mec");
+    let ekf = EKF
+        .replace("dt<s>", "dt<s ~ :constant>")
+        .replace("~x<m>", "~x<m ~ :on(tick)>")
+        .replace("~y<m>", "~y<m ~ :on(tick)>");
+    let arrays = ARRAYS
+        .replace("step<yr>", "step<yr ~ :constant>")
+        .replace("mu<parameters>", "mu<parameters ~ :fixed>")
+        .replace("~x<positions>", "~x<positions ~ :on(tick)>");
+    for (name, ordinary, qualified) in [("ekf", EKF, ekf), ("orbits", ARRAYS, arrays)] {
+        assert_ne!(ordinary, qualified);
+        let reference = std::cell::RefCell::new(None);
+        crate::each_recovery_executor(|ex, opt| {
+            let mut compiler = builder()
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt);
+            let plain = compiler.compile_source_artifact(ordinary).unwrap();
+            let checked = compiler.compile_source_artifact(&qualified).unwrap();
+            let (a, b) = (plain.artifact(), checked.artifact());
+            assert_eq!(
+                a.kernel_operation_references(),
+                b.kernel_operation_references()
+            );
+            assert_eq!(a.operation_references(), b.operation_references());
+            assert_eq!(a.nodes().len(), b.nodes().len());
+            assert_eq!(a.slots().len(), b.slots().len());
+            assert_eq!(a.constants().len(), b.constants().len());
+            assert_eq!(a.schemas().len(), b.schemas().len());
+            for (left, right) in a.schemas().entries().zip(b.schemas().entries()) {
+                assert_eq!(left.canonical_bytes(), right.canonical_bytes());
+            }
+            let run = |source: &str, annotated| {
+                let traces = std::cell::RefCell::new(Vec::new());
+                let mut config = mech_runtime::RuntimeConfig::default();
+                if ex.name() == "gpu" {
+                    config.limits.max_turn_duration_ms = Some(60_000);
+                }
+                on_routes_configured(ex, opt, source, config, |rt| {
+                    let mut trajectory = vec![output(rt)];
+                    ex.reset_stats();
+                    for _ in 0..3 {
+                        rt.step_active_program().unwrap();
+                        trajectory.push(output(rt));
+                    }
+                    let stats = ex.stats();
+                    assert_float_dispatch(ex);
+                    assert_eq!(rt.resident_production_probe().live_sample_checks, 0);
+                    assert_ne!(trajectory.first(), trajectory.last());
+                    if name == "orbits" {
+                        assert_eq!(stats.host_lanes + stats.dispatched_lanes, 3420);
+                        assert_eq!(stats.calls.iter().sum::<usize>(), 90);
+                    }
+                    let mut expected = reference.borrow_mut();
+                    assert_eq!(
+                        expected.get_or_insert_with(|| trajectory.clone()),
+                        &trajectory,
+                        "{name} {} {opt:?}",
+                        ex.name()
+                    );
+                    let mut rows = traces.borrow_mut();
+                    let route = [Route::Source, Route::Artifact, Route::Bytecode][rows.len()];
+                    eprintln!(
+                        "temporal-program {name} {} optimized={} annotated={annotated} route={route:?} nodes={} slots={} constants={} calls={:?} host={} device={} kernels={} readbacks={} plans={} hoisted={} checks=0",
+                        ex.name(),
+                        opt.lanes,
+                        b.nodes().len(),
+                        b.slots().len(),
+                        b.constants().len(),
+                        stats.calls,
+                        stats.host_lanes,
+                        stats.dispatched_lanes,
+                        stats.dispatched_kernels,
+                        stats.device_readbacks,
+                        stats.binary_plans,
+                        stats.hoisted_lanes
+                    );
+                    rows.push((
+                        stats.calls,
+                        stats.host_lanes,
+                        stats.dispatched_lanes,
+                        stats.dispatched_kernels,
+                        stats.device_readbacks,
+                        stats.binary_plans,
+                        stats.hoisted_lanes,
+                    ));
+                });
+                let rows = traces.into_inner();
+                assert_eq!(rows.len(), 3);
+                assert!(rows.iter().all(|r| r == &rows[0]));
+                rows
+            };
+            assert_eq!(run(ordinary, false), run(&qualified, true));
+        });
+    }
 }

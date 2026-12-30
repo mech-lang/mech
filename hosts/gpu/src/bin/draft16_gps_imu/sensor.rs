@@ -149,6 +149,7 @@ struct Observations {
 pub struct Sensor {
     audit: bool,
     supports_send: bool,
+    pub(super) activations: &'static [(&'static str, &'static str, &'static str)],
     schema_sample: Rc<Frame>,
     driven_row: Option<Value>,
     observations: Rc<RefCell<Observations>>,
@@ -160,6 +161,12 @@ impl Sensor {
             schema_sample: Frame::new("plan", "both", vec![0; CAPACITY], [0.; 3], 1.0),
             audit: false,
             supports_send: true,
+            activations: &[
+                ("gps", "row", "gps"),
+                ("imu", "accel", "imu"),
+                ("both", "row", "gps"),
+                ("both", "accel", "imu"),
+            ],
             driven_row: None,
             observations: Rc::default(),
         }
@@ -172,6 +179,7 @@ impl Sensor {
             schema_sample: Frame::new("idle", "both", vec![], [0.; 3], 0.0),
             audit: self.audit,
             supports_send: self.supports_send,
+            activations: self.activations,
             driven_row: Some(row),
             observations: self.observations.clone(),
         }
@@ -232,6 +240,35 @@ impl RuntimeResourceProvider for Sensor {
 
     fn base_uris(&self) -> Vec<String> {
         vec![BASE.into()]
+    }
+
+    fn activation_observations(&self) -> Vec<mech_core::type_system::temporal::ObservationBinding> {
+        if self.driven_row.is_none() {
+            return Vec::new();
+        }
+        self.activations
+            .iter()
+            .copied()
+            .map(|(activation, path, producer)| {
+                mech_core::type_system::temporal::ObservationBinding {
+                    base_uri: BASE.to_owned(),
+                    path: path.to_owned(),
+                    activation: ("main".into(), activation.into()),
+                    producer: ("main".into(), producer.into()),
+                }
+            })
+            .collect()
+    }
+
+    fn versioned_event(&self, req: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
+        if req.base_uri != BASE || self.driven_row.is_none() {
+            return None;
+        }
+        match req.path.as_str() {
+            "row" => Some(("main", "gps")),
+            "accel" => Some(("main", "imu")),
+            _ => None,
+        }
     }
 
     fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
