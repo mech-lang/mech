@@ -8179,7 +8179,7 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**34 of 188 original failures recovered (18.1%).** The four ordinary
+**39 of 188 original failures recovered (20.7%).** The four ordinary
 document entry points still use `compile_document_with_options`. In
 an isolated checkout the trial redirects those callers through
 `collect_checked_module`, `Program::link` and `emit_checked_graph`.
@@ -8195,10 +8195,11 @@ remains open.
 | `1b4aa6a46d` state reads and observation diagnostics | 1,401 | 164 | 24 | 0 | 0 |
 | `f223fe57cf` standalone operations | 1,412 | 154 | 34 | 0 | 0 |
 | `be90566d9b` after the stack conflict fix | 1,412 | 154 | 34 | 0 | 0 |
+| `5b7727db18` resolved callers and exact indices | 1,418 | 149 | 39 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. Six new passing tests
+the same test in the same suite to pass. Seven new passing tests
 contribute to the total passed, with no effect on the recovery count.
 The script rejects incomplete, filtered and duplicate results. Use
 `--json` for individual names. The separate language ledger still has
@@ -8207,7 +8208,7 @@ witnesses, ownership and provider authorization before use.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 67 |
+| Document state | 62 |
 | Source semantics | 66 |
 | Engine library | 9 |
 | Call literal context | 5 |
@@ -8294,9 +8295,9 @@ The MachSuite merge tree was clean. A direct merge of the historical
 older parent heads still have five conflicts. Hosted CI, reviews
 and landing remain outstanding.
 
-The retirement audit still finds `compile_checked_calls`, its call to
+The retirement audit at `be90566d9b` found `compile_checked_calls`, its call to
 `compile_checked_graph` and the latter's definition. The remaining
-three `typed_*.rs` files contain 5,621 lines. The seven original
+three `typed_*.rs` files then contained 5,621 lines. The seven original
 files contained 4,754 at `7e6bf7f6fa`. Direct entry selection,
 declaration handling, argument checking and parts of aggregate and
 pattern lowering still need a single owner. Keep the ordinary entry
@@ -8370,6 +8371,130 @@ separate inline tests. Each commit is compared with its parent.
 68  21  src/engine/src/source_semantics/underscore_addressing.rs
 249  0  src/engine/tests/canonical_source_semantics.rs
 126  53  src/stdlib/tests/sequence_sort.rs
+```
+
+#### Resolved source API and exact indices
+
+At `6ab6928b46`, `CanonicalSourceFrontend::compile_resolved_sources`
+takes the roots, requested count, linked program, catalog and optimization
+settings directly. Seven callers of `compile_checked_calls`, four of
+`compile_checked_graph` and eight of `compile_checked_roots` now use
+that API. The three public methods and their forwarding calls are gone.
+A single-root caller supplies `[(0, entry, document.clone())]` and
+requests one result. Multi-root callers keep the same order and count.
+This breaks the old Rust API. Verification still rejects a substituted
+document or a changed export before graph emission.
+
+The ten catalog-bearing calls to `compile_document_projection_with_grants`
+now pass `Some(catalog)`. The implicit `Into<Option<_>>` conversion
+is gone. A standalone caller can request the intrinsic scope with `None`.
+The architecture check initially expected a bare catalog. At `aa2430c749`
+it requires the explicit runtime catalog and a mutation test proves it
+rejects `None` at this call.
+
+At `5b7727db18` the checked frontend uses the existing `decode_number`
+for positive index literals. The old numeric literal path lost the index
+kind before graph construction. The checked occurrence now carries a
+nonzero `u64`. The range plan records each endpoint and increment kind.
+`Frame::range_values` uses the same canonical counting and visitation
+rules for index and numeric rows. The graph uses `emit_resolved_range`.
+The verifier rejects mixed or altered input kinds, a false relative
+selector and changed output axes. Zero, overflow and fractional indices
+fail at compilation.
+
+`CheckedOperation::DirectComparison` replaces `Equality` for unpromoted
+operands. The checker and verifier share `direct_comparison`. The first
+dense ordering test reached `compare/gt` but activation returned
+`UnsupportedLayout`. The ordering factories skipped the existing dense
+index kernel. `bind_semantic_comparison` now selects the layout for
+every relation. The six individual scalar float binders and the two
+vector equality binders are gone. `bind_f64_comparison` retains scalar
+certification and broadcast validation. The tests compare adjacent
+integers above 2⁵³, exercise the largest index, and check original and
+decoded artifacts with optimization off and on.
+
+The isolated trial regained five document state controls since
+`be90566d9b`. They cover index ranges with live endpoints, transpose
+after a comprehension, broadcast index comparisons, dense assignments
+and strict equality across dense and runtime-shaped matrices.
+The production engine passed 1,567 tests. The runtime
+passed 1,790 with one manual profiler ignored. The standard library and
+GPU tests passed all 36 controls.
+Six engine profiles and core `no_std` built. Both architecture checks,
+82 architecture tests and three meter tests passed. The reference
+audit confirmed the 577 completed rows. The two new partial entries
+have eight controls with passing logs. The native artifact suite had
+60 passes, the same 14 failures and two ignored cases. The names and
+outcomes of all 76 tests match the previous run. See
+[#1055](https://github.com/mech-lang/mech/issues/1055).
+
+The retirement audit at `5b7727db18` has no symbol hits. It still
+reports `typed_aggregates.rs` (1,545 lines), `typed_calls.rs` (2,015)
+and `typed_scalar.rs` (2,019). This is 5,579 lines, down 42 from
+`be90566d9b`. The separate document route, declaration and call
+decisions, nested updates and pattern handling remain open in
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+The independent tree merge and private index produced identical
+trees for the 34 changed paths on the rehearsed #1030 and #1031
+layers (`a1dc8680b165` and `8e55dbbf2fed`). The MachSuite merge
+tree was clean. The historical parent conflicts remain unchanged.
+Hosted CI and review remain pending.
+
+Run the engine commands above and the [runtime, profile and architecture
+checks](#reproduction). These additional commands use the new trial log
+and exercise the migrated native and standard library consumers.
+
+```sh
+python3 scripts/draft16_merge_progress.py "$EXPERIMENT/cut-sets.log" "$EXPERIMENT/cut-index-dense.log"
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test sequence_sort --test string_generators --test canonical_artifact_f64 --no-fail-fast -- --test-threads=1
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test canonical_hosted_artifact -- --test-threads=1 --nocapture
+```
+
+| Revision | Production | Tests | Architecture check |
+| --- | ---: | ---: | ---: |
+| `6ab6928b46` | +2/−40 | +92/−34 | 0 |
+| `aa2430c749` | 0 | +5/−0 | +1/−1 |
+| `5b7727db18` | +319/−308 | +83/−6 | 0 |
+| Total since `bbaa202a53` | +321/−348 | +180/−40 | +1/−1 |
+
+The counts include inline tests in the test column.
+`git diff --numstat bbaa202a53 5b7727db18` produced the following.
+
+```text
+7  1  hosts/gpu/tests/canonical_artifact_f64.rs
+1  1  scripts/check-program-artifact-contract.py
+5  0  scripts/tests/test_check_program_artifact_contract.py
+76  44  src/engine/src/draft16/aggregate.rs
+1  3  src/engine/src/draft16/backend.rs
+4  1  src/engine/src/draft16/call.rs
+31  16  src/engine/src/draft16/eval.rs
+2  1  src/engine/src/draft16/instruction.rs
+8  1  src/engine/src/draft16/mod.rs
+1  0  src/engine/src/draft16/module.rs
+7  0  src/engine/src/draft16/operands.rs
+56  26  src/engine/src/draft16/verify.rs
+133  207  src/engine/src/resident/numeric/mod.rs
+2  2  src/engine/src/source_semantics/checked_numeric.rs
+2  1  src/engine/src/source_semantics/comprehension.rs
+10  0  src/engine/src/source_semantics/frontend.rs
+1  1  src/engine/src/source_semantics/numeric_boundaries.rs
+1  8  src/engine/src/source_semantics/typed_aggregates.rs
+1  39  src/engine/src/source_semantics/typed_calls.rs
+5  2  src/engine/src/source_semantics/typed_scalar.rs
+18  4  src/engine/tests/canonical_call_literal_context.rs
+1  1  src/engine/tests/canonical_source_completion.rs
+6  3  src/engine/tests/canonical_source_review.rs
+79  9  src/engine/tests/canonical_source_semantics.rs
+1  1  src/engine/tests/canonical_string_selection.rs
+14  2  src/engine/tests/draft16/contracts.rs
+8  6  src/engine/tests/draft16/turns.rs
+1  1  src/runtime/src/runtime/program/compiler.rs
+7  1  src/runtime/tests/draft16_graph.rs
+7  1  src/runtime/tests/support/catalog_parity.rs
+3  3  src/runtime/tests/support/decision_recovery.rs
+1  1  src/runtime/tests/support/draft16_parity.rs
+1  1  src/stdlib/tests/sequence_sort.rs
+1  1  src/stdlib/tests/string_generators.rs
 ```
 
 ### CI before the provider changes
