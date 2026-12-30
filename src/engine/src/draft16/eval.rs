@@ -716,6 +716,10 @@ impl<'a> Frame<'a> {
                             return Err("expected a mutable indexed target".into());
                         };
                         let ix = self.selection(index, &self.read(name)?)?;
+                        if matches!(&ix, aggregate::Selection::Indices { kind: Kind::Matrix(cell, _), .. } if **cell == Kind::Bool)
+                        {
+                            return Err("a scatter requires integer selectors".into());
+                        }
                         self.ensure_live_place(base)?;
                         (name, Some(ix))
                     }

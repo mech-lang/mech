@@ -16,7 +16,11 @@ use mech_syntax::document::{ParseConfig, Revision};
 
 #[test]
 fn closed_boolean_matrix_literals_supply_selector_populations() {
-    assert_closed_selector_source("x := [42 43]\np := 1 == 1\nmask := [p false]\nx[mask]\n");
+    for prefix in ["", "tag<m> := 1\n"] {
+        assert_closed_selector_source(&format!(
+            "{prefix}x := [42 43]\np := 1 == 1\nmask := [p false]\nx[mask]\n"
+        ));
+    }
 }
 
 fn assert_closed_selector_source(source: &str) {

@@ -1096,8 +1096,13 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("a scatter requires a matrix place"));
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
-            let indices = self.value(module, index, indices, Destination::Operand)?;
-            let result = self.builder.gather_values(data, indices, self.syntax)?;
+            let selector = self.value(module, index, indices, Destination::Operand)?;
+            let result = if matches!(indices, Kind::Matrix(cell, _) if **cell == Kind::Bool) {
+                self.builder
+                    .select_values(data, vec![Some(selector)], self.syntax)?
+            } else {
+                self.builder.gather_values(data, selector, self.syntax)?
+            };
             return Ok((Some(result), &plan.result));
         }
         let (source, selectors) = if let Some((base, key, index, first, _)) = expr.table_cell()

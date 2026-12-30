@@ -4,8 +4,8 @@ mod table;
 use super::module::Closed;
 use super::*;
 
-/// A selector is evaluated once. For a gather the selector axes, not the
-/// source extent, describe the result. A missing offset needs a live check.
+/// Evaluate a selector once. Integer gathers retain the selector axes.
+/// Logical masks produce one column with one row per selected element.
 pub(super) enum Selection {
     Key(Box<Value>, CheckedKey),
     Scalar(Option<usize>, Repr),
@@ -13,6 +13,21 @@ pub(super) enum Selection {
         kind: Kind,
         offsets: Option<Vec<usize>>,
     },
+}
+
+fn selector_extent(kind: &Kind) -> Option<u64> {
+    match kind {
+        Kind::Tuple(fields) => Some(fields.len() as u64),
+        Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
+        Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
+            if let Size::Fixed(x) = axis {
+                n.checked_mul(*x)
+            } else {
+                None
+            }
+        }),
+        _ => None,
+    }
 }
 
 /// A record or tuple is constructed as a single value. Its direct field
@@ -303,7 +318,7 @@ impl Frame<'_> {
             }
             Selection::Scalar(i, _) => self.element(value, *i),
             Selection::Indices { kind, offsets } => {
-                let Kind::Matrix(_, axes) = kind else {
+                let Kind::Matrix(selector, axes) = kind else {
                     unreachable!()
                 };
                 let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
@@ -324,7 +339,17 @@ impl Frame<'_> {
                     _ => Data::Unknown,
                 };
                 Ok(Value {
-                    kind: Kind::Matrix(element.clone(), axes.clone()),
+                    kind: Kind::Matrix(
+                        element.clone(),
+                        if **selector == Kind::Bool {
+                            let count = offsets
+                                .as_ref()
+                                .map_or(Size::Any, |v| Size::Fixed(v.len() as u64));
+                            vec![count, Size::Fixed(1)]
+                        } else {
+                            axes.clone()
+                        },
+                    ),
                     data,
                 })
             }
@@ -416,7 +441,37 @@ impl Frame<'_> {
         };
         let i = self.expr(index, hint.as_ref(), Destination::Operand)?;
         if let Kind::Matrix(element, _) = &i.kind {
-            if !matches!(self.repr(kind)?,Kind::Matrix(elem,_) if !elem.affine())
+            let source = self.repr(kind)?;
+            if **element == Kind::Bool && matches!(&source,Kind::Matrix(elem,_) if !elem.affine()) {
+                match (selector_extent(source), selector_extent(&i.kind)) {
+                    (Some(n), Some(m)) if n != m => {
+                        return Err("mask length differs from matrix extent".into());
+                    }
+                    (Some(_), Some(_)) => (),
+                    _ => self.flow.may_fail = true,
+                }
+                // A retained initializer cannot fix the population on later turns.
+                let offsets = if !self.checking() || index.constant(self) {
+                    i.items().and_then(|items| {
+                        let mut positions = Vec::new();
+                        for (j, item) in items.iter().enumerate() {
+                            match item.data {
+                                Data::Bool(true) => positions.push(j),
+                                Data::Bool(false) => (),
+                                _ => return None,
+                            }
+                        }
+                        Some(positions)
+                    })
+                } else {
+                    None
+                };
+                return Ok(Selection::Indices {
+                    kind: i.kind,
+                    offsets,
+                });
+            }
+            if !matches!(source,Kind::Matrix(elem,_) if !elem.affine())
                 || !matches!(element.as_ref(),Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
             {
                 return Err(
@@ -485,18 +540,7 @@ impl Frame<'_> {
             .as_i64()
             .filter(|i| (1..=mech_core::PORTABLE_SELECTOR_INDEX_MAX).contains(&i.unsigned_abs()))
             .ok_or("selector outside 1..=u32::MAX in magnitude")?;
-        let extent = match self.repr(kind)? {
-            Kind::Tuple(fields) => Some(fields.len() as u64),
-            Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
-            Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
-                if let Size::Fixed(x) = axis {
-                    n.checked_mul(*x)
-                } else {
-                    None
-                }
-            }),
-            _ => None,
-        };
+        let extent = selector_extent(self.repr(kind)?);
         self.flow.may_fail |= extent.is_none();
         let Some(len) = extent.or_else(|| len.map(|n| n as u64)) else {
             // The final position of a negative selector depends on this

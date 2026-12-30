@@ -758,6 +758,36 @@ impl Verify<'_> {
                         "inconsistent selector representation".into(),
                     ));
                 }
+                if let Some(indices) = &plan.indices {
+                    let valid = match (indices, &plan.result) {
+                        (Kind::Matrix(cell, axes), Kind::Matrix(element, result)) => {
+                            let layout = match cell.as_ref() {
+                                Kind::Bool => matches!(
+                                    result.as_slice(),
+                                    [Size::Fixed(_) | Size::Any, Size::Fixed(1)]
+                                ),
+                                Kind::Numeric(n) => {
+                                    n.unit.is_scalar() && n.repr.is_integer() && axes == result
+                                }
+                                _ => false,
+                            };
+                            let base = match &plan.base {
+                                Kind::Nominal { repr, .. } => repr.as_ref(),
+                                base => base,
+                            };
+                            layout
+                                && !element.affine()
+                                && matches!(base, Kind::Matrix(source, _) if source == element)
+                        }
+                        _ => false,
+                    };
+                    if !valid {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent matrix selection".into(),
+                        ));
+                    }
+                }
                 match (&plan.base, &plan.key) {
                     (Kind::Map(key, result), Some(p))
                         if p.covers(key)
@@ -2635,6 +2665,52 @@ out := measure(@feed)"#,
                 .expect("missing ordinal representation");
             assert!(msg.contains("selector representation"), "{msg}");
         }
+    }
+
+    #[test]
+    fn logical_selection_records_population_and_rejects_corrupt_axes() {
+        let source = "xs := [7u64 8u64 9u64]\nout := xs[[true false true]]";
+        let mut module = Module::compile("rows", source, &[]).unwrap();
+        let Form::Define {
+            value: Expr::Index(_, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let syntax = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        let Kind::Matrix(_, axes) = &mut plan.result else {
+            panic!()
+        };
+        assert_eq!(axes.as_slice(), [Size::Fixed(2), Size::Fixed(1)]);
+        axes.swap(0, 1);
+        *site = Site::at(&syntax);
+        site.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let msg = program
+            .verify_checked(|_, msg| msg)
+            .err()
+            .expect("corrupt mask axes");
+        assert!(msg.contains("inconsistent matrix selection"), "{msg}");
+        let live = Module::compile(
+            "rows",
+            "xs := [7u64 8u64 9u64]\n~keep := [true false true]\nout := xs[keep]",
+            &[],
+        )
+        .unwrap();
+        let output = live.checked().get("out").unwrap();
+        assert!(
+            matches!(output.kind(), Kind::Matrix(_, axes) if axes.as_slice() == [Size::Any, Size::Fixed(1)])
+        );
+        let short = source.replace("true false true", "true false");
+        assert!(
+            Module::compile("rows", &short, &[])
+                .err()
+                .unwrap()
+                .contains("mask length")
+        );
     }
 
     #[test]
