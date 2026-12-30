@@ -34,11 +34,11 @@ struct DeclaredFsmParameter {
 #[derive(Clone, Debug)]
 struct MachinePort {
     schema: SchemaDraft,
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     kind: Option<crate::draft16::Kind>,
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl MachinePort {
     // Match the checked constructor's existing representation. Keep the
     // full nominal kind on the port: two issuers can store the same record
@@ -99,7 +99,7 @@ pub(crate) struct DeclaredFsm {
     suspends: bool,
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl DeclaredFsm {
     fn check_next_state(
         &self,
@@ -381,7 +381,7 @@ impl DeclaredFsm {
         })
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn signature(&self) -> Result<crate::draft16::Signature, String> {
         use crate::draft16::{Param, Signature};
         Ok(Signature {
@@ -571,7 +571,7 @@ impl SemanticBuilder {
             nominal_namespace,
             &mut self.declaration_schemas,
             &mut self.local_fsms,
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             None,
         )
     }
@@ -584,12 +584,12 @@ impl DocumentTypes {
         nominal_namespace: &[String],
         declarations: &mut Vec<PendingNominalDeclaration>,
         machines: &mut BTreeMap<String, DeclaredFsm>,
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))] kinds: Option<
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))] kinds: Option<
             &crate::draft16::Kinds,
         >,
     ) -> Result<(), SourceSemanticError> {
         let port = |annotation: &KindAnnotationSyntax| -> Result<MachinePort, SourceSemanticError> {
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             if let Some(kinds) = kinds {
                 let syntax = annotation.syntax();
                 let kind = mech_syntax::draft16::retained::kirby(syntax)
@@ -611,7 +611,7 @@ impl DocumentTypes {
                     &self.kinds,
                     &BTreeSet::new(),
                 )?,
-                #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+                #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                 kind: None,
             })
         };
@@ -856,7 +856,7 @@ impl DocumentTypes {
     }
 }
 impl SemanticBuilder {
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn install_machines(
         &mut self,
         module: &crate::draft16::Module,
@@ -869,7 +869,7 @@ impl SemanticBuilder {
         );
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn checked_machine(
         &mut self,
         machine: &DeclaredFsm,

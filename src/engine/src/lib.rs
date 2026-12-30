@@ -21,7 +21,7 @@ pub use mech_core::{
 #[cfg(any(
     feature = "resident-artifact",
     feature = "resident-ekf",
-    all(feature = "compiler", not(feature = "no_std"))
+    all(feature = "semantic-compiler", not(feature = "no_std"))
 ))]
 mod combinations;
 #[cfg(feature = "resident-ekf")]
@@ -386,7 +386,7 @@ pub use crate::artifact::*;
 mod native_scalar;
 
 /// Typed module interfaces, checked specialization and numeric policy.
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub mod draft16;
 
 #[cfg(all(test, feature = "compiler", feature = "serde", not(feature = "no_std")))]

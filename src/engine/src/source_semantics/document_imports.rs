@@ -246,7 +246,7 @@ pub(crate) fn catalog_items<'a>(
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 mod catalog {
     use super::*;
     use crate::{FunctionBinding, FunctionEnvironment};
@@ -352,5 +352,5 @@ mod catalog {
         }
     }
 }
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use catalog::CatalogScope;

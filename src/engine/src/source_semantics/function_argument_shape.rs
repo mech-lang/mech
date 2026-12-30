@@ -45,13 +45,13 @@ pub(super) fn tuple(
     })
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 use crate::draft16::{CheckedOperation, Extent, MatrixAxis, Size, SizeChecks};
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 type ShapeResult<T> = Result<T, SourceSemanticError>;
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn shape_error(syntax: &SyntaxNode, message: impl Into<String>) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/shape-mismatch",
@@ -60,7 +60,7 @@ fn shape_error(syntax: &SyntaxNode, message: impl Into<String>) -> SourceSemanti
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl SemanticBuilder {
     pub(super) fn matrix_axes(
         &self,

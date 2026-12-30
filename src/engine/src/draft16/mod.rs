@@ -52,7 +52,6 @@ pub use mech_core::type_system::kind::{
     Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
 };
 pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
-#[cfg(feature = "compiler")]
 use mech_syntax::draft16 as syntax;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -403,7 +402,6 @@ impl State {
     }
     /// Activation may use the checked initializer even when the current
     /// turn can no longer assume that value.
-    #[cfg(feature = "compiler")]
     pub(crate) fn initializer(&self, name: &str) -> Option<&Value> {
         let binding = self.bindings.get(name)?;
         if binding.moved.is_some() {
@@ -679,13 +677,11 @@ impl Module {
         self.writes
     }
     /// Resolve and check without granting access or loading a provider.
-    #[cfg(feature = "compiler")]
     pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
         Self::compile_source(name, source, imports, None)
     }
 
     /// Check a source module against the exact exports selected by the host.
-    #[cfg(feature = "compiler")]
     pub fn compile_with_catalog(
         name: &str,
         source: &str,
@@ -695,7 +691,6 @@ impl Module {
         Self::compile_source(name, source, imports, Some(catalog))
     }
 
-    #[cfg(feature = "compiler")]
     fn compile_source(
         name: &str,
         source: &str,

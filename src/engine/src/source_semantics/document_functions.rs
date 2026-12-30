@@ -30,7 +30,7 @@ pub(in crate::source_semantics) struct RecursiveBindings {
 
 enum CallbackDefinition {
     Document(LinkedSourceFunction),
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Checked(Box<crate::draft16::SelectedFunction>),
 }
 
@@ -38,9 +38,9 @@ impl PartialEq for CallbackDefinition {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Document(a), Self::Document(b)) => a.has_same_definition(b),
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             (Self::Checked(a), Self::Checked(b)) => a == b,
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             _ => false,
         }
     }
@@ -67,7 +67,7 @@ impl RecursiveBindings {
         bindings
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn context(
         &mut self,
         position: usize,
@@ -78,7 +78,7 @@ impl RecursiveBindings {
             .push((position, name.into(), Some(provider.into())));
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn callback(
         &mut self,
         position: usize,
@@ -154,7 +154,7 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn in_call_frame(&self, name: &str) -> bool {
         self.active_recursive_outputs
             .iter()
@@ -1590,7 +1590,7 @@ mod recursive_capture_tests {
         syntax
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     #[test]
     fn recursive_contexts_keep_their_formal_position_and_authority() {
         let call = expression("walk(1)");

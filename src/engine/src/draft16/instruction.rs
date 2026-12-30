@@ -910,7 +910,6 @@ impl Expr {
     }
 }
 
-#[cfg(feature = "compiler")]
 impl Module {
     pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> Result<Vec<Statement>> {
         body.into_iter()

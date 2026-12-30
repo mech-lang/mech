@@ -9,7 +9,7 @@ use mech_syntax::document::CanonicalOperator as Op;
 pub(crate) enum CheckedOperation {
     Arithmetic(Op, ResolvedBinary<Number>),
     Comparison(Op, ResolvedBinary<Option<bool>>),
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Equality(Op),
 }
 
@@ -21,7 +21,7 @@ macro_rules! numeric_operators {
     })+) => {
         impl CheckedOperation {
             $(
-                #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+                #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                 pub(crate) fn $family(op: &str) -> Option<Op> {
                     match op {
                         $($text $(| $alias)* => Some(Op::$op),)+
@@ -97,7 +97,7 @@ numeric_operators! {
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CheckedOperation {
     pub(crate) fn inputs(&self) -> Option<[&Number; 2]> {
         match self {

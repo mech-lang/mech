@@ -11,7 +11,6 @@ fn bracketed(text: &str) -> Option<&str> {
 impl Module {
     /// Validate the spelling before looking up any provider schema.
     /// The producer interface remains responsible for the exported role.
-    #[cfg(feature = "compiler")]
     pub fn check_selector_alias(item: &str, alias: &str) -> Result<()> {
         if bracketed(alias).is_some() != bracketed(item).is_some() {
             return Err(format!("selector role mismatch for {alias}"));
@@ -79,7 +78,6 @@ impl Module {
         })
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn ordered_root(&mut self, previous: Option<&Module>) -> Result<()> {
         let mut values = Declarations::default();
         let mut ordinal = 0;
@@ -123,7 +121,6 @@ impl Module {
         Ok(())
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn matches_source(&self, source: &mech_syntax::document::SyntaxNode) -> bool {
         let recorded = self.source.source();
         let supplied = source.source();
@@ -142,7 +139,6 @@ impl Module {
                     .eq(supplied.chunks().flat_map(str::bytes)))
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn follows(&self, previous: Option<&Module>) -> bool {
         self.ordered
             .as_ref()
@@ -160,7 +156,6 @@ impl Module {
             })
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn collect(
         self,
         members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
@@ -376,7 +371,6 @@ impl Module {
         Ok(())
     }
 
-    #[cfg(feature = "compiler")]
     pub(super) fn signature(&self, f: &syntax::Function, line: usize) -> Result<Signature> {
         let name = &self.name;
         let results = std::iter::once(f.result.as_str())
@@ -400,7 +394,6 @@ impl Module {
         Ok(signature)
     }
 
-    #[cfg(feature = "compiler")]
     fn context(
         &mut self,
         name: &str,
@@ -529,7 +522,6 @@ impl Module {
         Ok(())
     }
 
-    #[cfg(feature = "compiler")]
     fn import_resolved(
         &mut self,
         file: FileImport<'_>,
@@ -553,7 +545,6 @@ impl Module {
         self.import_items(external, selectors, node, declarations)
     }
 
-    #[cfg(feature = "compiler")]
     fn import(
         &mut self,
         body: &mech_syntax::document::CanonicalModuleImportBodySyntax,
@@ -697,7 +688,6 @@ impl Module {
         self.import_items(external, selected, node, declarations)
     }
 
-    #[cfg(feature = "compiler")]
     fn import_items(
         &mut self,
         external: &Interface,
@@ -1130,7 +1120,6 @@ impl Closed for Expr {
 
 // Graph specialization reads the already resolved declarations. Keep the
 // module and its validated contracts immutable after linking.
-#[cfg(feature = "compiler")]
 impl Module {
     /// A declaration retains its kind after a move. Lowering its producer
     /// needs the declaration, never the right to read its former value.

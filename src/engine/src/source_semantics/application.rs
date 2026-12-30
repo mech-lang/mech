@@ -64,7 +64,7 @@ pub(crate) enum ApplicationCount<T> {
 }
 
 impl<T> ApplicationCount<T> {
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn as_ref(&self) -> ApplicationCount<&T> {
         match self {
             Self::Literal(n) => ApplicationCount::Literal(*n),

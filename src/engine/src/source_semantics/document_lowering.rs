@@ -25,7 +25,7 @@ use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
 pub(super) mod document_imports;
 #[path = "document_types.rs"]
 mod document_types;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_types::PendingEnums;
 
 pub(super) enum DocumentUnit {
@@ -123,7 +123,7 @@ fn root_nodes(
     })
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(super) fn scalar_read_schemas(
     mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
 ) -> impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String> {
@@ -140,7 +140,7 @@ pub(super) fn scalar_read_schemas(
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CanonicalSourceFrontend {
     /// Determine which declarations need a linked type environment. A plain
     /// scalar kirby can name a unit (also inside a matrix or literal suffix).
@@ -423,7 +423,7 @@ impl CanonicalSourceFrontend {
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn declare_checked_inputs(
     module: &mut crate::draft16::Module,
     units: &[DocumentUnit],
@@ -474,7 +474,7 @@ fn declare_checked_inputs(
     Ok(())
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn schedule_inline_members(
     module: &mut crate::draft16::Module,
     members: Vec<RetainedMember>,

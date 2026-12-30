@@ -37,7 +37,7 @@ pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
 #[cfg(any(
     feature = "resident-artifact",
-    all(feature = "compiler", not(feature = "no_std"))
+    all(feature = "semantic-compiler", not(feature = "no_std"))
 ))]
 pub(crate) const HOST_CALLBACK_MODULE: &str = "host-callback";
 

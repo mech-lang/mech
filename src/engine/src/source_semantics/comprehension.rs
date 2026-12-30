@@ -1207,7 +1207,7 @@ impl SemanticBuilder {
         Ok(node)
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn sequence_length(
         &mut self,
         source: PendingValue,
@@ -1230,7 +1230,7 @@ impl SemanticBuilder {
 
     /// Drop only a final pure integer multiply with a proven identity,
     /// identical input/output layout and no intervening consumers.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn elide_integer_identity(&mut self, result: PendingValue) -> PendingValue {
         if let PendingValue::Node(id) = result
             && id as usize + 1 == self.nodes.len()
@@ -1279,7 +1279,7 @@ impl SemanticBuilder {
     }
 
     // Emit each source in the lexical region of the preceding qualifiers.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn resolved_generator(
         &mut self,
         source: PendingValue,
@@ -1322,7 +1322,7 @@ impl SemanticBuilder {
         ))
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn resolved_collection(
         &mut self,
         syntax: &SyntaxNode,

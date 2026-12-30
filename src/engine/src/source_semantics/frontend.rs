@@ -1,14 +1,14 @@
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{
     document_functions::{function_calls, recursive},
     document_imports::CatalogScope,
 };
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 use ordered_effects::Region;
 
 #[path = "numeric_boundaries.rs"]
@@ -47,7 +47,7 @@ mod annotation_conversion_shape_tests;
 #[path = "application.rs"]
 mod application;
 use application::{PendingIteration, resolve_iteration};
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use application::{ApplicationCount, application_arguments, application_count};
 
 #[path = "constant_binding.rs"]
@@ -62,7 +62,7 @@ use comprehension::{PendingComprehension, resolve_comprehension};
 
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,7 +79,7 @@ pub(crate) use declarations::{Declarations, Role};
 #[path = "document_lowering.rs"]
 mod document_lowering;
 use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
@@ -1145,7 +1145,7 @@ impl CanonicalSourceFrontend {
 
     /// Local value declarations before interface checking can ask the host
     /// for an observation schema. This does not confer export visibility.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub fn declared_root_values(
         &self,
         document: &DocumentSyntax,
@@ -2643,7 +2643,7 @@ fn empty_set_schema(
     })
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn checked_empty_set_schema(
     element: &crate::draft16::Kind,
     syntax: &SyntaxNode,
@@ -4043,7 +4043,7 @@ impl NamedKindPathResolver for KindPaths {
 /// Project a closed, already substituted type into the same semantic
 /// representation as a kind literal in an ordinary document. Local KindIds
 /// are only indices. The canonical encoder writes their resolved paths.
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl KindPaths {
     fn named(
         &mut self,
@@ -4216,7 +4216,7 @@ pub(crate) enum ResolvedTag {
 }
 
 impl ResolvedTag {
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn kind(&self) -> mech_core::type_system::kind::Kind {
         use mech_core::type_system::kind::Kind;
         match self {
@@ -4234,7 +4234,7 @@ impl ResolvedTag {
 }
 
 impl DocumentTypes {
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn bind_checked_kind(
         &mut self,
         name: &str,
@@ -4430,7 +4430,7 @@ impl DocumentTypes {
 
 struct SemanticBuilder {
     ieee_intermediates: bool,
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     collection_identities: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
@@ -4448,7 +4448,7 @@ struct SemanticBuilder {
     inputs: Vec<PendingInput>,
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     input_annotation_sites: Option<BTreeSet<mech_syntax::document::NodeId>>,
     types: DocumentTypes,
     declaration_schemas: Vec<PendingNominalDeclaration>,
@@ -4543,7 +4543,7 @@ impl SemanticBuilder {
             inputs: Vec::new(),
             input_by_name: BTreeMap::new(),
             input_declarations: BTreeMap::new(),
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             input_annotation_sites: None,
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
@@ -4552,7 +4552,7 @@ impl SemanticBuilder {
             nodes: Vec::new(),
             states: Vec::new(),
             outputs: Vec::new(),
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             collection_identities: false,
             constraints: Vec::new(),
             bindings: BTreeMap::new(),
@@ -4739,7 +4739,7 @@ impl SemanticBuilder {
                         }
                     }
                 }
-                #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+                #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                 if let Some(sites) = &mut self.input_annotation_sites {
                     sites.insert(node.id());
                 }
@@ -7264,7 +7264,7 @@ impl SemanticBuilder {
         self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn checked_kind_value(
         &mut self,
         kind: &crate::draft16::Kind,
@@ -8773,7 +8773,7 @@ impl SemanticBuilder {
 
     /// Use the columns of this exact table version. Every projected cell in
     /// a row shares the same one-based selector, including a live ordinal.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn table_columns<'a>(
         &mut self,
         table: PendingValue,
@@ -8785,7 +8785,7 @@ impl SemanticBuilder {
             .collect()
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn select_table_cells(
         &mut self,
         columns: &[PendingValue],
@@ -10920,7 +10920,7 @@ pub(crate) fn logic_operator(operator: CanonicalOperator, words: bool) -> Option
     })
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static str> {
     let name = operator_name(operator).0;
     name.starts_with("set/")
@@ -10941,7 +10941,7 @@ fn row_set_peer(schemas: [&SchemaDraft; 2]) -> Option<(usize, usize)> {
     crate::artifact::widens_row_set(&source, &target).then_some((fixed, open))
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn checked_row_set_peer(
     name: &str,
     left: &crate::draft16::Kind,
@@ -10994,7 +10994,7 @@ fn infers_peer_input(name: &str) -> bool {
         )
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn infers_peer_operand(op: &str) -> bool {
     use super::CheckedOperation;
     CheckedOperation::arithmetic(op)

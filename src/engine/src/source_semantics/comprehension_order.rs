@@ -200,7 +200,7 @@ impl QualifierOrder {
         }
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn valid(&self, count: usize, guard: impl Fn(usize) -> bool) -> bool {
         if self.after.is_empty() {
             self.indices.iter().copied().eq(0..count)
