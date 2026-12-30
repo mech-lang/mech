@@ -202,11 +202,6 @@ def validate_bytecode_sections(source: str, required: list[str]) -> list[str]:
     return failures
 
 
-COMPILER_BUILD = 'all(feature="compiler",not(feature="no_std"))'
-COMPILER_CFG = f"#[cfg({COMPILER_BUILD})]"
-FALLBACK_CFG = f"#[cfg(not({COMPILER_BUILD}))]"
-
-
 def compiler_code(source: str) -> str:
     # Keep feature names in cfg predicates. A comment or ordinary string
     # containing a route must not satisfy an owner check.
@@ -216,10 +211,28 @@ def compiler_code(source: str) -> str:
     )
 
 
-def has_gated_owner(source: str, gate: str, owner: str) -> bool:
-    code = re.sub(r"\s+", "", compiler_code(source))
-    declaration = re.sub(r"\s+", "", owner)
-    return code.count(declaration) == 1 and gate + declaration in code
+def validate_source_routes(source: str, *owners: str) -> list[str]:
+    """A source build must share one checker, regardless of packaging features."""
+    code = compiler_code(source)
+    failures: list[str] = []
+    for owner in owners:
+        body = function_body(code, owner)
+        if code.count(owner) != 1 or body is None:
+            failures.append(f"expected one shared implementation of {owner}")
+            continue
+        gate = r"#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*\]\s*(?:#\s*\[[^\]]*\]\s*)*"
+        if re.search(gate + re.escape(owner), code) or re.search(r"\bcfg(?:_attr|!)?\s*\(", body):
+            failures.append(f"canonical compilation in {owner} must be independent of build features")
+    for retired in (
+        "compile_linked_resolved_roots",
+        "compile_resolved_documents",
+        "compile_document_with_input_defaults",
+        "compile_interactive_document_with_planning_contract_schema_drafts",
+        "compile_document_with_planning_contract_schema_drafts",
+    ):
+        if re.search(rf"\b{retired}\b", code):
+            failures.append(f"runtime source compiler retains retired route {retired}")
+    return failures
 
 
 def validate_compiler_owners(
@@ -291,8 +304,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
         ),
     }, forbidden=(".plan_read(", ".read(", "activate_external(", ".source_resolver.resolve("),
        single=(".resolve_import(", "ImportCache::new("))
-    if not has_gated_owner(execution, COMPILER_CFG, "pub(super) fn check_source_modules("):
-        failures.append("fn check_source_modules( must be limited to compiler builds")
+    failures.extend(validate_source_routes(execution, "pub(super) fn check_source_modules("))
     failures.extend(validate_compiler_owners(execution, {
         "fn admitted_import(": (
             "matchcache.entry(request){",
@@ -433,16 +445,13 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
     }, forbidden=(".plan(", ".plan_read(", ".read(", "activate_external(")))
 
-    # Linking depends on the resolved graph. Only the unlinked document
-    # projection may choose its frontend based on syntax.
-    admit = "self.admit_document_inputs(&graph,context,Some(frontend))?;"
-    if not has_gated_owner(runtime_compiler, FALLBACK_CFG, "fn compile_linked_resolved_roots("):
-        failures.append("fn compile_linked_resolved_roots( must be excluded from compiler builds")
+    failures.extend(validate_source_routes(
+        runtime_compiler, "fn compile_canonical_graph_document(", "fn compile_projection(",
+    ))
 
     # The exact graph and planning session travel together through finalization.
     finish = "self.finish_source_artifact(&program,planned_reads,context)"
     graph = "let(program,planned_reads)=self.compile_canonical_graph_document("
-    live = "bind_canonical_live_reads(program,reads)"
     failures.extend(validate_compiler_owners(runtime_compiler, {
         "fn source_product(": (
             "ProgramCompilationProduct::from_canonical_artifact(artifact)"
@@ -481,20 +490,17 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
         "fn compile_canonical_graph_document(": (
             "letgraph=self.resolve_documents(roots,context)?;",
-            COMPILER_CFG + "ifinteractive{frontend=frontend.with_interactive_bindings();}",
+            "ifinteractive{frontend=frontend.with_interactive_bindings();}",
             "ifinteractive&&letSome(boundary)=self.retained_result_boundary{"
             "frontend=frontend.with_retained_result_boundary(boundary);}",
             "letlinked=graph.requested>1||graph.requires_source_linking()?;"
-            "letordered=graph.requested>1||(linked&&!interactive&&first.source.is_some());"
-            "letresult=match(linked,ordered){"
-            + COMPILER_CFG + "(true,_)=>"
-            "(self.check_source_modules(&graph,&frontend,context,ordered)?,0),"
-            + FALLBACK_CFG + "(_,true)=>{letadmitted=" + admit
-            + "self.compile_linked_resolved_roots(&graph,context,admitted)?}",
-            "_=>{letmutadmitted=" + admit
-            + "letimports=self.snapshot_imports(&graph,context,&mutadmitted)?;"
+            "letresult=iflinked{"
+            "letordered=graph.requested>1||(!interactive&&first.source.is_some());"
+            "(self.check_source_modules(&graph,&frontend,context,ordered)?,0)"
+            "}else{letmutadmitted=self.admit_document_inputs(&graph,context,Some(frontend))?;"
+            "letimports=self.snapshot_imports(&graph,context,&mutadmitted)?;"
             "let(frontend,requests)=admitted.remove(&0).expect();"
-            "self.lower_document_bindings(first,frontend,requests,imports,context,purpose,interactive)?}};",
+            "self.lower_document_bindings(first,frontend,requests,imports,context,purpose)?};",
             "self.validate_canonical_planning_step_limit(&result.0)?;",
             "ifmatches!(purpose,CanonicalGraphPurpose::RetainedPlan(_)){"
             "self.validate_canonical_planning_candidate(&result.0,result.1,&context.checked_reads)?;}",
@@ -506,7 +512,8 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.compile_projection(",
         ),
         "fn compile_projection(": (
-            COMPILER_CFG + "if!matches!(projection,DocumentProjection::Root{..})||frontend.needs_type_environment(&document.document()){",
+            "letmutpending=matchprojection{DocumentProjection::Root{unit,..}ifunit.imports.is_empty()=>{Some(&unit.index.root)}",
+            "letentry=matchprojection{DocumentProjection::Root{unit,..}=>Some(unit.entry_name()),_=>None};",
             "letwrites=matches!(projection,DocumentProjection::Inputs(_)).then_some(&requests.writes);",
             "ifentry.is_none()&&!requests.writes.is_empty(){letSome(writes)=writeselse{returnErr(",
             "if!requests.reads.is_empty(){letresolver=ResidentExternalContractResolver::new(self.resources);",
@@ -514,18 +521,22 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "ExternalRequirementContractResolver::resolve_external_contract(&resolver,&requirement)?.is_none(){returnErr(",
             ".compile_document_projection_with_grants(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
             "entry.is_none().then_some(&requests.reads),writes,modules,",
-            "self.checked_observation_schema(reads,_planned,provider,path)",
-            "requests.plan(|read|self.resources.plan_read(read).map(Some))?",
-            FALLBACK_CFG + "ifletDocumentProjection::Inputs(_)=projection{",
-            "frontend.compile_document_with_input_defaults(",
-            "CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts",
-            "CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts",
-            "compile(frontend,&document.document(),Arc::clone(&self.function_catalog),",
+            "ifletSome(index)=pending.take(){inferred=Some(self.canonical_document_requests("
+            "&mutself.frontend(document),index,&document.document())?);}",
+            "letreads=&inferred.as_ref().unwrap_or(requests).reads;",
+            "self.checked_observation_schema(reads,planned,provider,path)",
+            "ifentry.is_some(){returnOk((live,defaults,BTreeMap::new()));}",
+            "DocumentProjection::Static(names)=>live.retain_static_outputs(names)",
+            "forinputin&live.program().inputs{",
+            "ifletSome(request)=requests.reads.get(&input.name){",
+            "self.checked_observation_value(planned,request)?",
+            ".rebind(input.schema,value.shape(),live.schemas())",
+            "Ok((live,defaults,samples))",
         ),
         "fn lower_document_bindings(": (
             "canonical_import_values(&index.root,&SourceScope::Program,&imports)",
             "DocumentProjection::Exports(&modules)",
-            "self.compile_projection(document,&mutfrontend,&mutrequests,schemas,projection,samples)?;",
+            "self.compile_projection(document,&frontend,&requests,schemas,projection,samples)?;",
             ".bind_resolved_imports(&imports)",
             "ifpurpose==CanonicalGraphPurpose::Dependency{",
             "self.validate_canonical_planning_candidate(&program,0,&context.checked_reads)?;",
@@ -536,15 +547,6 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "for&idin&graph.order{",
             "self.lower_document_bindings(",
             "activate_external(",
-        ),
-        "fn compile_linked_resolved_roots(": (
-            "graph.declared_imports(",
-            "for&ordinalin&graph.order{",
-            "admitted.remove(&ordinal)",
-            "requests.plan(",
-            ".compile_resolved_documents(&documents,Arc::clone(&self.function_catalog),&frontends)",
-            "validate_canonical_import_uses(",
-            live,
         ),
         "fn validate_canonical_planning_candidate(": (
             "self.validate_canonical_planning_step_limit(program)?;",
@@ -561,7 +563,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
     }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies("),
        single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(",
-               ".check_source_modules(", ".compile_linked_resolved_roots(")))
+               ".check_source_modules(", ".compile_document_projection_with_grants(")))
     return failures
 
 

@@ -133,6 +133,10 @@ fn canonical_c32_arithmetic_and_updates_execute_source_and_decoded() {
             "~a := [10<c32> 20<c32>; 30<c32> 40<c32>]\na[[1 1],:] += 2<c32>\na[1,1] == 14<c32>\n",
             &["true", "false"],
         ),
+        (
+            "~a := [10<c32> 20<c32>; 30<c32> 40<c32>]\na[[1 1],[2 2]] -= 2<c32>\na[1,2] == 12<c32>\n",
+            &["true", "false"],
+        ),
     ] {
         source_and_decoded(source, expected);
     }
@@ -1077,8 +1081,17 @@ fn public_session_rejects_candidate_without_replacing_accepted_state() {
     )
     .unwrap();
     let error = session.replace_document(rejected).unwrap_err();
-    assert_eq!(error.kind_name(), "ResidentRouteFailure");
-    assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+    assert_eq!(
+        error.kind_name(),
+        "CanonicalProgramCompilationError",
+        "{error:?}"
+    );
+    assert!(
+        error
+            .display_message()
+            .contains("integer-interval-violation"),
+        "{error:?}"
+    );
     assert_value(
         &session.symbol("a").unwrap().unwrap().to_value(),
         &accepted,

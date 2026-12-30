@@ -282,21 +282,10 @@ impl CanonicalSourceFrontend {
         documents: &[CanonicalOrderedDocument<SchemaDraft>],
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_resolved_documents(documents, catalog, &BTreeMap::new())
-    }
-
-    /// Retain each root's checked arguments and observation identities
-    /// when multiple documents contribute to one resident graph.
-    pub fn compile_resolved_documents(
-        &self,
-        documents: &[CanonicalOrderedDocument<SchemaDraft>],
-        catalog: Arc<mech_core::FunctionCatalog>,
-        roots: &BTreeMap<usize, Self>,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         for root in documents {
             reject_recovered_syntax(&root.document)?;
         }
-        document_lowering::compile_ordered_documents(documents, catalog, self, roots)
+        document_lowering::compile_ordered_documents(documents, catalog, self)
     }
 }
 
@@ -1533,43 +1522,7 @@ impl CanonicalSourceFrontend {
             &BTreeSet::new(),
             resolved_source_modules,
             Some(boundary),
-            None,
         )
-    }
-
-    /// Plan a live document and its detached declaration defaults from a
-    /// single set of checked bindings. The defaults never specialize the body.
-    pub fn compile_document_with_input_defaults(
-        &self,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        input_schemas: BTreeMap<String, SchemaDraft>,
-        resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-        external_definitions: &BTreeSet<String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        let mut defaults =
-            (!external_definitions.is_empty()).then(output_projection::InputDefaults::default);
-        let live = document_lowering::compile_document_with_capture_options(
-            document,
-            self.checked_contexts.as_ref(),
-            self,
-            Some(catalog),
-            input_schemas,
-            false,
-            resource_writes,
-            external_definitions,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            None,
-            defaults.as_mut(),
-        )?;
-        if let Some(defaults) = defaults {
-            let (live, init) = defaults.split(live)?;
-            Ok((live, Some(init)))
-        } else {
-            Ok((live, None))
-        }
     }
 
     fn compile_document_with_planning_projection(
@@ -1603,7 +1556,6 @@ impl CanonicalSourceFrontend {
             } else {
                 None
             },
-            None,
         )
     }
 

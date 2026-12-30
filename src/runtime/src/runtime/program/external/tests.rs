@@ -2596,6 +2596,34 @@ fn source_fixture_artifact(
 
 #[cfg(feature = "semantic-compiler")]
 #[test]
+fn bare_provider_writes_retain_the_exact_grant_and_respect_narrower_views() -> MResult<()> {
+    let source =
+        include_str!("../../../../../../tests/fixtures/resident-external/effect-source.mec");
+    let compile = |view: &str| {
+        let src = source.replace(
+            "test-resource://scene/output",
+            &format!("test-resource://scene/output{view}"),
+        );
+        source_fixture_artifact(&src, ProviderProtocol::AfterCommit)
+    };
+    let (bare, decoded) = compile("")?;
+    let (restricted, _) = compile("{:write(frame)}")?;
+    assert_eq!(bare.requirements(), restricted.requirements());
+    assert_eq!(decoded.requirements(), restricted.requirements());
+    for view in ["{:write(other)}", "{:read(frame)}"] {
+        let error = compile(view)
+            .err()
+            .expect("a restricted view cannot infer a grant");
+        assert!(
+            error.display_message().contains("does not permit :write"),
+            "{error:?}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "semantic-compiler")]
+#[test]
 fn effect_payload_is_captured_before_a_later_state_mutation() -> MResult<()> {
     const SOURCE: &str = r#"
 @input := test-resource://input/value{:read(sample)}

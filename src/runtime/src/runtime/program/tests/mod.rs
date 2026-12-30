@@ -2314,6 +2314,36 @@ fn compiled_conversion_executes_after_bytecode_round_trip() {
     }
 }
 
+#[cfg(feature = "compiler")]
+#[test]
+fn checked_document_constraints_guard_publication_and_lexical_assertions_guard_execution() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_source("d<m> := 1\nsafe! := false\nd")
+        .unwrap();
+    assert_eq!(product.artifact().constraints().len(), 1);
+    let mut rt = runtime();
+    assert!(
+        rt.load_bytecode_program(
+            product.bytecode(),
+            crate::ResidentDurabilityPolicy::Volatile
+        )
+        .is_err()
+    );
+    assert_eq!(rt.program_route(), RuntimeProgramRoute::None);
+    let error = compiler
+        .compile_source("d<m> := 1\n~> tick { safe! := false }\nd")
+        .unwrap_err();
+    assert!(
+        error.display_message().contains("invariant safe failed"),
+        "{error:?}"
+    );
+    assert!(compiler.compile_source("d<m> := 1\nsafe! := d\nd").is_err());
+}
+
 #[test]
 fn integrity_constraints_match_across_source_and_bytecode_resident_admission() {
     const PASSING: &str = "x := 1.0\nsafe! := x <= 2.0";
@@ -8769,6 +8799,30 @@ fn canonical_static_symbol_result_does_not_alias_the_implicit_result() {
     );
 }
 
+#[cfg(feature = "compiler")]
+#[test]
+fn checked_functions_distinguish_missing_locals_from_live_module_values() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    for (prelude, diagnostic) in [
+        ("before := hidden<f32>", "undeclared local hidden"),
+        ("~hidden := 1f32", "unknown name hidden"),
+    ] {
+        let source = format!("d<m> := 1\n{prelude}\nwrong(x<f32>) => <f32> := hidden.\nd");
+        let error = compiler
+            .compile_source(&source)
+            .unwrap_err()
+            .display_message();
+        assert!(error.contains(diagnostic), "{error}");
+        assert!(
+            error.contains("Pass live values and contexts explicitly"),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn canonical_functions_capture_lexical_bindings_without_inheriting_caller_locals() {
     let mut compiler = RuntimeBuilder::new()
@@ -10860,3 +10914,108 @@ fn rooted_runtime_source_limit_rejection_leaves_the_runtime_usable() {
 }
 
 mod resource_input_schema;
+
+#[test]
+fn presentation_precedes_interactive_symbols_and_only_prompts_publish_invariant_values() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let document = canonical_planning_test_document("~~~mech\nx := 42\n~~~\nsafe! := x > 0\nx\n");
+    for interactive in [false, true] {
+        let product = if interactive {
+            compiler.compile_interactive_document(&document)
+        } else {
+            compiler.compile_document(&document)
+        }
+        .unwrap();
+        let outputs = product.artifact().outputs();
+        assert_eq!(product.artifact().constraints().len(), 1);
+        assert_eq!(outputs[0].name, "result");
+        let fence = if interactive {
+            assert_eq!(outputs[1].name, "safe!");
+            assert_eq!(
+                outputs[3]
+                    .interactive_binding
+                    .as_ref()
+                    .unwrap()
+                    .lexical_name,
+                "ans"
+            );
+            assert_eq!(
+                outputs[4]
+                    .interactive_binding
+                    .as_ref()
+                    .unwrap()
+                    .lexical_name,
+                "x"
+            );
+            2
+        } else {
+            assert_eq!(outputs.len(), 2);
+            1
+        };
+        assert!(outputs[fence].name.starts_with("document:fence:"));
+    }
+}
+
+#[test]
+fn checked_matrix_axis_updates_keep_repeated_occurrences_in_source_and_bytecode() {
+    for (update, expected) in [
+        (
+            "a[[1 1],:] += [10.0 20.0;30.0 40.0]",
+            [41.0, 62.0, 3.0, 4.0],
+        ),
+        ("a[:,[2 2]] -= [1.0 2.0;3.0 4.0]", [1.0, -1.0, 3.0, -3.0]),
+        // A full-sized replacement is positional. A smaller one follows
+        // the selected coordinates.
+        (
+            "a[[2 1],[1 2]] = [10.0 20.0;30.0 40.0]",
+            [10.0, 20.0, 30.0, 40.0],
+        ),
+        ("a[[2 1],2] = [10.0;30.0]", [1.0, 30.0, 3.0, 10.0]),
+        ("a[2,1] += 7.0", [1.0, 2.0, 10.0, 4.0]),
+        ("a[:,2] += 1.0", [1.0, 3.0, 3.0, 5.0]),
+        ("a[[1 1],:] *= [2.0 2.0;3.0 3.0]", [6.0, 12.0, 3.0, 4.0]),
+    ] {
+        let source = format!("tag<m> := 1\n~a := [1.0 2.0;3.0 4.0]\n{update}\na\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build_compiler()
+            .unwrap();
+        let compiled = compiler.compile_source(&source).unwrap();
+        let mut first = runtime();
+        let mut second = runtime();
+        let policy = crate::ResidentDurabilityPolicy::Volatile;
+        let live = first.load_source_program(&source, policy).unwrap();
+        let decoded = second
+            .load_bytecode_program(compiled.bytecode(), policy)
+            .unwrap();
+        for loaded in [live, decoded] {
+            assert_eq!(canonical_matrix_shape(loaded.initial_value.value()), (2, 2));
+            assert_eq!(
+                canonical_f64_matrix(loaded.initial_value.value()),
+                expected,
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn paired_matrix_compound_update_rounds_at_each_repeated_store() {
+    let source = "tag<m> := 1\n~a := [16777216f32 0f32;0f32 0f32]\na[[1 1],:] += [1f64 1f64;1f64 1f64]\nout<f64> := a[1,1]\nout\n";
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let compiled = compiler.compile_source(source).unwrap();
+    let policy = crate::ResidentDurabilityPolicy::Volatile;
+    let live = runtime().load_source_program(source, policy).unwrap();
+    let decoded = runtime()
+        .load_bytecode_program(compiled.bytecode(), policy)
+        .unwrap();
+    for loaded in [live, decoded] {
+        assert_eq!(canonical_f64(loaded.initial_value.value()), 16_777_216.0);
+    }
+}

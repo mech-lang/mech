@@ -978,11 +978,11 @@ fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizat
             );
         }
     }
-    on_routes(
-        executor,
-        options,
+    for source in [
         "a := [(1.0, 2.0) (2.0, 3.0)]\nx<{i64:i64}> := a",
-        |rt| {
+        "x<{i64:i64}> := [(1.0, 2.0) (2.0, 3.0)]",
+    ] {
+        on_routes(executor, options, source, |rt| {
             let Data::Map(map) = output(rt) else {
                 panic!("expected map")
             };
@@ -993,8 +993,8 @@ fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizat
                     [Data::I64(i as i64 + 1), Data::I64(i as i64 + 2)]
                 );
             }
-        },
-    );
+        });
+    }
 }
 
 fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
@@ -1599,13 +1599,18 @@ fn retained_fences_never_duplicate_a_visible_document_result() {
         )
         .unwrap();
         let (graph, _) = CanonicalSourceFrontend
-            .compile_checked_document_with_inputs(
+            .compile_document_projection_with_grants(
+                "main",
                 &document.document(),
                 catalog.clone(),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),
                 Optimizations::ALL,
+                Some(&Default::default()),
+                None,
+                None,
+                |_, _| Ok(None),
             )
             .unwrap();
         let bindings = graph.document_outputs();

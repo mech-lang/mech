@@ -561,15 +561,20 @@ fn closed_lexical_comprehensions_supply_direct_and_composed_masks() {
         "[(y ? | 1 => false | * => true) | y <- [1 2 3]]",
         "[(y ? | item, item > 1 => true | * => false) | y <- [1 2 3]]",
         "[head > 1 | ([head | rest], flag) <- [([1 2 3], true) ([4 5 6], false) ([7 8 9], true)]]",
+        // Pattern positions visit columns within each row, even for native storage.
+        "[b > 2 | ([a b | rest], flag) <- [([1 2; 9 4], true) ([1 3; 1 4], false) ([1 5; 1 4], true)]]",
     ] {
         for consumer in ["mask", "mask == true", "logic/and(mask, true)"] {
-            let source = format!("x := [42 43 44]\nmask := {producer}\nx[{consumer}]\n");
-            let artifact = compile(&source);
-            assert!(artifact.nodes().iter().any(|node| matches!(
-                node.body,
-                mech_engine::ExecutableNodeBody::Comprehension(_)
-            )));
-            exact_closed_mask_identity(&source, "[43; 44]", (2, 1));
+            for prefix in ["", "tag<m> := 1\n"] {
+                let source =
+                    format!("{prefix}x := [42 43 44]\nmask := {producer}\nx[{consumer}]\n");
+                let artifact = compile(&source);
+                assert!(artifact.nodes().iter().any(|node| matches!(
+                    node.body,
+                    mech_engine::ExecutableNodeBody::Comprehension(_)
+                )));
+                exact_closed_mask_identity(&source, "[43; 44]", (2, 1));
+            }
         }
     }
 }

@@ -1,14 +1,11 @@
 //! A detached source compilation owns the same artifact as bytecode activation.
 use super::*;
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_engine::draft16::{
     FileImport, Interface, LinkedModuleImports, ModuleImports, ModuleScope, Program,
 };
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_syntax::draft16::identifier;
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl DocumentUnit {
     fn require_declaration_dependency(&self, name: &str) -> MResult<()> {
         use mech_syntax::document::SyntaxKind;
@@ -41,7 +38,6 @@ impl DocumentUnit {
     }
 }
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl ResolvedDocuments {
     /// Before planning a schema, prove a path of selected value exports
     /// from a requested root. Merely importing a callable or kind does not
@@ -203,7 +199,6 @@ impl ProgramCompilerView<'_> {
 
     /// A group retains its written root, while each selected source uses
     /// the producer and leaf already classified by the resolver.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     fn nested_selector(declaration: &SourceImportDeclaration) -> Option<(&str, &str)> {
         let root = declaration.module.as_deref()?;
         let crate::resolver::SourceImportKind::Single { name } = &declaration.kind else {
@@ -215,7 +210,6 @@ impl ProgramCompilerView<'_> {
 
     /// A public constructor also publishes its kind. The converse is false.
     /// Never infer a value export from a bracketed name.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     fn require_named_export(
         name: &str,
         item: &str,
@@ -235,7 +229,6 @@ impl ProgramCompilerView<'_> {
     /// checked. First reject unavailable imports throughout the closure.
     /// This pass grants nothing. The decoded interfaces still decide roles,
     /// constructor visibility, renames and signature compatibility.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     fn preflight_linked_imports(
         &self,
         index: &SourceIndex,
@@ -281,7 +274,6 @@ impl ProgramCompilerView<'_> {
         Ok(())
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn checked_observation_schema(
         &self,
         reads: &BTreeMap<String, ExecutionResourceRequest>,
@@ -316,7 +308,6 @@ impl ProgramCompilerView<'_> {
         Ok(Some((request.context_name.clone(), schema)))
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn checked_observation_value<'p>(
         &self,
         planned: &'p mut BTreeMap<ExecutionResourceRequest, Value>,
@@ -343,7 +334,6 @@ impl ProgramCompilerView<'_> {
     /// A schema supplied by a provider is needed only for an unannotated read.
     /// Before the first such lookup, check imports and lexical grants across
     /// the entire closure, including documents later in the worklist.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn check_source_modules(
         &self,
         documents: &ResolvedDocuments,

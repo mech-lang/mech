@@ -57,11 +57,7 @@ fn initial_output_index(
 impl MechRuntime {
     /// Choose optional graph rewrites for subsequent source compilations.
     /// Admission and the active instance are unaffected.
-    #[cfg(all(
-        feature = "compiler",
-        feature = "resident-routing-source",
-        not(feature = "no_std")
-    ))]
+    #[cfg(all(feature = "resident-routing-source", not(feature = "no_std")))]
     pub fn set_graph_optimizations(&mut self, passes: mech_engine::draft16::Optimizations) {
         self.graph_options = passes;
     }
@@ -402,7 +398,7 @@ impl MechRuntime {
             &self.module_manifests,
             self.config.limits.max_steps_per_turn_as_usize()?,
             self.config.limits.max_source_bytes,
-            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            #[cfg(not(feature = "no_std"))]
             self.graph_options,
         );
         Ok(view)

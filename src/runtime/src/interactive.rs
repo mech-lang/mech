@@ -2057,6 +2057,20 @@ mod tests {
     }
 
     #[test]
+    fn canonical_interactive_answer_tracks_evaluations_and_assignments() {
+        let mut session = ResidentReplSession::new(SourceRuntimeFactory);
+        assert!(session.submit("ans + 1").is_err());
+        let value = session
+            .submit("~x := 20\nx += ans\ny := ans + 1\nans + 1")
+            .unwrap();
+        assert_eq!(value.format_canonical_inline(), "42");
+        for (name, expected) in [("x", "40"), ("y", "41"), ("ans", "42")] {
+            let actual = session.symbol(name).unwrap().unwrap();
+            assert_eq!(actual.format_canonical_inline(), expected, "{name}");
+        }
+    }
+
+    #[test]
     fn canonical_finished_stream_preserves_pending_selection() {
         for (streamed, suppress) in [(false, false), (true, false), (false, true), (true, true)] {
             let initial = crate::SourceDocument::parse_resolved(
@@ -2388,6 +2402,44 @@ mod tests {
         for (name, expected) in [("a", "3"), ("b", "106"), ("display", "116"), ("ans", "116")] {
             assert_eq!(session.symbol(name).unwrap().unwrap().to_string(), expected);
         }
+    }
+
+    #[test]
+    fn canonical_interactive_aliases_keep_the_version_they_read() {
+        let mut session = ResidentReplSession::new(SourceRuntimeFactory);
+        session
+            .submit("seed := 19 + 1\n~x := seed\nbefore := x\n~seeded := seed\nx += 1\nafter := x")
+            .unwrap();
+        for (step, before, after) in [(false, "20", "21"), (true, "21", "22")] {
+            if step {
+                session.step(1).unwrap();
+            }
+            for (name, expected) in [
+                ("before", before),
+                ("seeded", "20"),
+                ("x", after),
+                ("after", after),
+                ("ans", after),
+            ] {
+                let actual = session.symbol(name).unwrap().unwrap();
+                assert_eq!(actual.format_canonical_inline(), expected, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn canonical_interactive_state_initializer_rejects_live_cells_before_publication() {
+        let mut session = ResidentReplSession::new(SourceRuntimeFactory);
+        let error = session
+            .submit("~x := 20\nbefore := x\n~seeded := x\nx += 1\nafter := x")
+            .unwrap_err();
+        assert!(
+            error
+                .kind_message()
+                .contains("InitializerUnavailableAtActivation"),
+            "{error:?}"
+        );
+        assert!(session.source().is_empty());
     }
 
     #[test]

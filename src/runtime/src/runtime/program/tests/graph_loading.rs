@@ -1401,11 +1401,12 @@ fn checked_explicit_inputs_project_only_reachable_state_identities() {
         .link(frontend.check_module(&doc, "main", &[], None).unwrap())
         .unwrap();
     let graph = frontend
-        .compile_checked_calls(
-            &doc,
+        .compile_resolved_sources(
+            &[(0, "main", doc)],
+            1,
             &program,
-            "main",
             mech_stdlib::source_native_plan_catalog(),
+            Default::default(),
         )
         .unwrap();
     let keys = |artifact: &mech_engine::ProgramArtifact| {
@@ -2163,4 +2164,33 @@ fn typed_state_reload_rechecks_refinement_before_preserving_a_version() {
             }
         }
     }
+}
+
+#[test]
+fn local_conversions_preserve_scope_ownership_and_shape() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    for body in [
+        "distance<m> := 1\ndistance<f64>",
+        "<ticket!> ::= <u64>\nowner := ticket(1u64)\nowner<u64>",
+        "row := [1.0 2.0]\nrow<[i32]:2,1>",
+        "hidden := 1f32\nbad(x<f32>) => <f64> := hidden<f64>.\nbad(2f32)",
+        "alias := port<f32>\nport<f64>",
+    ] {
+        let document = super::canonical_planning_test_document(body);
+        assert!(compiler.compile_document(&document).is_err(), "{body}");
+    }
+    let document = super::canonical_planning_test_document("port := 1f32\nport<f64>");
+    let external = std::collections::BTreeSet::from(["port".to_owned()]);
+    assert!(
+        compiler
+            .compile_document_artifact_with_inputs(
+                &document,
+                &std::collections::BTreeMap::new(),
+                &external
+            )
+            .is_err()
+    );
 }

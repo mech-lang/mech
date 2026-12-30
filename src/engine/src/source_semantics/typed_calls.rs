@@ -421,7 +421,7 @@ impl CanonicalSourceFrontend {
         self
     }
 
-    /// Lower only already checked and linked implementations. The retained
+    /// Compatibility entry for an already linked single document. The retained
     /// document supplies the owner and diagnostic anchor, never source text.
     pub fn compile_checked_calls(
         &self,
@@ -433,106 +433,8 @@ impl CanonicalSourceFrontend {
         self.compile_checked_graph(document, program, entry, catalog, Default::default())
     }
 
-    /// Explicit host values enter checking through their closed schemas.
-    /// Only projection binding sees samples. Never run host effects to find
-    /// a declaration default or a requested static symbol.
-    pub fn compile_checked_document_with_inputs(
-        &self,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        schemas: &BTreeMap<String, SchemaDraft>,
-        external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
-        options: Optimizations,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        self.compile_checked_document_with_observations(
-            document,
-            catalog,
-            schemas,
-            external,
-            published,
-            options,
-            &BTreeMap::new(),
-            |_, _| Ok(None),
-        )
-    }
-
-    /// Keep admitted observations as input edges until the caller splits
-    /// the live graph from its detached defaults or static selection.
-    pub fn compile_checked_document_with_observations(
-        &self,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        schemas: &BTreeMap<String, SchemaDraft>,
-        external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
-        options: Optimizations,
-        reads: &BTreeMap<String, ExecutionResourceRequest>,
-        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        self.compile_document_projection(
-            "main",
-            document,
-            catalog,
-            schemas,
-            external,
-            published,
-            options,
-            Some(reads),
-            None,
-            resolve,
-        )
-    }
-
-    /// A snapshot has a closed value namespace supplied by the resolver.
-    /// Check the original declarations and retain every exported edge.
-    pub fn compile_document_projection(
-        &self,
-        entry: &str,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        schemas: &BTreeMap<String, SchemaDraft>,
-        external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
-        options: Optimizations,
-        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
-        value_modules: Option<&BTreeSet<String>>,
-        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        self.compile_document_projection_with_schemas(
-            entry,
-            document,
-            catalog,
-            schemas,
-            external,
-            published,
-            options,
-            reads,
-            value_modules,
-            document_lowering::scalar_read_schemas(resolve),
-        )
-    }
-
-    /// Keep the provider's exact schema through both static and live projections.
-    pub fn compile_document_projection_with_schemas(
-        &self,
-        entry: &str,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        schemas: &BTreeMap<String, SchemaDraft>,
-        external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
-        options: Optimizations,
-        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
-        value_modules: Option<&BTreeSet<String>>,
-        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        self.compile_document_projection_with_grants(
-            entry, document, catalog, schemas, external, published, options,
-            reads, None, value_modules, resolve,
-        )
-    }
-
+    /// External values enter checking through their schemas. Keep admitted
+    /// observations as input edges until splitting defaults or static outputs.
     /// A live input projection can retain a deferred write in the artifact.
     /// A detached snapshot has no write grants, even for an inactive arm.
     pub fn compile_document_projection_with_grants(
@@ -613,6 +515,8 @@ impl CanonicalSourceFrontend {
         }
     }
 
+    /// Compatibility entry for a single linked document with explicit passes.
+    /// All resolution and verification belongs to the common root compiler.
     pub fn compile_checked_graph(
         &self,
         document: &DocumentSyntax,

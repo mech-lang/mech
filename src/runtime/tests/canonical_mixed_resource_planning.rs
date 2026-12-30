@@ -46,7 +46,6 @@ fn mixed_coordinator_projection_inherits_compute_kind_declarations() {
     assert_eq!(mixed.compute.interface.outputs.len(), 1);
 }
 
-#[cfg(feature = "compiler")]
 fn compile_mixed_dependency(
     producer: &str,
     transitive: bool,
@@ -85,7 +84,6 @@ result
         )
 }
 
-#[cfg(feature = "compiler")]
 #[test]
 fn mixed_dependency_keeps_scalar_exports_across_private_quantities() {
     use mech_compute::ComputeValue::ScalarF32;
@@ -111,7 +109,6 @@ fn mixed_dependency_keeps_scalar_exports_across_private_quantities() {
     }
 }
 
-#[cfg(feature = "compiler")]
 #[test]
 fn mixed_dependency_rejects_erasing_an_exported_quantity() {
     // The representation agrees with the compute port, but its dimension does not.

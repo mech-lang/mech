@@ -105,7 +105,6 @@ class ProgramArtifactContractTests(unittest.TestCase):
     def test_document_compilation_retains_the_selected_function_catalog(self) -> None:
         for owner, file in [
             ("fn compile_projection(", "compiler.rs"),
-            ("fn compile_linked_resolved_roots(", "compiler.rs"),
             ("fn check_source_modules(", "compiler_execution.rs"),
         ]:
             with self.subTest(owner=owner):
@@ -137,28 +136,21 @@ class ProgramArtifactContractTests(unittest.TestCase):
         for call in (
             "resolve_documents", "with_interactive_bindings", "!interactive", "first.source.is_some()", "check_source_modules",
             "admit_document_inputs", "let mut admitted", "admitted.remove(&0)",
-            "compile_linked_resolved_roots", "snapshot_imports", "lower_document_bindings",
+            "snapshot_imports", "lower_document_bindings",
         ):
             with self.subTest(call=call):
                 self.assert_owner_rejects("fn compile_canonical_graph_document(", call, "alternate")
-        for owner in ("fn lower_document_bindings(", "fn compile_linked_resolved_roots("):
-            with self.subTest(owner=owner):
-                self.assert_owner_rejects(owner, "bind_canonical_live_reads", "unchecked_reads")
+        self.assert_owner_rejects("fn lower_document_bindings(", "bind_canonical_live_reads", "unchecked_reads")
         self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
 
-    def test_linked_dispatch_depends_on_graph_and_build_only(self) -> None:
+    def test_linked_dispatch_depends_on_the_resolved_graph(self) -> None:
         owner = "fn compile_canonical_graph_document("
         for before, after in (
             ("graph.requested > 1 || graph.requires_source_linking()?", "graph.requested > 1"),
             ("graph.requires_source_linking()?", "graph.requires_source_linking()? && needs_syntax"),
-            ("match (linked, ordered)", "match (ordered, linked)"),
-            ("(true, _) =>", "(true, true) =>"),
-            ("(true, _) =>", "(true, _) if frontend.needs_type_environment(doc) =>"),
-            ("(true, _) =>", "(true, _) if !interactive =>"),
-            ('feature = "compiler"', 'feature = "source"'),
-            ('not(feature = "no_std")', 'feature = "no_std"'),
-            ('cfg(not(all(feature = "compiler"', 'cfg(not(all(feature = "source"'),
-            ("(_, true) =>", "(_, _) =>"),
+            ("if linked {", "if ordered {"),
+            ("if linked {", "if linked && frontend.needs_type_environment(doc) {"),
+            ("if linked {", "if linked && !interactive {"),
             ("&frontend, context, ordered", "&frontend, context, true"),
             ("with_retained_result_boundary", "ignore_boundary"),
         ):
@@ -170,23 +162,48 @@ class ProgramArtifactContractTests(unittest.TestCase):
                     "fn requires_source_linking(", token, "unchecked", "compiler_documents.rs"
                 )
 
-    def test_linked_methods_have_complementary_build_guards(self) -> None:
+    def test_source_routes_have_one_unconditional_implementation(self) -> None:
         program, runtime = self.canonical_product_sources()
         directory = ROOT / "src/runtime/src/runtime/program"
         execution = (directory / "compiler_execution.rs").read_text()
         documents = (directory / "compiler_documents.rs").read_text()
+
+        def product(source: str) -> list[str]:
+            return CHECKER.validate_canonical_compilation_product(program, source)
+
         for owner, source, validate in (
-            ("fn compile_linked_resolved_roots(", runtime,
-             lambda changed: CHECKER.validate_canonical_compilation_product(program, changed)),
+            ("fn compile_canonical_graph_document(", runtime, product),
+            ("fn compile_projection(", runtime, product),
             ("pub(super) fn check_source_modules(", execution,
              lambda changed: CHECKER.validate_import_resolution(documents, changed)),
         ):
-            with self.subTest(owner=owner):
-                pattern = r"(#\[cfg\([^\n]*\)\])\s*" + re.escape(owner)
-                changed, count = re.subn(pattern, r"// \1\n    " + owner, source)
-                self.assertEqual(count, 1)
-                failures = validate(changed)
-                self.assertTrue(any(owner.split("fn ")[1] in f for f in failures), failures)
+            for gate in ('#[cfg(feature = "compiler")]', '#[cfg(not(feature = "compiler"))]'):
+                with self.subTest(owner=owner, gate=gate):
+                    changed = source.replace(owner, f"{gate}\n    {owner}", 1)
+                    self.assertTrue(any(owner in f for f in validate(changed)))
+                    commented = source.replace(owner, f"// {gate}\n    {owner}", 1)
+                    self.assertEqual(validate(commented), [])
+            with self.subTest(owner=owner, mutation="second body"):
+                self.assertTrue(any(owner in f for f in validate(source + f"\n{owner}) {{}}")))
+            with self.subTest(owner=owner, mutation="feature switch"):
+                body = CHECKER.function_body(source, owner)
+                self.assertIsNotNone(body)
+                changed = source.replace(body, 'if cfg!(feature = "compiler") { return alternate(); }\n' + body, 1)
+                self.assertTrue(any(owner in f for f in validate(changed)))
+
+    def test_source_routes_reject_retired_lowering(self) -> None:
+        program, runtime = self.canonical_product_sources()
+        for retired in (
+            "compile_linked_resolved_roots",
+            "compile_resolved_documents",
+            "compile_document_with_input_defaults",
+            "compile_interactive_document_with_planning_contract_schema_drafts",
+            "compile_document_with_planning_contract_schema_drafts",
+        ):
+            with self.subTest(retired=retired):
+                changed = runtime + f"\nfn alternate() {{ frontend.{retired}(); }}"
+                failures = CHECKER.validate_canonical_compilation_product(program, changed)
+                self.assertTrue(any(retired in failure for failure in failures), failures)
 
     def test_projection_admission_covers_sources_dependencies_and_host_inputs(self) -> None:
         for owner, call in [
@@ -194,25 +211,27 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn plan_document_inputs(", "self.compile_projection"),
             ("fn lower_document_bindings(", "self.compile_projection"),
             ("fn lower_document_bindings(", "bind_resolved_imports"),
-            ("fn compile_projection(", "needs_type_environment"),
+            ("fn compile_projection(", "Some(unit.entry_name())"),
+            ("fn compile_projection(", "unit.imports.is_empty()"),
+            ("fn compile_projection(", "pending.take()"),
+            ("fn compile_projection(", "self.canonical_document_requests"),
+            ("fn compile_projection(", "inferred.as_ref().unwrap_or(requests)"),
             ("fn compile_projection(", "!requests.writes.is_empty()"),
             ("fn compile_projection(", "then_some(&requests.writes)"),
             ("fn compile_projection(", "let Some(writes) = writes else"),
             ("fn compile_projection(", "for request in writes.values()"),
             ("fn compile_projection(", "resolve_external_contract"),
-            ("fn compile_projection(", "if let DocumentProjection::Inputs(_) = projection"),
             ("fn compile_projection(", "compile_document_projection"),
             ("fn compile_projection(", "checked_observation_schema"),
-            ("fn compile_projection(", "compile_document_with_input_defaults"),
-            ("fn compile_projection(", "compile_interactive_document_with_planning_contract_schema_drafts"),
+            ("fn compile_projection(", "retain_static_outputs"),
+            ("fn compile_projection(", "checked_observation_value"),
+            ("fn compile_projection(", ".rebind(input.schema, value.shape(), live.schemas())"),
         ]:
             with self.subTest(owner=owner, call=call):
                 self.assert_owner_rejects(owner, call, "unchecked")
 
     def test_value_imports_are_admitted_before_provider_planning(self) -> None:
-        for owner in ("fn snapshot_imports(", "fn compile_linked_resolved_roots("):
-            with self.subTest(owner=owner):
-                self.assert_owner_rejects(owner, "graph.declared_imports", "unchecked")
+        self.assert_owner_rejects("fn snapshot_imports(", "graph.declared_imports", "unchecked")
         for call in ("program_exports()", "canonical_import_values("):
             with self.subTest(call=call):
                 self.assert_owner_rejects("fn declared_imports<", call, "unchecked", "compiler_documents.rs")

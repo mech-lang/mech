@@ -123,6 +123,32 @@ pub fn tick_publication(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn refined_state_uses_the_current_version_across_stores() {
+    cpu(|ex, opt| {
+        for (seed, update, second) in [("first", "x += 1u8", 3), ("1", "x = replacement", 2)] {
+            let source = format!(
+                "first<u8:1..=3> := 1\nreplacement<u8:1..=3> := 2\n~x<u8:1..=3> := {seed}\n~> tick {{ {update} }}\nx"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U8(1), "{source}");
+                for expected in [2, second] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U8(expected), "{source}");
+                }
+                if second == 3 {
+                    for _ in 0..2 {
+                        rt.step_active_program()
+                            .expect_err("the next value exceeds 3");
+                        assert_eq!(output(rt), Data::U8(3));
+                        assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                    }
+                }
+            });
+        }
+    });
+}
+
+#[test]
 fn refined_operands_use_the_checked_comparison() {
     cpu(check_refined_comparisons);
 }

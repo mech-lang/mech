@@ -142,42 +142,6 @@ pub(super) fn scalar_read_schemas(
 
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CanonicalSourceFrontend {
-    /// Determine which declarations need a linked type environment. A plain
-    /// scalar kirby can name a unit (also inside a matrix or literal suffix).
-    /// Only look up kind positions, never expression names or source text.
-    pub fn needs_type_environment(&self, document: &DocumentSyntax) -> bool {
-        use mech_syntax::document::{
-            AstNode, EnumDefineSyntax, KindDefineSyntax, KindScalarSyntax,
-        };
-        use std::collections::BTreeSet;
-        // Collect both sides before resolving a bare name. Local aliases
-        // such as <A> shadow built-in units regardless of declaration order.
-        let mut declared = BTreeSet::new();
-        let mut external_kinds = BTreeSet::new();
-        for node in document.root_scope_nodes() {
-            if mech_syntax::draft16::retained::is_extension(&node) {
-                return true;
-            }
-            if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
-                .or_else(|| EnumDefineSyntax::cast(node.clone()).and_then(|k| k.name()))
-                && let Ok(name) = name.syntax().text()
-            {
-                declared.insert(name);
-            }
-            if let Some(name) = KindScalarSyntax::cast(node.clone()).and_then(|k| k.name())
-                && let Ok(name) = name.syntax().text()
-                // Scalar kind names may denote units or representations
-                // without a legacy BuiltinScalarKind ordinal. In both cases
-                // resolve through the declaration environment, respecting aliases.
-                && (crate::draft16::Unit::builtin(&name).is_some()
-                    || crate::draft16::Repr::parse(&name).is_some_and(|r| r.builtin().is_none()))
-            {
-                external_kinds.insert(name);
-            }
-        }
-        !external_kinds.is_subset(&declared)
-    }
-
     /// Check retained syntax against body-free dependencies. The canonical
     /// collector owns document structure, participation and source ranges.
     pub fn check_module(
@@ -731,7 +695,6 @@ pub(super) fn compile_document_with_catalog_and_resources(
         &BTreeSet::new(),
         &BTreeSet::new(),
         None,
-        None,
     )
 }
 
@@ -938,7 +901,6 @@ pub(super) fn compile_document_with_options(
         published_bindings,
         resolved_source_modules,
         None,
-        None,
     )
 }
 
@@ -954,7 +916,6 @@ pub(super) fn compile_document_with_capture_options(
     published_bindings: &BTreeSet<String>,
     resolved_source_modules: &BTreeSet<String>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
-    projection: Option<&mut output_projection::InputDefaults>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let anchor = SourceSemanticAnchor::for_node(document.syntax());
     let mut units = Vec::new();
@@ -976,7 +937,7 @@ pub(super) fn compile_document_with_capture_options(
         resolved_source_modules,
         retained_result_boundary,
         None,
-        projection,
+        None,
     )
 }
 
@@ -3188,7 +3149,6 @@ pub(super) fn compile_ordered_documents(
     documents: &[CanonicalOrderedDocument<SchemaDraft>],
     catalog: Arc<mech_core::FunctionCatalog>,
     frontend: &CanonicalSourceFrontend,
-    roots: &BTreeMap<usize, CanonicalSourceFrontend>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let first = first_retained_root(documents.first().map(|root| &root.document))?;
     let anchor = SourceSemanticAnchor::for_node(first);
@@ -3310,13 +3270,7 @@ pub(super) fn compile_ordered_documents(
         let mut units = Vec::new();
         let mut exports = Vec::new();
         collect_document_units(root.document.syntax(), &mut units, &mut exports)?;
-        builder.checked_contexts = ContextRecords::for_document(
-            &root.document,
-            roots
-                .get(&root.identity)
-                .and_then(|root| root.checked_contexts.as_ref()),
-            &units,
-        )?;
+        builder.checked_contexts = ContextRecords::for_document(&root.document, None, &units)?;
         if let Some(origin) = root.nominal_origin.as_ref() {
             let enum_declarations = document_types::enum_declarations(&units)?;
             for (relative_path, _) in nominal_keys_for_units(&units, &enum_declarations, origin)? {
