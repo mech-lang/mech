@@ -5292,7 +5292,6 @@ impl SemanticBuilder {
         )
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn emit_string_concatenation(
         &mut self,
         left: PendingValue,
@@ -5338,6 +5337,17 @@ impl SemanticBuilder {
             && (self.schema_of(lhs)? == Some(BuiltinSchema::String)
                 || self.schema_of(rhs)? == Some(BuiltinSchema::String))
         {
+            // Only a free operand can take its peer's string schema. Once
+            // both ports are known, concatenation has a single exact scheme.
+            let string = builtin_schema_draft(BuiltinSchema::String);
+            lhs = self.conform_dynamic_to_schema(lhs, &string, syntax)?;
+            rhs = self.conform_dynamic_to_schema(rhs, &string, syntax)?;
+            if self.schema_of(lhs)? == Some(BuiltinSchema::String)
+                && self.schema_of(rhs)? == Some(BuiltinSchema::String)
+            {
+                return self.emit_string_concatenation(lhs, rhs, syntax);
+            }
+            // Preserve normal call diagnostics for incompatible operands.
             name = STRING_CONCAT;
         }
         if let Some(word_operator) = logic_operator(operator, true) {

@@ -291,9 +291,21 @@ fn named_argument_reordering_preserves_source_operation_order() {
 /// effects. A substitution must fail before any artifact can be published.
 #[test]
 fn numeric_operator_rejects_catalog_observation_with_identical_types() {
+    reject_observing_addition("math/add", "1 + 2");
+}
+
+#[test]
+fn string_addition_rejects_an_observing_replacement_at_the_operator() {
+    for expression in [r#""a" + "b""#, r#"left + "b""#, r#""a" + right"#] {
+        reject_observing_addition("string/concat", expression);
+    }
+}
+
+fn reject_observing_addition(name: &str, expression: &str) {
     use mech_core::{ObservationContract, ObservationReplayPolicy};
     let mut builder = FunctionCatalogBuilder::new();
-    let name = "math/add";
+    let source = format!("x := {expression}");
+    let (module, item) = name.split_once('/').unwrap();
     let mut contract = mech_core::maintained_operation_contract(name, 2, false).unwrap();
     contract.interaction = ExternalInteraction::Observation(ObservationContract {
         replay: ObservationReplayPolicy::CaptureAsInputFact,
@@ -310,14 +322,14 @@ fn numeric_operator_rejects_catalog_observation_with_identical_types() {
         .insert_export(FunctionExport {
             operation,
             canonical_name: name.into(),
-            module: Some("math".into()),
-            item: Some("add".into()),
+            module: Some(module.into()),
+            item: Some(item.into()),
             exposure: FunctionExposure::ModuleOnly,
         })
         .unwrap();
     let catalog = Arc::new(builder.build().unwrap());
     let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0xC011), Revision(0), "x := 1 + 2").unwrap(),
+        TextSnapshot::new(DocumentId(0xC011), Revision(0), source.as_str()).unwrap(),
         ParseConfig::default(),
     );
     let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
@@ -330,6 +342,11 @@ fn numeric_operator_rejects_catalog_observation_with_identical_types() {
         "source-semantics/incompatible-operator-contract"
     );
     assert!(error.message.contains(name));
+    let range = error.anchor.range;
+    assert_eq!(
+        &source[range.start.0 as usize..range.end.0 as usize],
+        expression
+    );
 }
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]

@@ -708,7 +708,6 @@ impl SemanticBuilder {
     // An operator can be intrinsic to the language even when no named
     // functions are exported. After lookup, both paths must agree with
     // the overloads the checker used for this occurrence.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn verify_checked_declaration(
         &self,
         name: &str,
@@ -727,7 +726,6 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn verify_resolved_operator(
         &self,
         name: &str,
