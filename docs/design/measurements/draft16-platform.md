@@ -7762,6 +7762,154 @@ At 22:47 EST on 29 December 2026, 23 jobs had passed, five had
 failed, one was cancelled and 11 were still running. This snapshot
 does not qualify the stack.
 
+### Recursive frames, exports and provider operations
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) stays open.
+The controls below exercise production compilation. The separate experiment
+at the end measures what would break if the remaining direct entries were
+removed today.
+
+#### Pattern calls and export positions
+
+In `34525c7c26`, the first match in the checked countdown changed from
+one synthetic wildcard with a nested match to two source arms. Previously
+the nested frame exhausted the default stack during the direct entry
+experiment. `Module::collect` identifies cyclic calls before lowering.
+`Module::lower_function` retains the formal positions bound by each arm.
+`Verify::module` rejects missing or reordered bindings before emission.
+The direct `inline_pattern_function_body` and checked
+`Scalars::recursive_body` use `SemanticBuilder::with_pattern_frame`.
+For a closed, fully bound subject the latter no longer sends the match
+through `inline_function_body_frame`. Extra observations, free formals or
+a different carrier still need a wrapper. The one and two argument cases
+ran with optimization off and on, before and after decoding. Depth 24
+succeeds. At 25 and 300 the call fails without publishing a result or
+advancing the epoch. The same instance then accepts depth 5.
+
+In `9e73388922`, `Inliner::emit_documents` stopped publishing live
+exports from the name map. `Module::value_exports` selects value
+declarations in source order. `publish_document_exports` assigns their
+slots before inline expressions. The browser edit used to give the
+same ordinal to both versions. The new control places `z` and `a` at
+1 and 2, skips callable and type declarations, and places the inline
+use of `a` at 3. The source ranges point to the exports. Decoding
+preserves the unit on `z` and the shared producer for slots 2 and 3.
+Detached snapshots retain their own binding.
+
+#### Provider operations and guarded updates
+
+Five of ten native source planning tests failed before `a6d72d40ef`.
+The runtime's `context_operation` and checked `Frame::access` now share
+`mech_core::type_system::context_path::select_operation` for concrete
+sends. This removes the local specificity loop. Exact paths outrank
+prefixes and wildcards. Ambiguous choices fail. `Module::bind_view`
+retains the payload kind and `CheckedWrite.operation` carries the selected
+verb through verification. `stage_write`, `effect_site` and
+`ProviderAccess::matches_port` no longer match by intent alone.
+The robot send retains `move` through bytecode. A substituted verb fails
+verification. Preserving every written URI broke the standalone alias
+control. `RuntimeResourceRegistry` now supplies the registered bases to
+`ProviderAccess::request`. A registered `cli://stdout` survives planning
+while standalone aliases still resolve to `cli://cli/stdout`.
+
+Only the dormant handler then failed native planning. In `3acbae73f9`
+the retained statement collector stopped rejecting all patterned
+activation scopes. `Module::lower_statement` lowers `Form::MatchUpdate`
+to one lazy `Expr::Match` and one update when every arm updates the
+same binding with the same operator. The first graph exposed a captured
+input as a second trigger. `Inliner::emit_body` now omits unrequested
+intermediate publications for handlers with host inputs. Explicit
+outputs and retained state remain visible. Only the event starts a turn.
+The direct, checked and decoded programs publish 23, 20 and −1. All ten
+native plans pass. Multiple statements per arm, distinct destinations
+and richer patterns remain open.
+
+| Revision | Production + / − | Tests + / − |
+| --- | ---: | ---: |
+| `34525c7c26` | 242 / 58 | 94 / 1 |
+| `9e73388922` | 32 / 8 | 54 / 0 |
+| `a6d72d40ef` | 155 / 55 | 37 / 1 |
+| `3acbae73f9` | 75 / 4 | 30 / 0 |
+| Net | 504 / 125 | 215 / 2 |
+
+`git diff --numstat e115dd2131 3acbae73f9` covers 20 files. The test
+counts include inline test modules. The inventory at `7e6bf7f6fa`
+still totals seven files and 4,754 lines. At `3acbae73f9` the retirement
+audit finds `typed_aggregates.rs`, `typed_calls.rs` and `typed_scalar.rs`
+with 5,470 lines in total and three references to `compile_checked_calls`
+and `compile_checked_graph`. Direct declaration, capture and catalog
+decisions still need to converge.
+
+#### Verification at 3acbae73f9
+
+The engine passed 1,543 tests. Native planning passed 151 library and
+ten source tests. Browser passed 93 and syntax passed 615. Runtime passed
+1,790 including 391 graph tests and skipped one manual profiler. The
+source-only profile passed 297 overlapping tests and the CLI passed 219.
+Both architecture scripts, 81 architecture tests and ten feature checks
+passed. The ledger audit checked references for 577 completed rows.
+The five new partial rows reference 12 tests separately checked against
+their recorded revisions and passing logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --locked --offline -p mech-build --all-features --lib --test standard_host_source_planning --no-fail-fast
+cargo test --locked --offline -p mech-wasm --no-default-features --features browser_project
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+export CARGO_TARGET_DIR="$PWD/target/draft16-capability"
+cargo check --locked --offline -p mech-core --no-default-features --features no_std
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+cargo check --locked --offline -p mech-engine --no-default-features --features semantic-compiler && cargo check --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source
+export CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR="$PWD/target/draft16-profile-checks"
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution --test canonical_document_state
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract --test config_profile
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source --test canonical_declaration_handoff --test canonical_document_outputs --test canonical_document_render --test canonical_source_index --test source_document --test canonical_config_profile --test config_profile --test source_acceptance --no-fail-fast
+python3 -B scripts/check-program-artifact-contract.py && python3 -B scripts/check-type-system.py && python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+In a separate copy, redirecting four direct document entries through
+collection, linking and checked graph emission passed 1,348 of 1,541
+engine cases at `34525c7c26`. At `3acbae73f9` it passed 1,352 of 1,543.
+Two existing cases recovered, covering a forwarded current-turn input
+and a guarded activation. Both new tests passed. No previous pass failed.
+The 191 remaining failures include missing environment and diagnostic
+information in the experiment itself. They measure the risk of deleting
+the current entry points. No trial switch is present in the branch.
+
+#### Hosted checks on the preceding revision
+
+The [run on e115dd2131](https://github.com/mech-lang/mech/actions/runs/52673936531)
+had 34 passes, ten failures and one skip. The
+[browser](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982504)
+and [native plan](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982065)
+failures above have local regression coverage.
+[Same-binary tests](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982084)
+passed 38, failed 35 and ignored two in the hosted artifact suite.
+Fourteen failures report an integer selector error in `frequencies`.
+The [CLI selection](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982200)
+listed 101 ignored cases where the check expects three.
+
+Compared with `54b7bcdbbd`, the
+[codegen job](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011875014)
+reported the same 1,435 PolyBench entries and one template comment.
+The [Windows checkout](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011981964)
+had the same 29 filename errors and the
+[hosted checkout](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982187)
+again timed out. [Architecture](https://github.com/mech-lang/mech/actions/runs/52673936531/job/163011982232)
+reported 3,278 formatting differences across the same 356 files.
+The static summary and PR gate also failed. These comparisons alone
+do not establish which parent introduced a failure.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
