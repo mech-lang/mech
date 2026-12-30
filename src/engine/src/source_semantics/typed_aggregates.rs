@@ -1187,15 +1187,10 @@ impl<'g> Scalars<'g> {
         &mut self,
         module: &Module,
         index: &Expr,
-        repr: Option<Repr>,
+        kind: Option<&Kind>,
     ) -> Result<PendingValue> {
-        let repr = repr.ok_or_else(|| self.error("missing checked selector representation"))?;
-        self.value(
-            module,
-            index,
-            &Kind::Numeric(NumericKind::scalar(repr)),
-            Destination::Operand,
-        )
+        let kind = kind.ok_or_else(|| self.error("missing checked selector representation"))?;
+        self.value(module, index, kind, Destination::Operand)
     }
 
     fn axis_selectors(
@@ -1296,7 +1291,7 @@ impl<'g> Scalars<'g> {
                 vec![Some(self.index_ordinal(
                     module,
                     index,
-                    producer.ordinal.or(plan.ordinal),
+                    producer.ordinal.as_ref().or(plan.ordinal.as_ref()),
                 )?)],
             )
         } else if let Expr::Field(base, key, _) = expr
@@ -1320,7 +1315,7 @@ impl<'g> Scalars<'g> {
                 self.builder
                     .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
             } else {
-                self.index_ordinal(module, index, plan.ordinal)?
+                self.index_ordinal(module, index, plan.ordinal.as_ref())?
             };
             if let Kind::Table(columns, _) = &plan.base {
                 let Kind::Record(fields) = &plan.result else {

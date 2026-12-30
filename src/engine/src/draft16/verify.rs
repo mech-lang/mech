@@ -922,7 +922,10 @@ impl Verify<'_> {
                 let plan = self.record(site, "selection")?;
                 let scalar = plan.key.is_none() && plan.indices.is_none();
                 if plan.ordinal.is_some() != scalar
-                    || plan.ordinal.is_some_and(|repr| !repr.is_integer())
+                    || plan
+                        .ordinal
+                        .as_ref()
+                        .is_some_and(|kind| !instruction::CheckedSelection::ordinal_kind(kind))
                 {
                     return Err(Failure(
                         site.source.clone(),
@@ -939,7 +942,7 @@ impl Verify<'_> {
                             matches!(base, Kind::Matrix(source, shape) if source == element &&
                             !element.affine() && match cell.as_ref() {
                                 Kind::Bool => matches!(result.as_slice(), [Size::Fixed(_) | Size::Any, Size::Fixed(1)]),
-                                Kind::Numeric(n) => n.unit.is_scalar() && n.repr.is_integer() &&
+                                kind if instruction::CheckedSelection::ordinal_kind(kind) =>
                                     instruction::CheckedSelection::gather_axes(shape, axes, i.linear_selector(write)) == *result,
                                 _ => false,
                             })
@@ -3282,6 +3285,47 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn provider_index_selects_without_becoming_an_arithmetic_operand() {
+        let check = |selector: &str| {
+            let source = format!(
+                "lookup(slot<index>) => result<u64> :=\n  xs := [7u64 8u64 9u64]\n  result := xs[{selector}]."
+            );
+            Module::compile("main", &source, &[])
+        };
+        assert!(check("slot + 1u64").is_err());
+        let module = check("slot").unwrap();
+        let syntax = {
+            let mut versions = module.instances.write().unwrap();
+            let body = &mut versions.get_mut("lookup").unwrap().bodies[0];
+            let Body::Block(statements) = &mut Arc::make_mut(body).body.body else {
+                panic!("expected result block")
+            };
+            let Form::Define {
+                value: Expr::Index(_, _, site),
+                ..
+            } = &mut statements[1].form
+            else {
+                panic!("expected indexed read")
+            };
+            let syntax = site.source.clone().unwrap();
+            let mut plan = site.get().unwrap().clone();
+            assert_eq!(plan.ordinal, Some(Kind::Index));
+            plan.ordinal = Some(Kind::Bool);
+            *site = Site::at(&syntax);
+            site.set(plan).unwrap();
+            syntax
+        };
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, message| (node.unwrap().range(), message))
+            .err()
+            .expect("invalid selector reached emission");
+        assert_eq!(range, syntax.range());
+        assert!(message.contains("selector representation"), "{message}");
+    }
+
+    #[test]
     fn signed_ordinals_check_both_ends_and_keep_integer_evidence() {
         for index in [
             "0",
@@ -3320,7 +3364,7 @@ out := measure(@feed)"#,
             };
             let syntax = site.source.clone().unwrap();
             let mut plan = site.get().unwrap().clone();
-            assert_eq!(plan.ordinal, Some(repr));
+            assert_eq!(plan.ordinal, Some(Kind::Numeric(NumericKind::scalar(repr))));
             plan.ordinal = None;
             *site = Site::at(&syntax);
             site.set(plan).unwrap();

@@ -479,6 +479,74 @@ fn invalid_directions_and_allocation_failures_preserve_managed_output() {
 }
 
 #[test]
+fn sorted_indices_keep_their_schema_when_selecting_rows() {
+    use mech_engine::draft16::Optimizations;
+    for selection in [
+        "[keys[i] | i <- order]",
+        "keys[order]",
+        "keys[:,order]",
+        "column := [\"a\"; \"z\"; \"c\"]\ncolumn[order,:]",
+    ] {
+        let source = format!(
+            "+> sequence\ncounts := [4u64 8u64 8u64]\nkeys := [\"a\" \"z\" \"c\"]\norder := sequence/sort-indices(counts, \"desc\", keys, \"asc\")\n{selection}\n"
+        );
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(0x5352), Revision(0), source).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(
+            parsed.is_strictly_clean(),
+            "{selection}: {:?}",
+            parsed.diagnostics
+        );
+        let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        let catalog = mech_stdlib::source_catalog();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend::default()
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    catalog.clone(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap();
+            let original = graph.compile_artifact().unwrap();
+            let encoded = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+            for artifact in [&original, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x5352, 0),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap_or_else(|err| panic!("{selection}: {err:?}"));
+                instance.turn(&[]).unwrap();
+                assert_eq!(
+                    instance
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::Matrix(
+                        ["c", "z", "a"]
+                            .map(|s| ValueDataDraft::String(s.into()))
+                            .into()
+                    )
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn original_and_decoded_source_artifacts_use_the_same_exact_sort_semantics() {
     let source = "+> sequence\nsequence/sort-indices([18446744073709551615u64 9007199254740992u64 9007199254740993u64 18446744073709551615u64 18446744073709551615u64 0u64], \"desc\", [\"é\" \"x\" \"x\"; \"A\" \"A\" \"\"], \"asc\")\n";
     let (original, output) = compile(source);

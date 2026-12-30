@@ -6672,11 +6672,41 @@ fn gather_rectangle(
     Ok(changed)
 }
 
+// Selecting the varying axis of a string vector is a linear gather.
+// Keep both singleton axes explicit so a rectangle cannot be flattened.
+fn bind_string_vector_access(
+    request: &ResidentKernelBindRequest<'_>,
+    mode: ResolvedSelectionMode,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    let [source, _] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    for port in [source, &request.output] {
+        if port.kind != ResidentValueKind::String
+            || !matches!(request.schemas.get(port.schema_id).map(|s| s.body()),
+                Some(SchemaBody::Matrix { element, .. }) if element.as_ref() == &SchemaBody::String)
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        let (rows, columns) = declared_matrix_dimensions(request, port)?;
+        if port.shape != resident_shape_from_dimensions(rows, columns)?
+            || !matches!(
+                (mode, rows, columns),
+                (ResolvedSelectionMode::Columns, 1, _) | (ResolvedSelectionMode::Rows, _, 1)
+            )
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+    }
+    super::text::bind_string_gather(request)
+}
+
 fn bind_semantic_rows_access(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_row_all_columns(request)
         .or_else(|_| bind_rows_all_columns(request))
+        .or_else(|_| bind_string_vector_access(request, ResolvedSelectionMode::Rows))
         .or_else(|_| bind_snapshot_access_mode(request, Some(ResolvedSelectionMode::Rows)))
 }
 
@@ -6685,6 +6715,7 @@ fn bind_semantic_columns_access(
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_all_rows_column(request)
         .or_else(|_| bind_all_rows_columns(request))
+        .or_else(|_| bind_string_vector_access(request, ResolvedSelectionMode::Columns))
         .or_else(|_| bind_snapshot_access_mode(request, Some(ResolvedSelectionMode::Columns)))
 }
 

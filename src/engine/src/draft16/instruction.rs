@@ -665,8 +665,8 @@ pub(crate) struct CheckedKeys {
 pub(crate) struct CheckedSelection {
     pub key: Option<CheckedKey>,
     pub base: Kind,
-    /// Keep the signed representation until the addressed extent is known.
-    pub ordinal: Option<Repr>,
+    /// Preserve a provider index or a signed/unsigned integer until the extent is known.
+    pub ordinal: Option<Kind>,
     /// A matrix index gathers, a scalar index selects a single ordinal.
     pub indices: Option<Kind>,
     /// A closed tuple selector fixes the member even if the physical
@@ -676,6 +676,14 @@ pub(crate) struct CheckedSelection {
 }
 
 impl CheckedSelection {
+    pub(super) fn ordinal_kind(kind: &Kind) -> bool {
+        match kind {
+            Kind::Index => true,
+            Kind::Numeric(n) => n.unit.is_scalar() && n.repr.is_integer(),
+            _ => false,
+        }
+    }
+
     /// An ordinal list and linear selection of a column by a vector use
     /// access/range. Other selector matrices retain their own two axes.
     pub(super) fn gather_axes(source: &[Size], selector: &[Size], range: bool) -> Vec<Size> {
@@ -724,8 +732,7 @@ impl CheckedAxes {
         for (size, input) in result.iter_mut().zip(inputs) {
             match input {
                 None => scalar = false,
-                Some(selector @ Kind::Matrix(cell, _)) if matches!(cell.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer()) =>
-                {
+                Some(selector @ Kind::Matrix(cell, _)) if CheckedSelection::ordinal_kind(cell) => {
                     scalar = false;
                     *size = aggregate::selector_extent(selector).map_or(Size::Any, Size::Fixed);
                 }

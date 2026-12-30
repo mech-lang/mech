@@ -8,7 +8,7 @@ use super::*;
 /// Logical masks produce one column with one row per selected element.
 pub(super) enum Selection {
     Key(Box<Value>, CheckedKey),
-    Scalar(Option<usize>, Repr),
+    Scalar(Option<usize>, Kind),
     Indices {
         kind: Kind,
         range: bool,
@@ -318,8 +318,7 @@ impl Frame<'_> {
             let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
             let input = self.position_input(index)?;
             if let Kind::Matrix(cell, _) = &input.kind {
-                if !matches!(cell.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
-                {
+                if !instruction::CheckedSelection::ordinal_kind(cell) {
                     return Err("axis selection requires integer selector matrices".into());
                 }
                 offsets[axis] = self.selector_offsets(&input, &extent, None)?;
@@ -392,11 +391,6 @@ impl Frame<'_> {
     }
 
     fn axis_ordinal(&mut self, input: &Value, extent: &Kind) -> Result<(Option<usize>, Kind)> {
-        if input.kind == Kind::Index {
-            // The provider supplies a storage contract, never an ordinal.
-            self.flow.may_fail = true;
-            return Ok((None, Kind::Index));
-        }
         if let Some(number) = input.number()
             && !matches!(input.kind, Kind::Nominal { .. })
             && (number.is_open() && number.as_integer().is_none()
@@ -413,8 +407,7 @@ impl Frame<'_> {
                 .map_err(|_| "selector outside 1..=u32::MAX")?;
             return Ok((self.ordinal_offset(position as i64, extent, None)?, kind));
         }
-        let (offset, repr) = self.ordinal(input, extent, None)?;
-        Ok((offset, Kind::Numeric(NumericKind::scalar(repr))))
+        self.ordinal(input, extent, None)
     }
 
     pub(super) fn record_selection(
@@ -433,7 +426,7 @@ impl Frame<'_> {
                         _ => None,
                     },
                     ordinal: match selection {
-                        Some(Selection::Scalar(_, repr)) => Some(*repr),
+                        Some(Selection::Scalar(_, kind)) => Some(kind.clone()),
                         _ => None,
                     },
                     indices: match selection {
@@ -788,7 +781,7 @@ impl Frame<'_> {
                 });
             }
             if !matches!(source,Kind::Matrix(elem,_) if !elem.affine())
-                || !matches!(element.as_ref(),Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
+                || !instruction::CheckedSelection::ordinal_kind(element)
             {
                 return Err(
                     "gather requires integer selectors and copyable matrix elements".into(),
@@ -801,14 +794,14 @@ impl Frame<'_> {
                 offsets,
             });
         }
-        let (ordinal, repr) = self.ordinal(&i, kind, len)?;
+        let (ordinal, selector) = self.ordinal(&i, kind, len)?;
         if self.checking() && matches!(self.repr(kind)?, Kind::Tuple(_)) && !index.constant(self) {
             // The current value of mutable state cannot select a permanent
             // member kind. A homogeneous tuple still admits a live ordinal.
             self.flow.may_fail = true;
-            return Ok(Selection::Scalar(None, repr));
+            return Ok(Selection::Scalar(None, selector));
         }
-        Ok(Selection::Scalar(ordinal, repr))
+        Ok(Selection::Scalar(ordinal, selector))
     }
 
     fn ordinal(
@@ -816,7 +809,13 @@ impl Frame<'_> {
         i: &Value,
         kind: &Kind,
         len: Option<usize>,
-    ) -> Result<(Option<usize>, Repr)> {
+    ) -> Result<(Option<usize>, Kind)> {
+        // A permutation supplies Index storage. Bounds still depend on
+        // the selected collection and must be checked at the use.
+        if i.kind == Kind::Index {
+            self.flow.may_fail = true;
+            return Ok((None, Kind::Index));
+        }
         if matches!(i.kind, Kind::Nominal { .. }) {
             return Err("a nominal value is not an integer selector".into());
         }
@@ -835,15 +834,16 @@ impl Frame<'_> {
         else {
             return Err("expected an integer selector".into());
         };
+        let selector = Kind::Numeric(NumericKind::scalar(k.repr));
         if !n.is_known() {
             self.flow.may_fail = true;
-            return Ok((None, k.repr));
+            return Ok((None, selector));
         }
         let i = n
             .as_i64()
             .filter(|i| (1..=mech_core::PORTABLE_SELECTOR_INDEX_MAX).contains(&i.unsigned_abs()))
             .ok_or("selector outside 1..=u32::MAX in magnitude")?;
-        Ok((self.ordinal_offset(i, kind, len)?, k.repr))
+        Ok((self.ordinal_offset(i, kind, len)?, selector))
     }
 
     fn ordinal_offset(&mut self, i: i64, kind: &Kind, len: Option<usize>) -> Result<Option<usize>> {
