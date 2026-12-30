@@ -269,6 +269,145 @@ exercise decoded bytecode. Earlier [callback and row measurements](measurements/
 and [GPS/IMU reference measurements](measurements/gps-imu.md) exercise the
 reference evaluator.
 
+## Temporal requirements in Kirbies
+
+The rules below are the revised Draft 16 specification for Proposal A.
+The [addendum](draft16-temporal-coeffects.md) defines verification and
+the [ledger](measurements/draft16-platform.csv) records what has run.
+
+### 1.6. Temporal qualifiers in a Kirby
+
+```mech
+rate<u64> := 60
+~counter<u64> := 0
+~> tick {
+  counter += 1
+}
+seconds := counter / rate
+minutes := seconds / 60
+```
+
+All four bindings hold `u64`. The compiler knows `rate` is 60. The only
+writer of `counter` runs on tick, so the strongest change bound for
+`counter`, `seconds` and `minutes` is `:on(tick)`. A minute can stay
+unchanged across many ticks. An ordinary definition can depend on a
+changing input without being writable.
+
+| Value position | Evidence required at the use |
+| --- | --- |
+| `<u64>` | Accept any timing and preserve what the checker inferred. |
+| `<u64 ~ :constant>` | The typed value is known at compile time. |
+| `<u64 ~ :fixed>` | The value stays fixed throughout one activation. A later activation can supply another value. |
+| `<u64 ~ :on(tick)>` | Every possible update after activation occurs on tick. |
+| `<u64 ~ :on(gps, imu)>` | GPS, IMU or both may update the value. |
+| `<u64 ~ :fresh(gps)>` | Every successful path contributes current GPS data. |
+| `<u64 ~ {:on(gps), :fresh(gps)}>` | Both the GPS update bound and the current GPS contribution hold. |
+| `<u64 ~ {:fresh(gps), :fresh(imu)}>` | Both producers contribute current data in this attempt. |
+
+```ebnf
+temporal = "~" (clause | "{" clause { "," clause } "}")
+clause   = ":constant" | ":fixed"
+         | ":on" "(" event-name { "," event-name } ")"
+         | ":fresh" "(" event-name ")"
+```
+
+A value position admits one suffix, including on a named parameter or
+result. Place it after the payload, optionality, shape, bounds and any
+input transfer marker, as in `e<encoder! ~ :on(tick)>`. ASCII and Unicode
+brackets are equivalent. The marker `!` transfers ownership, `~x` declares
+writable state and `~>` introduces an activation. A temporal requirement
+does not capture a snapshot, install a trigger, grant a read or change
+storage. To require a stable argument, write `n<u64 ~ :fixed>`. Passing
+`counter` there is a compile error even when its initial value is known.
+
+Resolve event names in the declaring scope. Local triggers shadow the
+reserved tick. Aliases and re-exports retain the producer's identity.
+A single clause and a one-element set are equivalent. A set is a
+conjunction. Reject empty sets, unknown or ambiguous producers, repeated
+bounds, duplicate producers within a bound, repeated freshness for the
+same producer and redundant or contradictory combinations with
+`:constant` or `:fixed`. Test duplication after resolving aliases.
+An event can appear in both a change bound and a freshness requirement.
+
+### 6.4.3. Parameters, results and replacement
+
+```mech
+configure(n<u64 ~ :fixed>) => <u64 ~ :fixed> := n.
+identity(x<u64>) => <u64> := x.
+```
+
+Unqualified inputs accept any timing. A closed function carries symbolic
+dependencies from its body through each result. Substituting `rate` or
+`counter` into `identity` preserves the respective guarantees. Check a
+declared result on every successful return and each named component before
+packing. Check a destination on every store. A retained value cannot keep
+a guarantee tied to a past attempt.
+
+At a callback slot, the slot's input promises must imply the target's
+requirements. The target's results must imply the slot's guarantees.
+Keep transfer modes exact and check capabilities, failure order, effects
+and write bounds independently. A failed replacement leaves the prior
+target installed. An open call can rely only on the declared guarantees.
+The choice of target also contributes dependencies. Selecting between
+different constant-returning functions at compile time can leave a known
+answer. Selection at activation can leave a fixed answer. Selection on tick
+can yield a tick-dependent answer.
+
+An exported callable carries its requirements, guarantees and closed
+dependencies. A value port carries verified component facts and the
+producer identity of any exported trigger. Recheck these against the
+linked implementation. Treat absent evidence as unrestricted.
+
+### 7.6. Current data and effects
+
+```mech
+correct(x<m ~ :fresh(gps)>, bias<m ~ :constant>) => <m ~ :fresh(gps)> :=
+  x + bias.
+```
+
+A genuine current GPS contribution must reach the result as data on
+**every successful path**. Older contributions are allowed. For example,
+`current-position - previous-position` satisfies `:fresh(gps)` when the
+first operand is a current GPS observation, even if the difference is zero.
+A held position alone, a discarded argument, a literal chosen by a GPS
+guard and an IMU sample alone all fail. A guard can establish that a
+reading exists. Only using the reading supplies data.
+
+The provider and activation contracts must identify the supplied
+observations. A joint activation can supply both readings if its contract
+establishes both. A trigger that can fire on either does not establish that
+both arrived. Event spelling, similar handler bodies, elapsed time and equal
+payload bits supply no proof. A GPS sample stored only on tick can have
+the change bound `:on(tick)`.
+
+Check live evidence after authorization and before the first protected
+entry or transfer. Reuse a dominating check only for the same producer,
+version and attempt. Commit, abort, suspension and invalidation expire
+that evidence. Revalidate on retry and resume. The calibration above
+needs no provider handle. Reading a sensor or writing a log still needs its
+own authority and respects existing per-path counts.
+
+### 9.1.1. Inference before optimization
+
+Keep the typed constant and activation stability, possible changes,
+current and historical data origins, and operational requirements
+independent for each occurrence, component and version.
+
+* A known literal is fixed. An activation input can be fixed without
+  having a compile-time value. A fixed value satisfies every change bound.
+* Collect all reaching writers, including host writers. Union possible
+  updates of contributing operands, selectors, controls and guards.
+  Test inclusion against `:on`. Unknown change evidence is unrestricted.
+* Combine current data contributions in transformations. At alternatives,
+  intersect guaranteed current origins and union possible historical ones.
+  Preserve fixed dimensions independently from changing matrix contents.
+  A fold with a possible empty input cannot assume any element contributed.
+* Substitute actual dependencies into checked summaries. Solve recursion
+  conservatively on the effect worklist. An incomplete cycle supplies no
+  proof. Keep access and ordering obligations even for an ignored argument.
+* Reject an unmet explicit requirement at its use. Optimization cannot
+  change acceptance or remove observable checks, effects or failures.
+
 ## Calculate a speed from a table
 
 [Run this example](../../examples/draft16/journey.mec) with

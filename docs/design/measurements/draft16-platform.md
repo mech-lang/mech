@@ -4,26 +4,28 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `74c693437b` · December 30, 2026
+**Tested compiler** · `3d3114badf` · December 30, 2026
 
-**Now** · The standalone experiment passes all 50 Boolean tests. Its total
-fell from 69 failures to **52**. A fixed parameter accepts the known rate
-and rejects the tick counter at the argument. Both still use `u64`.
+**Now** · A current GPS fix can be combined with a previous fix. A held
+fix alone fails. Aborting after transfer and a staged write preserved the
+old state. A new attempt with the same uncommitted sample delivered once.
+The [measurements](#current-and-historical-gps-contributions) include the
+work counts for 48 runs.
 
-**Next** · Prove T08 and T20 with the live provider. Send GPS version 1,
-IMU alone, then GPS version 2 with the same reading. Expect two entries
-to the GPS consumer. Abort an update and retry it. Check the previous
-state, one authorized sample per path and exactly one committed delivery.
+**Next** · Finish the standalone expression and definition switch. Resolve
+the 52 failing cases without losing earlier passes. Bind both observations
+on one joint event and verify that either observation alone fails a
+two-producer freshness requirement.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
 | Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
-| Standalone Boolean suite | 33 of 40 original cases pass | 40 of 40 plus 10 of 10 new cases | Keep all 50 passing |
-| Other standalone suites | 62 failures | 52 failures | Zero failures and no missing cases |
-| Standalone switch | 69 failures in 1,533 tests | 52 failures in 1,539 tests | Pass every case before changing public entry points |
+| Standalone Boolean suite | 50 of 50 | 50 of 50 | Keep all 50 passing |
+| Other standalone suites | 52 failures | 52 failures | Zero failures and no missing cases |
+| Standalone switch | 52 failures in 1,539 tests | 52 failures in 1,541 tests | Pass every case before changing public entry points |
 | Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
-| Temporal coeffects | Added December 30 | 0 of 22 complete, 14 partial and 8 unverified | Qualify T01–T22 separately, then repeat after arrays |
+| Temporal coeffects | 14 partial and 8 unverified | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
 | Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
 
@@ -33,7 +35,7 @@ all 22 temporal cases.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#temporal-contracts-and-standalone-calls) ·
+[Current evidence](#current-and-historical-gps-contributions) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -8226,6 +8228,112 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Current and historical GPS contributions
+
+**December 30, 2026.** [Compiler 3d3114badf](https://github.com/mech-lang/mech/commit/3d3114badf2bac8181a0329092c237cf76b892ca)
+implements a first live path for the [revised Proposal A](../draft16-temporal-coeffects.md).
+T09 now permits history alongside a current contribution. All 22 rows have
+partial evidence. None has finished qualification on the combined tree.
+
+##### What the checker proved
+
+The [unannotated counter](../../../src/engine/tests/fixtures/temporal/14-inferred-minutes.mec)
+retained `u64` at all four bindings. The checker knew `rate = 60`, found the
+tick writer for `counter` and propagated the union of each division's inputs.
+It inferred `:constant` for the rate and `:on(tick)` for the counter, seconds
+and minutes. The fixed call still reports the argument and writer described
+in the [earlier control](#inference-and-refusal).
+
+Single clauses and clause sets use the same representation. A change bound
+and a current contribution are separate obligations. Substituting an IMU
+reading into the GPS consumer produced `requires :fresh(gps), inferred :fresh(imu)`.
+Returning a held fix, a literal, or an ignored argument's replacement also
+failed. The [history test](../../../src/runtime/tests/support/temporal.rs)
+started at zero. For three successive GPS versions at 10, 14 and 14 metres,
+subtracting the previous fix and adding one metre returned **11, 5 and 1**.
+Equal consecutive positions still produced a new reading.
+
+The [interface comparison](../../../src/engine/src/draft16/verify.rs)
+retained the same constant, symbolic call dependencies and tick writer in a
+direct client and after decoding. Re-exporting `north/gps` as `relay/fix`
+retained its original identity. The checker rejected `south/gps` at the same
+boundary. Interface v20 invalidates assumptions made under the earlier T09
+rule. Absent facts in v17 and v18 stay unrestricted. Graph v20 independently
+retains required live sample checks.
+
+##### Aborting and retrying a GPS update
+
+The [transfer and delivery test](../../../src/runtime/tests/support/scheduled_writes.rs)
+used a single reading for an encoder transfer and a pure correction. The
+provider attests a module and producer for the observation. The coordinator
+requires a positive version greater than the last committed one. This is
+the current provider convention. It does not compare payloads or clocks.
+
+| Attempt | Visible fix, encoder position, rate | New deliveries |
+| --- | --- | --- |
+| Version 1, reading 4 | 5, 1, 2 | `fix`, then `rate` |
+| Version 2, reading 10, division by zero after staging the first write | 5, 1, 2 | None |
+| New attempt with the same uncommitted version 2 and restored divisor | 11, 2, 5 | `fix`, then `rate` |
+| Replay of committed version 2 | 11, 2, 5 | None |
+| Version 3, reading 12, write grant revoked | 11, 2, 5 | None |
+| Version 3 after restoration | 13, 3, 6 | `fix`, then `rate` |
+
+The two version-2 attempts had different admission sequences and equal
+payload hashes. A failed attempt did not publish an updated owner or
+advance the committed sample. A dormant observation can remain absent
+through activation, an unrelated turn and recovery.
+
+##### Numeric work and qualification
+
+On Apple M3, `temporal_live_guard_is_separate_from_numeric_work` recorded
+**48 measurements**. Four executors each ran source, artifact and decoded
+bytecode with optimizations off and on, with and without the GPS requirement.
+The observed work counts agreed within each pair.
+
+| Executor | Host lanes | Dispatched lanes | Kernels | Device readbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 2 | 0 | 0 | 0 |
+| Resident CPU | 0 | 2 | 2 | 0 |
+| Native | 0 | 2 | 2 | 0 |
+| GPU | 0 | 2 | 2 | 2 |
+
+An unrestricted GPS turn performed zero live checks. The protected version
+performed one, reused across consumers. IMU alone added none. A stale sample
+failed before numeric work. These counts establish no elapsed-time speedup.
+
+The production engine ran 1,853 resident and 2,243 native-artifact tests
+with one ignored in each. The separate native legacy fixture passed. The
+runtime passed 1,817 with one ignored, including the 4,096-turn N-body
+reference, pairwise orbit and matrix EKF controls, and platform composition.
+Every earlier test name in these three suites kept its result. The same
+comparison found 16 new runtime passes and three new passes in each engine
+profile. The recovery harness passed 428, and the hardware-required temporal
+run passed 19. Core passed 503 and built with `no_std`. The CLI and its
+host passed 219. Syntax passed 617. The browser default test and the
+WebAssembly build passed. Five additional host and library suites passed
+66 cases. The test groups overlap. Counts must not be summed.
+
+Both production engine profiles kept all 188 fixes and 1,372 earlier passes.
+The isolated standalone replay passed 1,489 and failed 52, retaining all 50
+Boolean passes. Relative to the original 80 failures it fixed 28, with no
+new failures or missing names. The switch remains experimental.
+
+From `7699845738` through `3d3114badf`, `git diff --numstat` under `src/`
+counts 2,426 additions and 195 removals including tests. This replaced the
+single-clause parser and removed the history veto. No remaining compiler
+file was retired. The [unification gate](https://github.com/mech-lang/mech/issues/1034)
+stays open. The [native backend run](https://github.com/mech-lang/mech/issues/1055)
+passed 63, failed 11 and ignored two. All 76 outcomes and all 11 diagnostics
+matched the last checkpoint. The first build lacked its sparse test fixtures.
+The rerun used the exact tracked native fixtures at the tested revision.
+The engine's native-artifact suite and this backend gate exercise different targets.
+
+**Still required** · Attest both observations on a joint activation, check
+the first protected use on conditional and resumed paths, qualify all
+selector lifetimes, finish the standalone switch, measure the remaining
+optimizations and run the full GPS/IMU, EKF and array N-body matrix. Repeat
+on the integrated revision after the downstream array layer lands.
 
 #### Temporal contracts and standalone calls
 

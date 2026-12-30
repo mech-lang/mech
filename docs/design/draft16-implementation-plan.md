@@ -6,7 +6,7 @@
 **99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
 
 <!-- draft16-temporal -->
-**Temporal coeffects** · 0 of 22 cases complete · 22 open · 14 partial · 8 unverified
+**Temporal coeffects** · 0 of 22 cases complete · 22 open · 22 partial · 0 unverified
 <!-- /draft16-temporal -->
 
 **Scope added December 30, 2026** · Proposal A adds §11.9.3 T01–T22 to
@@ -14,6 +14,21 @@ C-0603 under [#1032](https://github.com/mech-lang/mech/issues/1032). The
 original 283 groups keep their IDs and denominator. Earlier results give
 no credit for these 22 cases. Each needs production evidence on the rebuilt
 type-system candidate and another check after the array layer lands.
+
+**Revised Proposal A** · The [language rules](type-system-draft16.md#temporal-requirements-in-kirbies)
+and [integration addendum](draft16-temporal-coeffects.md) allow conjunctions
+and allow historical data alongside a required current contribution.
+Update T01, T02, T09, T14 and T18 in place and keep all T01–T22 open
+until the rebuilt production evidence exists. Require explicit producer
+and activation contracts for simultaneous observations. Track callback
+selection during compilation, activation and subsequent turns.
+
+Finish the common checked expression and call implementation before
+adding any temporal lowering that would need to be repeated. Exercise
+GPS/IMU, EKF and array N-body. Inspect actual generated operations, storage
+and checks with optimization disabled and enabled on each applicable
+backend. Measure recomputation, allocation, scheduling and live checks
+separately. Record unchanged costs and regressions alongside any savings.
 
 First compare the [fixed rate](../../src/engine/tests/fixtures/temporal/03-fixed-call.mec)
 with the [tick writer](../../src/engine/tests/fixtures/temporal/04-live-call.mec).
