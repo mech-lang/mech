@@ -576,7 +576,7 @@ impl Frame<'_> {
                 };
                 inputs[axis] = Some(input.kind);
             } else {
-                let (offset, kind) = self.axis_ordinal(&input, &extent)?;
+                let (offset, kind) = self.positional_ordinal(&input, &extent, None)?;
                 offsets[axis] = offset.map(|i| vec![i]);
                 inputs[axis] = Some(kind);
             }
@@ -649,7 +649,12 @@ impl Frame<'_> {
         })
     }
 
-    fn axis_ordinal(&mut self, input: &Value, extent: &Kind) -> Result<(Option<usize>, Kind)> {
+    fn positional_ordinal(
+        &mut self,
+        input: &Value,
+        extent: &Kind,
+        len: Option<usize>,
+    ) -> Result<(Option<usize>, Kind)> {
         if let Some(number) = input.number()
             && !matches!(input.kind, Kind::Nominal { .. })
             && (number.is_open() && number.as_integer().is_none()
@@ -657,6 +662,9 @@ impl Frame<'_> {
         {
             let number = number.resolve(None)?;
             let kind = Kind::Numeric(number.kind().ok_or("missing selector kind")?.clone());
+            if !instruction::CheckedSelection::positional(&kind) {
+                return Err("expected a positional selector".into());
+            }
             if !number.is_known() {
                 self.flow.may_fail = true;
                 return Ok((None, kind));
@@ -665,9 +673,9 @@ impl Frame<'_> {
                 number.as_f64().ok_or("unsupported selector")?,
             )
             .map_err(|_| "selector outside 1..=u32::MAX in magnitude")?;
-            return Ok((self.ordinal_offset(position, extent, None)?, kind));
+            return Ok((self.ordinal_offset(position, extent, len)?, kind));
         }
-        self.ordinal(input, extent, None, false)
+        self.ordinal(input, extent, len, false)
     }
 
     pub(super) fn record_selection(
@@ -1236,8 +1244,8 @@ impl Frame<'_> {
             return Ok(None);
         };
         let extent = |axis: usize| Kind::Matrix(element.clone(), vec![axes[axis].clone()]);
-        let (row, _) = self.axis_ordinal(row, &extent(0))?;
-        let (column, _) = self.axis_ordinal(column, &extent(1))?;
+        let (row, _) = self.positional_ordinal(row, &extent(0), None)?;
+        let (column, _) = self.positional_ordinal(column, &extent(1), None)?;
         let (Some(row), Some(column), Size::Fixed(rows)) = (row, column, &axes[0]) else {
             self.flow.may_fail = true;
             return Ok(None);
@@ -1367,7 +1375,7 @@ impl Frame<'_> {
                     offsets: None,
                 });
             }
-            let (_, input) = self.axis_ordinal(&i, kind)?;
+            let (_, input) = self.positional_ordinal(&i, kind, None)?;
             if !instruction::CheckedSelection::text_selector(Some(&input), None) {
                 return Err("expected a positional string selector".into());
             }
@@ -1397,8 +1405,15 @@ impl Frame<'_> {
                 offsets,
             });
         }
-        let address = write && matches!(self.repr(kind)?, Kind::Matrix(..));
-        let (ordinal, selector) = self.ordinal(&i, kind, len, address)?;
+        // A scalar matrix read has the same positional contract for a
+        // flat index as for a single axis. Tuples and gathers retain their
+        // integer rules. Stores must defer address failures until execution.
+        let matrix = matches!(self.repr(kind)?, Kind::Matrix(..));
+        let (ordinal, selector) = if matrix && !write {
+            self.positional_ordinal(&i, kind, len)?
+        } else {
+            self.ordinal(&i, kind, len, write && matrix)?
+        };
         if self.checking() && matches!(self.repr(kind)?, Kind::Tuple(_)) && !index.constant(self) {
             // The current value of mutable state cannot select a permanent
             // member kind. A homogeneous tuple still admits a live ordinal.

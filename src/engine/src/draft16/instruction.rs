@@ -789,7 +789,7 @@ impl CheckedSelection {
             if rows != &Size::Fixed(1) && axes.as_slice() == FieldUse::Member.axes(rows, 1))
     }
 
-    fn positional(kind: &Kind) -> bool {
+    pub(super) fn positional(kind: &Kind) -> bool {
         match kind {
             Kind::Index => true,
             Kind::Numeric(n) if n.unit.is_scalar() => n

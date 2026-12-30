@@ -1702,6 +1702,25 @@ fn interactive_fixture_executes_and_retains_state_across_turns() {
 }
 
 #[test]
+fn flat_matrix_reads_use_the_same_positional_contract_as_axis_reads() {
+    let source = "a := [10; 20; 30]\n~i := 1.75\ni += 1.0\nx := a[i]\ny := a[i,1]\nx + y\n";
+    turns(source, &[40.0, 60.0]);
+    turns("a := [10; 20; 30]\na[-1.5]\n", &[30.0, 30.0]);
+    for rejected in [
+        "a := [10; 20]\ni<m_f64> := 1\na[i]\n",
+        "a := (10, 20)\ni := 1.0\na[i]\n",
+        "a := [10; 20]\na[[1f64 2f64]]\n",
+    ] {
+        assert!(
+            CanonicalSourceFrontend
+                .compile(&document(rejected))
+                .is_err(),
+            "{rejected}"
+        );
+    }
+}
+
+#[test]
 fn indexed_document_updates_use_canonical_assignment_and_preserve_state_order() {
     for (source, expected) in [
         (

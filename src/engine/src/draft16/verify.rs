@@ -1205,10 +1205,17 @@ impl Verify<'_> {
                 if plan.ordinal.is_some() != scalar
                     || scalar
                         && matches!(&plan.base, Kind::Matrix(cell, _) if **cell != plan.result)
-                    || plan
-                        .ordinal
-                        .as_ref()
-                        .is_some_and(|kind| !instruction::CheckedSelection::ordinal_kind(kind))
+                    || plan.ordinal.as_ref().is_some_and(|kind| {
+                        let base = match &plan.base {
+                            Kind::Nominal { repr, .. } => repr.as_ref(),
+                            base => base,
+                        };
+                        if !write && matches!(base, Kind::Matrix(..)) {
+                            !instruction::CheckedSelection::positional(kind)
+                        } else {
+                            !instruction::CheckedSelection::ordinal_kind(kind)
+                        }
+                    })
                 {
                     return Err(Failure(
                         site.source.clone(),
