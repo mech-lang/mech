@@ -30,9 +30,10 @@ and simultaneous handlers together, including a conditional consumer
 that does not run on every turn. Test invalidation on suspension and resume
 alongside the existing abort and retry checks.
 
-Finish the common checked expression and call implementation before
-adding any temporal lowering that would need to be repeated. Exercise
-GPS/IMU, EKF and array N-body. Inspect actual generated operations, storage
+Keep the [shared checker and emitter](measurements/draft16-platform.md#standalone-expressions-and-state-machines)
+as the only place to lower temporal requirements. Verify that dormant
+branches skip checks and that a selected branch checks the first protected
+use in order. Exercise GPS/IMU, EKF and array N-body. Inspect actual generated operations, storage
 and checks with optimization disabled and enabled on each applicable
 backend. Measure recomputation, allocation, scheduling and live checks
 separately. Record unchanged costs and regressions alongside any savings.
@@ -215,7 +216,13 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Source and serialized clients](measurements/draft16-platform.md#source-and-serialized-clients)
+**Current checkpoint.** [Standalone and document entry points](measurements/draft16-platform.md#standalone-expressions-and-state-machines)
+consume the same verified decisions. All 1,548 tests in the standalone
+comparison passed on the public paths. The [retirement audit](measurements/draft16-platform.md#standalone-expressions-and-state-machines)
+found none of the former emitters. C-0603 still needs the qualification
+run on the combined candidate, followed by the downstream array recheck.
+
+**Earlier checkpoint.** [Source and serialized clients](measurements/draft16-platform.md#source-and-serialized-clients)
 give the same decisions, owner, rollback and ordered delivery for C-0653.
 [Matching columns](measurements/draft16-platform.md#matching-columns-and-live-bounds)
 complete C-0610. All four standalone kernels match on Apple arm64.

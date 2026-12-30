@@ -40,12 +40,12 @@ starts at `[1 2 3]`. These programs have no external sends.
   The declaration supplies the relationships. The current invocation
   supplies the values. A fresh result binder does not create a dependency
   on a similarly named result from another invocation.
-* [Graph lowering](../../../src/engine/src/source_semantics/typed_scalar.rs)
+* [Graph lowering](../../../src/engine/src/source_semantics/emission/invocation.rs)
   emits input assertions before entering the concrete body. A named result
   is checked when bound, before any subsequent use. At document scope
   a total control block yields the value after the checks. Inside a tick or
   selected arm the same assertions use the enclosing lexical block.
-* [Matrix stores](../../../src/engine/src/source_semantics/typed_aggregates.rs)
+* [Matrix stores](../../../src/engine/src/source_semantics/emission/collections.rs)
   use the producer's geometry. The checked receiver retains every fixed
   axis. A constant mask can supply a population. A live mask is measured
   anew. A sequence length can witness an axis only if every other axis

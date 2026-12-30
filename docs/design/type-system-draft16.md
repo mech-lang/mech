@@ -1017,12 +1017,12 @@ rules are unchanged. The interpreter, resident and Cranelift executors
 support the binary64 operations. The GPU numeric executor reports an
 unsupported operation for this mode.
 
-The [call builder](../../src/engine/src/source_semantics/typed_calls.rs)
+The [call builder](../../src/engine/src/source_semantics/emission/invocation.rs)
 binds contexts and function inputs alongside the checked argument values.
 A call can send a line and return a quantity for use in an expression.
 [Ordered blocks](../../src/engine/src/source_semantics/ordered_effects.rs)
 keep the checks and sends in source order. A silent target preserves
-the grant requirements of a slot that permits writes. The [scalar lowering](../../src/engine/src/source_semantics/typed_scalar.rs)
+the grant requirements of a slot that permits writes. The [scalar lowering](../../src/engine/src/source_semantics/emission/values.rs)
 keeps open literals exact up to their destination, specializes real scalar
 functions with unit parameters, and emits checked `core/rescale-f64`
 and `core/quantity-ratio` operations where needed. When units cancel with a
@@ -1048,7 +1048,7 @@ return. For example, `p<f64?> := 2.0` followed by `x<i64?> := p` gives
 present 2. Absence remains absent. A present 2.5 fails the whole-number
 check. An option still requires explicit handling before ordinary arithmetic.
 
-The [linked aggregate lowering](../../src/engine/src/source_semantics/typed_aggregates.rs)
+The [linked aggregate lowering](../../src/engine/src/source_semantics/emission/collections.rs)
 uses ordinary matrix and table packing, field selection and indexed updates.
 A literal header types the cell before conversion to the receiving column.
 Named and live fixed tables project the original cells through the same
@@ -1143,7 +1143,7 @@ kinds. The CLI displays `<opaque>`. Two different values of one kind have
 the same key and can compare unequal. Use an exported accessor to read a
 public projection. A consuming affine export needs a transfer boundary.
 
-The [checked document emitter](../../src/engine/src/source_semantics/typed_calls.rs)
+The [checked document emitter](../../src/engine/src/source_semantics/emission/mod.rs)
 binds observations and emits declarations, ticks and independent handlers
 in one traversal. Rebuild mixed-trigger programs to use this scheduling
 and to retain both axes of a rectangular observation. Each mutable state

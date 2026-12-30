@@ -4,25 +4,26 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `3a04c4f3fa` · December 30, 2026
+**Tested compiler** · `3c5baf59c7` · December 30, 2026
 
-**Now** · The replay fixed 21 more standalone failures and added one
-passing verifier case. A joint activation checks the linked GPS and IMU observations
-independently. A stale or missing member leaves the old result in place.
-The [measurements](#joint-observations-and-the-standalone-replay) show
-the versions, retry and numeric work.
+**Now** · [Standalone expressions, definitions and state machines](#standalone-expressions-and-state-machines)
+use the shared checker and emitter. All 1,548 tests in the standalone
+comparison passed through the public entry points. The retirement audit
+found no remaining files or flagged names. It cannot prove that every
+operation has exactly one decision.
 
-**Next** · Resolve the 31 standalone failures and repeat the whole replay
-before switching the public entry points. Test guarded consumers, multiple
-handlers sharing observations, and suspension followed by resume.
+**Next** · Check freshness at the first protected use, including a skipped
+branch, multiple handlers with common observations and a suspended turn.
+Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
+Repeat qualification on the combined tree and after the array layer.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
 | Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
 | Standalone Boolean suite | 50 of 50 | 50 of 50 | Keep all 50 passing |
-| Other standalone suites | 52 failures | 31 failures | Zero failures and no missing cases |
-| Standalone switch | 52 failures in 1,541 tests | 31 failures in 1,542 tests | Pass every case before changing public entry points |
-| Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
+| Other standalone suites | 31 failures | 1,498 passed, 0 failures | Keep every case passing |
+| Standalone switch | 31 failures in 1,542 tests | 1,548 passed on the public path | Keep every prior pass and every recovered case |
+| Duplicate compiler paths | 3 files remain | 0 files and 0 flagged names | Verify one decision per operation across clients |
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
@@ -34,7 +35,7 @@ all 22 temporal cases.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#joint-observations-and-the-standalone-replay) ·
+[Current evidence](#standalone-expressions-and-state-machines) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -138,6 +139,10 @@ listed separately below. Reproduce with
 `src/*/src/*` and `src/engine/src/source_semantics/typed*.rs`.
 
 ### Where the frontend still splits
+
+This section records the earlier migration. See the [current compiler
+routes](#standalone-expressions-and-state-machines) for the later removal
+of the separate expression walker.
 
 * The public checker and runtime share the canonical root collector and
   dependency resolver. `needs_type_environment` and `lower_linked_types`
@@ -2602,7 +2607,7 @@ retry. Only byte coverage can grow.
 | `a15a82c493` | 0/0 | 118/0 | Added tests for provider calls under a changing grant and for path, payload and write restrictions. |
 | `0d9dbc027e` | 0/0 | 43/1 | Replaced the old document callback refusal with a decoded selector check. Both initial targets return the string. Only the logging target sends on load. Selecting a new target never replays the turn. |
 
-The [document emitter](../../../src/engine/src/source_semantics/typed_calls.rs)
+The [document emitter](https://github.com/mech-lang/mech/blob/3a04c4f3fa0f4d7b002e731ae52249ffd2693425/src/engine/src/source_semantics/typed_calls.rs)
 shares state ownership, trigger checks, ordered captures, constraint
 publication and result selection with the ordinary builder. The graph
 revision, bytecode envelope, resident coordinator and execution defaults
@@ -8227,6 +8232,145 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Standalone expressions and state machines
+
+**December 30, 2026.** [Compiler 3c5baf59c7](https://github.com/mech-lang/mech/commit/3c5baf59c7bdc80347073f9a3608929ab54e260d)
+includes the [standalone change](https://github.com/mech-lang/mech/commit/a9793e27ede6d88a7d95ebd69a718e775bbfba2b)
+and [shared statement emission](https://github.com/mech-lang/mech/commit/389dcda9ef87fd9d85381c734725f29b1e8da3ba).
+The [architecture tests](https://github.com/mech-lang/mech/commit/68fad414570ec622c7794a5981529d07f31e0cc1)
+follow the operator decision through checking, selection and emission.
+
+##### One value or a document
+
+`compile_expression` and `compile_definition` select an isolated root
+in the same document compiler. They retain their own source anchors and
+visibility rules. The verifier rejects a missing or mismatched decision
+before the builder receives the program. The standalone comparison used
+the public APIs, the default test stack and the same ten suites as the
+[preceding replay](#joint-observations-and-the-standalone-replay).
+
+| Comparison | Previous pass | Previous fail | Now pass | Now fail | Missing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standalone cases present in both runs | 1,511 | 31 | 1,542 | 0 | 0 |
+| New standalone cases | — | — | 6 | 0 | 0 |
+
+The separate comparison with `b2f41ecb3c` recovered all 80 original
+standalone failures. No case was ignored. The 50 Boolean tests are part
+of the 1,548. The resident and native suites also include standalone
+tests, so their totals should be read independently.
+
+```sh
+cargo test --offline --locked -p mech-engine \
+  --features full_compiler,serde,resident-artifact,mech-core/full \
+  --lib --test canonical_source_semantics --test canonical_source_structures \
+  --test canonical_source_review --test canonical_source_profile \
+  --test canonical_source_collections --test canonical_source_completion \
+  --test canonical_executable_semantics --test canonical_boolean_match \
+  --test canonical_string_selection --no-fail-fast
+```
+
+##### Checked operations and removed code
+
+The [common emitter](../../../src/engine/src/source_semantics/emission/mod.rs)
+uses one receiver for document and lexical statements. Machine starts,
+guards, transitions, statements and returns use the same checked
+operands. Removing or exchanging the initial state and return records
+failed at the affected operand in
+`machine_operands_require_their_own_decisions_before_emission`.
+
+The change removed the recursive expression walker, the separate state
+machine lowering and the last computed-pattern call into that walker.
+The surviving code from `typed_calls.rs`, `typed_scalar.rs` and
+`typed_aggregates.rs` now sits with its consumers in the shared emitter.
+From `3d59a35343` to `3c5baf59c7`, `git diff --shortstat` for
+`src/engine/src` reports 36 files, 3,624 insertions and 6,584 deletions.
+The supplied retirement audit found zero old files and zero review hits.
+The compiler-boundary and type-system audit suites each passed 44 tests,
+including mutations that bypass or repeat operation selection.
+
+##### Wire identity and diagnostics
+
+Three of the 52 grammar fingerprints changed. The reified type now has
+the same 32-byte output key as the whole document. The graph uses the
+existing revision 18 for this key. Previously these isolated outputs
+used revision 14. The graph and payload schemas matched in the comparison.
+The unrelated `factor` and `slice` controls were byte-identical.
+`standalone_reified_outputs_keep_the_document_type_witness_after_decode`
+checks the decoded identity and distinguishes `<u8>` from `<u16>`.
+
+| Grammar case | Earlier fingerprint | Current fingerprint |
+| --- | ---: | ---: |
+| `kind` | 6823104737634814890 | 12158970134160690898 |
+| `kind-annotation` | 12792190477286037086 | 3968811123216854353 |
+| `kind-kind` | 15938200688830283513 | 7606497178671171968 |
+
+At `389dcda9ef`, four runtime cases failed when a fallback decoder
+replaced the module's unknown-kind diagnostic. Two also failed under
+recovery. The checker now preserves the module diagnostic for unresolved
+names and the exact token for invalid dimensions such as `300u8`.
+The four focused runtime cases passed on `3c5baf59c7`.
+
+##### Qualification on this revision
+
+| Check | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Core | 503 | 0 | 0 |
+| Syntax | 617 | 0 | 0 |
+| Resident engine | 1,865 | 0 | 1 |
+| Native engine | 2,255 | 0 | 1 |
+| Explicit legacy bytecode fixtures | 1 | 0 | 0 |
+| Browser compiler default | 1 | 0 | 0 |
+| Runtime | 1,822 | 0 | 1 |
+| Recovery | 433 | 0 | 0 |
+| Focused temporal recovery subset | 24 | 0 | 0 |
+| Metal required on Apple M3 | 24 | 0 | 0 |
+| CLI | 219 | 0 | 0 |
+| Native capability tests | 66 | 0 | 0 |
+| [Hosted native](https://github.com/mech-lang/mech/issues/1055) | 63 | 11 | 2 |
+
+Both engine profiles retained all 188 fixes and the 1,372 earlier passes.
+The ignored fixture passed separately. The runtime ignored a manual
+profiler. The core `no_std` and WebAssembly checks passed. The comparison
+with `3a04c4f3fa` kept all previous resident, native and runtime outcomes.
+The hosted failures and their diagnostics matched `389dcda9ef`.
+Compared with the previous public compiler, two diagnostics now use
+`source-semantics/incompatible-local-kind` for the same incompatible
+annotation. The affected hosted cases use split rows and tuple generators.
+
+With Metal required, 48 GPS measurements each added one live check.
+The 48 joint measurements each added two. Numeric operation counts stayed
+the same for the interpreter, native, resident and GPU routes. The 24 joint
+retry traces retained 12 on all three refusals and published 13 on retry.
+These measurements establish work counts only.
+
+Three additional runtime tests failed against this compiler. The checker
+rejected a direct and a joint handler sharing one GPS observation. Entry
+checks required a current version on a skipped branch and masked a prior
+division by zero. These cases fall outside the passing subset above.
+Their fixes still require qualification.
+
+##### Local integration rehearsals
+
+Applying the 78-file change from `7699845738` through `68fad41457`
+to each saved rehearsal gave the same tree as an independent Git merge.
+The two resident runs matched the branch by test name and outcome.
+
+| Rehearsal | Local tree | Passed | Failed | Ignored |
+| --- | --- | ---: | ---: | ---: |
+| Through #1030 | `110c38ab1fe664741310516ac0924f9e56ceb4fa` | 1,865 | 0 | 1 |
+| With #1031 | `7923aa528fe0bd0883b80b6cdab5a5cf60e81dad` | 1,865 | 0 | 1 |
+
+A separate local [CLI selection experiment](https://github.com/mech-lang/mech/issues/1055)
+used `389dcda9ef` with an exact filter for the three required public
+process tests. All three passed. The checker verified the 12 child receipts.
+The remaining 98 ignored tests were outside that job. The filter change
+belongs to the earlier #1029 layer and is absent from both trees above.
+
+C-0603 remains partial. The [22 temporal cases](../draft16-temporal-coeffects.md)
+are separate from the original score. The full GPS/IMU, EKF, array
+N-body, conditional use and suspension checks remain open. The combined
+integration candidate still needs its own evidence and review.
 
 #### Joint observations and the standalone replay
 
