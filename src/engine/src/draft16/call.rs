@@ -234,7 +234,7 @@ impl Frame<'_> {
                     && !self.selecting
                     && let [kind @ Kind::Enum { .. }] = kinds.as_slice()
                 {
-                    Arm::check_coverage(arms, std::slice::from_ref(*kind))?;
+                    Arm::check_coverage(arms, std::slice::from_ref(*kind), false)?;
                 }
                 results.pop().ok_or("missing match result".into())
             }

@@ -63,9 +63,8 @@ impl Module {
             locations: BTreeMap::new(),
             catalog,
             builtins: BTreeMap::new(),
-            handlers: BTreeMap::new(),
-            handler_positions: BTreeMap::new(),
-            handler_contracts: BTreeMap::new(),
+            handlers: Vec::new(),
+            handler_contracts: Vec::new(),
             schedule: vec![],
             #[cfg(test)]
             instance: Arc::new(()),
@@ -192,7 +191,7 @@ impl Module {
         }
         let mut kinds = vec![];
         let mut contexts = vec![];
-        let mut handlers = BTreeMap::new();
+        let mut handlers = Vec::new();
         let mut globals = vec![];
         let mut functions = vec![];
         let mut calls = BTreeMap::new();
@@ -232,11 +231,7 @@ impl Module {
                     m.selections.push((s, site));
                 }
                 Form::Handler { event, statements } => {
-                    m.handler_positions.insert(event.clone(), globals.len());
-                    m.schedule.push((event.clone(), stmt.node));
-                    if handlers.insert(event.clone(), statements).is_some() {
-                        return Err(format!("duplicate handler {event}").into());
-                    }
+                    handlers.push((event, globals.len(), stmt.node, statements));
                 }
                 Form::Kind {
                     name: lhs,
@@ -384,9 +379,15 @@ impl Module {
                     .map_err(|e| e.at(node))
             })
             .collect::<CheckResult<_>>()?;
-        for (event, body) in handlers {
+        for (event, position, syntax, body) in handlers {
             let body = m.lower_block(body)?;
-            m.handlers.insert(event, body);
+            m.schedule.push(m.handlers.len());
+            m.handlers.push(Handler {
+                event,
+                position,
+                syntax,
+                body,
+            });
         }
         m.check(&declarations).map_err(|e| e.context(&name))?;
         if let Some(root) = &mut m.ordered {
@@ -1053,9 +1054,9 @@ impl Module {
         // pass determines which equations consume the new version.
         // Neither is fixed at the value used to initialize the state.
         let boundaries = self
-            .handler_positions
-            .values()
-            .copied()
+            .handlers
+            .iter()
+            .map(|handler| handler.position)
             .collect::<BTreeSet<_>>();
         let points = self.inline_capture_points();
         let mut snapshots = BTreeMap::new();

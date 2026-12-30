@@ -228,11 +228,21 @@ impl Interface {
 }
 
 #[derive(Clone, Debug)]
-struct HandlerContract {
-    entry: usize,
-    observations: Vec<String>,
-    writes: Bound,
-    required: Vec<ProviderAccess>,
+pub(crate) struct HandlerContract {
+    pub entry: usize,
+    pub observations: Vec<String>,
+    pub writes: Bound,
+    pub required: Vec<ProviderAccess>,
+}
+
+/// A trigger can wake several separately checked lexical bodies. Keep their
+/// source positions, captures and effect contracts in declaration order.
+#[derive(Clone, Debug)]
+pub(crate) struct Handler {
+    pub event: String,
+    pub syntax: mech_syntax::document::SyntaxNode,
+    pub body: Vec<Statement>,
+    position: usize,
 }
 
 /// A symbolic check is reusable only in the defining module and for the
@@ -372,10 +382,9 @@ pub struct Module {
     global_count: usize,
     pub(crate) global_observations: Vec<String>,
     pub(crate) globals: Vec<Statement>,
-    pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
-    handler_positions: BTreeMap<String, usize>,
-    handler_contracts: BTreeMap<String, HandlerContract>,
-    schedule: Vec<(String, mech_syntax::document::SyntaxNode)>,
+    pub(crate) handlers: Vec<Handler>,
+    handler_contracts: Vec<HandlerContract>,
+    schedule: Vec<usize>,
     #[cfg(test)]
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
@@ -685,25 +694,18 @@ impl Module {
     /// Computed from the handler and declared callback slots, independently
     /// of current installations and of the chosen executor.
     pub fn handler_writes(&self, event: &str) -> Option<Bound> {
-        self.handler_contracts.get(event).map(|c| c.writes)
+        self.handlers
+            .iter()
+            .zip(&self.handler_contracts)
+            .filter_map(|(handler, contract)| (handler.event == event).then_some(contract.writes))
+            .reduce(Bound::sequence)
     }
     pub(crate) fn global_requirements(&self) -> &[ProviderAccess] {
         &self.requirements[..self.global_count]
     }
 
-    pub(crate) fn handler_observations(&self, event: &str) -> &[String] {
-        self.handler_contracts
-            .get(event)
-            .map_or(&[], |c| c.observations.as_slice())
-    }
-
-    pub(crate) fn handler_requirements(&self, event: &str) -> Option<&[ProviderAccess]> {
-        self.handler_contracts
-            .get(event)
-            .map(|c| c.required.as_slice())
-    }
     pub fn has_handler(&self, event: &str) -> bool {
-        self.handlers.contains_key(event)
+        self.handlers.iter().any(|handler| handler.event == event)
     }
     pub fn statement_count(&self) -> usize {
         self.globals.len()

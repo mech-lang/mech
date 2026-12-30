@@ -236,12 +236,16 @@ impl instruction::CheckedMatch {
                 return Err("provider effects cannot capture structural bindings".into());
             }
         }
-        Arm::check_coverage(arms, self.inputs())
+        Arm::check_coverage(arms, self.inputs(), self.activation)
     }
 }
 
 impl Arm {
-    pub(super) fn check_coverage(arms: &[Arm], inputs: &[Kind]) -> CheckResult<()> {
+    pub(super) fn check_coverage(
+        arms: &[Arm],
+        inputs: &[Kind],
+        activation: bool,
+    ) -> CheckResult<()> {
         use crate::structural_coverage::{
             StructuralCoveragePattern as Pattern, StructuralCoverageSpace as Space,
             StructuralPatternCoverage,
@@ -263,6 +267,16 @@ impl Arm {
                 .collect(),
         ));
         for arm in arms {
+            if activation && coverage.is_complete() {
+                let error = CheckError::new(
+                    "source-semantics/unreachable-activation-arm",
+                    "an unguarded irrefutable activation arm must be last",
+                );
+                return Err(match arm.parameters.source.as_ref() {
+                    Some(source) => error.at(source),
+                    None => error,
+                });
+            }
             let guarded = arm.guard.is_some();
             if let instruction::ArmPattern::Structural(site) = &arm.pattern {
                 let [subject] = inputs else {
@@ -1625,12 +1639,14 @@ impl Verify<'_> {
                     .collect::<Vec<_>>();
                 self.arms(arms, &inputs, false)?;
                 if let [kind @ Kind::Enum { .. }] = inputs.as_slice() {
-                    Arm::check_coverage(arms, std::slice::from_ref(*kind)).map_err(|message| {
-                        Failure(
-                            arms.first().and_then(|a| a.parameters.source.clone()),
-                            message.to_string(),
-                        )
-                    })?;
+                    Arm::check_coverage(arms, std::slice::from_ref(*kind), false).map_err(
+                        |message| {
+                            Failure(
+                                arms.first().and_then(|a| a.parameters.source.clone()),
+                                message.to_string(),
+                            )
+                        },
+                    )?;
                 }
             }
         }
@@ -1735,11 +1751,17 @@ impl Verify<'_> {
         if retained != m.retained_intervals().len() {
             return Err(Failure(None, "unexpected retained interval".into()));
         }
-        for (event, stmts) in &m.handlers {
-            let grants = m
-                .handler_requirements(event)
-                .ok_or_else(|| Failure(None, format!("missing handler contract for {event}")))?;
-            self.block(stmts, None, Some((m, grants)))?;
+        if m.handlers.len() != m.handler_contracts.len()
+            || m.schedule.iter().any(|&index| index >= m.handlers.len())
+            || !m.schedule.windows(2).all(|pair| pair[0] < pair[1])
+        {
+            return Err(Failure(
+                Some(m.source.clone()),
+                "inconsistent handler schedule".into(),
+            ));
+        }
+        for (handler, contract) in m.handlers.iter().zip(&m.handler_contracts) {
+            self.block(&handler.body, None, Some((m, &contract.required)))?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
             // A specialization may change the storage type, but never which
@@ -3107,6 +3129,36 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn repeated_trigger_contracts_sum_writes_and_reject_moved_authority() {
+        let mut module = check_write_view(
+            ":write(level), :write(other)",
+            "~> tick { @p/level <- 1u64 }\n~> tick { @p/other <- true }\ntrue",
+        )
+        .unwrap();
+        assert_eq!(module.handler_writes("tick"), Some(Bound::Finite(2)));
+        assert_eq!(module.handler_writes("absent"), None);
+        let mut valid = Program::default();
+        valid.link(module.clone()).unwrap();
+        assert!(valid.verify_checked(|_, why| why).is_ok());
+
+        let at = module.handlers[0].body[0]
+            .checked
+            .source
+            .as_ref()
+            .unwrap()
+            .range();
+        module.handler_contracts.swap(0, 1);
+        let mut damaged = Program::default();
+        damaged.link(module).unwrap();
+        let (range, message) = damaged
+            .verify_checked(|e, why| (e.unwrap().range(), why))
+            .err()
+            .expect("another handler on the same trigger cannot authorize this write");
+        assert_eq!(range, at);
+        assert!(message.contains("provider write evidence"), "{message}");
+    }
+
+    #[test]
     fn inferred_writes_require_concrete_evidence_in_their_own_region() {
         let compile = || {
             check_write_view(
@@ -3122,10 +3174,9 @@ out := measure(@feed)"#,
             for remove in [false, true] {
                 let mut module = compile();
                 let (stmt, grants) = if handler {
-                    let (name, body) = module.handlers.iter().next().unwrap();
                     (
-                        &body[0],
-                        &mut module.handler_contracts.get_mut(name).unwrap().required,
+                        &module.handlers[0].body[0],
+                        &mut module.handler_contracts[0].required,
                     )
                 } else {
                     (&module.globals[0], &mut module.requirements)
@@ -4194,7 +4245,13 @@ out := measure(@feed)"#,
         let Form::Update {
             target: Expr::Index(_, _, site),
             ..
-        } = &module.handlers["tick"][0].form
+        } = &module
+            .handlers
+            .iter()
+            .find(|h| h.event == "tick")
+            .unwrap()
+            .body[0]
+            .form
         else {
             panic!("expected a scatter")
         };

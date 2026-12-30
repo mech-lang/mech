@@ -7,7 +7,7 @@ impl Module {
     /// Compare expressions before assigning fresh witnesses to their
     /// occurrences. A packet alias describes a sequence of existing clocks.
     /// A declared local trigger is always an independent activation.
-    pub(super) fn composed_handlers(&self) -> Vec<(String, Vec<String>)> {
+    pub(super) fn composed_handlers(&self) -> Vec<(usize, Vec<usize>)> {
         let packet = |name: &str| {
             name != "tick"
                 && !self
@@ -16,19 +16,21 @@ impl Module {
                     .any(|s| s.definitions().any(|(key, ..)| key == name))
         };
         let mut aliases = Vec::new();
-        for (name, _) in &self.schedule {
-            let mut rest = self.handlers[name].as_slice();
-            if !packet(name) || rest.is_empty() {
+        for &index in &self.schedule {
+            let handler = &self.handlers[index];
+            let mut rest = handler.body.as_slice();
+            if !packet(&handler.event) || rest.is_empty() {
                 continue;
             }
             let mut parts = Vec::new();
-            for (candidate, _) in &self.schedule {
-                let part = &self.handlers[candidate];
-                if name == candidate
-                    || !packet(candidate)
+            for &other in &self.schedule {
+                let candidate = &self.handlers[other];
+                let part = &candidate.body;
+                if handler.event == candidate.event
+                    || !packet(&candidate.event)
                     || part.is_empty()
-                    || self.handler_positions[name] != self.handler_positions[candidate]
-                    || part.len() >= self.handlers[name].len()
+                    || handler.position != candidate.position
+                    || part.len() >= handler.body.len()
                     || !part
                         .iter()
                         .map(|s| &s.form)
@@ -36,11 +38,11 @@ impl Module {
                 {
                     continue;
                 }
-                parts.push(candidate.clone());
+                parts.push(other);
                 rest = &rest[part.len()..];
             }
             if rest.is_empty() && parts.len() > 1 {
-                aliases.push((name.clone(), parts));
+                aliases.push((index, parts));
             }
         }
         aliases
@@ -49,43 +51,47 @@ impl Module {
     /// Only disjoint clocks with exactly the same observations can be
     /// scheduled by the constituent activations. Keep source order for
     /// effects, including when independent output equations move later.
-    pub(super) fn resolve_schedule(&mut self, aliases: Vec<(String, Vec<String>)>) {
+    pub(super) fn resolve_schedule(&mut self, aliases: Vec<(usize, Vec<usize>)>) {
         for (alias, parts) in aliases {
             let mut seen = BTreeSet::new();
-            if parts.iter().all(|name| {
-                let packet = &self.handler_contracts[name].observations;
+            if parts.iter().all(|&index| {
+                let packet = &self.handler_contracts[index].observations;
                 !packet.is_empty() && packet.iter().all(|path| seen.insert(path))
-            }) && seen.into_iter().eq(self.handler_contracts[&alias]
+            }) && seen.into_iter().eq(self.handler_contracts[alias]
                 .observations
                 .iter()
                 .collect::<BTreeSet<_>>())
             {
-                self.schedule.retain(|(name, _)| name != &alias);
+                self.schedule.retain(|&index| index != alias);
             }
         }
         let mut cursor = 0;
-        for (name, _) in &self.schedule {
-            let contract = self.handler_contracts.get_mut(name).unwrap();
+        for &index in &self.schedule {
+            let contract = &mut self.handler_contracts[index];
             cursor = cursor.max(contract.entry);
             contract.entry = cursor;
         }
     }
 
-    pub(crate) fn scheduled_handlers(
-        &self,
-    ) -> impl Iterator<Item = (usize, &str, &mech_syntax::document::SyntaxNode)> {
+    pub(crate) fn scheduled_handlers(&self) -> impl Iterator<Item = (&Handler, &HandlerContract)> {
         self.schedule
             .iter()
-            .map(|(name, syntax)| (self.handler_contracts[name].entry, name.as_str(), syntax))
+            .map(|&i| (&self.handlers[i], &self.handler_contracts[i]))
     }
 
     pub(super) fn check_handlers(
         &self,
         requests: &mut Vec<(String, Signature)>,
         requirements: &mut Vec<ProviderAccess>,
-    ) -> Result<BTreeMap<String, HandlerContract>> {
-        let mut contracts = BTreeMap::new();
-        for (event, body) in &self.handlers {
+    ) -> Result<Vec<HandlerContract>> {
+        let mut contracts = Vec::with_capacity(self.handlers.len());
+        for Handler {
+            event,
+            body,
+            position,
+            ..
+        } in &self.handlers
+        {
             let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
             frame.reads = Some(Default::default());
             frame
@@ -104,7 +110,7 @@ impl Module {
             let mut reads = frame.reads.take().unwrap().into_inner().locals;
             reads.insert(event.clone());
             let entry = crate::source_semantics::activation_entry(
-                &self.globals[..self.handler_positions[event]],
+                &self.globals[..*position],
                 &reads,
                 |stmt| {
                     let Form::Define {
@@ -120,15 +126,12 @@ impl Module {
                         .then(|| name.clone())
                 },
             );
-            contracts.insert(
-                event.clone(),
-                HandlerContract {
-                    entry,
-                    observations: frame.flow.observations.clone(),
-                    writes: frame.flow.writes(),
-                    required: std::mem::take(&mut frame.flow.actions),
-                },
-            );
+            contracts.push(HandlerContract {
+                entry,
+                observations: frame.flow.observations.clone(),
+                writes: frame.flow.writes(),
+                required: std::mem::take(&mut frame.flow.actions),
+            });
             let after = frame.finish()?;
             for (name, prior) in &self.checked.bindings {
                 if prior.value.kind.affine() && prior.moved.is_none() && after.get(name).is_none() {

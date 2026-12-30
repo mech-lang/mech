@@ -722,7 +722,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                                 .is_ok_and(|d| d.origin == origin)
                         })
                     });
-                    let assigned = module.handlers.values().flatten().any(|s| {
+                    let assigned = module.handlers.iter().flat_map(|h| &h.body).any(|s| {
                         matches!(&s.form, Form::Update {
                             target: Expr::Name(n), value: Expr::Name(v), ..
                         } if n == name && module.callable_origin(v) == Some(origin))
@@ -1229,17 +1229,18 @@ impl<'a, 'd> Inliner<'a, 'd> {
             source,
         )?;
         for i in 0..=module.globals.len() {
-            while let Some((_, event, syntax)) = handlers.next_if(|(position, _, _)| *position == i)
+            while let Some((handler, contract)) =
+                handlers.next_if(|(_, contract)| contract.entry == i)
             {
-                let required = module
-                    .handler_requirements(event)
-                    .ok_or_else(|| self.unsupported("missing handler grant evidence"))?;
+                let event = handler.event.as_str();
+                let syntax = &handler.syntax;
+                let required = &contract.required;
                 let mut frame = env.clone();
                 let mut outer = std::mem::replace(&mut self.emission, Emission::new());
                 let inputs = self.bind_observations(
                     module,
                     required,
-                    module.handler_observations(event),
+                    &contract.observations,
                     &mut frame,
                     edges,
                     syntax,
@@ -1253,13 +1254,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         edge: trigger,
                     }),
                 )?;
-                self.activation_block(module, event, syntax, trigger, frame)?;
-                self.finish_effects(
-                    module,
-                    module
-                        .handler_writes(event)
-                        .ok_or_else(|| self.unsupported("missing handler write bound"))?,
-                )?;
+                self.activation_block(module, handler, trigger, frame)?;
+                self.finish_effects(module, contract.writes)?;
                 outer.remaining = self.emission.remaining;
                 self.emission = outer;
                 covered.extend_from_slice(required);
@@ -1650,14 +1646,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
     fn activation_block(
         &mut self,
         module: &'a Module,
-        event: &'a str,
-        syntax: &SyntaxNode,
+        handler: &'a crate::draft16::Handler,
         trigger: PendingValue,
         mut frame: Bindings<'a>,
     ) -> Result<(), SourceSemanticError> {
         let mut candidates = BTreeMap::new();
         let mut shifted = Vec::new();
-        let statements = &module.handlers[event];
+        let event = handler.event.as_str();
+        let syntax = &handler.syntax;
+        let statements = &handler.body;
         let mut build = |builder: &mut SemanticBuilder| {
             for stmt in statements {
                 frame.statement(

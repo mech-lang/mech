@@ -105,10 +105,9 @@ impl Program {
         {
             return Err("activate the entry module before triggering it".into());
         }
-        let statements = module
-            .handlers
-            .get(event)
-            .ok_or_else(|| format!("missing handler {event}"))?;
+        if !module.has_handler(event) {
+            return Err(format!("missing handler {event}"));
+        }
         self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
         if self.optimizations.staging
@@ -123,9 +122,19 @@ impl Program {
         frame.tx = Some(&mut tx);
         frame.environment = environment;
         frame.locals = state.snapshot(self);
-        frame
-            .block(statements, None)
-            .map_err(|error| error.to_string())?;
+        for handler in module
+            .handlers
+            .iter()
+            .filter(|handler| handler.event == event)
+        {
+            frame
+                .block(&handler.body, None)
+                .map_err(|error| error.to_string())?;
+            frame
+                .locals
+                .bindings
+                .retain(|name, _| state.bindings.contains_key(name));
+        }
         let mut next = frame.finish().map_err(|error| error.to_string())?;
         next.bindings
             .retain(|name, _| state.bindings.contains_key(name));

@@ -46,6 +46,35 @@ pub fn many_clocks(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn handlers_on_one_event_keep_separate_bindings_and_writers() {
+    cpu(same_event);
+}
+
+pub fn same_event(ex: &GraphNumericBackend, opt: Optimizations) {
+    let first = "~> tick { amount := 2u64\n x += amount }";
+    let second = "~> tick { amount := 3u64\n y += amount }";
+    for prefix in ["", "d<m> := 1\n"] {
+        for (a, b) in [(first, second), (second, first)] {
+            let source = format!(
+                "{prefix}~x<u64> := 0\n~y<u64> := 0\n{a}\n{b}\nresult := x * 10u64 + y\nresult"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U64(0), "{source}");
+                for value in [23, 46, 69] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U64(value), "{source}");
+                }
+            });
+        }
+        rejects(
+            opt,
+            &format!("{prefix}~x<u64> := 0\n{first}\n~> tick {{ x += 3u64 }}\nx"),
+            "multiple-activation-state-owners",
+        );
+    }
+}
+
+#[test]
 fn state_writers_are_owned_by_a_single_activation() {
     cpu(|_, opt| {
         rejects(

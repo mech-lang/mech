@@ -28,6 +28,96 @@ mod document_types;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_types::PendingEnums;
 
+/// Both declaration collection and graph lowering consume the same stable
+/// trigger. A tick is implicit only after local bindings are known.
+pub(super) struct DocumentActivation {
+    scope: ActivationScopeSyntax,
+    trigger: ExpressionSyntax,
+    name: String,
+}
+
+impl DocumentActivation {
+    fn syntax(&self) -> &SyntaxNode {
+        self.scope.syntax()
+    }
+
+    fn activation_item_value(mut item: SyntaxNode) -> Result<SyntaxNode, SourceSemanticError> {
+        while item.kind() == SyntaxKind::Statement {
+            item = required_child(
+                item.children().next(),
+                &item,
+                "an activation statement body",
+            )?;
+        }
+        Ok(item)
+    }
+
+    fn collect(activation: ActivationScopeSyntax) -> Result<Self, SourceSemanticError> {
+        let trigger_syntax = required_child(
+            activation.trigger(),
+            activation.syntax(),
+            "a stable trigger",
+        )?;
+        let trigger_variable =
+            standalone_pattern_variable(&trigger_syntax).ok_or_else(|| SourceSemanticError {
+                code: "source-semantics/invalid-activation-trigger",
+                message: "an activation trigger must be a stable variable reference".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(trigger_syntax.syntax()),
+            })?;
+        let trigger_stem = required_child(
+            trigger_variable.stem(),
+            trigger_variable.syntax(),
+            "a stable trigger name",
+        )?;
+        let VariableStemSyntax::Identifier(trigger_identifier) = trigger_stem else {
+            return Err(SourceSemanticError {
+                code: "source-semantics/invalid-activation-trigger",
+                message: "an activation trigger must be a local variable reference".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(trigger_variable.syntax()),
+            });
+        };
+        let trigger_name = node_text(trigger_identifier.syntax())?;
+        for body in activation
+            .body()
+            .into_iter()
+            .chain(activation.arms().into_iter().filter_map(|arm| arm.body()))
+        {
+            for item in body.items().into_iter().filter_map(|item| item.value()) {
+                let item = Self::activation_item_value(item)?;
+                match item.kind() {
+                    SyntaxKind::ActivationScope
+                    | SyntaxKind::ContextDeclaration
+                    | SyntaxKind::FunctionDefine => {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/activation-definition-unsupported",
+                            message:
+                                "activation scopes cannot declare handlers, contexts or functions"
+                                    .to_owned(),
+                            anchor: SourceSemanticAnchor::for_node(&item),
+                        });
+                    }
+                    SyntaxKind::VariableDefine
+                        if VariableDefineSyntax::cast(item.clone())
+                            .is_some_and(|definition| definition.mutability_marker().is_some()) =>
+                    {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/activation-mutable-definition",
+                            message: "an activation body cannot declare mutable state".to_owned(),
+                            anchor: SourceSemanticAnchor::for_node(&item),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(Self {
+            scope: activation,
+            trigger: trigger_syntax,
+            name: trigger_name,
+        })
+    }
+}
+
 pub(super) enum DocumentUnit {
     // Source imports, context binding and authority belong to the canonical
     // resolver. Retain their participation without emitting engine operations.
@@ -37,7 +127,7 @@ pub(super) enum DocumentUnit {
     Enum(mech_syntax::document::EnumDefineSyntax),
     FsmSpecification(mech_syntax::document::FsmSpecificationSyntax),
     FsmImplementation(mech_syntax::document::FsmImplementationSyntax),
-    Activation(ActivationScopeSyntax),
+    Activation(DocumentActivation),
     Function(SyntaxNode),
     Statement(SyntaxNode),
     ResourceSend(mech_syntax::document::ContextSendSyntax),
@@ -1522,7 +1612,9 @@ fn collect_document_units(
         return Ok(());
     }
     if let Some(activation) = ActivationScopeSyntax::cast(node.clone()) {
-        output.push(DocumentUnit::Activation(activation));
+        output.push(DocumentUnit::Activation(DocumentActivation::collect(
+            activation,
+        )?));
         return Ok(());
     }
     // Resolver-owned declarations participate through the canonical source
@@ -2152,20 +2244,6 @@ fn local_references(
 }
 
 impl SemanticBuilder {
-    fn activation_item_value(
-        &self,
-        mut item: SyntaxNode,
-    ) -> Result<SyntaxNode, SourceSemanticError> {
-        while item.kind() == SyntaxKind::Statement {
-            item = self.required(
-                item.children().next(),
-                &item,
-                "an activation statement body",
-            )?;
-        }
-        Ok(item)
-    }
-
     pub(super) fn pack_activation_values(
         &mut self,
         values: Vec<PendingValue>,
@@ -2201,6 +2279,22 @@ impl SemanticBuilder {
         ))
     }
 
+    fn collect_activation_states(
+        &self,
+        states: &mut Vec<u32>,
+        items: &[SyntaxNode],
+        trigger: &str,
+    ) -> Result<(), SourceSemanticError> {
+        for item in items {
+            if let Some(state) = self.activation_assignment_state(item, trigger)?
+                && !states.contains(&state)
+            {
+                states.push(state);
+            }
+        }
+        Ok(())
+    }
+
     fn activation_assignment_state(
         &self,
         syntax: &SyntaxNode,
@@ -2212,7 +2306,16 @@ impl SemanticBuilder {
             SyntaxKind::OpAssign => {
                 OpAssignSyntax::cast(syntax.clone()).and_then(|assignment| assignment.target())
             }
-            _ => return Ok(None),
+            SyntaxKind::VariableDefine | SyntaxKind::Expression | SyntaxKind::TupleDestructure => {
+                return Ok(None);
+            }
+            _ => {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/activation-definition-unsupported",
+                    message: "activations admit local values and register assignments".to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
         }
         .ok_or_else(|| missing_kind_child(syntax, "an assignment target"))?;
         let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;
@@ -2293,7 +2396,7 @@ impl SemanticBuilder {
             let DocumentUnit::Activation(activation) = &units[position] else {
                 continue;
             };
-            if !self.activation_trigger(activation)?.1 {
+            if !self.implicit_tick(activation) {
                 continue;
             }
             let mut reads = local_references(activation.syntax(), local_bindings)?;
@@ -2343,52 +2446,22 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    fn activation_trigger(
-        &self,
-        activation: &ActivationScopeSyntax,
-    ) -> Result<(ExpressionSyntax, bool, String), SourceSemanticError> {
-        let trigger_syntax = self.required(
-            activation.trigger(),
-            activation.syntax(),
-            "a stable trigger",
-        )?;
-        let trigger_variable =
-            standalone_pattern_variable(&trigger_syntax).ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/invalid-activation-trigger",
-                message: "an activation trigger must be a stable variable reference".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(trigger_syntax.syntax()),
-            })?;
-        let trigger_stem = self.required(
-            trigger_variable.stem(),
-            trigger_variable.syntax(),
-            "a stable trigger name",
-        )?;
-        let VariableStemSyntax::Identifier(trigger_identifier) = trigger_stem else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/invalid-activation-trigger",
-                message: "an activation trigger must be a local variable reference".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(trigger_variable.syntax()),
-            });
-        };
-        let trigger_name = node_text(trigger_identifier.syntax())?;
-        // An unbound Draft 16 tick runs once on each explicit resident step.
-        // A declared trigger retains its own event identity. The ordinary
-        // activation block skips its state writers during publication zero.
-        let implicit_tick = trigger_name == "tick"
-            && !self.bindings.contains_key(&trigger_name)
-            && !self.input_schema_overrides.contains_key(&trigger_name);
-        Ok((trigger_syntax, implicit_tick, trigger_name))
+    fn implicit_tick(&self, activation: &DocumentActivation) -> bool {
+        activation.name == "tick"
+            && !self.bindings.contains_key("tick")
+            && !self.input_schema_overrides.contains_key("tick")
     }
 
     fn document_activation(
         &mut self,
-        activation: &ActivationScopeSyntax,
+        declaration: &DocumentActivation,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let (trigger_syntax, implicit_tick, trigger_name) = self.activation_trigger(activation)?;
-        let trigger = if implicit_tick {
+        let activation = &declaration.scope;
+        let trigger_name = &declaration.name;
+        let trigger = if self.implicit_tick(declaration) {
             self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
         } else {
-            self.expression(&trigger_syntax)?.0
+            self.expression(&declaration.trigger)?.0
         };
         trigger.resolved()?;
 
@@ -2401,7 +2474,7 @@ impl SemanticBuilder {
                     body.items()
                         .into_iter()
                         .filter_map(|item| item.value())
-                        .map(|item| self.activation_item_value(item))
+                        .map(DocumentActivation::activation_item_value)
                         .collect::<Result<Vec<_>, _>>()?
                 } else {
                     vec![
@@ -2410,39 +2483,7 @@ impl SemanticBuilder {
                             .clone(),
                     ]
                 };
-                for item in &items {
-                    match item.kind() {
-                        SyntaxKind::VariableAssign | SyntaxKind::OpAssign => {
-                            let state = self
-                                .activation_assignment_state(item, &trigger_name)?
-                                .expect("assignment has one state target");
-                            if !states.contains(&state) {
-                                states.push(state);
-                            }
-                        }
-                        SyntaxKind::VariableDefine => {
-                            let definition = VariableDefineSyntax::cast(item.clone()).unwrap();
-                            if definition.mutability_marker().is_some() {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/activation-mutable-definition",
-                                    message: "an activation arm cannot declare mutable state"
-                                        .to_owned(),
-                                    anchor: SourceSemanticAnchor::for_node(item),
-                                });
-                            }
-                        }
-                        SyntaxKind::Expression | SyntaxKind::TupleDestructure => {}
-                        _ => {
-                            return Err(SourceSemanticError {
-                                code: "source-semantics/activation-definition-unsupported",
-                                message:
-                                    "activation arms admit local values and register assignments"
-                                        .to_owned(),
-                                anchor: SourceSemanticAnchor::for_node(item),
-                            });
-                        }
-                    }
-                }
+                self.collect_activation_states(&mut states, &items, trigger_name)?;
                 source_arms.push((
                     self.required(arm.pattern(), arm.syntax(), "an activation pattern")?,
                     arm.guard(),
@@ -2484,44 +2525,13 @@ impl SemanticBuilder {
                 body.items()
                     .into_iter()
                     .filter_map(|item| item.value())
-                    .map(|item| self.activation_item_value(item))
+                    .map(DocumentActivation::activation_item_value)
                     .collect::<Result<Vec<_>, _>>()
             })
             .transpose()?
             .unwrap_or_default();
         let mut states = Vec::new();
-        for item in &items {
-            match item.kind() {
-                SyntaxKind::VariableAssign | SyntaxKind::OpAssign => {
-                    let state = self
-                        .activation_assignment_state(item, &trigger_name)?
-                        .expect("assignment has one state target");
-                    if !states.contains(&state) {
-                        states.push(state);
-                    }
-                }
-                SyntaxKind::VariableDefine => {
-                    let definition = VariableDefineSyntax::cast(item.clone()).unwrap();
-                    if definition.mutability_marker().is_some() {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/activation-mutable-definition",
-                            message: "an activation body cannot declare mutable state".to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(item),
-                        });
-                    }
-                }
-                SyntaxKind::Expression | SyntaxKind::TupleDestructure => {}
-                _ => {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/activation-definition-unsupported",
-                        message: "activation bodies admit local values and register assignments"
-                            .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(item),
-                    });
-                }
-            }
-        }
-
+        self.collect_activation_states(&mut states, &items, trigger_name)?;
         self.claim_activation_states(&states, activation.syntax())?;
 
         self.begin_control_tree();
@@ -2598,7 +2608,7 @@ impl SemanticBuilder {
             semantic: SourceSemanticNode {
                 operation: "activation".to_owned(),
                 role: "activation",
-                detail: Some(trigger_name),
+                detail: Some(trigger_name.clone()),
                 anchor: SourceSemanticAnchor::for_node(activation.syntax()),
             },
         });

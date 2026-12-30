@@ -261,6 +261,14 @@ fn explicit_measurements_all_executors() {
 }
 
 #[test]
+fn shared_trigger_all_executors() {
+    each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::checked_activations::same_event(executor, opt);
+        eprintln!("shared trigger {name} optimized={}", opt.lanes);
+    });
+}
+
+#[test]
 fn structural_match_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::namespace_parity::structural_match(executor, opt);
