@@ -4660,6 +4660,26 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_integer_formatting_preserves_the_representation_of_refined_values() {
+    for (source, expected) in [
+        ("n := 12u64\nanswer := n - 2u64\nanswer<string>\n", "10"),
+        ("n<u64:1..=10> := 7\nn<string>\n", "7"),
+        ("n<u64:1..=10> := 8\ns<string> := n\ns\n", "8"),
+        (
+            "n := 18446744073709551615u64\nanswer := n - 1u64\nanswer<string>\n",
+            "18446744073709551614",
+        ),
+    ] {
+        check_projected_result(source, ValueDataDraft::String(expected.into()));
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_set_rows_keep_canonical_order_and_actual_cardinality() {
     for (expr, expected) in [
         ("result<[u64]> := left\nresult", vec![1, 2, 3]),

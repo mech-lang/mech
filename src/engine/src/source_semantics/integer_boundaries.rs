@@ -178,15 +178,24 @@ impl SemanticBuilder {
         }
         let domains = self.integer_domains(name, &[*left, *right]);
         for value in [left, right] {
-            if let SchemaBody::IntegerInterval(interval) = self.schema_draft(*value)?.body {
-                let target = SchemaDraft {
-                    body: interval.base_body(),
-                    dimension_parameters: Box::new([]),
-                };
-                *value = self.integer_view(*value, &target, syntax)?;
-            }
+            *value = self.integer_storage(*value, syntax)?;
         }
         Ok(domains)
+    }
+
+    pub(in super::super) fn integer_storage(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let SchemaBody::IntegerInterval(interval) = self.schema_draft(value)?.body else {
+            return Ok(value);
+        };
+        let target = SchemaDraft {
+            body: interval.base_body(),
+            dimension_parameters: Box::new([]),
+        };
+        self.integer_view(value, &target, syntax)
     }
 
     pub(in super::super) fn integer_view(

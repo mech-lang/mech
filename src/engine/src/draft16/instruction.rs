@@ -1003,6 +1003,19 @@ impl CheckedCast {
         })
     }
 
+    // Formatting consumes the stored integer. Keep the interval on the
+    // checked source, including for a subsequent use of the same binding.
+    fn conversion_input(source: &Kind, target: &Kind) -> Result<mech_core::ResolvedType> {
+        if let (Kind::Numeric(n), Kind::String) = (source, target)
+            && n.unit.is_scalar()
+            && n.interval.is_some()
+            && n.repr.is_integer()
+        {
+            return declared_type(&Kind::Numeric(NumericKind::scalar(n.repr)));
+        }
+        declared_type(source)
+    }
+
     /// A declared receiver can require an aggregate store plan. Keep
     /// its input independent of the destination's key and value types.
     pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
@@ -1031,8 +1044,11 @@ impl CheckedCast {
             }
             _ => return Ok(None),
         };
-        let plan = mech_core::plan_checked_store(&declared_type(source)?, &declared_type(&result)?)
-            .map_err(|error| error.to_string())?;
+        let plan = mech_core::plan_checked_store(
+            &Self::conversion_input(source, &result)?,
+            &declared_type(&result)?,
+        )
+        .map_err(|error| error.to_string())?;
         Ok(Some(Self {
             source: source.clone(),
             result,
@@ -1062,11 +1078,17 @@ impl CheckedCast {
             {
                 Kind::Matrix(b.clone(), actual.clone())
             }
+            (Kind::Numeric(n), Kind::String) if n.unit.is_scalar() && n.repr.is_integer() => {
+                Kind::String
+            }
             (a, b) if scalar(a) && scalar(b) => b.clone(),
             _ => return Err("incompatible local occurrence annotation".into()),
         };
-        let plan = mech_core::plan_explicit_cast(&declared_type(source)?, &declared_type(&result)?)
-            .map_err(|error| error.to_string())?;
+        let plan = mech_core::plan_explicit_cast(
+            &Self::conversion_input(source, &result)?,
+            &declared_type(&result)?,
+        )
+        .map_err(|error| error.to_string())?;
         Ok(Self {
             source: source.clone(),
             result,

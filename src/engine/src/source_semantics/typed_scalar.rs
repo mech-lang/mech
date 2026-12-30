@@ -187,6 +187,13 @@ impl<'g> Scalars<'g> {
                 );
             }
         };
+        let raw = if matches!(cast.result, Kind::String)
+            && matches!(&cast.source, Kind::Numeric(n) if n.repr.is_integer())
+        {
+            self.builder.integer_storage(raw, syntax)?
+        } else {
+            raw
+        };
         let declared = if matches!(cast.result, Kind::Map(..)) {
             Some(materialize_source_output_draft::<SchemaDraft>(
                 &plan.target,
