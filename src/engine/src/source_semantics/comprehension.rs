@@ -128,7 +128,6 @@ impl PatternScope<'_> {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn generator_bindings(
     pattern: &PatternSyntax,
 ) -> Result<Vec<(String, Option<KindAnnotationSyntax>)>, SourceSemanticError> {
@@ -142,7 +141,6 @@ pub(crate) fn generator_bindings(
 
 /// Only an explicit annotation fixes the receiver's storage in advance.
 /// Inferred bindings keep the dimensions of the actual producer.
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GeneratorAnnotation {
     pub(crate) kind: crate::draft16::Kind,
@@ -151,7 +149,6 @@ pub(crate) struct GeneratorAnnotation {
 
 /// A generator freezes lexical slots before the yield is checked.
 /// Graph node indices only exist when the checked loop is emitted.
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GeneratorLayout {
     anchor: SourceSemanticAnchor,
@@ -160,7 +157,6 @@ pub(crate) struct GeneratorLayout {
     names: Vec<String>,
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl GeneratorLayout {
     pub(crate) fn len(&self) -> usize {
         self.names.len()
@@ -1485,7 +1481,6 @@ impl SemanticBuilder {
         Ok(node)
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn sequence_length(
         &mut self,
         source: PendingValue,
@@ -1508,7 +1503,6 @@ impl SemanticBuilder {
 
     /// Drop only a final pure integer multiply with a proven identity,
     /// identical input/output layout and no intervening consumers.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn elide_integer_identity(&mut self, result: PendingValue) -> PendingValue {
         if let PendingValue::Node(id) = result
             && id as usize + 1 == self.nodes.len()
@@ -1557,7 +1551,6 @@ impl SemanticBuilder {
     }
 
     // Emit each source in the lexical region of the preceding qualifiers.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn resolved_generator(
         &mut self,
         source: PendingValue,
@@ -1610,7 +1603,6 @@ impl SemanticBuilder {
         ))
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(super) fn resolved_collection(
         &mut self,
         syntax: &SyntaxNode,

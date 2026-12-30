@@ -311,13 +311,11 @@ impl DocumentTypes {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) struct PendingEnums<'a> {
     raw: BTreeMap<String, RawTypeDeclaration>,
     origin: Option<&'a CanonicalNominalPath>,
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl<'a> PendingEnums<'a> {
     pub(super) fn collect(
         units: &[DocumentUnit],

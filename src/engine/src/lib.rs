@@ -21,7 +21,7 @@ pub use mech_core::{
 #[cfg(any(
     feature = "resident-artifact",
     feature = "resident-ekf",
-    all(feature = "semantic-compiler", not(feature = "no_std"))
+    feature = "semantic-compiler"
 ))]
 mod combinations;
 #[cfg(feature = "resident-ekf")]
@@ -112,9 +112,9 @@ pub mod __resident {
     all(feature = "resident-artifact", feature = "quantity-arithmetic")
 ))]
 mod numeric_storage;
-#[cfg(any(feature = "source", feature = "resident-artifact"))]
+#[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
 mod numeric_store;
-#[cfg(feature = "source")]
+#[cfg(feature = "semantic-compiler")]
 pub mod source_semantics;
 #[cfg(all(test, feature = "semantic-compiler", feature = "functions"))]
 #[path = "../tests/support/mod.rs"]
@@ -210,7 +210,7 @@ pub use crate::intrinsics::aggregate::*;
 pub use crate::intrinsics::kind_conversion::*;
 #[cfg(feature = "semantic-compiler")]
 pub use crate::program::*;
-#[cfg(feature = "source")]
+#[cfg(feature = "semantic-compiler")]
 pub use crate::source_semantics::*;
 #[cfg(feature = "trace")]
 pub use crate::tracing::*;
@@ -386,7 +386,7 @@ pub use crate::artifact::*;
 mod native_scalar;
 
 /// Typed module interfaces, checked specialization and numeric policy.
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[cfg(feature = "semantic-compiler")]
 pub mod draft16;
 
 #[cfg(all(test, feature = "compiler", feature = "serde", not(feature = "no_std")))]

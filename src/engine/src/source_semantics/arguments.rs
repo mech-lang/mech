@@ -126,7 +126,6 @@ impl ArgumentOrder {
         })
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn evaluate_first(&mut self, arity: usize, first: usize) {
         if first != 0 {
             if self.0.is_empty() {
@@ -140,7 +139,6 @@ impl ArgumentOrder {
         self.0.get(source).copied().unwrap_or(source)
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn valid_for(&self, arity: usize) -> bool {
         self.0.is_empty()
             || self.0.len() == arity

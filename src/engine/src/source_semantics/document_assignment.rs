@@ -13,7 +13,6 @@ impl AssignmentPlace {
 
     /// The resident owner widens each visited lane to the incoming
     /// representation, then checks the stored value before another visit.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in super::super) fn accepts_arithmetic(
         &self,
         k: &crate::draft16::NumericKind,

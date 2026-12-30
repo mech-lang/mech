@@ -21,7 +21,7 @@ pub use self::resolved_value::*;
 pub use self::scheme::*;
 pub use self::solver::*;
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", any(feature = "std", not(feature = "no_std"))))]
 pub mod kind;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[cfg(all(feature = "semantic-compiler", any(feature = "std", not(feature = "no_std"))))]
 pub mod turn;

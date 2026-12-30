@@ -1,13 +1,10 @@
 //! A checked operation keeps its finite-domain obligation even when a call,
 //! a compound store or a selected read-modify-write bypasses operator syntax.
 use super::*;
-#[cfg(feature = "semantic-compiler")]
 use mech_core::type_system::quantity::{Number, NumericKind, Repr};
-#[cfg(feature = "semantic-compiler")]
 #[path = "integer_boundaries.rs"]
 mod integer;
 
-#[cfg(feature = "semantic-compiler")]
 impl crate::source_semantics::CheckedOperation {
     /// Report a failed numeric operation at the point where its two
     /// operands are still available, including a failed matrix lane.
@@ -57,7 +54,6 @@ impl crate::source_semantics::CheckedOperation {
     }
 }
 
-#[cfg(feature = "semantic-compiler")]
 // Hash declaration identities in canonical order with length-delimited names
 // and the reduced exact scale. Equivalent aliases have identical keys.
 pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> [u8; 32] {
@@ -89,7 +85,6 @@ pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> 
 
 // A rational pair and a complex rational have the same physical schema.
 // Bind the public identity to the checked representation before erasure.
-#[cfg(feature = "semantic-compiler")]
 pub(super) fn complex_key(kind: &NumericKind) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -113,11 +108,8 @@ pub(super) struct ScalarFacts {
     // A known initial value can diagnose a bad activation. It must never
     // contribute to a range, remove a live check or fold a future value.
     initial: Option<Box<ValueDataDraft>>,
-    #[cfg(feature = "semantic-compiler")]
     pub(super) range: Option<Box<mech_core::type_system::quantity::Bounds>>,
-    #[cfg(feature = "semantic-compiler")]
     pub(super) proven_view: bool,
-    #[cfg(feature = "semantic-compiler")]
     complex_rational: bool,
 }
 
@@ -152,7 +144,6 @@ pub(super) fn open_number(node: &SyntaxNode) -> bool {
     open_literal(node).is_some()
 }
 
-#[cfg(feature = "semantic-compiler")]
 fn literal_source(node: &SyntaxNode) -> Option<String> {
     let (number, negative) = open_literal(node)?;
     let source = canonical_number_source(&number).ok()?;
@@ -163,7 +154,6 @@ fn literal_source(node: &SyntaxNode) -> Option<String> {
     })
 }
 
-#[cfg(feature = "semantic-compiler")]
 pub(super) fn is_ordering(op: CanonicalOperator) -> bool {
     use CanonicalOperator::*;
     matches!(
@@ -187,7 +177,6 @@ pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
 pub(super) enum Operand<'a> {
     Edge {
         value: PendingValue,
-        #[cfg(feature = "semantic-compiler")]
         source: Option<&'a FormulaSyntax>,
     },
     Literal(&'a FormulaSyntax),
@@ -198,7 +187,6 @@ impl Operand<'_> {
     pub(super) fn derived(value: PendingValue) -> Self {
         Self::Edge {
             value,
-            #[cfg(feature = "semantic-compiler")]
             source: None,
         }
     }
@@ -212,7 +200,6 @@ impl Operand<'_> {
 }
 
 impl SemanticBuilder {
-    #[cfg(feature = "semantic-compiler")]
     fn numeric_facts(&self, edge: PendingValue) -> Option<&ScalarFacts> {
         if let PendingValue::Node(index) = edge
             && let PendingNodeBody::Operation { facts, .. } = &self.nodes[index as usize].body
@@ -224,7 +211,6 @@ impl SemanticBuilder {
 
     /// Preserve representation and refinements before fusing graph views.
     /// Do not expose a constant's current magnitude as a permanent range.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn numeric_output_keys(
         &self,
     ) -> Result<BTreeMap<u32, SemanticIdentity>, SourceSemanticError> {
@@ -261,7 +247,6 @@ impl SemanticBuilder {
 
     /// A represented edge carries the current version's evidence. Its
     /// initializer is never a substitute for the magnitude of a live input.
-    #[cfg(feature = "semantic-compiler")]
     fn numeric_input(
         &self,
         edge: PendingValue,
@@ -323,7 +308,6 @@ impl SemanticBuilder {
         operand: PendingValue,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        #[cfg(feature = "semantic-compiler")]
         if let Some(base) = integer::base(&self.schema_draft(operand)?.body)
             && let Some(input) = self.numeric_input(operand, None)?
         {
@@ -350,7 +334,6 @@ impl SemanticBuilder {
 
     /// Checked integer arguments retain their refinements up to the physical
     /// kernel. The negated domain describes only successful executions.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_resolved_negation(
         &mut self,
         operand: PendingValue,
@@ -363,7 +346,6 @@ impl SemanticBuilder {
         Ok(edge)
     }
 
-    #[cfg(feature = "semantic-compiler")]
     fn record_result_domain(&mut self, edge: PendingValue, result: &NumericKind) {
         if let Some(bounds) = &result.interval
             && let PendingValue::Node(index) = edge
@@ -373,7 +355,6 @@ impl SemanticBuilder {
         }
     }
 
-    #[cfg(feature = "semantic-compiler")]
     fn refine_numeric_result<const N: usize>(
         &mut self,
         edge: PendingValue,
@@ -415,7 +396,6 @@ impl SemanticBuilder {
         }
     }
 
-    #[cfg(feature = "semantic-compiler")]
     fn numeric_pair(
         &mut self,
         operator: CanonicalOperator,
@@ -462,7 +442,6 @@ impl SemanticBuilder {
     /// Both source formulas and linked specializations carry the core plan.
     /// An absent edge is an immediate. Preserve the position of every live
     /// operand, including an edge with known compile-time evidence.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_numeric_pair(
         &mut self,
         checked: &crate::source_semantics::CheckedOperation,
@@ -478,7 +457,6 @@ impl SemanticBuilder {
                 let edge = self.numeric_arithmetic(*op, edges, plan, syntax)?;
                 self.refine_numeric_result(edge, &plan.result, edges, syntax)
             }
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             CheckedOperation::DirectComparison(_)
             | CheckedOperation::WholeEquality(..)
             | CheckedOperation::Concatenate => Err(internal(
@@ -497,7 +475,6 @@ impl SemanticBuilder {
         } else {
             self.formula(expression).map(|value| Operand::Edge {
                 value,
-                #[cfg(feature = "semantic-compiler")]
                 source: Some(expression),
             })
         }
@@ -513,7 +490,6 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let [a, b] = inputs;
-        #[cfg(feature = "semantic-compiler")]
         {
             let input = |operand| match operand {
                 Operand::Edge { value, .. } => self.numeric_input(value, Some(operator)),
@@ -780,7 +756,6 @@ impl SemanticBuilder {
 
     /// A checked comparison of equal physical scalar representations needs
     /// no additional promotion. Intervals retain their source evidence.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_resolved_comparison(
         &mut self,
         operator: CanonicalOperator,
@@ -830,7 +805,6 @@ impl SemanticBuilder {
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_resolved_arithmetic(
         &mut self,
         operator: CanonicalOperator,
@@ -889,7 +863,6 @@ impl SemanticBuilder {
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let output = output.into();
-        #[cfg(feature = "semantic-compiler")]
         if let Some(repr) = integer::repr(&output.body)
             && integer::symbol(name).is_some()
         {
@@ -932,7 +905,6 @@ impl SemanticBuilder {
         self.emit_numeric_operation(name, inputs, output, syntax, role, detail)
     }
 
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_component(
         &mut self,
         op: crate::numeric_storage::Component,
@@ -981,7 +953,6 @@ impl SemanticBuilder {
 
     // Both catalog expressions and unit-aware calls arrive here after
     // promotion. Only the latter can leave a non-identity scale to apply.
-    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_complex_operation(
         &mut self,
         name: &str,
@@ -1071,7 +1042,6 @@ impl SemanticBuilder {
     /// The operation has already selected its domain. A complete immutable
     /// result can prove a later conversion (or reject it) but must not remove
     /// the graph edge or turn a mutable initializer into a permanent fact.
-    #[cfg(feature = "semantic-compiler")]
     fn matrix_evidence(
         &self,
         name: &str,
@@ -1327,7 +1297,6 @@ impl SemanticBuilder {
             name,
             "math/add" | "math/sub" | "math/mul" | "math/div" | "math/mod" | "math/pow"
         );
-        #[cfg(feature = "semantic-compiler")]
         if matches!(output.body, SchemaBody::Complex(_))
             && matches!(name, "math/add" | "math/sub" | "math/mul" | "math/div")
             && let [left, right] = inputs.as_slice()
@@ -1427,7 +1396,6 @@ impl SemanticBuilder {
             let constant =
                 self.numeric_evidence(*left).is_some() && self.numeric_evidence(*right).is_some();
             let number = scalar(name, x, y).map_err(|_| error())?;
-            #[cfg(feature = "semantic-compiler")]
             let number = match number {
                 Some(number) => Some(number),
                 None => integer::known_result(name, &output.body, x, y, syntax)?,
@@ -1445,7 +1413,6 @@ impl SemanticBuilder {
                 return Ok(checked);
             }
         }
-        #[cfg(feature = "semantic-compiler")]
         if arithmetic
             && let [left, right] = inputs.as_slice()
             && let Some(data) = self.matrix_evidence(name, &output.body, [*left, *right], syntax)?
@@ -1521,7 +1488,6 @@ fn scalar(
                 "math/mul" => a * b,
                 "math/div" => a / b,
                 "math/mod" => a % b,
-                #[cfg(not(feature = "no_std"))]
                 "math/pow" => a.powf(b),
                 _ => return Ok(None),
             };

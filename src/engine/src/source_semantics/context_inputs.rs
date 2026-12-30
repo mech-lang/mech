@@ -53,19 +53,14 @@ fn context_view(annotation: &KindAnnotationSyntax) -> Result<Vec<Access>, Source
             message,
         )
     };
-    #[cfg(feature = "semantic-compiler")]
-    {
-        use mech_core::type_system::kind::{Kind, Kinds};
-        let kind = Kinds::new("")
-            .resolve(&node_text(annotation.syntax())?)
-            .map_err(error)?;
-        match kind {
-            Kind::Context(view) => Ok(view),
-            _ => Err(error("a context parameter requires a context kind".into())),
-        }
+    use mech_core::type_system::kind::{Kind, Kinds};
+    let kind = Kinds::new("")
+        .resolve(&node_text(annotation.syntax())?)
+        .map_err(error)?;
+    match kind {
+        Kind::Context(view) => Ok(view),
+        _ => Err(error("a context parameter requires a context kind".into())),
     }
-    #[cfg(not(feature = "semantic-compiler"))]
-    Err(error("context parameters require the kind compiler".into()))
 }
 
 enum Use {
@@ -121,7 +116,6 @@ fn operation(
                 format!("parameter @{name} does not permit {op}({address})"),
             )
         })?;
-        #[cfg(feature = "semantic-compiler")]
         if let Some(payload) = &access.payload {
             // A physical schema alone cannot witness a unit or interval.
             if typed_calls::aggregates::storage_key(payload).is_some() {
@@ -136,8 +130,6 @@ fn operation(
                 SemanticBuilder::checked_payload_schema(payload, path.syntax())?,
             );
         }
-        #[cfg(not(feature = "semantic-compiler"))]
-        let _ = (records, access);
         Some(op[1..].to_owned())
     } else {
         None

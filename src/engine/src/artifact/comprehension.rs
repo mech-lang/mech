@@ -7,7 +7,7 @@ use mech_core::{ConstantId, OperationContractId, SchemaId};
 /// and scalar indexing use the column-major offset of each cell.
 #[cfg(any(
     feature = "resident-artifact",
-    all(feature = "semantic-compiler", not(feature = "no_std"))
+    feature = "semantic-compiler"
 ))]
 pub(crate) fn collection_offset(rows: usize, columns: usize, ordinal: usize) -> Option<usize> {
     ordinal
@@ -1027,7 +1027,7 @@ fn validate_pattern(
 }
 
 /// A structural step from a pattern subject to a child binding.
-#[cfg(any(feature = "source", feature = "resident-artifact"))]
+#[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
 #[derive(Clone, Copy)]
 pub(crate) enum PatternComponent {
     Field(usize),
@@ -1036,7 +1036,7 @@ pub(crate) enum PatternComponent {
     Rest,
 }
 
-#[cfg(any(feature = "source", feature = "resident-artifact"))]
+#[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
 impl PatternComponent {
     /// Resolve the selected child before rebasing its dimension parameters.
     /// A rest binding wraps that element in a new row.
@@ -1058,7 +1058,7 @@ impl PatternComponent {
 }
 
 impl<S, V> CollectionPattern<S, V> {
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn map<T, W>(
         &self,
         schema: &impl Fn(&S) -> T,
@@ -1071,7 +1071,7 @@ impl<S, V> CollectionPattern<S, V> {
         .unwrap_or_else(|never| match never {})
     }
 
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn try_map<T, W, E>(
         &self,
         binding: &mut impl FnMut(u32, &S) -> Result<(u32, T), E>,
@@ -1087,7 +1087,7 @@ impl<S, V> CollectionPattern<S, V> {
 
     /// Project storage along the checked layout without parsing the pattern
     /// again. A child can carry dimensions unavailable on the lexical kind.
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn try_map_with<C, T, W, E>(
         &self,
         parent: &C,
@@ -1142,7 +1142,7 @@ impl<S, V> CollectionPattern<S, V> {
         })
     }
 
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn bindings(&self, visit: &mut impl FnMut(u32, &S)) {
         match self {
             Self::Bind { local, schema } => visit(*local, schema),

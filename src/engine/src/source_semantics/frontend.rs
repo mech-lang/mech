@@ -1,19 +1,15 @@
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{
     document_functions::{function_call_sites, recursive, recursive_arm_capture},
     document_imports::{CatalogScope, admit_catalog_call},
 };
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 use ordered_effects::Region;
 
 #[path = "numeric_boundaries.rs"]
 mod numeric_boundaries;
-#[cfg(feature = "semantic-compiler")]
 #[path = "numeric_emission.rs"]
 mod numeric_emission;
 
@@ -22,7 +18,6 @@ mod dimension_remap;
 use dimension_remap::Remapping as DimensionRemapping;
 #[path = "selector_ranges.rs"]
 mod selector_ranges;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use selector_ranges::selector_width;
 #[path = "selected_matrix_result.rs"]
 mod selected_matrix_result;
@@ -49,7 +44,6 @@ mod annotation_conversion_shape_tests;
 #[path = "application.rs"]
 mod application;
 use application::{PendingIteration, resolve_iteration};
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use application::{ApplicationCount, application_arguments, application_count};
 
 #[path = "constant_binding.rs"]
@@ -62,19 +56,15 @@ mod lexical_invariants;
 mod comprehension;
 use comprehension::{PendingComprehension, resolve_comprehension};
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[path = "match_pattern.rs"]
 mod match_pattern;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use match_pattern::CheckedPattern;
 
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension::{
     GeneratorAnnotation, GeneratorLayout, generator_bindings, unsigned_range_filter,
 };
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -90,10 +80,8 @@ pub(crate) use declarations::{Declarations, Role};
 
 #[path = "document_lowering.rs"]
 mod document_lowering;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub use document_lowering::ProjectionResources;
 use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
@@ -369,7 +357,6 @@ pub struct CanonicalMixedSourcePrograms {
 }
 
 pub use document_lowering::CanonicalCoordinatorPlan;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub use document_lowering::document_functions::context_inputs::CanonicalContextRequirement;
 
 /// Compute programs plus retained coordinator lowering, ready for interface planning.
@@ -465,7 +452,7 @@ impl CanonicalSourceProgram {
     }
 
     /// Choose the public identity of the implicit result when adapting a frozen program contract.
-    #[cfg(all(feature = "resident-artifact", feature = "semantic-compiler"))]
+    #[cfg(feature = "resident-artifact")]
     pub(crate) fn with_primary_output_name(mut self, name: &str) -> Self {
         self.program.outputs[0].name = name.to_owned();
         self
@@ -573,7 +560,6 @@ impl CanonicalSourceProgram {
 
     /// Compile an artifact after resolving every external node against the
     /// exact provider contract selected by the product boundary.
-    #[cfg(feature = "semantic-compiler")]
     pub fn compile_artifact_with_external_contracts(
         &self,
         resolver: &dyn crate::ExternalRequirementContractResolver,
@@ -1058,17 +1044,9 @@ impl ContextRecords {
         if !document_lowering::has_context_inputs(units) {
             return Ok(None);
         }
-        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-        {
-            let mut frontend = CanonicalSourceFrontend;
-            frontend.context_requirements(document)?;
-            Ok(frontend.checked_contexts)
-        }
-        #[cfg(not(all(feature = "semantic-compiler", not(feature = "no_std"))))]
-        Err(internal(
-            SourceSemanticAnchor::for_node(document.syntax()),
-            "context parameters require semantic compilation".into(),
-        ))
+        let mut frontend = CanonicalSourceFrontend;
+        frontend.context_requirements(document)?;
+        Ok(frontend.checked_contexts)
     }
 }
 
@@ -1084,10 +1062,8 @@ pub(crate) struct ImportedContext {
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     provider_bases: BTreeSet<String>,
     ieee_intermediates: bool,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     checked_contexts: Option<Arc<ContextRecords>>,
@@ -1101,10 +1077,8 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     provider_bases: BTreeSet::new(),
     ieee_intermediates: false,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: false,
     retained_result_boundary: None,
     checked_contexts: None,
@@ -1134,7 +1108,6 @@ impl CanonicalSourceFrontend {
         {
             self.checked_contexts = None;
         }
-        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
         if self.checked_contexts.is_none() {
             self.context_requirements(document)?;
         }
@@ -1179,7 +1152,6 @@ impl CanonicalSourceFrontend {
 
     /// Preserve the spelling of an explicitly registered resource URI.
     /// This only identifies a host. It confers no operation or path grants.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub fn with_provider_bases<'a>(mut self, bases: impl IntoIterator<Item = &'a str>) -> Self {
         self.provider_bases = bases.into_iter().map(str::to_owned).collect();
         self
@@ -1301,7 +1273,6 @@ impl CanonicalSourceFrontend {
 
     /// Local value declarations before interface checking can ask the host
     /// for an observation schema. This does not confer export visibility.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub fn declared_root_values(
         &self,
         document: &DocumentSyntax,
@@ -1948,7 +1919,6 @@ fn collect_pattern_bindings(
             {
                 output.push(PatternBinding {
                     name: node_text(identifier.syntax())?,
-                    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                     annotation: variable.annotation(),
                 });
             }
@@ -2750,7 +2720,6 @@ fn empty_set_schema(
     })
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn checked_empty_set_schema(
     element: &crate::draft16::Kind,
     syntax: &SyntaxNode,
@@ -2836,7 +2805,6 @@ fn table_column_extent(
     Ok(None)
 }
 
-#[cfg(feature = "semantic-compiler")]
 pub(crate) fn checked_table_extent(
     columns: &[(String, crate::draft16::Kind)],
     inputs: &[crate::draft16::Kind],
@@ -3415,7 +3383,6 @@ fn materialize_source_output_draft<K: std::borrow::Borrow<SchemaDraft>>(
                 .map_err(|_| internal(anchor, "set output element is not closed".to_owned()))?;
             // The solver uses normalized integer bounds. FromInput preserves
             // the exact key schema when its domain and representation agree.
-            #[cfg(feature = "semantic-compiler")]
             let element = if let SchemaBody::Set { element: key, .. } = &input.body
                 && let SchemaBody::IntegerInterval(source) = key.as_ref()
                 && let SchemaBody::IntegerInterval(result) = &element
@@ -4248,7 +4215,6 @@ struct PendingConstraint {
 #[derive(Clone, Debug)]
 struct PatternBinding {
     name: String,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     annotation: Option<KindAnnotationSyntax>,
 }
 
@@ -4274,7 +4240,6 @@ impl IntervalMembership {
         }
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn literal_context(
         &self,
         number: &crate::draft16::Number,
@@ -4328,7 +4293,6 @@ impl NamedKindPathResolver for KindPaths {
 /// Project a closed, already substituted type into the same semantic
 /// representation as a kind literal in an ordinary document. Local KindIds
 /// are only indices. The canonical encoder writes their resolved paths.
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl KindPaths {
     fn named(
         &mut self,
@@ -4505,7 +4469,6 @@ pub(crate) enum ResolvedTag {
 }
 
 impl ResolvedTag {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn kind(&self) -> mech_core::type_system::kind::Kind {
         use mech_core::type_system::kind::Kind;
         match self {
@@ -4541,7 +4504,6 @@ pub(crate) struct ScalarLiteral {
 }
 
 impl ScalarLiteral {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn schema(&self) -> SchemaBody {
         builtin_schema_draft(self.storage).body
     }
@@ -4629,7 +4591,6 @@ impl DocumentTypes {
         }))
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn suffixed_interval(
         &self,
         literal: &LiteralSyntax,
@@ -4653,7 +4614,6 @@ impl DocumentTypes {
         Ok(Some(source))
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn literal_interval(
         &self,
         annotation: &KindAnnotationSyntax,
@@ -4670,7 +4630,6 @@ impl DocumentTypes {
         }
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn bind_checked_kind(
         &mut self,
         name: &str,
@@ -4865,10 +4824,8 @@ impl DocumentTypes {
 }
 
 struct SemanticBuilder {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     provider_bases: BTreeSet<String>,
     ieee_intermediates: bool,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     collection_identities: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
@@ -4886,7 +4843,6 @@ struct SemanticBuilder {
     inputs: Vec<PendingInput>,
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     input_annotation_sites: Option<BTreeSet<mech_syntax::document::NodeId>>,
     types: DocumentTypes,
     declaration_schemas: Vec<PendingNominalDeclaration>,
@@ -4940,7 +4896,6 @@ enum ConversionSite {
 /// nor a later import can reinterpret a resolved name.
 enum DeclaredSourceCall {
     Export(String, mech_core::FunctionTypeDeclaration),
-    #[cfg(feature = "semantic-compiler")]
     Component(crate::numeric_storage::Component),
 }
 
@@ -4968,18 +4923,15 @@ impl SemanticBuilder {
             inputs: Vec::new(),
             input_by_name: BTreeMap::new(),
             input_declarations: BTreeMap::new(),
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             input_annotation_sites: None,
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
             imported_enum_qualifiers: BTreeMap::new(),
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             provider_bases: BTreeSet::new(),
             ieee_intermediates: false,
             nodes: Vec::new(),
             states: Vec::new(),
             outputs: Vec::new(),
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             collection_identities: false,
             constraints: Vec::new(),
             bindings: BTreeMap::new(),
@@ -5163,7 +5115,6 @@ impl SemanticBuilder {
                         }
                     }
                 }
-                #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                 if let Some(sites) = &mut self.input_annotation_sites {
                     sites.insert(node.id());
                 }
@@ -5800,7 +5751,6 @@ impl SemanticBuilder {
         }
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn checked_interval_membership(
         &mut self,
         inputs: &[PendingValue],
@@ -6214,7 +6164,6 @@ impl SemanticBuilder {
                 } else {
                     match self.named_call_declaration(&function_name, function.syntax()) {
                         Ok((name, decl)) => Some(DeclaredSourceCall::Export(name, decl)),
-                        #[cfg(feature = "semantic-compiler")]
                         Err(error)
                             if self
                                 .function_environment
@@ -6277,7 +6226,6 @@ impl SemanticBuilder {
                 let call = CatalogCall::resolve(name, declaration, &names, syntax)?;
                 self.emit_catalog_call(&call, actuals, syntax, expected, Some(&names))
             }
-            #[cfg(feature = "semantic-compiler")]
             DeclaredSourceCall::Component(op) => {
                 if names.iter().any(|name| !name.is_empty()) {
                     return Err(SourceSemanticError {
@@ -6505,7 +6453,6 @@ impl SemanticBuilder {
                 _ => {}
             }
         }
-        #[cfg(feature = "semantic-compiler")]
         let refinements = if destination.is_none() {
             self.arithmetic_inputs(name, &mut inputs, syntax)?
         } else {
@@ -6576,7 +6523,6 @@ impl SemanticBuilder {
         }
         let output =
             self.checked_call_schema(name, &inputs, &resolved, &rule, destination, syntax)?;
-        #[cfg(feature = "semantic-compiler")]
         let output = if let Some(bounds) = refinements {
             bounds.result(output, syntax)?
         } else {
@@ -6606,11 +6552,9 @@ impl SemanticBuilder {
         for input in &mut inputs {
             *input = self.read_document_binding(PendingBinding::Value(*input), syntax)?;
         }
-        #[cfg(feature = "semantic-compiler")]
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let catalog = operator_catalog(self.function_catalog.as_deref(), name);
         let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
-        #[cfg(feature = "semantic-compiler")]
         let output = if let Some(bounds) = refinements {
             bounds.result(output, syntax)?
         } else {
@@ -7671,7 +7615,6 @@ impl SemanticBuilder {
         self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn checked_kind_value(
         &mut self,
         kind: &crate::draft16::Kind,
@@ -9143,7 +9086,6 @@ impl SemanticBuilder {
 
     /// Use the columns of this exact table version. Every projected cell in
     /// a row shares the same one-based selector, including a live ordinal.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn table_columns<'a>(
         &mut self,
         table: PendingValue,
@@ -9155,7 +9097,6 @@ impl SemanticBuilder {
             .collect()
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     fn select_table_cells(
         &mut self,
         columns: &[PendingValue],
@@ -10122,7 +10063,6 @@ impl SemanticBuilder {
         // value. Re-solving it would import the same computed axis twice as
         // independent rigid expressions (for example, a concatenation's sum).
         if actual == expected {
-            #[cfg(feature = "semantic-compiler")]
             if matches!(
                 expected.body,
                 SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
@@ -10149,7 +10089,6 @@ impl SemanticBuilder {
         {
             return Ok(value);
         }
-        #[cfg(feature = "semantic-compiler")]
         if matches!(site, ConversionSite::Destination { .. })
             && matches!(actual.body, SchemaBody::Complex(_))
             && !matches!(expected.body, SchemaBody::Complex(_))
@@ -10175,31 +10114,8 @@ impl SemanticBuilder {
             })?;
             return Ok(self.constant_draft(expected.clone(), data));
         }
-        #[cfg(feature = "semantic-compiler")]
         if Self::same_integer_storage(&actual.body, &expected.body) {
             return self.integer_view(value, expected, syntax);
-        }
-        #[cfg(not(feature = "semantic-compiler"))]
-        if let SchemaBody::IntegerInterval(interval) = &expected.body {
-            if actual.body == interval.base_body() {
-                if let PendingValue::Constant(index) = value {
-                    let data = self.constants[index].data.clone();
-                    if integer_interval_contains_draft(*interval, &data) {
-                        return Ok(self.constant_draft(expected.clone(), data));
-                    }
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/integer-interval-violation",
-                        message: "integer constant is outside its annotated interval".to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unsupported-live-interval-conversion",
-                    message: "a live integer value cannot be implicitly narrowed into an interval"
-                        .to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
         }
         if let SchemaBody::Option(payload) = &expected.body {
             let parses_text = actual.body == SchemaBody::String
@@ -10804,14 +10720,11 @@ impl SemanticBuilder {
         if self.ieee_intermediates {
             self.lower_ieee_intermediates();
         }
-        #[cfg(feature = "semantic-compiler")]
         let output_keys = {
             let keys = self.numeric_output_keys()?;
             self.lower_integer_views();
             keys
         };
-        #[cfg(not(feature = "semantic-compiler"))]
-        let output_keys = BTreeMap::new();
         if let Some(projection) = projection {
             *projection = self
                 .input_defaults
@@ -11219,12 +11132,10 @@ pub(crate) fn logic_operator(operator: CanonicalOperator, words: bool) -> Option
     })
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn checked_operator_name(operator: CanonicalOperator) -> &'static str {
     operator_name(operator).0
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static str> {
     let name = checked_operator_name(operator);
     (name.starts_with("set/")
@@ -11250,7 +11161,6 @@ fn row_set_peer(schemas: [&SchemaDraft; 2]) -> Option<(usize, usize)> {
     crate::artifact::widens_row_set(&source, &target).then_some((fixed, open))
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn checked_row_set_peer(
     name: &str,
     left: &crate::draft16::Kind,
@@ -11303,7 +11213,6 @@ fn infers_peer_input(name: &str) -> bool {
         )
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn infers_peer_operand(op: &str) -> bool {
     use super::CheckedOperation;
     CheckedOperation::arithmetic(op)
@@ -12626,7 +12535,6 @@ fn scalar_data(schema: BuiltinSchema, source: &str) -> Option<ValueDataDraft> {
     })
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) fn index_literal(source: &str) -> Option<std::num::NonZeroU64> {
     let (_, ValueDataDraft::Index(value)) =
         decode_number(source, Some(BuiltinSchema::Index), None)?
@@ -12664,7 +12572,6 @@ fn decode_number(
     }
     // Fix the representation before rounding. In particular no integer,
     // rational or binary32 store passes through a default binary64 value.
-    #[cfg(feature = "semantic-compiler")]
     if let Some(schema) = annotation.or(suffix)
         && let Some(repr) =
             builtin_kind(schema).and_then(mech_core::type_system::quantity::Repr::from_builtin)

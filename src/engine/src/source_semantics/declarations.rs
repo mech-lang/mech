@@ -10,7 +10,6 @@ pub(crate) enum Role {
     Value,
     Function,
     Catalog,
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Constructor,
 }
 
@@ -28,7 +27,6 @@ impl Declaration {
             Role::Kind => "kind",
             Role::Value => "value",
             Role::Function | Role::Catalog => "function",
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             Role::Constructor => "constructor",
         };
         let origin = self.origin.as_deref().unwrap_or(name);
@@ -46,14 +44,12 @@ pub(crate) struct Declarations {
 }
 
 impl Declarations {
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn declares_value(&self, name: &str) -> bool {
         self.values.contains_key(name)
     }
 
     /// Only lexical values carry to the next requested root. Callables,
     /// constructor visibility and kind names belong to their own document.
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn into_ordered_values(mut self) -> Self {
         self.kinds.clear();
         self.values
@@ -163,7 +159,6 @@ impl Declarations {
                 first.describe(name)
             )
         };
-        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
         let message = if let Some(ctor) = [first, second]
             .into_iter()
             .find(|item| item.role == Role::Constructor)

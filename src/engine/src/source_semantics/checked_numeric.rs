@@ -1,7 +1,5 @@
 //! Checked numeric occurrences belong to the semantic compiler. Syntax
 //! chooses an operator. Only the core planner resolves its two operands.
-#[cfg(feature = "no_std")]
-use alloc::string::String;
 use mech_core::type_system::quantity::{BinaryError, Number, NumericKind, ResolvedBinary};
 use mech_syntax::document::CanonicalOperator as Op;
 
@@ -9,11 +7,8 @@ use mech_syntax::document::CanonicalOperator as Op;
 pub(crate) enum CheckedOperation {
     Arithmetic(Op, ResolvedBinary<Number>),
     Comparison(Op, ResolvedBinary<Option<bool>>),
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     DirectComparison(Op),
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     WholeEquality(Op, Box<crate::draft16::CheckedCall>),
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Concatenate,
 }
 
@@ -25,7 +20,6 @@ macro_rules! numeric_operators {
     })+) => {
         impl CheckedOperation {
             $(
-                #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
                 pub(crate) fn $family(op: &str) -> Option<Op> {
                     match op {
                         $($text $(| $alias)* => Some(Op::$op),)+
@@ -101,7 +95,6 @@ numeric_operators! {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CheckedOperation {
     pub(crate) fn equality(op: &str) -> Option<Op> {
         Self::comparison(op).filter(|op| matches!(op, Op::EqualTo | Op::NotEqual))

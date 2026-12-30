@@ -17,7 +17,7 @@ rust-version = "1.92"
 resident-recovery = ["resident-artifact", "serde"]
 thin-general = []
 native-sequence = ["std", "dep:mech-syntax", "mech-syntax/std", "mech-syntax/variable_define", "mech-syntax/functions", "mech-syntax/formulas", "mech-syntax/string", "mech-syntax/u8", "mech-syntax/u64", "mech-syntax/i64", "mech-syntax/f64", "mech-syntax/map", "mech-syntax/matrix"]
-std = ["mech-core/std"]
+std = ["mech-core/std", "mech-syntax?/std"]
 no_std = ["mech-core/no_std", "mech-syntax?/no_std"]
 
 runtime = ["program", "functions"]
@@ -41,12 +41,16 @@ native-artifact = ["std", "resident-artifact", "bool", "u64", "native-capture-pa
 native-capture-pages = ["dep:libc"]
 native-plan = ["runtime", "mech-core/native-plan"]
 native-link = ["runtime"]
-source = ["runtime", "artifact-codec", "dep:mech-syntax", "mech-core/range"]
+# Every source entry needs the same checked kinds and operation contracts.
+# Keep source as the public profile and semantic-compiler as its implementation.
+source = ["semantic-compiler"]
 # A source build must be able to activate every checked quantity operation
 # it emits. Artifact-only hosts can link those kernels without the compiler.
 quantity-arithmetic = ["mech-core/quantity-arithmetic"]
 semantic-compiler = [
-  "source",
+  "runtime",
+  "dep:mech-syntax",
+  "mech-core/range",
   "quantity-arithmetic",
   "artifact-codec",
   "mech-core/semantic-compiler",
@@ -54,7 +58,7 @@ semantic-compiler = [
   "mech-syntax/semantic-compiler",
 ]
 compiler = [
-  "semantic-compiler",
+  "source",
   "dep:mech-bytecode",
   "mech-core/compiler",
   "mech-syntax/compiler",
@@ -79,7 +83,7 @@ runtime_default = [
 # The semantic planner has no dependency on bytecode generation.
 source_default = [
   "runtime_default",
-  "semantic-compiler",
+  "source",
   "pretty_print",
   "serde",
   "mika",

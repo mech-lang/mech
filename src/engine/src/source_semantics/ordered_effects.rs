@@ -5,7 +5,6 @@ use super::*;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[derive(Clone, Copy)]
 pub(super) enum Region<'a> {
     Activation(&'a str, PendingValue),
@@ -282,7 +281,6 @@ impl SemanticBuilder {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl SemanticBuilder {
     pub(super) fn selector_guard(
         &mut self,
@@ -583,7 +581,6 @@ impl SemanticBuilder {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn outer_node(node: &PendingNode) -> bool {
     matches!(
         node.body,
@@ -595,7 +592,6 @@ fn outer_node(node: &PendingNode) -> bool {
     )
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn number_match(control: &mut PendingMatch, next: &mut u32) {
     for arm in &mut control.arms {
         for block in arm.guard.iter_mut().chain(core::iter::once(&mut arm.body)) {
@@ -604,7 +600,6 @@ fn number_match(control: &mut PendingMatch, next: &mut u32) {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn number_block(block: &mut PendingControlBlock, next: &mut u32) {
     block.id = crate::ControlBlockId(*next);
     *next += 1;
@@ -613,7 +608,6 @@ fn number_block(block: &mut PendingControlBlock, next: &mut u32) {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn number_operation(op: &mut PendingControlOperationBody, next: &mut u32) {
     match op {
         PendingControlOperationBody::Match(control) => number_match(control, next),
@@ -635,7 +629,6 @@ fn number_operation(op: &mut PendingControlOperationBody, next: &mut u32) {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl SemanticBuilder {
     /// Each terminal branch has a real activation dependency. The control
     /// captures are pure graph producers, evaluated on demand. The gate

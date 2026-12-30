@@ -40,9 +40,11 @@ Custom distributions can compose the engine's own catalog entries through
 
 - `runtime` enables retained execution, plans, checkpoints, bytecode decoding,
   and function-catalog runtime lookup without the parser or bytecode compiler.
-- `source` supplies syntax and the low-level document interfaces.
-- `semantic-compiler` adds checked numeric and quantity planning, including
-  live interval checks, without bytecode generation.
+- `source` enables the same checker as `semantic-compiler`. Both provide
+  retained syntax, document interfaces, checked quantity planning and live
+  interval checks without bytecode generation. A distribution that selects
+  individual operation crates must enable their semantic compiler support
+  when compiling source. `mech-stdlib/source` selects the matching features.
 - `compiler` adds bytecode generation.
 - `runtime_default`, `source_default` and `compiler_default` select the usual
   values, shapes and operations for each profile. Both `source_default` and

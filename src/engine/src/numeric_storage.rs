@@ -24,7 +24,7 @@ pub(crate) fn schema(repr: Repr) -> SchemaBody {
 /// tuple codec and key ordering for both reduced components. Each has a
 /// sign, binary exponent, three numerator limbs and an odd denominator.
 #[cfg(any(
-    all(feature = "semantic-compiler", not(feature = "no_std")),
+    feature = "semantic-compiler",
     all(feature = "resident-artifact", feature = "quantity-arithmetic")
 ))]
 pub(crate) fn quantity_key_schema() -> SchemaBody {

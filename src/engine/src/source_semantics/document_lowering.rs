@@ -25,7 +25,6 @@ use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
 pub(super) mod document_imports;
 #[path = "document_types.rs"]
 mod document_types;
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_types::PendingEnums;
 
 /// Both declaration collection and graph lowering consume the same stable
@@ -202,7 +201,6 @@ fn root_nodes(
     })
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(super) fn scalar_read_schemas(
     mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
 ) -> impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String> {
@@ -219,14 +217,11 @@ pub(super) fn scalar_read_schemas(
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 use crate::draft16::{Module, Optimizations, Program, ProviderAction};
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 use mech_core::ExecutionResourceRequest;
 
 /// How the host admits a projected document's provider requests.
 /// Neither variant grants access to an executing instance.
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub enum ProjectionResources<'a> {
     /// Keep each request in the live graph for the runtime to admit.
     Runtime,
@@ -238,7 +233,6 @@ pub enum ProjectionResources<'a> {
     },
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CanonicalSourceFrontend {
     /// Compile against the host's explicit grants. Standalone projections
     /// without a read map keep live observations as resource requirements.
@@ -649,7 +643,6 @@ impl CanonicalSourceFrontend {
     }
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn declare_checked_inputs(
     module: &mut crate::draft16::Module,
     units: &[DocumentUnit],
@@ -717,7 +710,6 @@ fn declare_checked_inputs(
     Ok(())
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn schedule_inline_members(
     module: &mut crate::draft16::Module,
     members: Vec<RetainedMember>,

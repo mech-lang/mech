@@ -7,7 +7,6 @@ use mech_syntax::document::{
     FunctionCallSyntax, MatchArmSyntax, MatrixComprehensionSyntax, SetComprehensionSyntax,
 };
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[path = "context_inputs.rs"]
 pub(in super::super) mod context_inputs;
 
@@ -30,7 +29,6 @@ pub(in crate::source_semantics) struct RecursiveBindings {
 
 enum CallbackDefinition {
     Document(LinkedSourceFunction),
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     Checked(Box<crate::draft16::SelectedFunction>),
 }
 
@@ -38,9 +36,7 @@ impl PartialEq for CallbackDefinition {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Document(a), Self::Document(b)) => a.has_same_definition(b),
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             (Self::Checked(a), Self::Checked(b)) => a == b,
-            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
             _ => false,
         }
     }
@@ -67,7 +63,6 @@ impl RecursiveBindings {
         bindings
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn context(
         &mut self,
         position: usize,
@@ -78,7 +73,6 @@ impl RecursiveBindings {
             .push((position, name.into(), Some(provider.into())));
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn callback(
         &mut self,
         position: usize,
@@ -154,7 +148,6 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(in crate::source_semantics) fn in_call_frame(&self, name: &str) -> bool {
         self.active_recursive_outputs
             .iter()
@@ -416,7 +409,6 @@ fn recursive_comprehension(name: &str, call: &SyntaxNode) -> SourceSemanticError
     )
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl FunctionCallSites {
     pub(crate) fn check_recursive_edges<'a>(
         &self,
@@ -723,7 +715,6 @@ pub(super) fn context_parameter(node: &SyntaxNode) -> bool {
         .any(|e| matches!(e, SyntaxElement::Token(t) if t.kind() == SyntaxKind::At))
 }
 
-#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 fn context_argument(
     parameter: &str,
     expression: Option<&ExpressionSyntax>,
@@ -1720,7 +1711,6 @@ mod recursive_capture_tests {
         syntax
     }
 
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     #[test]
     fn recursive_contexts_keep_their_formal_position_and_authority() {
         let call = expression("walk(1)");
