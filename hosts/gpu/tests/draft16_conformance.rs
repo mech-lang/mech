@@ -290,6 +290,7 @@ fn matrix_positions_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         matrix_lanes::coordinates(executor, opt);
         matrix_lanes::filtered_positions(executor, opt);
+        matrix_lanes::snapshot_pairs(executor, opt);
         check_initial_version(executor, opt);
         eprintln!(
             "matrix positions {name} optimized={} {:?}",

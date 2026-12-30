@@ -70,6 +70,24 @@ a[[(1,3) (-1,2)]]"#;
 }
 
 #[test]
+fn fixed_combination_axes_preserve_snapshot_inputs() {
+    cpu(snapshot_pairs)
+}
+pub fn snapshot_pairs(ex: &GraphNumericBackend, opt: Optimizations) {
+    for extra in ["", "d<m> := 1\n"] {
+        let source = format!(
+            "+> combinatorics\n{extra}samples := 1..=4\nvalues := [x | x <- samples]\ncombinatorics/n-choose-k(values, 2)"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            let pairs = &[1., 1., 1., 2., 2., 3., 2., 3., 4., 3., 4., 4.];
+            assert_rectangle(rt, [2, 6], pairs);
+            rt.step_active_program().unwrap();
+            assert_rectangle(rt, [2, 6], pairs);
+        });
+    }
+}
+
+#[test]
 fn filtered_integer_gathers_keep_live_column_lengths() {
     cpu(filtered_positions)
 }

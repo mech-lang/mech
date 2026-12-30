@@ -11856,8 +11856,9 @@ fn complete_activation_shape_facts_with_analysis(
             facts.resident_snapshot_slots.insert(output);
         }
         // Even with known axes, a comprehension publishes a snapshot.
-        // Unary kernels and the all-elements selection preserve that storage
-        // contract. A range with selectors has a separate gather contract.
+        // Unary kernels, all-elements selection and combinations preserve
+        // that storage contract. Knowing the number of combinations does
+        // not turn a snapshot input into dense lanes.
         if node.operation.module_path.as_ref() == ["logic"]
             || (node.operation.module_path.as_ref() == ["matrix"]
                 && matches!(
@@ -11866,6 +11867,7 @@ fn complete_activation_shape_facts_with_analysis(
                 ))
             || (matches!(output_schema.body(), SchemaBody::Matrix { .. })
                 && (closed_unary_numeric_operation(node.operation).is_some()
+                    || closed_n_choose_k_operation(node.operation)
                     || (matches!(
                         closed_matrix_access_operation(node.operation),
                         Some(ClosedMatrixAccessOperation::Range)
