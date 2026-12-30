@@ -548,7 +548,7 @@ impl Verify<'_> {
             Some(
                 CheckedOperation::Arithmetic(..)
                     | CheckedOperation::Comparison(..)
-                    | CheckedOperation::Equality(..)
+                    | CheckedOperation::DirectComparison(..)
             )
         ) {
             fn axes(k: &Kind) -> Option<&[Size]> {
@@ -574,7 +574,8 @@ impl Verify<'_> {
                 plan.validate_ports(op).map_err(|message| error(&message))?;
             }
             Some(
-                selected @ (CheckedOperation::Comparison(..) | CheckedOperation::Equality(..)),
+                selected @ (CheckedOperation::Comparison(..)
+                | CheckedOperation::DirectComparison(..)),
             ) => {
                 let selected = match selected {
                     CheckedOperation::Comparison(selected, plan) => {
@@ -584,12 +585,11 @@ impl Verify<'_> {
                         }
                         selected
                     }
-                    CheckedOperation::Equality(selected) => {
-                        if Some(*selected) != CheckedOperation::equality(op)
+                    CheckedOperation::DirectComparison(selected) => {
+                        if Some(*selected) != eval::direct_comparison(lane(&checked.left), op)
                             || lane(&checked.left) != lane(&checked.right)
-                            || !matches!(lane(&checked.left), Kind::Bool | Kind::String)
                         {
-                            return Err(error("wrong equality input"));
+                            return Err(error("wrong direct comparison input"));
                         }
                         selected
                     }
@@ -1017,29 +1017,43 @@ impl Verify<'_> {
                 let Kind::Matrix(element, axes) = &checked.result else {
                     return Err(invalid());
                 };
-                let Kind::Numeric(k) = element.as_ref() else {
-                    return Err(invalid());
-                };
                 if !matches!(
                     axes.as_slice(),
                     [Size::Fixed(1), Size::Fixed(_) | Size::Any]
                 ) || !matches!(bounds.len(), 2 | 3)
                     || checked.inputs.len() != bounds.len()
-                    || !k.unit.is_scalar()
-                    || !(k.repr.is_integer() || k.repr.is_float())
-                    || (checked.relative
-                        && (selector != Some(&checked.result)
-                            || *k != NumericKind::scalar(Repr::U64)))
-                    || checked.inputs.iter().any(|source| {
-                        !source.unit.is_scalar()
-                            || if checked.relative {
-                                !(source.repr.is_integer() || source.repr.is_float())
-                            } else {
-                                !source.repr.lossless_to(k.repr)
-                            }
-                    })
                 {
                     return Err(invalid());
+                }
+                match element.as_ref() {
+                    Kind::Index
+                        if !checked.relative
+                            && checked.inputs.iter().all(|k| k == &Kind::Index) => {}
+                    Kind::Numeric(k)
+                        if k.unit.is_scalar() && (k.repr.is_integer() || k.repr.is_float()) =>
+                    {
+                        if checked.relative
+                            && (selector != Some(&checked.result)
+                                || *k != NumericKind::scalar(Repr::U64))
+                        {
+                            return Err(invalid());
+                        }
+                        for source in &checked.inputs {
+                            let Kind::Numeric(source) = source else {
+                                return Err(invalid());
+                            };
+                            if !source.unit.is_scalar()
+                                || if checked.relative {
+                                    !(source.repr.is_integer() || source.repr.is_float())
+                                } else {
+                                    !source.repr.lossless_to(k.repr)
+                                }
+                            {
+                                return Err(invalid());
+                            }
+                        }
+                    }
+                    _ => return Err(invalid()),
                 }
             }
             Expr::Binary(x, operator, y, site) => {
@@ -1344,6 +1358,7 @@ impl Verify<'_> {
             | Expr::Number(..)
             | Expr::Text(_)
             | Expr::Key(_)
+            | Expr::IndexLiteral(_)
             | Expr::Empty
             | Expr::Kind(_) => {}
         }
@@ -4058,6 +4073,7 @@ out := pick(width,j)"#,
         for (expression, shape) in [
             ("[false true] == true", [1, 2]),
             ("false != [true; false]", [2, 1]),
+            ("[1<index> 2<index>] >= 2<index>", [1, 2]),
             ("[true false] == [true; false]", [2, 2]),
             (r#"["yes" "no"] == "yes""#, [1, 2]),
             (r#""yes" != ["yes"; "no"]"#, [2, 1]),
@@ -4077,9 +4093,18 @@ out := pick(width,j)"#,
         invalid_binary(
             "mask := [false true] == true",
             |p| p.right = Kind::String,
-            "wrong equality input",
+            "wrong direct comparison input",
         );
-        for source in ["mask := [false true] == 1", "mask := [true false] < true"] {
+        invalid_binary(
+            "mask := [1<index> 2<index>] >= 2<index>",
+            |p| p.right = Kind::Numeric(NumericKind::scalar(Repr::U64)),
+            "wrong direct comparison input",
+        );
+        for source in [
+            "mask := [false true] == 1",
+            "mask := [true false] < true",
+            "mask := 1<index> < 2u64",
+        ] {
             assert!(Module::compile("ops", source, &[]).is_err(), "{source}");
         }
     }
@@ -4542,7 +4567,12 @@ out := pick(width,j)"#,
     #[test]
     fn range_decisions_are_verified_before_emission() {
         use mech_syntax::document::CanonicalOperator::RangeExclusive;
-        for source in ["ids<[u64]:1,3> := 1..=3", "ids<[u64]:1,3> := 1..2..=5"] {
+        for source in [
+            "ids<[u64]:1,3> := 1..=3",
+            "ids<[u64]:1,3> := 1..2..=5",
+            "ids := 1<index>..=3<index>",
+            "ids := 1<index>..2<index>..=5<index>",
+        ] {
             for fault in [
                 "missing", "terminal", "result", "input", "arity", "relative",
             ] {
@@ -4572,7 +4602,7 @@ out := pick(width,j)"#,
                         "wrong range ports"
                     }
                     "input" => {
-                        plan.inputs[0] = NumericKind::scalar(Repr::F64);
+                        plan.inputs[0] = Kind::Numeric(NumericKind::scalar(Repr::F64));
                         "wrong range ports"
                     }
                     _ => {

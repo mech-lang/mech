@@ -1265,14 +1265,7 @@ impl<'g> Scalars<'g> {
             let values = bounds
                 .iter()
                 .zip(&plan.inputs)
-                .map(|(bound, input)| {
-                    self.value(
-                        module,
-                        bound,
-                        &Kind::Numeric(input.clone()),
-                        Destination::Operand,
-                    )
-                })
+                .map(|(bound, input)| self.value(module, bound, input, Destination::Operand))
                 .collect::<Result<Vec<_>>>()?;
             return self.builder.matrix_selector_range(
                 source,

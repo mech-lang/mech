@@ -536,6 +536,13 @@ impl Module {
 
     fn resolve_number(&self, digits: String, suffix: Option<String>) -> Result<Expr> {
         let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
+        if suffix == Some(Kind::Index) {
+            return crate::source_semantics::index_literal(&digits)
+                .map(Expr::IndexLiteral)
+                .ok_or_else(|| {
+                    format!("source-semantics/invalid-number-literal: invalid index {digits}")
+                });
+        }
         let (unit, destination) = match suffix {
             Some(Kind::Unit(unit)) => (Some(unit), None),
             other => (None, other.map(Box::new)),

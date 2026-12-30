@@ -425,10 +425,10 @@ impl<'g> Scalars<'g> {
                         call,
                         syntax,
                     )?,
-                    CheckedOperation::Equality(_) | CheckedOperation::Concatenate => {
+                    CheckedOperation::DirectComparison(_) | CheckedOperation::Concatenate => {
                         let a = self.value(module, left, &checked.left, Destination::Operand)?;
                         let b = self.value(module, right, &checked.right, Destination::Operand)?;
-                        if let CheckedOperation::Equality(op) = operation {
+                        if let CheckedOperation::DirectComparison(op) = operation {
                             self.builder.emit_resolved_comparison(*op, [a, b], syntax)?
                         } else {
                             self.builder.emit_string_concatenation(a, b, syntax)?
@@ -467,6 +467,9 @@ impl<'g> Scalars<'g> {
         }
         match (expr, kind) {
             (Expr::Key(name), Kind::Id) => Ok(self.builder.field_key(name)),
+            (Expr::IndexLiteral(value), Kind::Index) => Ok(self
+                .builder
+                .constant(BuiltinSchema::Index, ValueDataDraft::Index(value.get()))),
             (Expr::Text(text), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone()))),

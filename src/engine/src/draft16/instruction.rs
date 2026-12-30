@@ -269,7 +269,7 @@ pub(crate) struct CheckedRange {
     /// A matrix subscript resolves signed endpoints against its own axis.
     pub relative: bool,
     pub terminal: mech_syntax::document::CanonicalOperator,
-    pub inputs: Vec<NumericKind>,
+    pub inputs: Vec<Kind>,
     pub result: Kind,
 }
 
@@ -1116,6 +1116,7 @@ pub(crate) enum Expr {
     Name(String),
     Cast(String, Box<Kind>, Site<CheckedCast>),
     Port(String, Site<CheckedRead>),
+    IndexLiteral(std::num::NonZeroU64),
     // Keep the magnitude open until the operation or receiving boundary
     // fixes its representation. A suffix is a checked conversion site.
     // Bounds are normalized for arithmetic. Keep the exact schema endpoint

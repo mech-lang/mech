@@ -12427,6 +12427,16 @@ fn scalar_data(schema: BuiltinSchema, source: &str) -> Option<ValueDataDraft> {
     })
 }
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) fn index_literal(source: &str) -> Option<std::num::NonZeroU64> {
+    let (_, ValueDataDraft::Index(value)) =
+        decode_number(source, Some(BuiltinSchema::Index), None)?
+    else {
+        return None;
+    };
+    std::num::NonZeroU64::new(value)
+}
+
 fn decode_number(
     source: &str,
     annotation: Option<BuiltinSchema>,

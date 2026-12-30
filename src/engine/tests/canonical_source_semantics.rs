@@ -4848,8 +4848,10 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
                 &catalog,
                 &ActivationFacts::default(),
             )
-            .unwrap();
-            instance.turn(&[]).unwrap();
+            .unwrap_or_else(|e| panic!("{source} failed to activate: {e:?}"));
+            instance
+                .turn(&[])
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
             assert_eq!(
                 instance
                     .copied_output(0)
@@ -4859,6 +4861,66 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
                 expected
             );
         }
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_index_literals_ranges_and_comparisons_preserve_exact_ordinals() {
+    check_projected_result(
+        "n := 18446744073709551615<index>\nn\n",
+        ValueDataDraft::Index(u64::MAX),
+    );
+    for (op, low, high) in [
+        ("==", true, false),
+        ("!=", false, true),
+        ("<", false, true),
+        ("<=", true, true),
+        (">", false, false),
+        (">=", true, false),
+    ] {
+        check_projected_result(
+            &format!(
+                "xs := [9007199254740992<index> 9007199254740993<index>]\n9007199254740992<index> {op} xs\n"
+            ),
+            ValueDataDraft::Matrix(
+                vec![ValueDataDraft::Bool(low), ValueDataDraft::Bool(high)].into(),
+            ),
+        );
+    }
+    check_projected_result(
+        "xs := [9007199254740992<index> 9007199254740993<index>]\nxs > 9007199254740992<index>\n",
+        ValueDataDraft::Matrix(
+            vec![ValueDataDraft::Bool(false), ValueDataDraft::Bool(true)].into(),
+        ),
+    );
+    for (bounds, values) in [
+        ("1<index>..=3<index>", vec![1, 2, 3]),
+        ("1<index>..2<index>..=5<index>", vec![1, 3, 5]),
+        ("1<index>..3<index>", vec![1, 2]),
+    ] {
+        check_projected_result(
+            &format!("ids := {bounds}\nids\n"),
+            ValueDataDraft::Matrix(values.into_iter().map(ValueDataDraft::Index).collect()),
+        );
+    }
+    for invalid in [
+        "0<index>",
+        "1.5<index>",
+        "18446744073709551616<index>",
+        "1<index>..=3u64",
+    ] {
+        let source = format!("n := {invalid}\n");
+        assert!(
+            CanonicalSourceFrontend::default()
+                .check_module(&document(&source), "app", &[], None)
+                .is_err(),
+            "{source}"
+        );
     }
 }
 

@@ -1217,6 +1217,7 @@ impl Closed for Expr {
             Expr::Empty
             | Expr::Text(_)
             | Expr::Key(_)
+            | Expr::IndexLiteral(_)
             | Expr::Number(..)
             | Expr::Kind(_)
             | Expr::Bool(_) => true,

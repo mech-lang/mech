@@ -415,7 +415,10 @@ impl Frame<'_> {
                     }
                     continue;
                 }
-                if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
+                if !matches!(
+                    expr,
+                    Expr::Number(..) | Expr::IndexLiteral(_) | Expr::Text(_) | Expr::Bool(_)
+                ) {
                     return Err("expected a literal pattern or *".into());
                 }
                 let pattern = self.receive(expr, Some(kinds[i]), Destination::Argument)?;

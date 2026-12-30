@@ -1,7 +1,19 @@
 use super::module::Closed;
 use super::*;
 
-/// Numeric, Boolean and string matrices are compared lane by lane.
+/// Exact nonnumeric lanes never acquire a numeric promotion plan.
+pub(super) fn direct_comparison(
+    kind: &Kind,
+    op: &str,
+) -> Option<mech_syntax::document::CanonicalOperator> {
+    match kind {
+        Kind::Bool | Kind::String => CheckedOperation::equality(op),
+        Kind::Index => CheckedOperation::comparison(op),
+        _ => None,
+    }
+}
+
+/// Numeric, index, Boolean and string matrices are compared lane by lane.
 /// Structural values use the catalog's scalar equality result.
 pub(super) fn whole_equality(kind: &Kind) -> bool {
     let element = match kind {
@@ -1478,6 +1490,7 @@ impl<'a> Frame<'a> {
                 data: Data::Id(mech_core::hash_str(name)),
             }),
             Expr::Bool(b) => Ok(Value::bool(*b)),
+            Expr::IndexLiteral(index) => Ok(Value::index(*index)),
             Expr::Kind(k) => Ok(Value {
                 kind: Kind::Meta(k.clone()),
                 data: Data::Kind,
@@ -1676,24 +1689,26 @@ impl<'a> Frame<'a> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
         }
-        if let Some(operator) = CheckedOperation::equality(op)
-            && matches!(
-                (&x.kind, &y.kind),
-                (Kind::Bool, Kind::Bool) | (Kind::String, Kind::String)
-            )
+        if x.kind == y.kind
+            && let Some(operator) = direct_comparison(&x.kind, op)
         {
+            use mech_syntax::document::CanonicalOperator::*;
             if let Some(cell) = record {
-                *cell = Some(CheckedOperation::Equality(operator));
+                *cell = Some(CheckedOperation::DirectComparison(operator));
             }
-            let equal = match (&x.data, &y.data) {
-                (Data::Text(a), Data::Text(b)) => a == b,
-                (Data::Id(a), Data::Id(b)) => a == b,
-                (Data::Bool(a), Data::Bool(b)) => a == b,
-                _ => return Ok(Value::unknown(&Kind::Bool)),
+            if !x.materialized() || !y.materialized() {
+                return Ok(Value::unknown(&Kind::Bool));
+            }
+            let result = match (operator, &x.data, &y.data) {
+                (EqualTo, _, _) => aggregate::equal(x, y)?,
+                (NotEqual, _, _) => !aggregate::equal(x, y)?,
+                (LessThan, Data::Index(a), Data::Index(b)) => a < b,
+                (LessThanEqual, Data::Index(a), Data::Index(b)) => a <= b,
+                (GreaterThan, Data::Index(a), Data::Index(b)) => a > b,
+                (GreaterThanEqual, Data::Index(a), Data::Index(b)) => a >= b,
+                _ => return Err("invalid comparison inputs".into()),
             };
-            return Ok(Value::bool(
-                equal == (operator == mech_syntax::document::CanonicalOperator::EqualTo),
-            ));
+            return Ok(Value::bool(result));
         }
         if let Some(operator) = CheckedOperation::equality(op)
             && x.kind == y.kind
@@ -1755,7 +1770,7 @@ impl<'a> Frame<'a> {
                         self.flow.may_fail |= !a.is_known() || !b.is_known();
                         Value::numeric(p.result.clone())
                     }
-                    CheckedOperation::Equality(_)
+                    CheckedOperation::DirectComparison(_)
                     | CheckedOperation::WholeEquality(..)
                     | CheckedOperation::Concatenate => unreachable!(),
                 };

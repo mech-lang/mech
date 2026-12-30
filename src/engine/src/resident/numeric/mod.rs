@@ -2273,53 +2273,147 @@ fn bind_remainder(
         .or_else(|_| bind_snapshot_numeric_binary(request, SemanticArithmetic::Remainder))
 }
 
+pub(super) fn bind_semantic_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Equal)
+}
+
+pub(super) fn bind_semantic_not_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::NotEqual)
+}
+
+fn bind_semantic_less(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Less)
+}
+
+fn bind_semantic_less_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::LessEqual)
+}
+
+fn bind_semantic_greater(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Greater)
+}
+
+fn bind_semantic_greater_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::GreaterEqual)
+}
+
+/// Choose representation once for every comparison. Dense indices use the
+/// exact same ordinal operation as indices read through a snapshot.
+fn bind_semantic_comparison(
+    request: &ResidentKernelBindRequest<'_>,
+    comparison: SemanticComparison,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    use ResidentValueKind as K;
+    use SemanticComparison as C;
+    let [left, right] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    if (left.kind, right.kind) == (K::F64, K::F64) {
+        return bind_f64_comparison(request, comparison);
+    }
+    if comparison.is_equality()
+        && request.inputs.iter().all(|input| {
+            request
+                .schemas
+                .get(input.schema_id)
+                .is_some_and(|schema| schema.body() == &SchemaBody::String)
+        })
+    {
+        return match comparison {
+            C::Equal => super::text::bind_string_equal(request),
+            _ => super::text::bind_string_not_equal(request),
+        };
+    }
+    if left.kind != K::Snapshot && right.kind != K::Snapshot {
+        return bind_dense_comparison(request, comparison);
+    }
+    let result = bind_snapshot_comparison(request, comparison);
+    if left.kind != K::Snapshot || right.kind != K::Snapshot {
+        return result;
+    }
+    match comparison {
+        C::Equal => result.or_else(|_| bind_snapshot_equality(request, snapshot_equal)),
+        C::NotEqual => result.or_else(|_| bind_snapshot_equality(request, snapshot_not_equal)),
+        _ => result,
+    }
+}
+
 fn bind_f64_comparison(
     request: &ResidentKernelBindRequest<'_>,
-    executor: mech_core::ResidentKernelExecutor,
+    comparison: SemanticComparison,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    validate_full_write(
-        request,
-        2,
-        ShapeRule::Declared,
-        ChangeDetectionPolicy::ExactScalar,
-    )?;
+    use super::native_semantics::NativeScalarOp as Op;
+    use SemanticComparison as C;
+    use mech_core::ResidentKernelExecutor as Executor;
+    let (scalar, vector, op): (Executor, Executor, Op) = match comparison {
+        C::Equal => (f64_equal, f64_vector_equal, Op::F64Eq),
+        C::NotEqual => (f64_not_equal, f64_vector_not_equal, Op::F64Ne),
+        C::Less => (f64_less, f64_vector_less, Op::F64Lt),
+        C::LessEqual => (f64_less_equal, f64_vector_less_equal, Op::F64Le),
+        C::Greater => (f64_greater, f64_vector_greater, Op::F64Gt),
+        C::GreaterEqual => (f64_greater_equal, f64_vector_greater_equal, Op::F64Ge),
+    };
+    let ResolvedOperationContract::Declared(contract) = request.contract else {
+        return Err(ResidentKernelBindError::UnsupportedContract);
+    };
+    let [output] = contract.outputs.as_ref() else {
+        return Err(ResidentKernelBindError::UnsupportedContract);
+    };
+    validate_full_write(request, 2, ShapeRule::Declared, output.change_detection)?;
     require_kind(
         request,
         &[ResidentValueKind::F64, ResidentValueKind::F64],
         ResidentValueKind::Bool,
     )?;
-    if request
-        .inputs
-        .iter()
-        .any(|input| input.shape != ResidentShape::SCALAR)
-        || request.output.shape != ResidentShape::SCALAR
-    {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
+    match output.change_detection {
+        ChangeDetectionPolicy::ExactScalar => {
+            if request
+                .inputs
+                .iter()
+                .any(|input| input.shape != ResidentShape::SCALAR)
+                || request.output.shape != ResidentShape::SCALAR
+            {
+                return Err(ResidentKernelBindError::UnsupportedLayout);
+            }
+            Ok(super::native_semantics::certify(
+                request,
+                bound(scalar, Vec::new())?,
+                op,
+            ))
+        }
+        ChangeDetectionPolicy::KernelReported => {
+            let shape = request.output.shape;
+            shape
+                .len()
+                .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+            let mode = |input: &mech_core::ResidentPortLayout| {
+                binary_broadcast_mode(input.shape, shape)
+                    .ok_or(ResidentKernelBindError::UnsupportedLayout)
+            };
+            bound(
+                vector,
+                vec![
+                    shape.rows as u64,
+                    shape.columns as u64,
+                    mode(&request.inputs[0])?,
+                    mode(&request.inputs[1])?,
+                ],
+            )
+        }
+        _ => Err(ResidentKernelBindError::UnsupportedContract),
     }
-    bound(executor, Vec::<u64>::new().into_boxed_slice())
-}
-
-fn bind_f64_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Eq,
-        )
-    })
-}
-
-pub(super) fn bind_semantic_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_equal(request)
-        .or_else(|_| bind_f64_vector_equal(request))
-        .or_else(|_| super::text::bind_string_equal(request))
-        .or_else(|_| bind_dense_comparison(request, SemanticComparison::Equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Equal))
-        .or_else(|_| bind_snapshot_equality(request, snapshot_equal))
 }
 
 fn comparison_logical_layout<'a>(
@@ -2436,14 +2530,8 @@ fn bind_dense_comparison(
     }
     let (left_element, left_shape) = comparison_logical_layout(request, left)?;
     let (right_element, right_shape) = comparison_logical_layout(request, right)?;
-    let kind_matches_schema = matches!(
-        (left.kind, left_element),
-        (ResidentValueKind::Bool, SchemaBody::Bool)
-            | (ResidentValueKind::Index, SchemaBody::Index)
-            | (ResidentValueKind::String, SchemaBody::String)
-    );
     if left_element != right_element
-        || !kind_matches_schema
+        || !dense_kind_matches_schema_body(left.kind, left_element)
         || left.shape != left_shape
         || right.shape != right_shape
     {
@@ -2547,16 +2635,7 @@ fn bind_snapshot_comparison(
     let dense = |port: &mech_core::ResidentPortLayout,
                  element: &SchemaBody,
                  logical_shape: ResidentShape| {
-        port.shape == logical_shape
-            && matches!(
-                (port.kind, element),
-                (
-                    ResidentValueKind::F64,
-                    SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-                ) | (ResidentValueKind::Bool, SchemaBody::Bool)
-                    | (ResidentValueKind::Index, SchemaBody::Index)
-                    | (ResidentValueKind::String, SchemaBody::String)
-            )
+        port.shape == logical_shape && dense_kind_matches_schema_body(port.kind, element)
     };
     let left_snapshot =
         left.kind == ResidentValueKind::Snapshot && left.shape == ResidentShape::SCALAR;
@@ -2706,159 +2785,6 @@ fn bind_snapshot_equality(
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(executor, Vec::<u64>::new())?.with_snapshot_schemas(request.schemas.clone()))
-}
-
-pub(super) fn bind_semantic_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_not_equal(request)
-        .or_else(|_| bind_f64_vector_not_equal(request))
-        .or_else(|_| super::text::bind_string_not_equal(request))
-        .or_else(|_| bind_dense_comparison(request, SemanticComparison::NotEqual))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::NotEqual))
-        .or_else(|_| bind_snapshot_equality(request, snapshot_not_equal))
-}
-
-fn bind_f64_vector_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_vector_comparison(request, f64_vector_equal)
-}
-
-fn bind_f64_vector_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_vector_comparison(request, f64_vector_not_equal)
-}
-
-fn bind_f64_vector_comparison(
-    request: &ResidentKernelBindRequest<'_>,
-    executor: mech_core::ResidentKernelExecutor,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    validate_full_write(
-        request,
-        2,
-        ShapeRule::Declared,
-        ChangeDetectionPolicy::KernelReported,
-    )?;
-    require_kind(
-        request,
-        &[ResidentValueKind::F64, ResidentValueKind::F64],
-        ResidentValueKind::Bool,
-    )?;
-    request
-        .output
-        .shape
-        .len()
-        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
-    let modes = request
-        .inputs
-        .iter()
-        .map(|input| binary_broadcast_mode(input.shape, request.output.shape))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
-    bound(
-        executor,
-        vec![
-            request.output.shape.rows as u64,
-            request.output.shape.columns as u64,
-            modes[0],
-            modes[1],
-        ]
-        .into_boxed_slice(),
-    )
-}
-
-fn bind_f64_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_not_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Ne,
-        )
-    })
-}
-
-fn bind_f64_less(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_less).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Lt,
-        )
-    })
-}
-
-fn bind_semantic_less(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_less(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_less))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Less))
-}
-
-fn bind_f64_less_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_less_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Le,
-        )
-    })
-}
-
-fn bind_semantic_less_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_less_equal(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_less_equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::LessEqual))
-}
-
-fn bind_f64_greater(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_greater).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Gt,
-        )
-    })
-}
-
-fn bind_semantic_greater(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_greater(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_greater))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Greater))
-}
-
-fn bind_f64_greater_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_greater_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Ge,
-        )
-    })
-}
-
-fn bind_semantic_greater_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_greater_equal(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_greater_equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::GreaterEqual))
 }
 
 fn bind_bool_binary(

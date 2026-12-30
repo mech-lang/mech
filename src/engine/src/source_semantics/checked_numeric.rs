@@ -10,7 +10,7 @@ pub(crate) enum CheckedOperation {
     Arithmetic(Op, ResolvedBinary<Number>),
     Comparison(Op, ResolvedBinary<Option<bool>>),
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-    Equality(Op),
+    DirectComparison(Op),
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     WholeEquality(Op, Box<crate::draft16::CheckedCall>),
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
@@ -111,7 +111,7 @@ impl CheckedOperation {
         match self {
             Self::Arithmetic(_, p) => Some([&p.left, &p.right]),
             Self::Comparison(_, p) => Some([&p.left, &p.right]),
-            Self::Equality(_) | Self::WholeEquality(..) | Self::Concatenate => None,
+            Self::DirectComparison(_) | Self::WholeEquality(..) | Self::Concatenate => None,
         }
     }
 }

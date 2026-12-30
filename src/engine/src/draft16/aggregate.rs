@@ -100,6 +100,7 @@ pub(super) fn equal(a: &Value, b: &Value) -> Result<bool> {
     match (&a.data, &b.data) {
         (Data::Text(x), Data::Text(y)) => Ok(x == y),
         (Data::Id(x), Data::Id(y)) => Ok(x == y),
+        (Data::Index(x), Data::Index(y)) => Ok(x == y),
         (Data::Bool(x), Data::Bool(y)) => Ok(x == y),
         _ => Err("expected comparable values".into()),
     }
@@ -1910,20 +1911,63 @@ impl Frame<'_> {
         if !matches!(terminal, RangeInclusive | RangeExclusive) || !matches!(bounds.len(), 2 | 3) {
             return Err("invalid range".into());
         }
-        // Evaluate the increment in its source position, exactly once.
-        let mut numbers = Vec::with_capacity(bounds.len());
+        // Evaluate each occurrence once in source order. Index endpoints
+        // have an exact storage kind and never undergo numeric promotion.
+        let mut operands = Vec::with_capacity(bounds.len());
         for bound in bounds {
             let value = self.expr(bound, None, Destination::Operand)?;
-            if !matches!(value.kind, Kind::Numeric(_) | Kind::Any) {
-                return Err("expected a numeric range endpoint".into());
+            if !matches!(value.kind, Kind::Numeric(_) | Kind::Any | Kind::Index) {
+                return Err("expected a range endpoint".into());
             }
-            numbers.push(
-                value
-                    .number()
-                    .ok_or("expected a numeric range endpoint")?
-                    .clone(),
-            );
+            operands.push(value);
         }
+        let inclusive = terminal == RangeInclusive;
+        let recording = self.recording && self.checking();
+        let record = |result: &Kind, relative: bool, inputs: Vec<Kind>| {
+            if recording {
+                site.get_or_init(|| {
+                    Box::new(instruction::CheckedRange {
+                        terminal,
+                        relative,
+                        inputs,
+                        result: result.clone(),
+                    })
+                });
+            }
+        };
+        if operands.iter().any(|v| v.kind == Kind::Index) {
+            if operands.iter().any(|v| v.kind != Kind::Index) {
+                return Err("an index range requires index endpoints and increment".into());
+            }
+            let index = Box::new(Kind::Index);
+            let value = if operands.iter().all(Value::materialized) {
+                self.range_values(
+                    index,
+                    &operands,
+                    inclusive,
+                    |v| match v.data {
+                        Data::Index(i) => Some(i.get()),
+                        _ => None,
+                    },
+                    |i| {
+                        std::num::NonZeroU64::new(i)
+                            .map(Value::index)
+                            .ok_or_else(|| "invalid zero index".into())
+                    },
+                )?
+            } else {
+                Value::unknown(&Kind::Matrix(index, vec![Size::Fixed(1), Size::Any]))
+            };
+            record(&value.kind, false, vec![Kind::Index; operands.len()]);
+            return Ok(value);
+        }
+        let numbers = operands
+            .into_iter()
+            .map(|v| match v.data {
+                Data::Number(n) => Ok(n),
+                _ => Err("expected a numeric range endpoint"),
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?;
         let expected = match dest {
             Some(Kind::Matrix(element, _)) => eval::numeric(element),
             _ => None,
@@ -1969,7 +2013,6 @@ impl Frame<'_> {
                 .iter()
                 .map(Number::as_i64)
                 .collect::<Option<Vec<_>>>();
-            let inclusive = terminal == RangeInclusive;
             let size = ordinals
                 .as_deref()
                 .and_then(|xs| crate::source_semantics::selector_width(upper, xs, inclusive))
@@ -1979,16 +2022,11 @@ impl Frame<'_> {
                 Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
                 vec![Size::Fixed(1), size],
             );
-            if self.recording && self.checking() {
-                site.get_or_init(|| {
-                    Box::new(instruction::CheckedRange {
-                        terminal,
-                        relative,
-                        inputs,
-                        result: result.clone(),
-                    })
-                });
-            }
+            record(
+                &result,
+                relative,
+                inputs.into_iter().map(Kind::Numeric).collect(),
+            );
             self.flow.may_fail = true;
             #[cfg(test)]
             if !self.checking()
@@ -2023,7 +2061,6 @@ impl Frame<'_> {
             .map(|n| n.convert(&k, Destination::Initializer))
             .collect::<Result<Vec<_>>>()?;
         let elem = Box::new(Kind::Numeric(k));
-        let inclusive = terminal == RangeInclusive;
         let value = if !values.iter().all(Number::is_known) {
             Value::unknown(&Kind::Matrix(elem, vec![Size::Fixed(1), Size::Any]))
         } else {
@@ -2035,49 +2072,44 @@ impl Frame<'_> {
                     &values,
                     inclusive,
                     |n| n.as_f64().map(|v| v as f32),
-                    Number::from_f32,
+                    |v| Number::from_f32(v).map(Value::numeric),
                 )?,
-                Repr::F64 => {
-                    self.range_values(elem, &values, inclusive, Number::as_f64, Number::from_f64)?
-                }
+                Repr::F64 => self.range_values(elem, &values, inclusive, Number::as_f64, |v| {
+                    Number::from_f64(v).map(Value::numeric)
+                })?,
                 Repr::U128 => self.range_values(
                     elem,
                     &values,
                     inclusive,
                     |n| u128::try_from(n.as_integer()?).ok(),
-                    |i| Number::from_integer(i, repr),
+                    |i| Number::from_integer(i, repr).map(Value::numeric),
                 )?,
                 _ => self.range_values(
                     elem,
                     &values,
                     inclusive,
                     |n| i128::try_from(n.as_integer()?).ok(),
-                    |i| Number::from_integer(i, repr),
+                    |i| Number::from_integer(i, repr).map(Value::numeric),
                 )?,
             }
         };
-        if self.recording && self.checking() {
-            site.get_or_init(|| {
-                Box::new(instruction::CheckedRange {
-                    terminal,
-                    relative,
-                    inputs,
-                    result: value.kind.clone(),
-                })
-            });
-        }
+        record(
+            &value.kind,
+            relative,
+            inputs.into_iter().map(Kind::Numeric).collect(),
+        );
         Ok(value)
     }
 
-    fn range_values<T: mech_core::CanonicalRangeScalar>(
+    fn range_values<T: mech_core::CanonicalRangeScalar, S>(
         &self,
         elem: Box<Kind>,
-        bounds: &[Number],
+        bounds: &[S],
         inclusive: bool,
-        scalar: impl Fn(&Number) -> Option<T>,
-        number: impl Fn(T) -> Result<Number>,
+        scalar: impl Fn(&S) -> Option<T>,
+        cell: impl Fn(T) -> Result<Value>,
     ) -> Result<Value> {
-        let read = |n: &Number| scalar(n).ok_or("invalid range endpoint");
+        let read = |n: &S| scalar(n).ok_or("invalid range endpoint");
         let (start, step, end) = match bounds {
             [start, end] => (read(start)?, None, read(end)?),
             [start, step, end] => (read(start)?, Some(read(step)?), read(end)?),
@@ -2097,7 +2129,7 @@ impl Frame<'_> {
         xs.try_reserve_exact(width)
             .map_err(|_| "range allocation failed")?;
         mech_core::visit_canonical_range(start, step, end, inclusive, width, |i| {
-            xs.push(Value::numeric(number(i)?));
+            xs.push(cell(i)?);
             Ok::<_, String>(())
         })
         .map_err(|e| format!("invalid range: {e:?}"))?;

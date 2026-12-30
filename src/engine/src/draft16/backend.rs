@@ -224,9 +224,7 @@ impl Frame<'_> {
     ) -> super::BinaryResult<Value> {
         let operand = |v: &Value| match &v.kind {
             Kind::Matrix(k, _) => Ok(Value::unknown(k)),
-            Kind::Bool | Kind::String if super::CheckedOperation::equality(op).is_some() => {
-                Ok(v.clone())
-            }
+            kind if super::eval::direct_comparison(kind, op).is_some() => Ok(v.clone()),
             _ if v.number().is_some() => Ok(v.clone()),
             _ => Err("expected a numeric scalar or matrix"),
         };

@@ -468,6 +468,7 @@ enum Data {
     Bool(bool),
     Text(String),
     Id(u64),
+    Index(std::num::NonZeroU64),
     Items(Vec<Value>),
     SharedMatrix(Arc<Vec<Value>>),
     Context(String),
@@ -557,6 +558,12 @@ impl Value {
             data: Data::Number(n),
         }
     }
+    fn index(value: std::num::NonZeroU64) -> Self {
+        Self {
+            kind: Kind::Index,
+            data: Data::Index(value),
+        }
+    }
     fn bool(b: bool) -> Self {
         Self {
             kind: Kind::Bool,
@@ -579,7 +586,7 @@ impl Value {
             Data::Items(xs) => xs.iter().all(Self::materialized),
             Data::SharedMatrix(xs) => xs.iter().all(Self::materialized),
             Data::Number(n) => n.is_known(),
-            Data::Text(_) | Data::Id(_) | Data::Bool(_) | Data::Kind => true,
+            Data::Text(_) | Data::Id(_) | Data::Index(_) | Data::Bool(_) | Data::Kind => true,
             _ => false,
         }
     }

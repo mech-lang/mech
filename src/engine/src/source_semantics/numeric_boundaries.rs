@@ -455,7 +455,7 @@ impl SemanticBuilder {
                 self.refine_numeric_result(edge, &plan.result, edges, syntax)
             }
             #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-            CheckedOperation::Equality(_)
+            CheckedOperation::DirectComparison(_)
             | CheckedOperation::WholeEquality(..)
             | CheckedOperation::Concatenate => Err(internal(
                 SourceSemanticAnchor::for_node(syntax),
