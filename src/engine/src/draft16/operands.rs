@@ -5,6 +5,37 @@ use super::*;
 use mech_syntax::document::{self as d, AstNode, SyntaxKind as K, SyntaxNode as Node};
 use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsupported};
 
+fn generator_pattern(node: &Node) -> Result<instruction::GeneratorPattern> {
+    let syntax = d::PatternSyntax::cast(node.clone()).ok_or_else(|| unsupported(node))?;
+    let name = |pattern: &d::PatternSyntax| {
+        if let Some(d::PatternValueSyntax::Expression(expression)) = pattern.value()
+            && let Some(variable) =
+                crate::source_semantics::standalone_pattern_variable(&expression)
+            && variable.annotation().is_none()
+            && let Some(d::VariableStemSyntax::Identifier(identifier)) = variable.stem()
+        {
+            return text(identifier.syntax());
+        }
+        Err(unsupported(pattern.syntax()))
+    };
+    let (names, tuple) = match syntax.value() {
+        Some(d::PatternValueSyntax::Tuple(pattern)) => (
+            pattern
+                .items()
+                .iter()
+                .map(name)
+                .collect::<Result<Vec<_>>>()?,
+            true,
+        ),
+        _ => (vec![name(&syntax)?], false),
+    };
+    Ok(instruction::GeneratorPattern {
+        syntax,
+        names,
+        tuple,
+    })
+}
+
 impl Module {
     pub(super) fn resolve_operand(&self, n: &Node) -> Result<Expr> {
         let expr = |n: &Node| self.resolve_operand(n);
@@ -351,10 +382,7 @@ impl Module {
                     let [pattern, src] = inputs.as_slice() else {
                         return Err(unsupported(&generator));
                     };
-                    let Expr::Name(name) = expr(pattern)? else {
-                        return Err(unsupported(pattern));
-                    };
-                    generators.push((name, expr(src)?));
+                    generators.push((generator_pattern(pattern)?, expr(src)?));
                 }
                 if generators.is_empty() {
                     return Err(unsupported(n));

@@ -1283,14 +1283,25 @@ impl SemanticBuilder {
     pub(super) fn resolved_generator(
         &mut self,
         source: PendingValue,
-        syntax: &SyntaxNode,
+        pattern: &PatternSyntax,
         start: usize,
         events: &mut Vec<(usize, Qualifier)>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let element = self.generator_element(source, syntax)?;
-        let (item, pattern) = self.collection_bind_pattern(element, true, start, syntax)?;
-        events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
-        Ok(item)
+    ) -> Result<BTreeMap<String, PendingValue>, SourceSemanticError> {
+        let element = self.generator_element(source, pattern.syntax())?;
+        // Checked bindings belong to the caller's lexical operand scope.
+        // Keep the ordinary pattern builder's temporary names private.
+        let saved = std::mem::take(&mut self.bindings);
+        let mut names = BTreeMap::new();
+        let resolved = self.collection_pattern(pattern, &element, start, &mut names);
+        self.bindings = saved;
+        events.push((
+            self.nodes.len(),
+            Qualifier::Generator {
+                source,
+                pattern: resolved?,
+            },
+        ));
+        Ok(names)
     }
 
     fn collection_bind_pattern(
@@ -3274,17 +3285,58 @@ mod tests {
     feature = "compiler",
     not(feature = "no_std")
 ))]
-#[test]
-fn checked_and_ordinary_collections_preserve_set_order_and_distinct_yields() {
+fn check_collection_outputs(source: &str, expected: ValueDataDraft) {
     use crate::draft16::{Optimizations, Program};
     use crate::resident::{ActivationFacts, activate};
-    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ValueDataDraft::U64};
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId};
     use std::sync::Arc;
 
     let frontend = CanonicalSourceFrontend::default();
     let mut catalog = FunctionCatalogBuilder::new();
     crate::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = Arc::new(catalog.build().unwrap());
+    let tree = mech_syntax::draft16::parse_document(source).unwrap();
+    let module = frontend.check_module(&tree, "app", &[], None).unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    let checked = |options| {
+        frontend
+            .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+            .unwrap()
+    };
+    for graph in [
+        frontend.compile_document(&tree).unwrap(),
+        checked(Optimizations::NONE),
+        checked(Optimizations::ALL),
+    ] {
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(832, 902),
+                product,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            let value = instance.copied_output(0).unwrap();
+            assert_eq!(value.canonical_data_draft().unwrap(), expected, "{source}");
+        }
+    }
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_and_ordinary_collections_preserve_set_order_and_distinct_yields() {
+    use mech_core::ValueDataDraft::U64;
+
     for (input, expression, expected) in [
         (
             "{2u64, 1u64}",
@@ -3308,37 +3360,32 @@ fn checked_and_ordinary_collections_preserve_set_order_and_distinct_yields() {
         ),
     ] {
         let source = format!("open := {input}\nanswer := {expression}\nanswer");
-        let tree = mech_syntax::draft16::parse_document(&source).unwrap();
-        let module = frontend.check_module(&tree, "app", &[], None).unwrap();
-        let mut program = Program::default();
-        program.link(module).unwrap();
-        let checked = |options| {
-            frontend
-                .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
-                .unwrap()
-        };
-        for graph in [
-            frontend.compile_document(&tree).unwrap(),
-            checked(Optimizations::NONE),
-            checked(Optimizations::ALL),
-        ] {
-            let artifact = graph.compile_artifact().unwrap();
-            let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
-            let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
-            for product in [&artifact, &decoded] {
-                let mut instance = activate(
-                    ReactiveInstanceId::new(832, 902),
-                    product,
-                    &catalog,
-                    &ActivationFacts::default(),
-                )
-                .unwrap();
-                instance.turn(&[]).unwrap();
-                let value = instance.copied_output(0).unwrap();
-                assert_eq!(value.canonical_data_draft().unwrap(), expected, "{source}");
-            }
-        }
+        check_collection_outputs(&source, expected);
     }
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_tuple_generators_bind_fields_in_pattern_order() {
+    use mech_core::ValueDataDraft::{Matrix, U64};
+
+    check_collection_outputs(
+        "open := {(2u64,1u64),(1u64,4u64),(1u64,3u64),(1u64,4u64)}\npriorities := [item.1 | item <- open]\npriority := priorities[1]\nbatch := {item | item <- open, item.1 == priority}\nanswer := [node | (cost,node) <- batch]\nanswer",
+        Matrix(Box::new([U64(3), U64(4)])),
+    );
+    check_collection_outputs(
+        "edges := [(1u64,2u64);(2u64,3u64)]\narcs := {(b,a) | (a,b) <- edges}\nanswer := [a | (a,b) <- arcs]\nanswer",
+        Matrix(Box::new([U64(2), U64(3)])),
+    );
+    check_collection_outputs(
+        "edges := [(4u64,true) (9u64,false)]\nanswer := [z | (z,a) <- edges, a]\nanswer",
+        Matrix(Box::new([U64(4)])),
+    );
 }
 
 #[cfg(all(
@@ -3357,6 +3404,11 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
     let catalog = catalog.build().unwrap();
     let document = mech_syntax::draft16::parse_document("sample").unwrap();
     let syntax = document.syntax();
+    fn binder(node: SyntaxNode) -> Option<PatternSyntax> {
+        PatternSyntax::cast(node.clone()).or_else(|| node.children().find_map(binder))
+    }
+    let generator = mech_syntax::draft16::parse_document("[item | item <- sample]").unwrap();
+    let pattern = binder(generator.syntax().clone()).unwrap();
     let data = |row: &[u16]| {
         ValueDataDraft::Matrix(row.iter().copied().map(ValueDataDraft::U16).collect())
     };
@@ -3369,7 +3421,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
             .resolved_collection(syntax, false, None, |b, start, events| {
-                let item = b.resolved_generator(raw, syntax, start, events)?;
+                let item = b.resolved_generator(raw, &pattern, start, events)?["item"];
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;

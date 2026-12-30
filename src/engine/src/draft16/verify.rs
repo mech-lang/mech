@@ -773,7 +773,8 @@ impl Verify<'_> {
                     return Err(invalid());
                 }
                 let mut seen = BTreeMap::new();
-                for ((name, source), binding) in generators.iter().zip(&plan.sources) {
+                let mut names = BTreeSet::new();
+                for ((pattern, source), binding) in generators.iter().zip(&plan.sources) {
                     let kind = &binding.source;
                     self.expr(source)?;
                     // Repeated reads of one lexical source cannot acquire
@@ -794,7 +795,9 @@ impl Verify<'_> {
                         }
                         other => other,
                     };
-                    if *name != binding.name
+                    if pattern.names != binding.names
+                        || binding.names.iter().any(|name| !names.insert(name))
+                        || pattern.fields(&binding.item).is_err()
                         || aggregate::element_kind(base, None).as_deref() != Ok(&binding.item)
                     {
                         return Err(invalid());
@@ -2154,6 +2157,58 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn tuple_generator_bindings_preserve_scope_ownership_and_field_order() {
+        let pairs = "edges := [(1u64,2u64) (2u64,3u64)]";
+        for source in [
+            "answer := [a | (a,b,c) <- edges]",
+            "answer := [a | (a,b) <- [1u64 2u64]]",
+            "answer := [a | (a,b) <- edges]\nleak := b",
+        ] {
+            assert!(Module::compile("pairs", &format!("{pairs}\n{source}"), &[]).is_err());
+        }
+        let owners = "<ticket!> ::= <u64>\nxs := [(ticket(1),ticket(2))]";
+        let result = "out := [(b,a) | (a,b) <- xs]";
+        Module::compile("pairs", &format!("{owners}\n{result}"), &[]).unwrap();
+        for (body, reason) in [
+            ("out := [(a,a) | (a,b) <- xs]", "stale owner"),
+            (
+                "out := [b | (a,b) <- xs, j <- [1 2]]",
+                "repeated transfer of b",
+            ),
+        ] {
+            let err = Module::compile("pairs", &format!("{owners}\n{body}"), &[]).unwrap_err();
+            assert!(err.contains(reason), "{err}");
+        }
+
+        let mut module = Module::compile(
+            "pairs",
+            &format!("{pairs}\nanswer := [a | (a,b) <- edges]"),
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected comprehension")
+        };
+        let source = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        plan.sources[0].names.swap(0, 1);
+        *checked = Site::at(&source);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("exchanging two u64 bindings changes the result");
+        assert_eq!(range, source.range());
+        assert!(message.contains("inconsistent comprehension generators"));
+    }
+
+    #[test]
     fn checked_set_yields_cannot_be_relabelled_as_rows() {
         let mut module = Module::compile(
             "sets",
@@ -2210,7 +2265,7 @@ out := measure(@feed)"#,
                     plan.sources.pop();
                 }
                 "scalar" => plan.sources[0].source = Kind::Bool,
-                "binding" => plan.sources[0].name = "y".into(),
+                "binding" => plan.sources[0].names[0] = "y".into(),
                 "item" => plan.sources[1].item = Kind::Bool,
                 "element" => {
                     let Kind::Matrix(element, _) = &mut plan.sources[1].source else {

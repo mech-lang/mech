@@ -1834,7 +1834,7 @@ fn context_value_error(node: &SyntaxNode) -> SourceSemanticError {
     }
 }
 
-fn standalone_pattern_variable(expression: &ExpressionSyntax) -> Option<VariableSyntax> {
+pub(crate) fn standalone_pattern_variable(expression: &ExpressionSyntax) -> Option<VariableSyntax> {
     fn find(node: &SyntaxNode, range: TextRange) -> Option<VariableSyntax> {
         if node.kind() == SyntaxKind::Variable && node.range() == range {
             return VariableSyntax::cast(node.clone());

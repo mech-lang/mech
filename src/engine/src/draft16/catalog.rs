@@ -147,6 +147,9 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
                     dimensions: dimensions.into_boxed_slice(),
                 })
             }
+            Kind::Tuple(fields) => Ok(KindExpr::Tuple(
+                fields.iter().map(child).collect::<Result<_>>()?,
+            )),
             Kind::Set(cell) => Ok(KindExpr::Set {
                 element: Box::new(child(cell)?),
                 cardinality: open_extent(dims)?,
@@ -202,6 +205,9 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
                 .collect::<std::result::Result<_, _>>()?;
             Ok(Kind::Matrix(Box::new(platform_kind(element)?), axes))
         }
+        KindExpr::Tuple(fields) => Ok(Kind::Tuple(
+            fields.iter().map(platform_kind).collect::<Result<_>>()?,
+        )),
         KindExpr::Set { element, .. } => Ok(Kind::Set(Box::new(platform_kind(element)?))),
         KindExpr::Map { key, value, .. } => Ok(Kind::Map(
             Box::new(platform_kind(key)?),

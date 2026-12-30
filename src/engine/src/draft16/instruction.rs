@@ -649,10 +649,34 @@ impl<T> std::ops::Deref for Site<T> {
 pub(crate) type SelectionSite = Site<CheckedSelection>;
 pub(crate) type UnarySite = Site<CheckedUnary>;
 
+/// Retain the source pattern for the ordinary lexical collection builder.
+#[derive(Clone, Debug)]
+pub(crate) struct GeneratorPattern {
+    pub syntax: mech_syntax::document::PatternSyntax,
+    pub names: Vec<String>,
+    pub tuple: bool,
+}
+
+impl PartialEq for GeneratorPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.tuple == other.tuple && self.names == other.names
+    }
+}
+
+impl GeneratorPattern {
+    pub fn fields<'a>(&self, item: &'a Kind) -> Result<&'a [Kind]> {
+        match item {
+            Kind::Tuple(fields) if self.tuple && fields.len() == self.names.len() => Ok(fields),
+            _ if !self.tuple && self.names.len() == 1 => Ok(std::slice::from_ref(item)),
+            _ => Err("tuple pattern does not match the element schema".into()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedGenerator {
     pub source: Kind,
-    pub name: String,
+    pub names: Vec<String>,
     pub item: Kind,
 }
 
@@ -778,7 +802,7 @@ pub(crate) enum Expr {
         set: bool,
         checked: Site<CheckedIteration>,
         value: Box<Expr>,
-        generators: Vec<(String, Expr)>,
+        generators: Vec<(GeneratorPattern, Expr)>,
         guard: Option<Box<Expr>>,
     },
 }

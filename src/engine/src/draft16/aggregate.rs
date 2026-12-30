@@ -114,6 +114,16 @@ fn distinct(items: &mut Vec<Value>, element: &Kind) -> Result<()> {
 }
 
 fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
+    if matches!(element, Kind::Tuple(_)) {
+        // Composite keys need the resident packer's canonical ordering and
+        // equality. Source order and source length are not cardinality facts.
+        if element.affine()
+            || !declared_type(element)?.satisfies(mech_core::BuiltinKindPredicate::Keyable)
+        {
+            return Err("set tuple fields must be copyable keys".into());
+        }
+        return Ok(Data::Unknown);
+    }
     if !items.iter().all(Value::materialized) {
         return Ok(Data::Unknown);
     }
@@ -810,7 +820,7 @@ impl Frame<'_> {
                 generators,
                 guard,
             } => {
-                let Some(((name, source), rest)) = generators.split_first() else {
+                let Some(((pattern, source), rest)) = generators.split_first() else {
                     return Err("missing comprehension generator".into());
                 };
                 // Evaluate the first source in the outer lexical scope, but
@@ -822,7 +832,7 @@ impl Frame<'_> {
                 let element = self.element(&collection, None)?;
                 let mut sources = vec![instruction::CheckedGenerator {
                     source: collection.kind.clone(),
-                    name: name.clone(),
+                    names: pattern.names.clone(),
                     item: element.kind.clone(),
                 }];
                 // A symbolic evaluation checks all paths, including an empty
@@ -844,25 +854,25 @@ impl Frame<'_> {
                 body.flow = source_flow;
                 let mut bound = 0;
                 let checked = (|| {
-                    body.bind(name, element, false, false)?;
-                    bound += 1;
-                    let mut previous = name;
+                    body.bind_generator_item(pattern, &element, Some(&mut bound))?;
+                    let mut previous = pattern;
                     for (next, source) in rest {
                         let inner = body.generator_source(source)?;
                         let item = body.element(&inner, None)?;
                         // The immediately enclosing item can be consumed
                         // once to produce this source. Using that same item
                         // inside a deeper loop would repeat the transfer.
-                        if body.locals.bindings[previous].moved.is_some() {
-                            moved.insert(previous.clone());
+                        for name in &previous.names {
+                            if body.locals.bindings[name].moved.is_some() {
+                                moved.insert(name.clone());
+                            }
                         }
                         sources.push(instruction::CheckedGenerator {
                             source: inner.kind,
-                            name: next.clone(),
+                            names: next.names.clone(),
                             item: item.kind.clone(),
                         });
-                        body.bind(next, item, false, false)?;
-                        bound += 1;
+                        body.bind_generator_item(next, &item, Some(&mut bound))?;
                         previous = next;
                     }
                     if let Some(guard) = guard {
@@ -870,14 +880,17 @@ impl Frame<'_> {
                     }
                     let result = body.member(value, None, Destination::Operand)?;
                     for (name, b) in &body.locals.bindings {
-                        if name != previous && b.moved.is_some() && !moved.contains(name) {
+                        if b.moved.is_some()
+                            && !previous.names.contains(name)
+                            && !moved.contains(name)
+                        {
                             return Err(format!("repeated transfer of {name}"));
                         }
                     }
                     Ok::<_, String>(result)
                 })();
                 // Restore even on a duplicate binder or a failed inner source.
-                for (name, _) in &generators[..bound] {
+                for name in generators.iter().flat_map(|(p, _)| &p.names).take(bound) {
                     body.locals.bindings.remove(name);
                 }
                 self.reads = body.reads;
@@ -965,15 +978,43 @@ impl Frame<'_> {
         Ok(collection)
     }
 
+    // A generator transfers its source once. A tuple pattern exposes its
+    // disjoint fields without leaving a second binding for the whole item.
+    fn bind_generator_item(
+        &mut self,
+        pattern: &instruction::GeneratorPattern,
+        item: &Value,
+        mut bound: Option<&mut usize>,
+    ) -> Result<()> {
+        pattern.fields(&item.kind)?;
+        for (i, name) in pattern.names.iter().enumerate() {
+            let value = if pattern.tuple {
+                self.element(item, Some(i))?
+            } else {
+                item.clone()
+            };
+            if let Some(count) = bound.as_deref_mut() {
+                self.bind(name, value, false, false)?;
+                *count += 1;
+            } else {
+                let b = self.locals.bindings.get_mut(name).unwrap();
+                b.value = value;
+                b.moved = None;
+                self.facts.update(name);
+            }
+        }
+        Ok(())
+    }
+
     fn comprehension_items(
         &mut self,
-        generators: &[(String, Expr)],
+        generators: &[(instruction::GeneratorPattern, Expr)],
         collection: &Value,
         guard: Option<&Expr>,
         value: &Expr,
         items: &mut Vec<Value>,
     ) -> Result<bool> {
-        let name = &generators[0].0;
+        let pattern = &generators[0].0;
         let Some(xs) = collection.items() else {
             return Ok(false);
         };
@@ -1001,19 +1042,13 @@ impl Frame<'_> {
         // owners. Only the iterator binding is local to each
         // iteration. Cloning the outer frame here is quadratic
         // when the input row is itself a local binding.
+        let mut bound = 0;
         for (i, x) in xs.iter().enumerate() {
             #[cfg(test)]
             if let Some(env) = self.environment {
                 env.charge(1)?;
             }
-            if i == 0 {
-                self.bind(name, x.clone(), false, false)?;
-            } else {
-                let b = self.locals.bindings.get_mut(name).unwrap();
-                b.value = x.clone();
-                b.moved = None;
-                self.facts.update(name);
-            }
+            self.bind_generator_item(pattern, x, (i == 0).then_some(&mut bound))?;
             // The checker never enumerates a Cartesian product. Only the
             // language oracle runs an inner source with a concrete binder.
             #[cfg(test)]
@@ -1056,7 +1091,9 @@ impl Frame<'_> {
                 });
             }
         }
-        self.locals.bindings.remove(name);
+        for name in pattern.names.iter().take(bound) {
+            self.locals.bindings.remove(name);
+        }
         Ok(known_width)
     }
 

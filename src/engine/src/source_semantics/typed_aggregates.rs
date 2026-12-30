@@ -460,7 +460,7 @@ impl Scalars<'_> {
                     return_columns,
                     |builder, start, events| {
                         let mut scope = self.scope.clone();
-                        for (i, ((_, source), binding)) in
+                        for (i, ((pattern, source), binding)) in
                             generators.iter().zip(&plan.sources).enumerate()
                         {
                             let kind = &binding.source;
@@ -482,8 +482,21 @@ impl Scalars<'_> {
                                     Destination::Operand,
                                 )?
                             };
-                            let item = builder.resolved_generator(edge, syntax, start, events)?;
-                            scope.insert(&binding.name, Operand::Value(item, &binding.item, None));
+                            let anchor = SourceSemanticAnchor::for_node(pattern.syntax.syntax());
+                            let fields = pattern
+                                .fields(&binding.item)
+                                .map_err(|message| internal(anchor, message))?;
+                            let items =
+                                builder.resolved_generator(edge, &pattern.syntax, start, events)?;
+                            for (name, field) in binding.names.iter().zip(fields) {
+                                let item = items.get(name).ok_or_else(|| {
+                                    internal(
+                                        anchor,
+                                        format!("missing checked pattern binding {name}"),
+                                    )
+                                })?;
+                                scope.insert(name, Operand::Value(*item, field, None));
+                            }
                         }
                         let mut body = Scalars {
                             builder,
@@ -1154,6 +1167,15 @@ impl SemanticBuilder {
                     axes,
                     2,
                     syntax,
+                );
+            }
+            Kind::Tuple(fields) => {
+                return function_argument_shape::tuple(
+                    fields
+                        .iter()
+                        .map(|field| Self::checked_payload_schema(field, syntax))
+                        .collect::<Result<Vec<_>>>()?,
+                    SourceSemanticAnchor::for_node(syntax),
                 );
             }
             Kind::Set(element) => {
