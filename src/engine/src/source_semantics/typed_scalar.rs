@@ -1147,14 +1147,13 @@ impl<'g> Scalars<'g> {
             }
             Dispatch::Catalog(call) => {
                 let inputs = inputs()?;
-                // A standalone primitive first acquires its export here. A
-                // configured call still has to find its exact checked export.
                 let name = call.binding.name();
-                self.builder
-                    .function_catalog
-                    .as_deref()
-                    .and_then(|catalog| call.binding.resolve(catalog))
-                    .ok_or_else(|| SemanticBuilder::missing_export(name, syntax))?;
+                if !call
+                    .binding
+                    .available(self.builder.function_catalog.as_deref())
+                {
+                    return Err(SemanticBuilder::missing_export(name, syntax));
+                }
                 return self.builder.emit_resolved_catalog_call(
                     name,
                     inputs,

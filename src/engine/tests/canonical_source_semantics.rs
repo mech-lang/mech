@@ -4766,6 +4766,53 @@ fn checked_catalog_arguments_capture_the_visible_state_version() -> mech_core::M
     feature = "resident-artifact",
     not(feature = "no_std")
 ))]
+#[test]
+fn standalone_checked_operators_respect_the_installed_distribution() {
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let empty = Arc::new(mech_core::FunctionCatalog::empty());
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let compile = |source: &str, catalog: Option<Arc<mech_core::FunctionCatalog>>| {
+            CanonicalSourceFrontend::default().compile_document_projection_with_grants(
+                "app",
+                &document(source),
+                catalog,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for (source, expected) in [
+            ("x := [1 2]\nx'\n", "matrix/transpose"),
+            ("x := [1 2]\nx === [1 2]\n", "compare/seq"),
+        ] {
+            let (graph, _) = compile(source, None).unwrap();
+            assert!(
+                graph
+                    .source_map()
+                    .nodes
+                    .iter()
+                    .any(|node| node.operation == expected)
+            );
+            graph.compile_artifact().unwrap();
+            assert!(compile(source, Some(empty.clone())).is_err());
+        }
+        // Availability through syntax never publishes a named function.
+        assert!(compile("x := compare/seq(1,2)\n", None).is_err());
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
 fn check_projected_result(source: &str, expected: ValueDataDraft) {
     use mech_engine::draft16::Optimizations;
     use std::sync::Arc;

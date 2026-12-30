@@ -437,11 +437,12 @@ impl CanonicalSourceFrontend {
     /// observations as input edges until splitting defaults or static outputs.
     /// A live input projection can retain a deferred write in the artifact.
     /// A detached snapshot has no write grants, even for an inactive arm.
+    /// With no distribution, resolve only standalone language operations.
     pub fn compile_document_projection_with_grants(
         &self,
         entry: &str,
         document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
+        catalog: impl Into<Option<Arc<mech_core::FunctionCatalog>>>,
         schemas: &BTreeMap<String, SchemaDraft>,
         external: &BTreeSet<String>,
         published: &BTreeSet<String>,
@@ -451,10 +452,11 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        let catalog = catalog.into();
         let mut module = Module::empty(
             entry,
             document.syntax(),
-            CatalogScope::new(Some(catalog.clone()))?,
+            CatalogScope::new(catalog.clone())?,
         )?;
         module.external_definitions.clone_from(external);
         module.planning_reads = reads.cloned();
@@ -563,7 +565,7 @@ impl CanonicalSourceFrontend {
             roots,
             requested,
             program,
-            catalog,
+            Some(catalog),
             options,
             publication,
             None,
@@ -575,7 +577,7 @@ impl CanonicalSourceFrontend {
         roots: &[(usize, &str, DocumentSyntax)],
         requested: usize,
         program: &Program,
-        catalog: Arc<mech_core::FunctionCatalog>,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
         options: Optimizations,
         publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
@@ -674,10 +676,14 @@ impl CanonicalSourceFrontend {
             modules: &verified,
             interactive: self.interactive_bindings,
             hosts: catalog
-                .resident_factories()
+                .iter()
+                .flat_map(|c| c.resident_factories())
                 .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>())
                 .collect(),
-            builder: SemanticBuilder::with_function_catalog(anchor, catalog.clone())?,
+            builder: match &catalog {
+                Some(host) => SemanticBuilder::with_function_catalog(anchor, host.clone())?,
+                None => SemanticBuilder::new(anchor),
+            },
             source,
             emission: Emission::new(),
             options,

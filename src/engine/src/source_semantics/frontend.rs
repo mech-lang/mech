@@ -198,6 +198,33 @@ pub struct CanonicalSourceProgram {
     observation_units: BTreeMap<String, [u8; 32]>,
 }
 
+/// The installed distribution is authoritative, including an empty one.
+/// A standalone compilation has only maintained language contracts.
+/// Selection and emission must agree on the declaration and result shape.
+pub(crate) fn exported_type(
+    catalog: Option<&mech_core::FunctionCatalog>,
+    name: &str,
+) -> Option<mech_core::FunctionTypeDeclaration> {
+    match catalog {
+        Some(catalog) => catalog.source_type_declaration(name).cloned(),
+        None => mech_core::maintained_source_type_declaration(name).ok(),
+    }
+}
+
+pub(crate) fn exported_contract(
+    catalog: Option<&mech_core::FunctionCatalog>,
+    name: &str,
+    inputs: usize,
+    matrix: bool,
+) -> Option<OperationContractDeclaration> {
+    match catalog {
+        Some(catalog) => catalog
+            .source_operation_contract(name, inputs, matrix)
+            .cloned(),
+        None => mech_core::maintained_operation_contract(name, inputs, matrix),
+    }
+}
+
 fn closed_input_schema_drafts(
     schemas: BTreeMap<String, SchemaBody>,
 ) -> BTreeMap<String, SchemaDraft> {
@@ -4789,11 +4816,8 @@ impl SemanticBuilder {
         canonical: &str,
         syntax: &SyntaxNode,
     ) -> Result<mech_core::FunctionTypeDeclaration, SourceSemanticError> {
-        match &self.function_catalog {
-            Some(catalog) => catalog.source_type_declaration(canonical).cloned(),
-            None => mech_core::maintained_source_type_declaration(canonical).ok(),
-        }
-        .ok_or_else(|| Self::missing_export(canonical, syntax))
+        exported_type(self.function_catalog.as_deref(), canonical)
+            .ok_or_else(|| Self::missing_export(canonical, syntax))
     }
 
     fn source_type_declaration(
@@ -6313,10 +6337,7 @@ impl SemanticBuilder {
         }
         #[cfg(feature = "semantic-compiler")]
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
-        let catalog = self
-            .function_catalog
-            .as_ref()
-            .ok_or_else(|| Self::missing_export(name, syntax))?;
+        let catalog = self.function_catalog.as_deref();
         let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
         #[cfg(feature = "semantic-compiler")]
         let output = if let Some(bounds) = refinements {
@@ -6324,12 +6345,15 @@ impl SemanticBuilder {
         } else {
             output
         };
-        if catalog.source_type_declaration(name) != Some(declaration)
-            || catalog.source_operation_contract(
+        if exported_type(catalog, name).as_ref() != Some(declaration)
+            || exported_contract(
+                catalog,
                 name,
                 inputs.len(),
                 matches!(output.body, SchemaBody::Matrix { .. }),
-            ) != Some(contract)
+            )
+            .as_ref()
+                != Some(contract)
         {
             return Err(SourceSemanticError {
                 code: "source-semantics/unsupported-checked-call",

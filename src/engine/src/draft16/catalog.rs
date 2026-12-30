@@ -75,6 +75,20 @@ impl CatalogBinding {
             }
     }
 
+    pub(crate) fn available(&self, catalog: Option<&FunctionCatalog>) -> bool {
+        match catalog {
+            Some(host) => self.resolve(host).is_some(),
+            None => match self {
+                // The verifier checks the exact operator against the source token.
+                Self::Operator(_) => true,
+                Self::Export(export) => {
+                    crate::source_semantics::CatalogScope::language_export(export)
+                }
+                Self::InternalOperator(_) => false,
+            },
+        }
+    }
+
     pub(crate) fn resolve<'a>(&self, catalog: &'a FunctionCatalog) -> Option<&'a FunctionExport> {
         catalog
             .exports_for_operation(OperationId::from_name(self.name()))
@@ -424,11 +438,8 @@ impl Module {
     )> {
         let name = binding.name();
         let host = self.catalog.distribution.as_deref();
-        let declaration = match host {
-            Some(catalog) => catalog.source_type_declaration(name).cloned(),
-            None => mech_core::maintained_source_type_declaration(name).ok(),
-        }
-        .ok_or_else(|| format!("missing type declaration for {name}"))?;
+        let declaration = crate::source_semantics::exported_type(host, name)
+            .ok_or_else(|| format!("missing type declaration for {name}"))?;
         // Bind references for overload selection. The actual arguments remain
         // in evaluation order until their conversions have succeeded.
         let (mut order, parameters) =
@@ -501,13 +512,8 @@ impl Module {
             return Err(format!("expected one result from {name}"));
         };
         let matrix = matches!(result.kind(), KindExpr::Matrix { .. });
-        let contract = match host {
-            Some(catalog) => catalog
-                .source_operation_contract(name, args.len(), matrix)
-                .cloned(),
-            None => mech_core::maintained_operation_contract(name, args.len(), matrix),
-        }
-        .ok_or_else(|| format!("missing operation contract for {name}"))?;
+        let contract = crate::source_semantics::exported_contract(host, name, args.len(), matrix)
+            .ok_or_else(|| format!("missing operation contract for {name}"))?;
         if contract.interaction != ExternalInteraction::Pure {
             return Err(format!(
                 "catalog call {name} needs explicit provider authority"

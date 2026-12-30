@@ -307,6 +307,10 @@ mod catalog {
     }
 
     impl CatalogScope {
+        pub(crate) fn language_export(export: &FunctionExport) -> bool {
+            LANGUAGE_EXPORTS.contains(export)
+        }
+
         pub(crate) fn new(catalog: Option<Arc<FunctionCatalog>>) -> Result<Self, String> {
             let names = match &catalog {
                 Some(catalog) => FunctionEnvironment::from_catalog_defaults(catalog),
