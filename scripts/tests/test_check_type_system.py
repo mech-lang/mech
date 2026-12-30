@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import tempfile
 import unittest
@@ -395,7 +396,13 @@ class TypeSystemCheckerTests(unittest.TestCase):
         ]:
             with self.subTest(call=call):
                 root = self.fixture()
-                self.replace(root, "src/engine/src/" + path, call, call.replace("Bool", "F64"))
+                target = root / "src/engine/src" / path
+                source = target.read_text()
+                pattern = r"\s*".join(re.escape(token) for token in re.findall(r"\w+|\S", call))
+                mutated, count = re.subn(pattern, lambda m: m[0].replace("Bool", "F64"), source)
+                self.assertEqual(count, 1, call)
+                self.assertNotEqual(source, mutated)
+                target.write_text(mutated)
                 self.assert_failure(root, "match guard does not require the semantic Boolean schema")
 
     def test_source_match_exact_result_schema_regression_fails(self):
@@ -430,14 +437,22 @@ class TypeSystemCheckerTests(unittest.TestCase):
 
 
     def test_checked_match_emission_requires_the_shared_join(self):
-        for path, call in [
-            ("emission/invocation.rs", "self.builder.guarded_case_values("),
-            ("ordered_effects.rs", "self.join_arm_result("),
+        for path, call, expected in [
+            ("emission/invocation.rs", "self.builder.guarded_case_values(", 2),
+            ("ordered_effects.rs", "self.join_arm_result(", 1),
         ]:
-            with self.subTest(path=path):
-                root = self.fixture()
-                self.replace(root, f"src/engine/src/source_semantics/{path}", call, "self.skip_result_check(")
-                self.assert_failure(root, "match arms do not require one exact semantic result schema")
+            for index in range(expected):
+                with self.subTest(path=path, index=index):
+                    root = self.fixture()
+                    target = root / "src/engine/src/source_semantics" / path
+                    source = target.read_text()
+                    positions = list(re.finditer(re.escape(call), source))
+                    self.assertEqual(len(positions), expected, path)
+                    start, end = positions[index].span()
+                    mutated = source[:start] + "self.skip_result_check(" + source[end:]
+                    self.assertEqual(mutated.count(call), expected - 1)
+                    target.write_text(mutated)
+                    self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
     def test_a_declared_match_axis_must_accept_and_convert_each_arm(self):
         for check in [
