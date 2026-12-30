@@ -103,6 +103,9 @@ impl SourceSemanticNode {
 struct PatternScope<'a> {
     names: &'a mut BTreeMap<String, PendingValue>,
     checked: Option<&'a BTreeMap<String, SchemaDraft>>,
+    // A retained activation checks each comparison in the enclosing frame,
+    // before any of this pattern's bindings become visible.
+    samples: Option<&'a mut Vec<ExpressionSyntax>>,
 }
 
 impl PatternScope<'_> {
@@ -1405,6 +1408,7 @@ impl SemanticBuilder {
             &mut PatternScope {
                 names: &mut names,
                 checked: Some(checked),
+                samples: None,
             },
         );
         self.bindings = saved;
@@ -1969,6 +1973,17 @@ impl SemanticBuilder {
         start: usize,
         names: &mut BTreeMap<String, PendingValue>,
     ) -> Result<SourcePattern, SourceSemanticError> {
+        self.scoped_pattern(pattern, expected, start, names, None)
+    }
+
+    pub(super) fn scoped_pattern(
+        &mut self,
+        pattern: &PatternSyntax,
+        expected: &SchemaDraft,
+        start: usize,
+        names: &mut BTreeMap<String, PendingValue>,
+        samples: Option<&mut Vec<ExpressionSyntax>>,
+    ) -> Result<SourcePattern, SourceSemanticError> {
         self.collection_pattern_in(
             pattern,
             expected,
@@ -1976,6 +1991,7 @@ impl SemanticBuilder {
             &mut PatternScope {
                 names,
                 checked: None,
+                samples,
             },
         )
     }
@@ -2147,6 +2163,18 @@ impl SemanticBuilder {
                     self.bindings.insert(name, PendingBinding::Value(value));
                     pattern
                 }
+            } else if let Some(samples) = &mut scope.samples
+                && standalone_literal(expression).is_none()
+            {
+                let index = u32::try_from(self.inputs.len())
+                    .map_err(|_| unsupported(syntax, "too many activation samples"))?;
+                samples.push(expression.clone());
+                self.inputs.push(PendingInput {
+                    name: node_text(syntax)?,
+                    schema: expected.clone().into(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+                CollectionPattern::Equal(PendingValue::Input(index))
             } else {
                 // Optional enum patterns inspect the present variant. Compare
                 // a bare tag in the same nominal schema as a payload tag.

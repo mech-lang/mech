@@ -1037,7 +1037,7 @@ impl<S, V> CollectionPattern<S, V> {
         value: &impl Fn(&V) -> W,
     ) -> CollectionPattern<T, W> {
         self.try_map(
-            &mut |s| Ok::<_, std::convert::Infallible>(schema(s)),
+            &mut |local, s| Ok::<_, std::convert::Infallible>((local, schema(s))),
             &mut |v| Ok(value(v)),
         )
         .unwrap_or_else(|never| match never {})
@@ -1046,16 +1046,16 @@ impl<S, V> CollectionPattern<S, V> {
     #[cfg(any(feature = "source", feature = "resident-artifact"))]
     pub(crate) fn try_map<T, W, E>(
         &self,
-        schema: &mut impl FnMut(&S) -> Result<T, E>,
+        binding: &mut impl FnMut(u32, &S) -> Result<(u32, T), E>,
         value: &mut impl FnMut(&V) -> Result<W, E>,
     ) -> Result<CollectionPattern<T, W>, E> {
-        let mut part = |item: &Self| item.try_map(schema, value);
+        let mut part = |item: &Self| item.try_map(binding, value);
         Ok(match self {
             Self::Wildcard => CollectionPattern::Wildcard,
-            Self::Bind { local, schema: s } => CollectionPattern::Bind {
-                local: *local,
-                schema: schema(s)?,
-            },
+            Self::Bind { local, schema } => {
+                let (local, schema) = binding(*local, schema)?;
+                CollectionPattern::Bind { local, schema }
+            }
             Self::Equal(v) => CollectionPattern::Equal(value(v)?),
             Self::Enum { ordinal, payload } => CollectionPattern::Enum {
                 ordinal: *ordinal,

@@ -221,6 +221,7 @@ impl Frame<'_> {
                 let mut results = self.match_arms(
                     arms,
                     &kinds,
+                    false,
                     |frame, i| {
                         frame.read(sig.inputs[i].name.as_deref().ok_or("unnamed match input")?)
                     },
@@ -249,10 +250,10 @@ impl Frame<'_> {
         site: Destination,
     ) -> Result<Value> {
         let value = self.receive(subject, None, Destination::Operand)?;
-        let kinds = match &value.kind {
-            Kind::Tuple(items) => items.iter().collect::<Vec<_>>(),
-            other => vec![other],
-        };
+        let activation = checked.is_activation();
+        let kinds = instruction::CheckedMatch::subjects(&value.kind, activation)
+            .iter()
+            .collect::<Vec<_>>();
         let mut exits = Vec::with_capacity(arms.len());
         // Track each arm before the flow join. An unbounded writer in
         // the prefix may already have saturated the enclosing summary.
@@ -261,8 +262,9 @@ impl Frame<'_> {
         let mut results = self.match_arms(
             arms,
             &kinds,
+            activation,
             |_, i| {
-                if matches!(&value.kind, Kind::Tuple(_)) {
+                if !activation && matches!(&value.kind, Kind::Tuple(_)) {
                     Ok(value
                         .items()
                         .and_then(|items| items.get(i))
@@ -322,6 +324,7 @@ impl Frame<'_> {
             _ => aggregate::common(&results)?,
         };
         let plan = instruction::CheckedMatch {
+            activation,
             subject: value.kind,
             result: result.clone(),
             destination: site,
@@ -341,6 +344,7 @@ impl Frame<'_> {
         &mut self,
         arms: &[Arm],
         kinds: &[&Kind],
+        activation: bool,
         actual: impl Fn(&Self, usize) -> Result<Value>,
         mut result: impl FnMut(&mut Self, &Arm) -> Result<Value>,
         unknown: Option<&Kind>,
@@ -379,6 +383,22 @@ impl Frame<'_> {
                         self.module,
                         syntax,
                         subject,
+                        activation,
+                        |node, kind| {
+                            let expr = self.module.resolve_operand(node)?;
+                            let prefix = std::mem::take(&mut self.flow);
+                            self.receive(&expr, Some(kind), Destination::Argument)?;
+                            let sample = std::mem::replace(&mut self.flow, prefix);
+                            if sample.writes() != Bound::ZERO || !sample.actions.is_empty() {
+                                return Err(CheckError::new(
+                                    "source-semantics/unsupported-match",
+                                    "activation patterns can only sample pure expressions",
+                                )
+                                .at(node));
+                            }
+                            self.flow.sequence(sample);
+                            Ok(expr)
+                        },
                     )?;
                     if self.recording && self.checking() {
                         site.get_or_init(|| Box::new(resolved)).as_ref()

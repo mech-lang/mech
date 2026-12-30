@@ -1483,16 +1483,10 @@ impl SemanticBuilder {
                     });
                 }
                 let mut pattern_bindings = BTreeMap::new();
-                source.bindings(&mut |local, value| {
-                    let PendingValue::Node(index) = value else {
-                        unreachable!("FSM pattern bindings are lexical nodes")
-                    };
-                    pattern_bindings.insert(*index, local);
-                });
                 let pattern =
                     crate::MatchPattern::Structural(self.resolve_structural_match_pattern(
                         &source,
-                        binding_start,
+                        &mut pattern_bindings,
                         false,
                         &mut inputs,
                         &mut captures,

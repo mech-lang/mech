@@ -13279,10 +13279,38 @@ impl SemanticBuilder {
         Ok(())
     }
 
+    fn pattern_input(
+        &self,
+        value: PendingValue,
+        inputs: &mut Vec<PendingValue>,
+        captures: &mut Vec<(u16, PendingSchema, bool)>,
+    ) -> Result<u16, SourceSemanticError> {
+        let input = inputs
+            .iter()
+            .position(|edge| *edge == value)
+            .unwrap_or_else(|| {
+                inputs.push(value);
+                inputs.len() - 1
+            });
+        let input = u16::try_from(input).map_err(|_| SourceSemanticError {
+            code: "source-semantics/unsupported-match",
+            message: "too many sampled pattern inputs".into(),
+            anchor: self.anchor,
+        })?;
+        if !captures.iter().any(|(existing, _, _)| *existing == input) {
+            captures.push((
+                input,
+                self.schema_draft_of(value)?,
+                !matches!(value, PendingValue::Input(_)),
+            ));
+        }
+        Ok(input)
+    }
+
     fn resolve_structural_match_pattern(
         &self,
         pattern: &comprehension::SourcePattern,
-        binding_start: usize,
+        bindings: &mut BTreeMap<u32, u32>,
         activation: bool,
         inputs: &mut Vec<PendingValue>,
         captures: &mut Vec<(u16, PendingSchema, bool)>,
@@ -13295,39 +13323,32 @@ impl SemanticBuilder {
             message: "structural match patterns require constants and lexical bindings".to_owned(),
             anchor: self.anchor,
         };
+        // Computed comparisons can allocate nodes between bindings. The
+        // block parameters are dense in lexical order, independent of those nodes.
+        pattern.bindings(&mut |_, value| {
+            if let PendingValue::Node(index) = value {
+                bindings.insert(*index, bindings.len() as u32);
+            }
+        });
         pattern.try_map(
-            &mut |schema| Ok(self.schema_draft_of(*schema)?.into()),
+            &mut |_, schema| {
+                let PendingValue::Node(index) = schema else {
+                    return Err(invalid());
+                };
+                Ok((
+                    *bindings.get(index).ok_or_else(invalid)?,
+                    self.schema_draft_of(*schema)?.into(),
+                ))
+            },
             &mut |value| {
                 let value = match value {
                     PendingValue::Constant(index) => crate::MatchPatternValue::Literal(*index),
-                    PendingValue::Node(index)
-                        if (*index as usize) >= binding_start
-                            && matches!(
-                                self.nodes[*index as usize].body,
-                                PendingNodeBody::CollectionBinding
-                            ) =>
-                    {
-                        crate::MatchPatternValue::Binding(*index - binding_start as u32)
+                    PendingValue::Node(index) if let Some(local) = bindings.get(index) => {
+                        crate::MatchPatternValue::Binding(*local)
                     }
-                    value if activation => {
-                        let schema = self.schema_draft_of(*value)?;
-                        let input = match inputs.iter().position(|existing| existing == value) {
-                            Some(input) => input,
-                            None => {
-                                inputs.push(*value);
-                                inputs.len() - 1
-                            }
-                        };
-                        let input = u16::try_from(input).map_err(|_| invalid())?;
-                        if !captures.iter().any(|(existing, _, _)| *existing == input) {
-                            captures.push((
-                                input,
-                                schema.into(),
-                                !matches!(value, PendingValue::Input(_)),
-                            ));
-                        }
-                        crate::MatchPatternValue::Input(input)
-                    }
+                    value if activation => crate::MatchPatternValue::Input(
+                        self.pattern_input(*value, inputs, captures)?,
+                    ),
                     _ => return Err(invalid()),
                 };
                 Ok(value)
@@ -13342,6 +13363,8 @@ impl SemanticBuilder {
         syntax: &PatternSyntax,
         expected: &SchemaDraft,
         names: &mut BTreeMap<String, PendingValue>,
+        bindings: &mut BTreeMap<u32, u32>,
+        samples: Option<&mut Vec<ExpressionSyntax>>,
         activation: bool,
         inputs: &mut Vec<PendingValue>,
         captures: &mut Vec<(u16, PendingSchema, bool)>,
@@ -13350,7 +13373,7 @@ impl SemanticBuilder {
         SourceSemanticError,
     > {
         let start = self.nodes.len();
-        let pattern = self.collection_pattern(syntax, expected, start, names)?;
+        let pattern = self.scoped_pattern(syntax, expected, start, names, samples)?;
         if !activation
             && self.nodes[start..]
                 .iter()
@@ -13363,7 +13386,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax.syntax()),
             });
         }
-        self.resolve_structural_match_pattern(&pattern, start, activation, inputs, captures)
+        self.resolve_structural_match_pattern(&pattern, bindings, activation, inputs, captures)
     }
 
     fn match_expression(
@@ -13620,13 +13643,12 @@ impl SemanticBuilder {
                                 pattern_syntax,
                                 &scrutinee_schema,
                                 &mut names,
+                                &mut pattern_bindings,
+                                None,
                                 activation,
                                 &mut inputs,
                                 &mut captures,
                             )?;
-                            pattern.bindings(&mut |local, _| {
-                                pattern_bindings.insert(binding_start as u32 + local, local);
-                            });
                             crate::MatchPattern::Structural(pattern)
                         }
                     },

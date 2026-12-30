@@ -85,7 +85,7 @@ pub enum Body {
 
 #[derive(Debug, Clone)]
 pub struct Arm {
-    pub pattern: crate::document::PatternSyntax,
+    pub pattern: Option<crate::document::PatternSyntax>,
     pub guard: Option<SyntaxNode>,
     pub value: SyntaxNode,
 }

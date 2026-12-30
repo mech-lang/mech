@@ -396,6 +396,7 @@ impl<'g> Scalars<'g> {
                     checked.destination,
                     false,
                     checked.effectful,
+                    checked.activation,
                 )?;
                 (edge, &checked.result)
             }
@@ -1758,6 +1759,7 @@ impl Scalars<'_> {
             Destination::Return,
             partial,
             effectful,
+            false,
         )
     }
 
@@ -1773,15 +1775,36 @@ impl Scalars<'_> {
         destination: Destination,
         partial: bool,
         effectful: bool,
+        activation: bool,
     ) -> Result<PendingValue> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
+        let mut inputs = ordered_effects::MatchInputs::new(subject);
+        if activation {
+            let trigger = self
+                .emission
+                .trigger
+                .as_ref()
+                .filter(|t| t.edge == subject)
+                .ok_or_else(|| self.error("missing activation match trigger"))?;
+            inputs.event = Some(trigger.name.clone());
+        }
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
             if let Some(plan) = arm.structural() {
                 if effectful && !plan.bindings().is_empty() {
                     return Err(self.error("provider effects cannot capture structural bindings"));
                 }
-                patterns.push(self.builder.emit_checked_pattern(plan, subject)?);
+                let samples = plan
+                    .samples()
+                    .iter()
+                    .map(|(expr, kind)| self.value(module, expr, kind, Destination::Argument))
+                    .collect::<Result<Vec<_>>>()?;
+                patterns.push(self.builder.emit_checked_pattern(
+                    plan,
+                    subject,
+                    &samples,
+                    &mut inputs,
+                )?);
                 continue;
             }
             if arm.binding().is_some() {
@@ -2009,7 +2032,7 @@ impl Scalars<'_> {
             _ => None,
         };
         self.builder.guarded_case_values(
-            subject,
+            inputs,
             patterns
                 .into_iter()
                 .zip(alternatives.iter().map(|arm| arm.guard.is_some())),

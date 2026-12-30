@@ -1657,38 +1657,41 @@ impl<'a, 'd> Inliner<'a, 'd> {
     ) -> Result<(), SourceSemanticError> {
         let mut candidates = BTreeMap::new();
         let mut shifted = Vec::new();
-        let activation =
+        let statements = &module.handlers[event];
+        let mut build = |builder: &mut SemanticBuilder| {
+            for stmt in statements {
+                frame.statement(
+                    module,
+                    stmt,
+                    builder,
+                    self.modules,
+                    &mut self.emission,
+                    syntax,
+                    &mut candidates,
+                    None,
+                )?;
+            }
+            frame.check_publication(builder, self.modules, &mut self.emission, syntax)?;
+            builder
+                .claim_activation_states(&candidates.keys().copied().collect::<Vec<_>>(), syntax)?;
+            if self.options.history {
+                candidates.retain(|state, edge| {
+                    if matches!(edge, PendingValue::State(_)) {
+                        shifted.push((*state, *edge));
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            builder.pack_activation_values(candidates.values().copied().collect(), syntax)
+        };
+        let activation = if statements.iter().any(Statement::dispatches_event) {
+            build(&mut self.builder)?
+        } else {
             self.builder
-                .ordered_region(Region::Activation(event, trigger), syntax, |builder| {
-                    for stmt in &module.handlers[event] {
-                        frame.statement(
-                            module,
-                            stmt,
-                            builder,
-                            self.modules,
-                            &mut self.emission,
-                            syntax,
-                            &mut candidates,
-                            None,
-                        )?;
-                    }
-                    frame.check_publication(builder, self.modules, &mut self.emission, syntax)?;
-                    builder.claim_activation_states(
-                        &candidates.keys().copied().collect::<Vec<_>>(),
-                        syntax,
-                    )?;
-                    if self.options.history {
-                        candidates.retain(|state, edge| {
-                            if matches!(edge, PendingValue::State(_)) {
-                                shifted.push((*state, *edge));
-                                false
-                            } else {
-                                true
-                            }
-                        });
-                    }
-                    builder.pack_activation_values(candidates.values().copied().collect(), syntax)
-                })?;
+                .ordered_region(Region::Activation(event, trigger), syntax, build)?
+        };
         for (_, edge) in &mut shifted {
             *edge = self.builder.event_value(event, trigger, *edge, syntax)?;
         }

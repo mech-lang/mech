@@ -12,6 +12,13 @@ pub(crate) struct Statement {
 }
 
 impl Statement {
+    /// Authored activation alternatives own their trigger and captures
+    /// directly. A block of ordinary statements shares one event region.
+    pub(crate) fn dispatches_event(&self) -> bool {
+        matches!(&self.form, Form::Update { value: Expr::Match(_, _, site), .. }
+            if site.get().is_some_and(|plan| plan.activation))
+    }
+
     /// A document statement may borrow the preceding result for one
     /// expression. Never introduce a second owner, callable or authority.
     pub(crate) fn accepts_answer(&self, kind: &Kind) -> bool {
@@ -221,6 +228,7 @@ impl Arm {
 /// has its own type and is evaluated exactly once before the first guard.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedMatch {
+    pub activation: bool,
     pub subject: Kind,
     pub result: Kind,
     pub destination: Destination,
@@ -236,10 +244,22 @@ pub(crate) struct ArmExit {
     pub writes: bool,
 }
 
+impl Site<CheckedMatch> {
+    pub(super) fn is_activation(&self) -> bool {
+        self.source
+            .as_ref()
+            .is_some_and(|n| n.kind() == mech_syntax::document::SyntaxKind::ActivationScope)
+    }
+}
+
 impl CheckedMatch {
     pub fn inputs(&self) -> &[Kind] {
-        match &self.subject {
-            Kind::Tuple(items) => items,
+        Self::subjects(&self.subject, self.activation)
+    }
+
+    pub(super) fn subjects(subject: &Kind, activation: bool) -> &[Kind] {
+        match subject {
+            Kind::Tuple(items) if !activation => items,
             other => std::slice::from_ref(other),
         }
     }
@@ -1394,7 +1414,7 @@ impl Module {
                         )
                         .into());
                     }
-                    arms.push(self.lower_match_arm(&arm)?);
+                    arms.push(self.lower_arm(&arm, true)?);
                 }
                 let (target, operator) = destination.ok_or("missing activation arm")?;
                 Form::Update {
@@ -1443,7 +1463,7 @@ impl Module {
     }
 
     pub(super) fn lower_match_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
-        let lowered = self.lower_arm(arm)?;
+        let lowered = self.lower_arm(arm, false)?;
         if lowered.tuple_names().next().is_some() {
             lowered.parameters.get_or_init(|| {
                 Box::new(
@@ -1457,7 +1477,7 @@ impl Module {
         Ok(lowered)
     }
 
-    fn lower_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
+    fn lower_arm(&self, arm: &syntax::Arm, activation: bool) -> CheckResult<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         use mech_syntax::document::{AstNode, PatternSyntax, PatternValueSyntax as P};
         let field = |p: &PatternSyntax| -> CheckResult<_> {
@@ -1469,19 +1489,24 @@ impl Module {
         };
         // Preserve the complete pattern, including its source occurrence,
         // until the subject's schema is known in this specialization.
-        let pattern = match arm.pattern.value() {
-            Some(P::Tuple(tuple)) => ArmPattern::Fields(
-                tuple
-                    .items()
-                    .iter()
-                    .map(field)
-                    .collect::<CheckResult<_>>()?,
-            ),
-            Some(P::Wildcard(_)) => ArmPattern::Fields(vec![None]),
-            Some(P::Expression(e)) if !crate::source_semantics::is_tag_pattern(&e) => {
-                ArmPattern::Fields(vec![field(&arm.pattern)?])
+        let pattern = if let Some(pattern) = &arm.pattern {
+            match pattern.value() {
+                Some(P::Tuple(tuple)) if !activation => ArmPattern::Fields(
+                    tuple
+                        .items()
+                        .iter()
+                        .map(field)
+                        .collect::<CheckResult<_>>()?,
+                ),
+                Some(P::Wildcard(_)) => ArmPattern::Fields(vec![None]),
+                Some(P::Expression(e)) if !crate::source_semantics::is_tag_pattern(&e) => {
+                    ArmPattern::Fields(vec![Some(self.resolve_operand(e.syntax())?)])
+                }
+                Some(_) => ArmPattern::Structural(Site::at(pattern.syntax())),
+                None => return Err(syntax::retained::unsupported(pattern.syntax()).into()),
             }
-            _ => ArmPattern::Structural(Site::at(arm.pattern.syntax())),
+        } else {
+            ArmPattern::Fields(vec![None])
         };
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
@@ -1525,7 +1550,7 @@ impl Module {
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
                     .map(|arm| {
-                        let mut lowered = self.lower_arm(&arm)?;
+                        let mut lowered = self.lower_arm(&arm, false)?;
                         let mut parameters = self.is_recursive(&f.name).then(Vec::new);
                         for (i, param) in signature.inputs.iter().enumerate() {
                             let Some(name) = param.name.as_deref() else {

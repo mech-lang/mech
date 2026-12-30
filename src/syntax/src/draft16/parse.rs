@@ -342,6 +342,17 @@ pub fn statement(n: &Node) -> Result<Statement> {
 
 pub fn arm(n: &Node) -> Result<Arm> {
     let parts = n.children().collect::<Vec<_>>();
+    // A final function arm may give a result without a written pattern.
+    if let [value] = parts.as_slice()
+        && n.kind() == K::FunctionMatchArm
+        && value.kind() == K::Expression
+    {
+        return Ok(Arm {
+            pattern: None,
+            guard: None,
+            value: value.clone(),
+        });
+    }
     let [pattern, guards @ .., rhs] = parts.as_slice() else {
         return Err(unsupported(n));
     };
@@ -352,7 +363,7 @@ pub fn arm(n: &Node) -> Result<Arm> {
         _ => return Err(unsupported(n)),
     };
     Ok(Arm {
-        pattern,
+        pattern: Some(pattern),
         guard,
         value: rhs.clone(),
     })

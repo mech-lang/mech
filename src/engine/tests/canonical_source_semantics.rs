@@ -7502,6 +7502,20 @@ fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &Schema
     not(feature = "no_std")
 ))]
 #[test]
+fn activation_comparisons_keep_binding_slots_dense() {
+    let source = "expected := 2\nevent := [1 2 3 2]\n~selected := false\n\
+                  ~> event\n\
+                    | [expected - 1, center, expected + 1, center] => { selected = center == 2 }\n\
+                    | * => { selected = false }\nselected\n";
+    check_typed_expression(source, ValueDataDraft::Bool(true), &SchemaBody::Bool);
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn structural_match_preserves_correlations_and_local_order() {
     for (payload, arms, expected) in [
         (

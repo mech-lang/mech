@@ -13,6 +13,24 @@ pub(super) enum Region<'a> {
     Sequence,
 }
 
+/// Input zero is the selector. An activation also owns its event identity
+/// and the sampled inputs used by the patterns, guards and bodies.
+pub(super) struct MatchInputs {
+    pub(super) event: Option<String>,
+    pub(super) values: Vec<PendingValue>,
+    pub(super) captures: Vec<(u16, PendingSchema, bool)>,
+}
+
+impl MatchInputs {
+    pub(super) fn new(subject: PendingValue) -> Self {
+        Self {
+            event: None,
+            values: vec![subject],
+            captures: Vec::new(),
+        }
+    }
+}
+
 impl SemanticBuilder {
     /// Resolve a read against the ordered prefix of this graph. A nested
     /// region can renumber the producer, so consult the actual effect
@@ -110,7 +128,7 @@ impl SemanticBuilder {
         ) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
         self.guarded_case_values(
-            selector,
+            MatchInputs::new(selector),
             cases.into_iter().map(|pattern| (pattern, false)),
             None,
             false,
@@ -121,7 +139,7 @@ impl SemanticBuilder {
 
     pub(super) fn guarded_case_values(
         &mut self,
-        selector: PendingValue,
+        context: MatchInputs,
         cases: impl IntoIterator<Item = (crate::MatchPattern<usize, SchemaDraft>, bool)>,
         declared: Option<&SchemaDraft>,
         partial: bool,
@@ -134,8 +152,12 @@ impl SemanticBuilder {
             Option<&SchemaDraft>,
         ) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
-        let mut inputs = vec![selector];
-        let mut captures = Vec::new();
+        let MatchInputs {
+            event,
+            values: mut inputs,
+            mut captures,
+        } = context;
+        let selector = inputs[0];
         let mut arms = Vec::new();
         let mut output = None::<(SchemaDraft, mech_core::Schema)>;
         self.begin_control_tree();
@@ -206,7 +228,15 @@ impl SemanticBuilder {
                 "missing selector cases".into(),
             )
         })?;
-        Ok(self.push_selected(None, inputs, captures, arms, schema, partial, syntax))
+        Ok(self.push_selected(
+            event.as_deref(),
+            inputs,
+            captures,
+            arms,
+            schema,
+            partial,
+            syntax,
+        ))
     }
 
     pub(super) fn push_selected(
@@ -374,6 +404,12 @@ impl SemanticBuilder {
         let mut nodes = self.nodes.split_off(start);
         self.next_control_block = first;
         let mut result = result?;
+        if nodes.is_empty()
+            && let Region::Activation(event, trigger) = region
+        {
+            // Even an empty body is an event boundary with a trigger.
+            return self.event_value(event, trigger, result, syntax);
+        }
         self.lower_ieee_block(start, &mut nodes, &mut result);
         let local = |v: PendingValue| match v {
             PendingValue::Node(id) => (id as usize).checked_sub(start),

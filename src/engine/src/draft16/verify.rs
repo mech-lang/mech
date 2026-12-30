@@ -920,16 +920,20 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn arms(&mut self, arms: &[Arm], inputs: &[&Kind]) -> Check {
+    fn arms(&mut self, arms: &[Arm], inputs: &[&Kind], activation: bool) -> Check {
         for arm in arms {
             if let instruction::ArmPattern::Structural(site) = &arm.pattern {
                 let plan = self.record(site, "structural match pattern")?;
-                if !matches!(inputs, [subject] if site.source.as_ref().is_some_and(|node| plan.belongs_to(node, subject)))
+                if (!activation && !plan.samples().is_empty())
+                    || !matches!(inputs, [subject] if site.source.as_ref().is_some_and(|node| plan.belongs_to(node, subject)))
                 {
                     return Err(Failure(
                         site.source.clone(),
                         "inconsistent structural match pattern".into(),
                     ));
+                }
+                for (sample, _) in plan.samples() {
+                    self.expr(sample)?;
                 }
             }
             for literal in arm.fields().iter().flatten() {
@@ -1178,7 +1182,17 @@ impl Verify<'_> {
             Expr::Match(subject, arms, site) => {
                 self.expr(subject)?;
                 let plan = self.record(site, "match")?;
-                self.arms(arms, &plan.inputs().iter().collect::<Vec<_>>())?;
+                if plan.activation != site.is_activation() {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent match trigger".into(),
+                    ));
+                }
+                self.arms(
+                    arms,
+                    &plan.inputs().iter().collect::<Vec<_>>(),
+                    plan.activation,
+                )?;
                 plan.validate(arms)
                     .map_err(|message| Failure(site.source.clone(), message.to_string()))?;
             }
@@ -1609,7 +1623,7 @@ impl Verify<'_> {
                     .iter()
                     .map(|param| &param.kind)
                     .collect::<Vec<_>>();
-                self.arms(arms, &inputs)?;
+                self.arms(arms, &inputs, false)?;
                 if let [kind @ Kind::Enum { .. }] = inputs.as_slice() {
                     Arm::check_coverage(arms, std::slice::from_ref(*kind)).map_err(|message| {
                         Failure(

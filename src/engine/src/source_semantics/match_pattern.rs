@@ -11,10 +11,17 @@ pub(crate) struct CheckedPattern {
     schema: SchemaDraft,
     layout: CollectionPattern<SchemaDraft, Value<Box<(SchemaDraft, ValueDataDraft)>>>,
     bindings: Vec<(String, Kind)>,
+    samples: Vec<(crate::draft16::Expr, Kind)>,
 }
 
 impl CheckedPattern {
-    pub(crate) fn resolve(module: &Module, node: &SyntaxNode, subject: &Kind) -> CheckResult<Self> {
+    pub(crate) fn resolve(
+        module: &Module,
+        node: &SyntaxNode,
+        subject: &Kind,
+        activation: bool,
+        mut sample: impl FnMut(&SyntaxNode, &Kind) -> CheckResult<crate::draft16::Expr>,
+    ) -> CheckResult<Self> {
         let anchor = SourceSemanticAnchor::for_node(node);
         let syntax = PatternSyntax::cast(node.clone()).ok_or("missing match pattern")?;
         let schema = SemanticBuilder::checked_payload_schema(subject, node)?;
@@ -34,17 +41,34 @@ impl CheckedPattern {
             .imported_enum_qualifiers
             .clone_from(&module.imported_enum_qualifiers);
         let mut names = BTreeMap::new();
+        let mut expressions = Vec::new();
+        let mut inputs = Vec::new();
         let pattern = builder.lexical_match_pattern(
             &syntax,
             &schema,
             &mut names,
-            false,
-            &mut Vec::new(),
+            &mut BTreeMap::new(),
+            activation.then_some(&mut expressions),
+            activation,
+            &mut inputs,
             &mut Vec::new(),
         )?;
-        if !builder.inputs.is_empty() || builder.nodes.len() != names.len() {
+        if builder.inputs.len() != expressions.len() || builder.nodes.len() != names.len() {
             return Err(invalid());
         }
+        let samples = inputs
+            .iter()
+            .map(|input| {
+                let PendingValue::Input(index) = *input else {
+                    return Err(invalid());
+                };
+                let expr = expressions.get(index as usize).ok_or_else(invalid)?;
+                let schema = &builder.inputs[index as usize].schema;
+                let kind = crate::draft16::payload_kind(&schema.body, &schema.dimension_parameters)
+                    .map_err(|msg| CheckError::from(msg).at(expr.syntax()))?;
+                Ok((sample(expr.syntax(), &kind)?, kind))
+            })
+            .collect::<CheckResult<Vec<_>>>()?;
         let mut slots = vec![None; names.len()];
         for (name, value) in names {
             let PendingValue::Node(index) = value else {
@@ -55,7 +79,10 @@ impl CheckedPattern {
         }
         let mut bindings = Vec::with_capacity(slots.len());
         let layout = pattern.try_map(
-            &mut |field| {
+            &mut |local, field| {
+                if local as usize != bindings.len() {
+                    return Err(invalid());
+                }
                 let name = slots
                     .get_mut(bindings.len())
                     .and_then(Option::take)
@@ -63,7 +90,7 @@ impl CheckedPattern {
                 let kind = crate::draft16::payload_kind(&field.body, &field.dimension_parameters)
                     .map_err(|message| CheckError::from(message).at(node))?;
                 bindings.push((name, kind));
-                Ok::<_, CheckError>(field.clone())
+                Ok::<_, CheckError>((local, field.clone()))
             },
             &mut |value| {
                 Ok(match value {
@@ -80,6 +107,7 @@ impl CheckedPattern {
                             constant.data.clone(),
                         )))
                     }
+                    Value::Input(i) if (*i as usize) < samples.len() => Value::Input(*i),
                     Value::Input(_) => return Err(invalid()),
                 })
             },
@@ -93,7 +121,12 @@ impl CheckedPattern {
             schema,
             layout,
             bindings,
+            samples,
         })
+    }
+
+    pub(crate) fn samples(&self) -> &[(crate::draft16::Expr, Kind)] {
+        &self.samples
     }
 
     pub(crate) fn bindings(&self) -> &[(String, Kind)] {
@@ -121,6 +154,8 @@ impl SemanticBuilder {
         &mut self,
         pattern: &CheckedPattern,
         subject: PendingValue,
+        samples: &[PendingValue],
+        inputs: &mut ordered_effects::MatchInputs,
     ) -> Result<crate::MatchPattern<usize, SchemaDraft>, SourceSemanticError> {
         let actual = self.schema_draft_of(subject)?;
         if !matches!((actual.finalize_ref(), pattern.schema.finalize_ref()),
@@ -131,9 +166,9 @@ impl SemanticBuilder {
                 "mismatched structural match schema".into(),
             ));
         }
-        let layout = pattern
-            .layout
-            .try_map(&mut |schema| Ok(schema.clone()), &mut |value| {
+        let layout = pattern.layout.try_map(
+            &mut |local, schema| Ok((local, schema.clone())),
+            &mut |value| {
                 Ok(match value {
                     Value::Binding(local) => Value::Binding(*local),
                     Value::Literal(data) => {
@@ -144,14 +179,22 @@ impl SemanticBuilder {
                         };
                         Value::Literal(index)
                     }
-                    Value::Input(_) => {
-                        return Err(internal(
-                            pattern.anchor,
-                            "unexpected pattern capture".into(),
-                        ));
+                    Value::Input(index) => {
+                        let edge = samples
+                            .get(*index as usize)
+                            .filter(|_| inputs.event.is_some())
+                            .ok_or_else(|| {
+                                internal(pattern.anchor, "missing activation sample".into())
+                            })?;
+                        Value::Input(self.pattern_input(
+                            *edge,
+                            &mut inputs.values,
+                            &mut inputs.captures,
+                        )?)
                     }
                 })
-            })?;
+            },
+        )?;
         Ok(crate::MatchPattern::Structural(layout))
     }
 }
