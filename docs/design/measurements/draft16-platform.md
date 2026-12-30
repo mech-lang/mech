@@ -7338,6 +7338,152 @@ had failed, one was skipped and the native plan was running.
 These jobs predate the three commits above. The new candidate still
 needs hosted qualification and review on the rebuilt parents.
 
+### Host inputs, static evaluation and value exports
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) remains open.
+At `5183f909f9` four of 20 focused cases failed before execution.
+An unrelated `tag<m> := 1` could turn a scalar input on line 2 into an
+unsupported variable or lose an index at the host boundary. One plain
+host projection let a handler through to sensor planning. Another
+rejected a granted send before schema preflight when the tag was present.
+The paired checks now exercise both spellings.
+
+* In `6a9559a8f6`, `Kind::Index` retains its own storage identity.
+  `RuntimeHostInputValue::from_numeric_value` checks positivity and host
+  width for scalar and matrix indexes. `checked_observation_schema` admits
+  the same representation. Arithmetic still requires a numeric kind.
+* The first rerun exposed a tuple that dropped member axes and a
+  nested guard that lost its selector on line 3. In `0fc346ccd4`,
+  `Frame::convert_aggregate` retains each converted member's axes even without
+  a sample. `Arm::binding`, `Frame::match_arms` and the verifier restrict
+  bindings to one copyable selector. `Scalars::match_result` passes it
+  to the guard and result through the existing case block or ordered
+  region. Both call emitters use `partial_function_match`. An unselected
+  partial function stays dormant, and enums still require coverage.
+* In `09cd9d3333`, `collect_checked_module` calls
+  `declare_checked_inputs` after aliases and machine signatures are
+  known. This replaces the closed-schema loop in
+  `compile_document_projection_with_schemas`. The document and inline
+  input walks validate each occurrence. Open declared axes can be
+  specialized by a compatible shape. Lambda parameters stay local and
+  unused machine declarations need no host port.
+* The static projection exposed an old positive case capturing a live
+  value through `hidden := input<f32>`. Section 6.3 requires explicit live
+  arguments. In `5722390248` the ordinary function frame excludes live
+  producers from the defining environment. Capturing a constant or
+  passing the sample explicitly yields 42. Direct and computed aliases
+  fail at the reference, including with a supplied sample.
+* A range argument to `last` failed on line 4 because an inferred
+  unsigned integer matrix could not convert losslessly to f64.
+  In `a2835621ec`, `Expr::Range` replaces the two-input
+  `CheckedOperation::Range` case. `Frame::range` uses canonical range
+  counting and visitation for two bounds or a written increment.
+  The verifier checks the terminal operator, arity, representation and
+  result axes. The existing `emit_resolved_range` consumes the decision.
+  The inclusive, stepped and exclusive cases select 3, 7 and 7.
+  Invalid combination counts fail before lane promotion.
+* In `bb822339a4`, `compile_projection` no longer consults
+  `needs_type_environment` for host inputs, static results or exported
+  values in compiler builds. Its input-default fallback is confined
+  to profiles without this compiler. The public schema entry delegates
+  to `compile_document_projection_with_grants` without adding authority.
+  Only live host inputs can supply the explicit write map. Unsupported
+  sinks fail before inferred reads. Static and exported values still
+  reject detached writes. The architecture check now verifies that
+  order and the profile guard.
+* At write preflight, the tagged program used to fail on node 0 after
+  its sole read plan. `preflight_canonical_artifact` now checks the
+  exact cached request against the default observation contract when
+  the planning provider supplied no override. A subsequent explicit
+  read without a provider contract still fails. The paired checks observe
+  one plan, no live read, no preparation and no delivery. Resident
+  binding still requires the provider's own contract.
+
+* In `d8604d0c49`, the query comparison fixture now passes its live
+  offset as a function argument. Before this change it failed at the
+  function's reference to `captured`. The iteration still has one
+  captured operand. Reordering unrelated constant slots or decoding
+  the artifact preserves equality. Changing the trip count or the
+  operation still breaks equality.
+
+| Revision | Production + / − | Tests + / − | Architecture checker + / − |
+| --- | ---: | ---: | ---: |
+| `6a9559a8f6` | 34 / 12 | 40 / 1 | 0 / 0 |
+| `0fc346ccd4` | 159 / 35 | 40 / 17 | 0 / 0 |
+| `09cd9d3333` | 177 / 33 | 100 / 0 | 0 / 0 |
+| `5722390248` | 49 / 2 | 57 / 29 | 0 / 0 |
+| `a2835621ec` | 273 / 110 | 94 / 9 | 0 / 0 |
+| `bb822339a4` | 73 / 36 | 124 / 69 | 9 / 3 |
+| `d8604d0c49` | 0 / 0 | 8 / 2 | 0 / 0 |
+| Total | 765 / 228 | 463 / 127 | 9 / 3 |
+
+`git diff --numstat 5183f909f9 d8604d0c49` covers 32 files.
+The test column includes inline Rust tests and checker mutation tests.
+Each retirement audit still returns six references. Three of seven
+files in the 4,754-line baseline remain, totaling 5,079 lines.
+Single roots still consult `needs_type_environment`. The ordinary
+call frame still checks whether a producer is closed separately from
+the module's constant analysis. Declaration, expression and aggregate
+emission still have separate owners. A bare name without an annotation
+or receiver can still create a dynamic input on the ordinary path and
+fail on the checked path.
+
+In an isolated experiment, forcing all single documents through the
+checked path first exposed 126 failures. Later experiments with
+additional uncommitted changes had 53 and then 33 failures. These
+runs include work outside the revisions above. A focused follow-up
+reran all 33 failures with more experimental changes. Twelve of the
+33 passed, including both IEEE cases, and 21 still failed. Two new
+controls also passed. These counts diagnose the remaining differences.
+The follow-up has not had a full regression run.
+
+The focused run passed 29 tests. The engine suite passed 1,391
+tests, the runtime suite passed 1,731 with one manual profiler ignored,
+and the CLI suite passed 216. The runtime count includes 390 graph
+cases. Both architecture checks, 80 checker tests and seven build
+profiles passed. The reference audit covered 577 rows across 88
+revisions. The seven additional partial rows cite 18 controls, checked
+separately against the source and the successful test logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+### CI before the projection changes
+
+On `5183f909f9`, the [public CLI job](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964411902)
+selected the same 101 names in order as on `9db56f408e`, including the
+three expected tests and 98 extra names. The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964412143)
+passed 63 tests, ignored two and failed on the same ten names as
+[the preceding run](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819553).
+The [native codegen contract](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964315484)
+reported fixture and process template matches. The
+[architecture job](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964411370)
+reported formatting differences starting in `build.rs`. The static
+contracts summary also failed. [Windows checkout](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964411352)
+hit long paths. The [hosted application checkout](https://github.com/mech-lang/mech/actions/runs/52659540004/job/162964412296)
+timed out. At 21:34 EST on 29 December 2026, 35 jobs had passed, seven
+had failed, one was skipped and the native plan was running.
+This comparison does not establish the first responsible layer.
+Qualify the rebuilt parents before attributing these failures.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
