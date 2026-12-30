@@ -9396,3 +9396,83 @@ fn destination_guides_only_the_direct_literal_operation() {
         }
     }
 }
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+fn project_document(
+    api: &CanonicalSourceFrontend,
+    source: &str,
+    opt: mech_engine::draft16::Optimizations,
+) -> Result<mech_engine::CanonicalSourceProgram, mech_engine::SourceSemanticError> {
+    let (graph, defaults) = api.compile_document_projection_with_grants(
+        "root",
+        &document(source),
+        None,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        opt,
+        None,
+        None,
+        None,
+        |_, _| Ok(None),
+    )?;
+    assert!(defaults.is_none());
+    Ok(graph)
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn open_document_inputs_remain_distinct_from_module_bindings() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "+> ./dep.mec\n", "Displayed {{x := 4}}.\n\n"] {
+            let source = format!("{prefix}item := x\nx\nitem\n");
+            let graph = project_document(&api, &source, opt).unwrap();
+            let program = graph.program();
+            assert_eq!(program.inputs.len(), 1);
+            assert_eq!(program.inputs[0].name, "x");
+            assert!(matches!(
+                graph.schemas().get(program.inputs[0].schema).unwrap().body(),
+                SchemaBody::Dynamic
+            ));
+            assert_eq!(program.outputs[0].source, SourceValue::Input(0));
+            graph.compile_artifact().unwrap();
+        }
+        for bad in [
+            "item := x\nx := 4\n",
+            "item := ans\n",
+            "read(n<f64>) => <f64> := missing.\nread(1)\n",
+        ] {
+            assert!(project_document(&api, bad, opt).is_err(), "{bad}");
+        }
+    }
+    for source in ["x\n", "+> ./dep.mec\nanswer := 4\n"] {
+        assert!(api.check_module(&document(source), "lib", &[], None).is_err());
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_declarations_prepare_only_in_an_interactive_root() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default().with_nominal_origin(nominal_origin());
+    let interactive = api.clone().with_interactive_bindings();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in ["", "Only text.\n", "valid! := true\n"] {
+            for mode in [&api, &interactive] {
+                let error = project_document(mode, source, opt).err().unwrap();
+                assert_eq!(error.code, "source-semantics/empty-document", "{source}");
+            }
+        }
+        for source in interactive_declaration_preparation_cases() {
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, "source-semantics/empty-document", "{source}");
+            let graph = project_document(&interactive, source, opt).unwrap();
+            assert_eq!(graph.document_owner(), Some(document(source).scope_id()));
+            let artifact = graph.compile_artifact().unwrap();
+            assert!(artifact.nodes().is_empty() && artifact.inputs().is_empty());
+            assert!(artifact.outputs().is_empty() && artifact.requirements().is_empty());
+        }
+    }
+}

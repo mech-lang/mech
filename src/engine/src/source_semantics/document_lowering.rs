@@ -387,10 +387,13 @@ impl CanonicalSourceFrontend {
                 );
                 true
             }
+            // File imports belong to the resolver. Only module collection
+            // consumes FileImport interfaces. A document projection receives
+            // selected values from the host, never implicit file authority.
             DocumentUnit::ResolverDeclaration(node)
-                if resolved.is_some() && node.kind() == SyntaxKind::ImportDeclaration =>
+                if node.kind() == SyntaxKind::ImportDeclaration =>
             {
-                false
+                schemas.is_none() && resolved.is_none()
             }
             DocumentUnit::Import(import) => !resolved.is_some_and(|modules| {
                 import
@@ -1234,7 +1237,7 @@ pub(super) fn finish_declarations(
     Err(empty_document(anchor))
 }
 
-fn empty_document(anchor: SourceSemanticAnchor) -> SourceSemanticError {
+pub(super) fn empty_document(anchor: SourceSemanticAnchor) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/empty-document",
         message: "canonical document contains no executable source unit".to_owned(),

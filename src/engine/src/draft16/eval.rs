@@ -528,6 +528,17 @@ impl<'a> Frame<'a> {
     /// A document constraint guards publication of a complete candidate.
     /// Its truth is checked by the resident even when statically known.
     pub(super) fn check_document_statement(&mut self, stmt: &Statement) -> Result<()> {
+        // A bare input passed straight through to the result or an immutable
+        // alias has no typed peer. Keep its dynamic envelope. This never
+        // supplies a missing operand inside a call or a nested scope.
+        if let Form::Evaluate(expr) | Form::Define {
+            value: expr, mutable: false, annotation: None, ..
+        } = &stmt.form
+            && matches!(expr, Expr::Name(name) if name != "ans")
+            && let Some(name) = self.free_operand(expr)
+        {
+            self.bind(name, Value::unknown(&Kind::Dynamic), false, false)?;
+        }
         self.statement_in(stmt, None, true, None).map_err(|e| {
             stmt.diagnostic(e)
                 .context(format_args!("line {}", stmt.line))
