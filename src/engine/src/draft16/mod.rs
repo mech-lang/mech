@@ -327,6 +327,8 @@ pub struct Module {
     // Retain first-use order for inferred ports. Explicit ports arrive
     // in the schema order chosen by the host.
     pub(crate) host_inputs: Vec<(String, Kind)>,
+    // A requested live root can take a peer-typed input from its host.
+    pub(crate) infer_peer_inputs: bool,
     // Only source-declared live signals are in scope in a machine body.
     // Imported snapshots and unannotated host samples carry no such grant.
     pub(crate) declared_inputs: BTreeMap<String, Kind>,

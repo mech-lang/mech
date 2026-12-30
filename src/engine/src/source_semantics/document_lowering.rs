@@ -279,6 +279,11 @@ impl CanonicalSourceFrontend {
         // input-free handlers stay dormant.
         let snapshot_only = snapshot.is_some();
         let explicit_host = module.planning_reads.is_some() && !snapshot_only;
+        // A live document root has the same input scope as a requested
+        // ordered root. An independent module has no host, and both
+        // detached projections and dependencies have closed input sets.
+        module.infer_peer_inputs =
+            module.ordered.is_some() || (schemas.is_some() && !snapshot_only && !explicit_host);
         if let Some(output) = snapshot {
             *output = std::mem::take(&mut exports);
         }

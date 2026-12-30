@@ -3552,6 +3552,74 @@ fn ordered_expression_matches_guard_the_first_and_last_graph_edge() {
 }
 
 #[test]
+fn standalone_roots_infer_live_inputs_only_from_lexical_peers() {
+    let catalog = mech_stdlib::source_catalog();
+    for expression in ["value * 2.0", "2.0 * value"] {
+        let source = format!("answer := {expression}\n");
+        let mut resolver = InMemorySourceResolver::new();
+        resolver.insert_string("live.mec", &source).unwrap();
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        for product in [
+            compiler.compile_source(&source).unwrap(),
+            compiler
+                .compile_canonical_root(SourceRequest::new("live.mec"))
+                .unwrap(),
+        ] {
+            let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                assert_eq!(artifact.inputs().len(), 1);
+                assert_eq!(
+                    artifact.inputs()[0].name,
+                    mech_engine::encode_source_input_name("value")
+                );
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x835, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                let slot = instance.plan.inputs[0].slot;
+                for sample in [1.5, -3.25] {
+                    instance
+                        .turn(&[mech_engine::resident::CapturedSignalInput {
+                            slot,
+                            value: mech_core::ResidentValueRef::F64(&[sample]),
+                        }])
+                        .unwrap();
+                    assert_eq!(
+                        canonical_f64(&instance.copied_output(0).unwrap()),
+                        sample * 2.
+                    );
+                }
+            }
+        }
+        // A detached planning request may retain only explicitly requested ports.
+        assert!(
+            compiler
+                .compile_document_artifact_with_inputs(
+                    &canonical_planning_test_document(&source),
+                    &BTreeMap::new(),
+                    &BTreeSet::new(),
+                )
+                .is_err()
+        );
+        for bad in [
+            "answer := later * 2.0\nlater := 1.5",
+            "answer := left * right",
+            "answer := dep/private * 2.0",
+            "f(x<f64>) => <f64> := hidden * x.\nf(2.0)",
+        ] {
+            assert!(compiler.compile_source(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[test]
 fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
     for prefix in ["", "tag<m> := 1\n"] {
         check_hidden_dependency_locals(prefix);

@@ -33,6 +33,7 @@ impl Module {
             declaration_preparation: false,
             ieee_intermediates: false,
             host_inputs: Vec::new(),
+            infer_peer_inputs: false,
             declared_inputs: BTreeMap::new(),
             host_input_sites: BTreeSet::new(),
             value_imports: BTreeMap::new(),
@@ -917,7 +918,7 @@ impl Module {
         let inherited = std::mem::take(&mut self.checked);
         let mut inferred = Vec::new();
         let mut frame = Frame::with_live_globals(self, inherited)?;
-        if self.ordered.is_some() {
+        if self.infer_peer_inputs {
             frame.free_inputs = Some((declarations, &mut inferred));
         }
         for (name, (owner, key)) in &self.value_imports {

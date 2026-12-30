@@ -1346,7 +1346,7 @@ impl Verify<'_> {
                 ));
             }
         }
-        if m.ordered.is_some() {
+        if m.infer_peer_inputs {
             let mut inputs = BTreeSet::new();
             for (name, kind) in &m.host_inputs {
                 if !inputs.insert(name)
@@ -1354,9 +1354,14 @@ impl Verify<'_> {
                         !binding.mutable && !binding.constant && &binding.value.kind == kind
                     })
                 {
+                    let scope = if m.ordered.is_some() {
+                        "ordered"
+                    } else {
+                        "root"
+                    };
                     return Err(Failure(
                         Some(m.source.clone()),
-                        format!("invalid ordered input {name}"),
+                        format!("invalid {scope} input {name}"),
                     ));
                 }
             }
