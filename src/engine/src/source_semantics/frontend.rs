@@ -7213,18 +7213,7 @@ impl SemanticBuilder {
             definition.syntax(),
             "a defined variable",
         )?;
-        let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
-        let name = match stem {
-            VariableStemSyntax::Identifier(identifier) => node_text(identifier.syntax())?,
-            VariableStemSyntax::Context(path) => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/invalid-definition-target",
-                    message: "a variable definition cannot target a context-addressed resource"
-                        .to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(path.syntax()),
-                });
-            }
-        };
+        let name = node_text(&Declarations::definition_target(&variable)?)?;
         if self.scope_definitions.contains(&name) {
             return Err(SourceSemanticError {
                 code: "source-semantics/variable-already-defined",

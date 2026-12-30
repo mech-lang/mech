@@ -93,3 +93,43 @@ fn program_browser_resource_define_syntax_is_rejected() {
             .range()
     );
 }
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn resource_definition_target_precedes_initializer_and_provider_resolution() {
+    use mech_engine::{CanonicalSourceFrontend, ProjectionResources, draft16::Optimizations};
+
+    let syntax = document("@browser/title := missing(unknown)");
+    let path = find(syntax.syntax().clone(), SyntaxKind::PrefixedContextPath).unwrap();
+    let frontend = CanonicalSourceFrontend::default();
+    let ordinary = frontend.compile_document(&syntax).err().unwrap();
+    assert_eq!(ordinary.code, "source-semantics/invalid-definition-target");
+    assert_eq!(ordinary.anchor.range, path.range());
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for mode in [
+            ProjectionResources::Runtime,
+            ProjectionResources::Granted {
+                reads: None,
+                writes: None,
+            },
+        ] {
+            let error = frontend
+                .compile_document_projection(
+                    "main",
+                    &syntax,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    opt,
+                    mode,
+                    None,
+                    |_, _| panic!("an invalid definition cannot request a provider schema"),
+                )
+                .err()
+                .unwrap();
+            assert_eq!(error.code, ordinary.code);
+            assert_eq!(error.anchor, ordinary.anchor);
+        }
+    }
+}

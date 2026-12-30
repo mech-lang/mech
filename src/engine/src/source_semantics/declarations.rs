@@ -69,14 +69,29 @@ impl Declarations {
         })
     }
 
+    // Name collection and value checking must reject the same path before
+    // looking up a binding, a resource, or any part of its initializer.
+    pub(super) fn definition_target(
+        variable: &VariableSyntax,
+    ) -> Result<SyntaxNode, SourceSemanticError> {
+        match required_child(variable.stem(), variable.syntax(), "a variable stem")? {
+            VariableStemSyntax::Identifier(identifier) => Ok(identifier.syntax().clone()),
+            VariableStemSyntax::Context(path) => Err(SourceSemanticError {
+                code: "source-semantics/invalid-definition-target",
+                message: "a variable definition cannot target a context-addressed resource"
+                    .to_owned(),
+                anchor: SourceSemanticAnchor::for_node(path.syntax()),
+            }),
+        }
+    }
+
     pub(super) fn visit_values(
         node: &SyntaxNode,
         mut bind: impl FnMut(&SyntaxNode) -> Result<(), SourceSemanticError>,
     ) -> Result<(), SourceSemanticError> {
         if let Some(definition) = VariableDefineSyntax::cast(node.clone()) {
             let variable = required_child(definition.variable(), node, "a defined variable")?;
-            let stem = required_child(variable.stem(), variable.syntax(), "a variable stem")?;
-            bind(stem.syntax())?;
+            bind(&Self::definition_target(&variable)?)?;
         } else if let Some(tuple) = TupleDestructureSyntax::cast(node.clone()) {
             for item in tuple.names() {
                 bind(item.syntax())?;
