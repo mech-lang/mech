@@ -7230,6 +7230,114 @@ timed out. At 20:34 EST on 29 December, 35 jobs had passed,
 seven had failed, one dependent job was skipped and the native plan
 was running. Qualification on a new integration base remains open.
 
+### Single-document observations and logical masks
+
+On `9db56f408e`, adding an unrelated `tag<m> := 1` to three ordinary
+programs exposed three different failures. The tests now run both
+forms through the public compiler. The routing decision itself remains
+open under [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+* At write preflight the checked request sent the alias `out` where
+  the provider expected `sink`. In `56eb7dc00b`, `ProviderAccess::request`
+  and `RuntimeContextBinding::from_source_with_registry` share
+  `context_path::provider_context_name` for URI writes. The old
+  `canonical_context_name_from_base_uri` is gone. CLI stream mapping,
+  read grants and consuming inputs keep their original contracts.
+  The paired write test verifies a transactional artifact, one schema
+  check and one preflight, with no preparation or delivery. Two read
+  aliases still share one sample across four staged effects.
+* In the snapshot program, input drain started a turn before the
+  explicit step. In `6d6917f956`, `Inliner::emit_body` no longer publishes
+  every immutable intermediate merely because the document has a
+  handler. Programs with global observations keep captures out of
+  implicit outputs. Interactive and explicitly requested names stay
+  visible. Self-contained tick programs still publish their lexical
+  outputs. State is named for handlers and detached projections.
+  Draining a sample of 9 now leaves the program idle. The explicit
+  step and replay publish the sample. In `Module::bind_view`, an
+  absent schema from the host no longer rejects an unused read
+  declaration. `Frame::access` requires a concrete payload at the
+  actual read. Standalone `check_module` still requires complete views.
+  Both document and resolved-root tests require a timer only when
+  the program uses it.
+* At the selector on line 5, the checked path rejected a Boolean
+  mask as an invalid integer gather. In `8ce9b6ee2b`, `Frame::index_parts`
+  shares `selector_extent` with `ordinal`. `Frame::selected` keeps a
+  single column and uses only a closed mask as evidence for its row
+  count. `Verify::expr` checks the selected layout and element.
+  `Scalars::resolve_cell` passes masks to the ordinary
+  `SemanticBuilder::select_values`. Integer matrices still use
+  `gather_values` with their own axes. A mask cannot authorize an
+  ordered scatter. Source and decoded artifacts publish a one-by-one
+  f64 matrix holding 42. The verifier tests also cover a short mask,
+  a live population and corrupted result axes.
+
+| Revision | Production + / − | Tests + / − |
+| --- | ---: | ---: |
+| `56eb7dc00b` | 19 / 11 | 10 / 5 |
+| `6d6917f956` | 8 / 10 | 13 / 1 |
+| `8ce9b6ee2b` | 102 / 19 | 51 / 1 |
+| Total | 129 / 40 | 74 / 7 |
+
+`git diff --numstat 9db56f408e 8ce9b6ee2b` includes inline verification
+tests and the runtime query fixtures in the test count. Each retirement
+audit still lists six references. Three of the seven files from the
+4,754-line starting inventory remain, with 4,992 lines in all.
+`compile_projection` still calls `needs_type_environment`.
+Checked body, scalar and aggregate emission still have independent
+owners. Removing that choice requires matching ordinary single-file
+behavior, including ranges, matrix indexing, nonreal arithmetic,
+diagnostics and publication. The ledger keeps C-0603 partial.
+
+At `8ce9b6ee2b`, 1,387 engine tests, 1,727 runtime tests and
+216 CLI tests passed. One manual profiler was ignored. All 390 graph
+tests passed in 161.44 seconds. Both architecture checks, their
+80 unit tests and all seven build profiles passed. The reference audit
+checked 577 completed rows from 88 revisions. All eight tests named
+in the four new partial entries passed. The progress count remains
+282 of 283 groups.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+### CI before the single-document controls
+
+On `9db56f408e`, the [public CLI job](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819500)
+selected 101 distinct tests in the previous run's order. It expected
+three and selected all three plus 98 extra tests. The
+[same-binary job](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819553)
+reported 63 passes, two ignored tests and the same ten failing names as
+[the previous run](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819875).
+The [native codegen contract](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952723280)
+flagged fixture and process changes. The
+[architecture job](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819266)
+stopped at formatting, and its static contracts summary failed.
+[Windows](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819365)
+hit path length limits during checkout. The
+[hosted application checkout](https://github.com/mech-lang/mech/actions/runs/52655990537/job/162952819658)
+timed out. At 21:00 EST on 29 December, 35 jobs had passed, seven
+had failed, one was skipped and the native plan was running.
+These jobs predate the three commits above. The new candidate still
+needs hosted qualification and review on the rebuilt parents.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
