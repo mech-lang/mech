@@ -1140,7 +1140,7 @@ impl Frame<'_> {
             ),
             Expr::Range(..) => expr.open_ordinal_range(),
             Expr::Comprehension {
-                set: false,
+                target: IterationTarget::Matrix,
                 value,
                 clauses,
                 ..
@@ -1730,6 +1730,20 @@ impl Frame<'_> {
         })
     }
 
+    fn map_receivers<'a>(
+        hint: Option<&'a Kind>,
+        count_kind: &'a Kind,
+        unsigned_counts: bool,
+    ) -> (Option<&'a Kind>, Option<&'a Kind>) {
+        match hint {
+            Some(Kind::Map(k, v)) => (
+                (!matches!(k.as_ref(), Kind::QuantityKey(_))).then_some(k.as_ref()),
+                Some(v.as_ref()),
+            ),
+            _ => (None, unsigned_counts.then_some(count_kind)),
+        }
+    }
+
     fn key_domain(&self, keys: &[Value], site: &instruction::Site<CheckedKeys>) -> Result<Kind> {
         // Ordinary homogeneous keys stay in their declared storage. Where
         // there is no common store, require the same numeric compatibility
@@ -2000,13 +2014,8 @@ impl Frame<'_> {
                 unsigned_counts,
             } => {
                 let count_kind = Kind::Numeric(NumericKind::scalar(Repr::U64));
-                let (key_kind, value_kind) = match hint {
-                    Some(Kind::Map(k, v)) => (
-                        (!matches!(k.as_ref(), Kind::QuantityKey(_))).then_some(k.as_ref()),
-                        Some(v.as_ref()),
-                    ),
-                    _ => (None, unsigned_counts.then_some(&count_kind)),
-                };
+                let (key_kind, value_kind) =
+                    Self::map_receivers(hint, &count_kind, *unsigned_counts);
                 let mut values = vec![];
                 for (key, value) in entries {
                     let key = self.member(key, key_kind, site)?;
@@ -2027,7 +2036,7 @@ impl Frame<'_> {
                 kind
             }
             Expr::Comprehension {
-                set,
+                target,
                 checked: site,
                 value,
                 clauses,
@@ -2202,7 +2211,25 @@ impl Frame<'_> {
                             }
                         }
                     }
-                    let result = body.member(value, None, Destination::Operand)?;
+                    let result = if let IterationTarget::Map {
+                        unsigned_counts, ..
+                    } = target
+                    {
+                        let Expr::Tuple(pair) = value.as_ref() else {
+                            return Err("missing map entry".into());
+                        };
+                        let [key, entry] = pair.as_slice() else {
+                            return Err("expected a key and value".into());
+                        };
+                        let count = Kind::Numeric(NumericKind::scalar(Repr::U64));
+                        let (key_kind, value_kind) =
+                            Self::map_receivers(hint, &count, *unsigned_counts);
+                        let k = body.member(key, key_kind, Destination::Operand)?;
+                        let v = body.member(entry, value_kind, Destination::Operand)?;
+                        Value::unknown(&Kind::Tuple(vec![k.kind, v.kind]))
+                    } else {
+                        body.member(value, None, Destination::Operand)?
+                    };
                     for (name, b) in &body.locals.bindings {
                         if b.moved.is_some()
                             && !bound[level..].contains(&name.as_str())
@@ -2228,7 +2255,7 @@ impl Frame<'_> {
                 // Keep Cartesian products symbolic until its budget is active.
                 let collection = first.ok_or("missing comprehension generator")?;
                 let symbolic = self.checking()
-                    && (*set
+                    && (!matches!(target, IterationTarget::Matrix)
                         || (sources.iter().any(|s| s.refutable)
                             && (!collection.materialized()
                                 || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
@@ -2247,7 +2274,7 @@ impl Frame<'_> {
                 let materialized = !symbolic
                     && self.comprehension_items(&steps, &sources, seed, value, &mut items)?;
                 let mut blocks = None;
-                let kind = if *set {
+                let kind = if matches!(target, IterationTarget::Set) {
                     if v.kind.affine() {
                         return Err("set keys must be copyable".into());
                     }
@@ -2296,6 +2323,24 @@ impl Frame<'_> {
                             result: kind.clone(),
                         })
                     });
+                }
+                if let IterationTarget::Map { store, .. } = target {
+                    let cast = CheckedIteration::pair_store(&kind)?;
+                    let result = self.initializer_value(
+                        Value {
+                            kind,
+                            data: if materialized {
+                                Data::Items(items)
+                            } else {
+                                Data::Unknown
+                            },
+                        },
+                        &cast,
+                    )?;
+                    if self.recording && self.checking() {
+                        store.get_or_init(|| Box::new(cast));
+                    }
+                    return Ok(result);
                 }
                 if !materialized {
                     return Ok(Value::unknown(&kind));

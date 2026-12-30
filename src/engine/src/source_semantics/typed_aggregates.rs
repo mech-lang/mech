@@ -470,7 +470,7 @@ impl Scalars<'_> {
                     checked,
                     clauses,
                     value,
-                    ..
+                    target,
                 },
                 _,
             ) => {
@@ -618,6 +618,11 @@ impl Scalars<'_> {
                     },
                 )?;
 
+                if let crate::draft16::IterationTarget::Map { store, .. } = target {
+                    let cast = store.get().ok_or_else(|| self.error("missing map yield"))?;
+                    let map = self.checked_cast(result, cast, false, syntax)?;
+                    return self.store_member(module, map, &cast.result, kind, site);
+                }
                 if set {
                     return self.store_member(module, result, &plan.result, kind, site);
                 }

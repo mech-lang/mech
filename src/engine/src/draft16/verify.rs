@@ -1286,7 +1286,7 @@ impl Verify<'_> {
                 self.binary(site, operator, "binary operation")?;
             }
             Expr::Comprehension {
-                set,
+                target,
                 checked,
                 value,
                 clauses,
@@ -1386,7 +1386,17 @@ impl Verify<'_> {
                     return Err(invalid());
                 }
                 self.expr(value)?;
-                if *set {
+                if let IterationTarget::Map { store, .. } = target {
+                    let conversion = self.record(store, "map yield")?;
+                    if plan.blocks.is_some()
+                        || !matches!(value.as_ref(), Expr::Tuple(fields) if fields.len() == 2)
+                        || CheckedIteration::pair_store(&plan.result).as_ref().ok()
+                            != Some(conversion)
+                    {
+                        return Err(invalid());
+                    }
+                }
+                if matches!(target, IterationTarget::Set) {
                     return match &plan.result {
                         Kind::Set(key) if plan.blocks.is_none() && !key.affine() => Ok(()),
                         _ => Err(invalid()),
@@ -3861,6 +3871,37 @@ out := measure(@feed)"#,
             .expect("the width must be witnessed by the collection");
         assert_eq!(range, source.range());
         assert!(message.contains("inconsistent local conversion"));
+    }
+
+    #[test]
+    fn map_yields_retain_the_checked_pair_conversion() {
+        let source = "mapping := {n: 1 | n <- [2u64 3u64], n > 1u64}\nmapping";
+        let mut module = Module::compile("main", source, &[]).unwrap();
+        let Form::Define {
+            value:
+                Expr::Comprehension {
+                    target: IterationTarget::Map { store, .. },
+                    ..
+                },
+            ..
+        } = &mut module.globals[0].form
+        else {
+            panic!("missing map comprehension")
+        };
+        let site = store.source.clone().unwrap();
+        let mut cast = store.get().unwrap().clone();
+        let count = Kind::Numeric(NumericKind::scalar(Repr::U64));
+        assert!(matches!(&cast.result, Kind::Map(k, v) if **k == count && **v == count));
+        cast.source = Kind::String;
+        *store = Site::at(&site);
+        store.set(cast).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let message = program
+            .verify_checked(|_, msg| msg)
+            .err()
+            .expect("changed entry producer");
+        assert!(message.contains("inconsistent comprehension"), "{message}");
     }
 
     #[test]

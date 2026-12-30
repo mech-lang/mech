@@ -48,7 +48,8 @@ pub(crate) use instruction::{
     Arm, Body, CallSizes, CastPlan, CheckedAssembly, CheckedBinary, CheckedCall, CheckedCast,
     CheckedIteration, CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat,
     CheckedTable, CheckedUnary, CheckedValue, Clause, Dispatch, Expr, Extent, Form, Function,
-    GeneratorPattern, MatrixAxis, ReceiverSizes, SizeChecks, Statement, UnarySite, payload_kind,
+    GeneratorPattern, IterationTarget, MatrixAxis, ReceiverSizes, SizeChecks, Statement, UnarySite,
+    payload_kind,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{

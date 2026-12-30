@@ -554,7 +554,7 @@ impl<'a> Frame<'a> {
 
     // Preserve only facts established by the checked conversion. A live
     // collection has no known count until the resident finalizes its keys.
-    fn initializer_value(
+    pub(super) fn initializer_value(
         &mut self,
         source: Value,
         cast: &instruction::CheckedCast,

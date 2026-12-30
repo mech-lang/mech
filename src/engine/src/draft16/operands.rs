@@ -434,6 +434,26 @@ impl Module {
                     })
                     .collect::<CheckResult<_>>()?,
             ),
+            (K::Map, [entry, qualifiers @ ..])
+                if entry.kind() == K::MapEntry
+                    && qualifiers
+                        .first()
+                        .is_some_and(|q| q.kind() == K::ComprehensionQualifier) =>
+            {
+                let entry = d::MapEntrySyntax::cast(entry.clone()).ok_or_else(|| unsupported(n))?;
+                let key = entry.key().ok_or_else(|| unsupported(n))?;
+                let value = entry.value().ok_or_else(|| unsupported(n))?;
+                let unsigned_counts = crate::source_semantics::count_map_literal(&[entry]);
+                self.iteration(
+                    n,
+                    IterationTarget::Map {
+                        unsigned_counts,
+                        store: Site::at(n),
+                    },
+                    Expr::Tuple(vec![expr(key.syntax())?, expr(value.syntax())?]),
+                    qualifiers,
+                )?
+            }
             (K::Map, entries) => Expr::Map {
                 checked: Site::at(n),
                 entries: entries
@@ -450,45 +470,12 @@ impl Module {
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
             (K::MatrixComprehension | K::SetComprehension, [result, qualifiers @ ..]) => {
-                let clauses = qualifiers
-                    .iter()
-                    .map(|qualifier| {
-                        let node = only(qualifier)?;
-                        Ok(match node.kind() {
-                            K::Generator => {
-                                let children = node.children().collect::<Vec<_>>();
-                                let [pattern, src] = children.as_slice() else {
-                                    return Err(unsupported(&node).into());
-                                };
-                                Clause::Generator(
-                                    binding_pattern(pattern, Some(&self.kinds))?,
-                                    expr(src)?,
-                                )
-                            }
-                            K::VariableDefine => {
-                                let stmt =
-                                    self.lower_statement(syntax::retained::statement(&node)?)?;
-                                if !matches!(stmt.form, Form::Define { mutable: false, .. }) {
-                                    return Err(
-                                        "collection definitions are immutable lexical values"
-                                            .into(),
-                                    );
-                                }
-                                Clause::Define(Box::new(stmt))
-                            }
-                            _ => Clause::Filter(expr(&node)?),
-                        })
-                    })
-                    .collect::<CheckResult<Vec<_>>>()?;
-                if !clauses.iter().any(|q| matches!(q, Clause::Generator(..))) {
-                    return Err(unsupported(n).into());
-                }
-                Expr::Comprehension {
-                    set: n.kind() == K::SetComprehension,
-                    checked: Site::at(n),
-                    value: Box::new(expr(result)?),
-                    clauses,
-                }
+                let target = if n.kind() == K::SetComprehension {
+                    IterationTarget::Set
+                } else {
+                    IterationTarget::Matrix
+                };
+                self.iteration(n, target, expr(result)?, qualifiers)?
             }
             (K::InlineTable | K::RegularTable, [header, rows @ ..]) => {
                 let mut columns = vec![];
@@ -518,6 +505,50 @@ impl Module {
                 }
             }
             _ => return Err(unsupported(n).into()),
+        })
+    }
+
+    fn iteration(
+        &self,
+        n: &Node,
+        target: IterationTarget,
+        value: Expr,
+        qualifiers: &[Node],
+    ) -> CheckResult<Expr> {
+        let expr = |n: &Node| self.resolve_operand(n);
+        let clauses = qualifiers
+            .iter()
+            .map(|qualifier| {
+                let node = only(qualifier)?;
+                Ok(match node.kind() {
+                    K::Generator => {
+                        let children = node.children().collect::<Vec<_>>();
+                        let [pattern, src] = children.as_slice() else {
+                            return Err(unsupported(&node).into());
+                        };
+                        Clause::Generator(binding_pattern(pattern, Some(&self.kinds))?, expr(src)?)
+                    }
+                    K::VariableDefine => {
+                        let stmt = self.lower_statement(syntax::retained::statement(&node)?)?;
+                        if !matches!(stmt.form, Form::Define { mutable: false, .. }) {
+                            return Err(
+                                "collection definitions are immutable lexical values".into()
+                            );
+                        }
+                        Clause::Define(Box::new(stmt))
+                    }
+                    _ => Clause::Filter(expr(&node)?),
+                })
+            })
+            .collect::<CheckResult<Vec<_>>>()?;
+        if !clauses.iter().any(|q| matches!(q, Clause::Generator(..))) {
+            return Err(unsupported(n).into());
+        }
+        Ok(Expr::Comprehension {
+            target,
+            checked: Site::at(n),
+            value: Box::new(value),
+            clauses,
         })
     }
 

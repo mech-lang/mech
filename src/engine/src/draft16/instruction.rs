@@ -933,6 +933,16 @@ impl PartialEq for GeneratorPattern {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum IterationTarget {
+    Matrix,
+    Set,
+    Map {
+        unsigned_counts: bool,
+        store: Site<CheckedCast>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Clause {
     Generator(GeneratorPattern, Expr),
     Define(Box<Statement>),
@@ -993,6 +1003,22 @@ impl CheckedBlocks {
 }
 
 impl CheckedIteration {
+    // A map comprehension first yields one row of pairs. The ordinary
+    // pair-store plan owns key validation, conversion and publication.
+    pub(super) fn pair_store(row: &Kind) -> Result<CheckedCast> {
+        let Kind::Matrix(item, _) = row else {
+            return Err("map entries must form a row".into());
+        };
+        let Kind::Tuple(fields) = item.as_ref() else {
+            return Err("expected map entries".into());
+        };
+        let [key, value] = fields.as_slice() else {
+            return Err("map entries must be pairs".into());
+        };
+        let map = Kind::Map(Box::new(key.clone()), Box::new(value.clone()));
+        CheckedCast::initializer(row, &map)?.ok_or_else(|| "missing map conversion".into())
+    }
+
     pub fn steps<'a>(&self, clauses: &'a [Clause]) -> Result<Vec<&'a Clause>> {
         self.order
             .indices
@@ -1388,7 +1414,7 @@ pub(crate) enum Expr {
         unsigned_counts: bool,
     },
     Comprehension {
-        set: bool,
+        target: IterationTarget,
         checked: Site<CheckedIteration>,
         value: Box<Expr>,
         clauses: Vec<Clause>,
