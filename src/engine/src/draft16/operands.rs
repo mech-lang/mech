@@ -50,6 +50,17 @@ impl Module {
             }
             (K::Variable, [id]) => return expr(id),
             (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?), Site::at(n)),
+            (K::NotFactor, _) => {
+                let factor = d::NotFactorSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                let op = factor.operator().ok_or_else(|| unsupported(n))?;
+                let value = factor.operand().ok_or_else(|| unsupported(n))?;
+                Expr::Call(
+                    "logic/not".into(),
+                    vec![expr(value.syntax())?],
+                    Default::default(),
+                    Site::at(op.syntax()),
+                )
+            }
             (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
                 let mut value = expr(base)?;
                 for s in selectors {
@@ -129,6 +140,7 @@ impl Module {
                 | K::AdditiveExpression
                 | K::MultiplicativeExpression
                 | K::ComparisonExpression
+                | K::LogicExpression
                 | K::RangeExpression
                 | K::SetExpression,
                 [first, rest @ ..],
@@ -140,7 +152,7 @@ impl Module {
                 for pair in rest.chunks_exact(2) {
                     if let Some(operator) =
                         d::OperatorSyntax::cast(pair[0].clone()).and_then(|node| node.semantic())
-                        && let Some(name) = crate::source_semantics::set_operator(operator)
+                        && let Some(name) = crate::source_semantics::catalog_operator(operator)
                     {
                         value = Expr::Call(
                             name.to_owned(),

@@ -5230,19 +5230,11 @@ impl SemanticBuilder {
         {
             name = "string/concat";
         }
-        if matches!(
-            operator,
-            CanonicalOperator::Or | CanonicalOperator::And | CanonicalOperator::Xor
-        ) {
+        if let Some(word_operator) = logic_operator(operator, true) {
             if self.schema_of(lhs)? == Some(BuiltinSchema::U64)
                 && self.schema_of(rhs)? == Some(BuiltinSchema::U64)
             {
-                name = match operator {
-                    CanonicalOperator::And => "bits/and",
-                    CanonicalOperator::Or => "bits/or",
-                    CanonicalOperator::Xor => "bits/xor",
-                    _ => unreachable!(),
-                };
+                name = word_operator;
             } else {
                 lhs = self.conform_dynamic_operand(lhs, BuiltinSchema::Bool, syntax)?;
                 rhs = self.conform_dynamic_operand(rhs, BuiltinSchema::Bool, syntax)?;
@@ -10851,10 +10843,26 @@ fn operation_reference(name: &str) -> OperationReference {
     }
 }
 
+/// The infix word operations require two scalar u64 operands. Every
+/// other logical expression uses the Boolean catalog schemes, including
+/// the matrix forms. The prefix negation never selects a word operation.
+pub(crate) fn logic_operator(operator: CanonicalOperator, words: bool) -> Option<&'static str> {
+    use CanonicalOperator::*;
+    Some(match operator {
+        And if words => "bits/and",
+        Or if words => "bits/or",
+        Xor if words => "bits/xor",
+        And | Or | Xor | Not => operator_name(operator).0,
+        _ => return None,
+    })
+}
+
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub(crate) fn set_operator(operator: CanonicalOperator) -> Option<&'static str> {
+pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static str> {
     let name = operator_name(operator).0;
-    name.starts_with("set/").then_some(name)
+    name.starts_with("set/")
+        .then_some(name)
+        .or_else(|| logic_operator(operator, false))
 }
 
 /// An undeclared input can inherit its schema only for an operation

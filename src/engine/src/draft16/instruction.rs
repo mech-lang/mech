@@ -218,6 +218,12 @@ pub(crate) struct CheckedCall {
 }
 
 impl Site<CheckedCall> {
+    pub(super) fn logical(&self) -> Option<mech_syntax::document::CanonicalOperator> {
+        use mech_syntax::document::{AstNode, OperatorSyntax};
+        let operator = OperatorSyntax::cast(self.source.clone()?)?.semantic()?;
+        crate::source_semantics::logic_operator(operator, false).map(|_| operator)
+    }
+
     pub(super) fn is_machine(&self) -> bool {
         self.source
             .as_ref()

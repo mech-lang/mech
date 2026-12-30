@@ -523,12 +523,15 @@ impl Frame<'_> {
                 "source-semantics/invalid-call-argument: {name} has no named parameters"
             ));
         }
+        let logic = site.and_then(instruction::Site::logical);
         if machine.is_none()
+            && logic.is_none()
             && let Some(Export::Constructor(decl)) = self.module.symbols.get(name)
         {
             return self.construct(decl, args, site);
         }
         let operation = if machine.is_none()
+            && logic.is_none()
             && !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
@@ -556,7 +559,7 @@ impl Frame<'_> {
         // need the argument kinds. In either case visit each argument once.
         let mut raw = Vec::with_capacity(args.len());
         let mut catalog = None;
-        let target = if let Some(op) = operation {
+        let target = if operation.is_some() || logic.is_some() {
             let selected = if let Some((value, resolved)) = receiver {
                 raw.push(value);
                 Some(resolved)
@@ -565,6 +568,28 @@ impl Frame<'_> {
                     raw.push(self.expr(arg, None, Destination::Argument)?);
                 }
                 None
+            };
+            // Symbolic operators cannot be shadowed by call aliases. Choose
+            // the catalog operation after checking both operands in order.
+            let export;
+            let op = if let Some(operator) = logic {
+                let word = Kind::Numeric(NumericKind::scalar(Repr::U64));
+                if raw.len() == 2 && raw.iter().any(|v| v.kind == word) {
+                    for v in &mut raw {
+                        if v.kind == Kind::Any {
+                            *v = self.convert(v.clone(), &word, Destination::Operand)?;
+                        }
+                    }
+                }
+                let target = super::catalog::logical_name(operator, raw.iter().map(Value::kind));
+                export = self
+                    .module
+                    .catalog
+                    .operator(target)
+                    .ok_or_else(|| format!("missing catalog operator {target}"))?;
+                &export
+            } else {
+                operation.expect("catalog operation")
             };
             if op.canonical_name == "sequence/length"
                 && let [value] = raw.as_slice()
@@ -720,14 +745,15 @@ impl Frame<'_> {
         if !failures.is_empty() {
             return Err(failures.join("\n"));
         }
-        let closed = if machine.is_some() || self.locals.bindings.contains_key(name) {
-            None
-        } else {
-            match self.module.symbols.get(name) {
-                Some(Export::Function(f)) => Some(f),
-                _ => None,
-            }
-        };
+        let closed =
+            if machine.is_some() || catalog.is_some() || self.locals.bindings.contains_key(name) {
+                None
+            } else {
+                match self.module.symbols.get(name) {
+                    Some(Export::Function(f)) => Some(f),
+                    _ => None,
+                }
+            };
         // Size binders are independent of kind and unit parameters. A
         // concrete width changes the body even for a fixed element type.
         let specialization = if self.checking()

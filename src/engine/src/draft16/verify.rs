@@ -563,6 +563,18 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
                 let call = self.record(site, "call")?;
+                if let Some(operator) = site.logical() {
+                    let expected = catalog::logical_name(operator, call.inputs.iter());
+                    if !matches!(&call.target, Dispatch::Catalog(c)
+                        if c.export.canonical_name == expected
+                            && c.export.operation == mech_core::OperationId::from_name(expected))
+                    {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "misbound logical operation".into(),
+                        ));
+                    }
+                }
                 let machine = site.is_machine();
                 if machine != matches!(call.target, Dispatch::Machine) {
                     return Err(Failure(
@@ -1408,6 +1420,49 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn logical_operators_keep_the_selected_export_at_their_own_site() {
+        for (source, expected) in [
+            ("true ∨ false", "logic/or"),
+            ("true && false", "logic/and"),
+            ("true ⊻ false", "logic/xor"),
+            ("¬false", "logic/not"),
+            ("1u64 ∨ 2", "bits/or"),
+            ("1 ∧ 2u64", "bits/and"),
+            ("1u64 ^^ 2u64", "bits/xor"),
+        ] {
+            let mut module = Module::compile("app", &format!("x := {source}"), &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("{source}")
+            };
+            let node = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            let Dispatch::Catalog(selected) = &mut call.target else {
+                panic!("{source}")
+            };
+            assert_eq!(selected.export.canonical_name, expected);
+            let export = &mut Arc::make_mut(selected).export;
+            export.canonical_name = "logic/replaced".into();
+            export.operation = mech_core::OperationId::from_name(&export.canonical_name);
+            *site = Site::at(&node);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let failure = program
+                .verify_checked(|n, message| (n.unwrap().range(), message))
+                .err()
+                .expect("a different primitive cannot reuse the same ports");
+            assert_eq!(failure, (node.range(), "misbound logical operation".into()));
+        }
+        for source in ["true ∨ 1u64", "1u32 ∧ 2u32", "¬1u64", "1 ∧ 2", "1.5 ⊕ 2u64"] {
+            assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
+        }
     }
 
     #[test]

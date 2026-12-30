@@ -11,6 +11,14 @@ use mech_core::{
 
 pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
 
+pub(super) fn logical_name<'a>(
+    op: mech_syntax::document::CanonicalOperator,
+    mut inputs: impl Iterator<Item = &'a Kind>,
+) -> &'static str {
+    let words = inputs.all(|k| k == &Kind::Numeric(NumericKind::scalar(Repr::U64)));
+    crate::source_semantics::logic_operator(op, words).expect("logical operator")
+}
+
 pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
     match &value.kind {
         Kind::Any => project(
