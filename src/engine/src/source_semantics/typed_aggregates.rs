@@ -1421,11 +1421,14 @@ impl<'g> Scalars<'g> {
                 return Ok((read.then_some(selected), &plan.result));
             }
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selected = self.builder.select_fields(
+            let mut selected = self.builder.select_fields(
                 source,
                 names,
                 site.source.as_ref().unwrap_or(self.syntax),
             )?;
+            if plan.transpose_column() {
+                selected = self.builder.transpose_value(selected, self.syntax)?;
+            }
             return Ok((Some(selected), &plan.result));
         } else if let Expr::Index(base, index, _) = expr {
             let source = if let Some((path, _)) = &mut write {

@@ -879,7 +879,16 @@ impl Frame<'_> {
                 if !matches!(view.kind, Kind::Record(_)) {
                     return Err("expected a mutable record".into());
                 }
-                let (selected, offsets) = self.project_fields(&view, names, site, last)?;
+                let (selected, offsets) = self.project_fields(
+                    &view,
+                    names,
+                    site,
+                    if last {
+                        FieldUse::Write
+                    } else {
+                        FieldUse::Member
+                    },
+                )?;
                 if last {
                     let layout = if names.len() == 1 {
                         Layout::Cell

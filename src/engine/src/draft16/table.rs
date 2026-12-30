@@ -138,14 +138,15 @@ impl Frame<'_> {
         Ok(value)
     }
 
-    pub fn field(
+    pub(in crate::draft16) fn field(
         &mut self,
         base: &Expr,
         names: &[String],
         site: &instruction::SelectionSite,
+        usage: FieldUse,
     ) -> Result<Value> {
         let value = self.expr(base, None, Destination::Operand)?;
-        self.project_fields(&value, names, site, false)
+        self.project_fields(&value, names, site, usage)
             .map(|(selected, _)| selected)
     }
 
@@ -156,8 +157,9 @@ impl Frame<'_> {
         value: &Value,
         names: &[String],
         site: &instruction::SelectionSite,
-        write: bool,
+        usage: FieldUse,
     ) -> Result<(Value, Vec<usize>)> {
+        let write = usage == FieldUse::Write;
         let (fields, rows) = match self.repr(&value.kind)? {
             Kind::Record(fields) => (fields, None),
             Kind::Table(fields, rows) if !write => (fields, Some(rows)),
@@ -171,9 +173,7 @@ impl Frame<'_> {
                 return Err(format!("stale owner, repeated field {name}").into());
             }
             let member = if let Some(rows) = rows {
-                // A single column and the same column in a swizzle
-                // retain the document builder's physical orientation.
-                let axes = vec![rows.clone(), Size::Fixed(1)];
+                let axes = usage.axes(rows, names.len()).to_vec();
                 let data = if let Some(items) = value.items() {
                     Data::Items(
                         items
@@ -226,7 +226,10 @@ impl Frame<'_> {
         let intermediate = if row_first {
             Kind::Record(fields.clone())
         } else {
-            Kind::Matrix(Box::new(kind.clone()), vec![rows.clone(), Size::Fixed(1)])
+            Kind::Matrix(
+                Box::new(kind.clone()),
+                FieldUse::Member.axes(rows, 1).to_vec(),
+            )
         };
         self.record_selection(
             first,

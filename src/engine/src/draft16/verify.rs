@@ -372,7 +372,11 @@ impl Verify<'_> {
         for (ordinal, s) in stmts.iter().enumerate() {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
-                    self.expr(value)?;
+                    if let Form::Evaluate(Expr::Field(base, keys, site)) = &s.form {
+                        self.field(base, keys, site, FieldUse::Output)?;
+                    } else {
+                        self.expr(value)?;
+                    }
                     let receiver = self.record(&s.checked, "receiver")?;
                     if let Some(cast) = receiver.conversion.as_deref()
                         && (receiver.site != Destination::Initializer
@@ -456,7 +460,7 @@ impl Verify<'_> {
                     checked,
                 } => {
                     if let Expr::Field(base, key, site) = target {
-                        self.field(base, key, site, true)?;
+                        self.field(base, key, site, FieldUse::Write)?;
                     } else {
                         self.operand(target, true, None)?;
                     }
@@ -855,9 +859,10 @@ impl Verify<'_> {
         input: &Expr,
         keys: &[String],
         site: &instruction::SelectionSite,
-        write: bool,
+        usage: FieldUse,
     ) -> Check {
         use mech_syntax::document::{AstNode, DotSubscriptSyntax, SwizzleSubscriptSyntax};
+        let write = usage == FieldUse::Write;
         self.expr(input)?;
         let plan = self.record(site, "field selection")?;
         let syntax_matches = site.source.as_ref().is_some_and(|node| {
@@ -902,8 +907,7 @@ impl Verify<'_> {
         let valid = |key: &str, result: &Kind| match (base, result) {
             (Kind::Record(fields), kind) => member(fields, key, kind),
             (Kind::Table(fields, rows), Kind::Matrix(element, axes)) if !write => {
-                matches!(axes.as_slice(), [n, Size::Fixed(1)] if n == rows)
-                    && member(fields, key, element)
+                axes.as_slice() == usage.axes(rows, keys.len()) && member(fields, key, element)
             }
             _ => false,
         };
@@ -1515,7 +1519,7 @@ impl Verify<'_> {
                     self.expr(v)?;
                 }
             }
-            Expr::Field(x, key, site) => self.field(x, key, site, false)?,
+            Expr::Field(x, key, site) => self.field(x, key, site, FieldUse::Member)?,
             Expr::Pipe {
                 initial,
                 count,
@@ -3806,13 +3810,20 @@ out := measure(@feed)"#,
 
     #[test]
     fn tuple_rows_verify_count_width_and_column_orientation() {
-        let source =
-            "rows := [(1u64, 2u64) (3u64, 4u64)]\nt<|x<u64> y<u64>|:2> := rows\nselected := t.y";
+        let source = "rows := [(1u64, 2u64) (3u64, 4u64)]\nt<|x<u64> y<u64>|:2> := rows\nselected := t.y\nt.y";
         let module = Module::compile("app", source, &[]).unwrap();
-        let Kind::Matrix(_, axes) = &module.globals[2].checked.get().unwrap().kind else {
-            panic!("expected table column")
-        };
-        assert_eq!(axes.as_slice(), &[Size::Fixed(2), Size::Fixed(1)]);
+        for (index, expected) in [(2, [1, 2]), (3, [2, 1])] {
+            let Kind::Matrix(_, axes) = &module.globals[index].checked.get().unwrap().kind else {
+                panic!("expected a table projection")
+            };
+            assert_eq!(axes.as_slice(), &expected.map(Size::Fixed));
+        }
+        invalid_field(source, |_, plan| {
+            let Kind::Matrix(_, axes) = &mut plan.result else {
+                panic!()
+            };
+            axes.reverse();
+        });
         for invalid in [
             source.replace("|:2", "|:3"),
             source.replace(" y<u64>", ""),

@@ -44,6 +44,7 @@ use effects::Flow;
 pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
+use instruction::FieldUse;
 pub(crate) use instruction::{
     Arm, Body, CallSizes, CastPlan, CheckedAssembly, CheckedBinary, CheckedCall, CheckedCast,
     CheckedIteration, CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat,

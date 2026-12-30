@@ -1056,7 +1056,14 @@ impl<'a> Frame<'a> {
                 self.flow.checks_before_return = true;
             }
             Form::Evaluate(e) => {
-                let v = self.receive(e, None, Destination::Operand)?;
+                let v = if let Expr::Field(base, keys, site) = e {
+                    let raw = self
+                        .field(base, keys, site, FieldUse::Output)
+                        .map_err(|error| e.diagnostic(error))?;
+                    self.finish_receiver(e, raw, None, Destination::Operand)?
+                } else {
+                    self.receive(e, None, Destination::Operand)?
+                };
                 self.record_value(stmt, &v.kind, Destination::Operand, None);
                 self.locals.result_name = match e {
                     Expr::Name(name) => Some(name.clone()),
@@ -1660,7 +1667,7 @@ impl<'a> Frame<'a> {
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, selectors, checked) => self.axis_value(base, selectors, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
-            Expr::Field(base, key, site) => self.field(base, key, site),
+            Expr::Field(base, key, site) => self.field(base, key, site, FieldUse::Member),
             Expr::Pipe {
                 initial,
                 count,

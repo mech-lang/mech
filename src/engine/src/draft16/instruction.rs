@@ -733,6 +733,25 @@ pub(crate) struct CheckedKeys {
     pub empty_set: Option<Box<mech_core::SchemaDraft>>,
 }
 
+/// A document can publish the physical column directly. Inside an
+/// expression a single table member is the language's logical row.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum FieldUse {
+    Member,
+    Output,
+    Write,
+}
+
+impl FieldUse {
+    pub(super) fn axes(self, rows: &Size, fields: usize) -> [Size; 2] {
+        if self == Self::Member && fields == 1 {
+            [Size::Fixed(1), rows.clone()]
+        } else {
+            [rows.clone(), Size::Fixed(1)]
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedSelection {
     pub key: Option<CheckedKey>,
@@ -748,6 +767,11 @@ pub(crate) struct CheckedSelection {
 }
 
 impl CheckedSelection {
+    pub(crate) fn transpose_column(&self) -> bool {
+        matches!((&self.base, &self.result), (Kind::Table(_, rows), Kind::Matrix(_, axes))
+            if rows != &Size::Fixed(1) && axes.as_slice() == FieldUse::Member.axes(rows, 1))
+    }
+
     fn positional(kind: &Kind) -> bool {
         match kind {
             Kind::Index => true,
