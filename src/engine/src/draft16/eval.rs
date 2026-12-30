@@ -43,6 +43,7 @@ pub fn schema(kind: &Kind) -> String {
     match kind {
         Kind::String => "string".into(),
         Kind::Bool => "bool".into(),
+        Kind::Index => "index".into(),
         Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none() => n.repr.name().into(),
         _ => format!("{kind:?}"),
     }

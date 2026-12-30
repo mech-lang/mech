@@ -297,18 +297,16 @@ impl ProgramCompilerView<'_> {
         };
         let value = self.checked_observation_value(planned, request)?;
         let schema = canonical_planned_read_schema(value)?;
+        let scalar = |body: &mech_core::SchemaBody| {
+            matches!(body, mech_core::SchemaBody::Index)
+                || mech_core::BuiltinScalarKind::from_schema_body(body).is_some()
+        };
         let supported = match &schema.body {
             mech_core::SchemaBody::Matrix {
                 element,
                 dimensions,
-            } => {
-                dimensions.len() == 2
-                    && mech_core::BuiltinScalarKind::from_schema_body(element).is_some()
-            }
-            body => {
-                schema.dimension_parameters.is_empty()
-                    && mech_core::BuiltinScalarKind::from_schema_body(body).is_some()
-            }
+            } => dimensions.len() == 2 && scalar(element),
+            body => schema.dimension_parameters.is_empty() && scalar(body),
         };
         if !supported {
             return Err(canonical_compilation_error(format!(

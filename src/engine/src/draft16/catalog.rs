@@ -128,6 +128,7 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
         match k {
             Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
             Kind::Bool => Ok(BuiltinScalarKind::Bool.kind_expr()),
+            Kind::Index => Ok(KindExpr::Index),
             Kind::Numeric(n) if !n.unit.is_scalar() => Err("incompatible dimensions".into()),
             Kind::Numeric(n) if keep_intervals && n.interval.is_some() => {
                 let base = n
@@ -189,6 +190,7 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
 
 pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     match expr {
+        KindExpr::Index => Ok(Kind::Index),
         KindExpr::IntegerInterval(interval) => {
             let repr = BuiltinScalarKind::from_schema_body(&interval.base_body())
                 .and_then(Repr::from_builtin)

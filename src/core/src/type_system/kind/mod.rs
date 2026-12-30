@@ -61,6 +61,9 @@ pub enum Kind {
     /// reference unit carries the dimension. The representation is the
     /// comparison peer for open queries, never a store for the keys.
     QuantityKey(NumericKind),
+    /// A Platform index retains its own storage contract. It is not an
+    /// integer representation and cannot enter arithmetic by coercion.
+    Index,
 }
 
 #[cfg_attr(
@@ -404,6 +407,7 @@ impl Kinds {
                 Ok(Kind::Unit(Unit::base(&format!("*{name}"))))
             }
             _ if self.pending.contains(name) => Err(format!("unresolved local kind '{name}'")),
+            "index" | "ix" => Ok(Kind::Index),
             _ if let Some(repr) = Repr::parse(name) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
             _ if let Some(unit) = Unit::builtin(name) => Ok(Kind::Unit(unit)),
             _ if let Some(dim) = dimension(name) => Ok(Kind::Dimension(dim)),

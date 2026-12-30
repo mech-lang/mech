@@ -9330,6 +9330,31 @@ fn canonical_static_projection_preserves_independent_integrity_constraints() {
 }
 
 #[test]
+fn canonical_static_projection_preserves_index_storage() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let document = canonical_planning_test_document(&format!("{prefix}answer := port\n"));
+        for input in [
+            RuntimeHostInputValue::Index(7),
+            RuntimeHostInputValue::IndexMatrix {
+                rows: 2,
+                columns: 2,
+                values: vec![1, 2, 3, 4],
+            },
+        ] {
+            let values = BTreeMap::from([("port".to_owned(), input.clone())]);
+            let result = compiler
+                .evaluate_static_document_symbols_with_inputs(&document, &values, &["answer"])
+                .unwrap();
+            assert_eq!(result, BTreeMap::from([("answer".to_owned(), input)]));
+        }
+    }
+}
+
+#[test]
 fn canonical_static_projection_drops_unrelated_unbound_inputs() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())

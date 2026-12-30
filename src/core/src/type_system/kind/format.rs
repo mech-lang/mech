@@ -33,6 +33,7 @@ impl Kinds {
         Ok(match kind {
             Kind::Any => "*".into(),
             Kind::Bool => "bool".into(),
+            Kind::Index => "index".into(),
             Kind::Atom(_) | Kind::Enum { .. } => self
                 .definitions
                 .iter()

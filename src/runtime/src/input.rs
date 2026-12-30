@@ -3,9 +3,7 @@ use std::sync::{Arc, Mutex};
 
 #[cfg(feature = "matrix")]
 use mech_core::ValueCell;
-#[cfg(any(feature = "f32", feature = "f64", feature = "matrix"))]
-use mech_core::ValueData;
-use mech_core::{MResult, MechError, MechErrorKind, Value};
+use mech_core::{MResult, MechError, MechErrorKind, Value, ValueData};
 #[cfg(feature = "matrix")]
 use mech_core::{SchemaBody, snapshot::SequenceView, structures::Matrix as ValueMatrix};
 
@@ -257,9 +255,21 @@ impl RuntimeHostInputValue {
         }
     }
 
-    /// Detaches a canonical numeric scalar or matrix for host input queues.
+    /// Detaches a canonical numeric or index scalar or matrix for host input queues.
     pub fn from_numeric_value(value: &Value) -> MResult<Self> {
+        fn index(value: u64) -> MResult<usize> {
+            usize::try_from(value)
+                .ok()
+                .filter(|n| *n != 0)
+                .ok_or_else(|| {
+                    input_error(
+                        "RuntimeNumericValueUnsupported",
+                        "index does not fit the one-based host index range",
+                    )
+                })
+        }
         match value.data() {
+            ValueData::Index(value) => index(*value).map(Self::Index),
             #[cfg(feature = "f32")]
             ValueData::F32(value) => Ok(Self::F32(value.to_f32())),
             #[cfg(feature = "f64")]
@@ -311,6 +321,11 @@ impl RuntimeHostInputValue {
                         )
                     })?;
                 match matrix.elements() {
+                    SequenceView::Index(values) => Ok(Self::IndexMatrix {
+                        rows,
+                        columns,
+                        values: values.iter().copied().map(index).collect::<MResult<_>>()?,
+                    }),
                     #[cfg(feature = "u16")]
                     SequenceView::U16(values) => Ok(Self::U16Matrix {
                         rows,
@@ -957,7 +972,21 @@ mod tests {
             .into_value()
             .is_err()
         );
-        assert!(RuntimeHostInputValue::Index(1).into_value().is_ok());
+        for input in [
+            RuntimeHostInputValue::Index(1),
+            #[cfg(feature = "matrix")]
+            RuntimeHostInputValue::IndexMatrix {
+                rows: 2,
+                columns: 3,
+                values: vec![1, 2, 3, 4, 5, 6],
+            },
+        ] {
+            let value = input.clone().into_value().unwrap();
+            assert_eq!(
+                RuntimeHostInputValue::from_numeric_value(&value).unwrap(),
+                input
+            );
+        }
     }
 
     #[test]
