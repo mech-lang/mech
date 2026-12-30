@@ -1200,7 +1200,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             if let Some(key) = aggregates::storage_key(kind) {
                 graph.observation_units.insert(name.clone(), key);
             }
-            if root.planning_reads.is_none() {
+            if root.planning_reads.is_none() && !root.detached_observations.contains_key(&name) {
                 graph = graph.bind_resource_input(&name, request)?;
             }
         }
@@ -1237,10 +1237,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             .clone_from(&module.external_definitions);
         for (name, kind) in &module.host_inputs {
             let schema = SemanticBuilder::checked_payload_schema(kind, source)?;
-            self.builder
-                .input_schema_overrides
-                .insert(name.clone(), schema);
-            let edge = self.builder.input_for_name(name.clone(), source)?;
+            let edge = self.builder.host_input_edge(name, schema, source)?;
             env.bind_edge(name, edge, kind);
             if published.contains(name) {
                 edges.bindings.push((name.as_str(), edge, None));
@@ -1604,7 +1601,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 }
                 *edge
             } else {
-                let edge = self.builder.observation_edge(&input, schema, syntax)?;
+                // A detached port has the same admission contract as other
+                // host inputs. Live provider reads still need an explicit guard.
+                let edge = match module.detached_observations.get(name) {
+                    Some(expected) if expected == kind => {
+                        self.builder.host_input_edge(&input, schema, syntax)?
+                    }
+                    Some(_) => return Err(self.unsupported("inconsistent host observation schema")),
+                    None => self.builder.observation_edge(&input, schema, syntax)?,
+                };
                 let grant = module
                     .planning_reads
                     .as_ref()
@@ -1763,6 +1768,16 @@ impl SemanticBuilder {
             retain(output.source);
         }
         defaults.nodes.extend(guards);
+    }
+
+    fn host_input_edge(
+        &mut self,
+        name: &str,
+        schema: SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.input_schema_overrides.insert(name.to_owned(), schema);
+        self.input_for_name(name.to_owned(), syntax)
     }
 
     fn observation_edge(

@@ -1095,6 +1095,9 @@ impl<'a> Frame<'a> {
             actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
         }
         if actual.payload.is_none() && (update.is_none() || self.depth != 0) {
+            if action == ProviderAction::Sample {
+                return Err(format!("no schema for observation {path}"));
+            }
             return Err(format!("no schema for {path}"));
         }
         effects::check_protocol(&resource, action)?;

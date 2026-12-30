@@ -4606,6 +4606,166 @@ selected
     feature = "resident-artifact",
     not(feature = "no_std")
 ))]
+#[test]
+fn host_observation_schema_refines_only_its_declared_read() {
+    use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent, SchemaDraft};
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let name = "@sensor/sample";
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let compile = |read: &str, port: &str, suffix: &str| {
+            let source = format!(
+                "@sensor := test-resource://unit/frame{{:read({read})}}\nx := @sensor/sample\nx\n{suffix}"
+            );
+            let schema = SchemaDraft {
+                body: SchemaBody::UnsignedInteger(IntegerWidth::W64),
+                dimension_parameters: Box::new([]),
+            };
+            CanonicalSourceFrontend::default().compile_document_projection_with_grants(
+                "app",
+                &document(&source),
+                catalog.clone(),
+                &[(port.to_owned(), schema)].into(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for read in ["sample", "sample<u64>"] {
+            let (graph, _) = compile(read, name, "").unwrap();
+            assert_eq!(graph.program().inputs.len(), 1);
+            assert_eq!(graph.program().inputs[0].name, name);
+            let request = ExecutionResourceRequest {
+                base_uri: "test-resource://unit/frame".to_owned(),
+                path: "sample".to_owned(),
+                context_name: "sensor".to_owned(),
+                operation: "read".to_owned(),
+                intent: ResourceIntent::Read,
+                delivery: ResourceDelivery::Live,
+            };
+            let graph = graph.bind_resource_input(name, request).unwrap();
+            assert!(graph.program().inputs.is_empty());
+            graph.compile_artifact().unwrap();
+        }
+        let alias = "@other := test-resource://unit/frame{:read(sample)}\ny := @other/sample\n";
+        let error = compile("sample", name, alias)
+            .err()
+            .expect("a separate read needs its own schema");
+        assert!(
+            error.contains("observation") && error.contains("@other/sample"),
+            "{error}"
+        );
+        for (read, port, expected) in [
+            (
+                "sample<f64>",
+                name,
+                "conflicts with the declared observation",
+            ),
+            ("sample", "@sensor/other", "no declared observation"),
+            ("sample", "@other/sample", "no declared observation"),
+        ] {
+            let error = compile(read, port, "")
+                .err()
+                .expect("undeclared or conflicting port");
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_catalog_arguments_capture_the_visible_state_version() -> mech_core::MResult<()> {
+    use mech_core::{MechExecutionServices, ValueCell};
+    use mech_engine::__resident::{
+        FrozenEkfCompilationServices, compile_frozen_ekf_source, frozen_ekf_compiler_catalog,
+    };
+    use mech_engine::draft16::Optimizations;
+
+    let source = include_str!("../../../tests/architecture/resident-activation/ekf-source-v1.mec");
+    let mut host = FrozenEkfCompilationServices::default();
+    let reference = compile_frozen_ekf_source(source, &mut host)?;
+    let request = &reference.resource_request;
+    let mut plan = FrozenEkfCompilationServices::default();
+    let schema =
+        ValueCell::from_snapshot(plan.plan_resource_read_output(request)?)?.closed_schema_body()?;
+    let name = "@trace/sample";
+    let schemas = [(
+        name.to_owned(),
+        mech_core::SchemaDraft {
+            body: schema,
+            dimension_parameters: Box::new([]),
+        },
+    )]
+    .into();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "app",
+                &document(source),
+                frozen_ekf_compiler_catalog()?,
+                &schemas,
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap();
+        let reads = graph
+            .program()
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.operation()
+                    .is_some_and(|op| op.canonical_name() == "core/assign")
+                    && matches!(node.inputs.as_ref(), [SourceValue::State(_)])
+            })
+            .count();
+        assert_eq!(reads, 4);
+        let artifact = graph
+            .bind_resource_input(name, request.clone())
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product
+                    .slots()
+                    .iter()
+                    .filter(|slot| slot.role == mech_engine::SlotRole::State)
+                    .count(),
+                2
+            );
+            assert_eq!(
+                product.nodes().len(),
+                reference.source_artifact.nodes().len()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
 fn check_projected_result(source: &str, expected: ValueDataDraft) {
     use mech_engine::draft16::Optimizations;
     use std::sync::Arc;

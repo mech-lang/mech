@@ -451,7 +451,16 @@ fn declare_checked_inputs(
         if declarations.contains_key(name) {
             module.declared_inputs.insert(name.clone(), kind.clone());
         }
-        module.host_inputs.push((name.clone(), kind));
+        if module.infer_peer_inputs
+            && module.ordered.is_none()
+            && supplied.contains_key(name)
+            && name.starts_with('@')
+            && name.contains('/')
+        {
+            module.detached_observations.insert(name.clone(), kind);
+        } else {
+            module.host_inputs.push((name.clone(), kind));
+        }
     }
     Ok(())
 }

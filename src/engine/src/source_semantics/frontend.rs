@@ -6296,7 +6296,7 @@ impl SemanticBuilder {
     fn emit_resolved_catalog_call(
         &mut self,
         name: &str,
-        inputs: Vec<PendingValue>,
+        mut inputs: Vec<PendingValue>,
         declaration: &mech_core::FunctionTypeDeclaration,
         resolved: &mech_core::ResolvedOverload,
         rule: &ResolvedOutputSchemaRule,
@@ -6304,8 +6304,13 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        #[cfg(feature = "semantic-compiler")]
-        let mut inputs = inputs;
+        // A call consumes the version visible at its source site. Use
+        // the document read for retained arguments before conversion or
+        // dispatch, just as for an ordinary binding. Candidate values
+        // and arguments already read by the caller pass through unchanged.
+        for input in &mut inputs {
+            *input = self.read_document_binding(PendingBinding::Value(*input), syntax)?;
+        }
         #[cfg(feature = "semantic-compiler")]
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let catalog = self

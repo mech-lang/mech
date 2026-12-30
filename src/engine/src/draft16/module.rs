@@ -34,6 +34,7 @@ impl Module {
             declaration_preparation: false,
             ieee_intermediates: false,
             host_inputs: Vec::new(),
+            detached_observations: BTreeMap::new(),
             infer_peer_inputs: false,
             declared_inputs: BTreeMap::new(),
             host_input_sites: BTreeSet::new(),
@@ -321,6 +322,30 @@ impl Module {
         for (key, provider, view, line) in contexts {
             m.context(&key, &provider, &view, resolve)
                 .map_err(|e| format!("{name}:{line}: {e}"))?;
+        }
+        // A supplied schema can fill an omitted payload for an exact
+        // declared read. It cannot introduce a new context or grant.
+        for (name, kind) in &m.detached_observations {
+            let access = name
+                .split_once('/')
+                .and_then(|(ctx, path)| {
+                    let Kind::Context(view) = &mut m.contexts.get_mut(ctx)?.kind else {
+                        return None;
+                    };
+                    view.iter_mut()
+                        .find(|a| a.operation == ":read" && a.path == path)
+                })
+                .ok_or_else(|| format!("no declared observation for input {name}"))?;
+            if access
+                .payload
+                .as_ref()
+                .is_some_and(|expected| expected != kind)
+            {
+                return Err(format!(
+                    "input schema conflicts with the declared observation {name}"
+                ));
+            }
+            access.payload = Some(kind.clone());
         }
         for (f, line, node) in &functions {
             let targets = crate::source_semantics::function_calls(node, |key| {
