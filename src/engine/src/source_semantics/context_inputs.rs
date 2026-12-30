@@ -143,7 +143,6 @@ fn call_inputs(
     scope: &str,
     signatures: &BTreeMap<String, Signature>,
     uses: &mut Uses,
-    records: &mut ContextRecords,
     arguments: &mut BTreeSet<mech_syntax::document::TextSize>,
 ) -> Result<(), SourceSemanticError> {
     let direct = FunctionCallSyntax::cast(syntax.clone());
@@ -181,7 +180,6 @@ fn call_inputs(
         &names,
     )
     .map_err(|(code, message)| callable_error(syntax, code, message))?;
-    let mut actuals = BTreeMap::new();
     for (index, value) in values.iter().enumerate() {
         let formal = &signature.parameters[order.parameter(index)];
         let Some(required) = signature.views.get(formal) else {
@@ -203,16 +201,8 @@ fn call_inputs(
                 format!("@{actual} cannot provide the view of {name} parameter @{formal}"),
             ));
         }
-        actuals.insert(order.parameter(index), actual.clone());
         uses.record(scope, actual, Use::Forward(name.clone(), formal.clone()));
     }
-    records.calls.insert(
-        SourceSemanticAnchor::for_node(syntax),
-        CheckedContextCall {
-            order,
-            names: actuals,
-        },
-    );
     Ok(())
 }
 
@@ -313,7 +303,6 @@ impl CanonicalSourceFrontend {
                 scope,
                 &signatures,
                 &mut uses,
-                &mut records,
                 &mut arguments,
             )?;
             if node.kind() == SyntaxKind::ContextValue && !arguments.remove(&node.range().start) {

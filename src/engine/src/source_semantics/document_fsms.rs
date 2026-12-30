@@ -978,7 +978,7 @@ impl SemanticBuilder {
         machine.admit_call(
             syntax,
             self.active_fsms.iter().map(String::as_str),
-            !self.active_functions.is_empty(),
+            false,
             self.control_depth > 0,
         )
     }

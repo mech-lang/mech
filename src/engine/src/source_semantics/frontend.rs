@@ -81,7 +81,7 @@ pub(crate) use declarations::{Declarations, Role};
 #[path = "document_lowering.rs"]
 mod document_lowering;
 pub use document_lowering::ProjectionResources;
-use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
+use document_lowering::document_functions::CallArgument;
 pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
@@ -997,14 +997,6 @@ impl core::fmt::Display for SourceSemanticError {
 
 impl std::error::Error for SourceSemanticError {}
 
-/// Context arguments stay relative to the enclosing function. The actual
-/// resource is bound at each expansion, even for two calls of the same helper.
-#[derive(Clone, Debug, Default)]
-struct CheckedContextCall {
-    order: crate::source_semantics::ArgumentOrder,
-    names: BTreeMap<usize, String>,
-}
-
 #[derive(Clone, Debug)]
 struct ContextRecords {
     root: SyntaxNode,
@@ -1014,7 +1006,6 @@ struct ContextRecords {
     // Actual provider aliases reached by each function's formal, including
     // forwarding through named arguments and counted applications.
     actuals: BTreeMap<(String, String), BTreeSet<String>>,
-    calls: std::collections::HashMap<SourceSemanticAnchor, CheckedContextCall>,
     payloads: std::collections::HashMap<SourceSemanticAnchor, SchemaDraft>,
 }
 
@@ -1024,7 +1015,6 @@ impl ContextRecords {
             root: document.syntax().clone(),
             observations: Default::default(),
             actuals: Default::default(),
-            calls: Default::default(),
             payloads: Default::default(),
         }
     }
@@ -3740,9 +3730,9 @@ struct PendingMatchArm {
 
 #[derive(Clone)]
 struct SourceMatchArm {
-    pattern: Option<PatternSyntax>,
+    pattern: PatternSyntax,
     guard: Option<ExpressionSyntax>,
-    body: SourceMatchBody,
+    body: ExpressionSyntax,
     syntax: SyntaxNode,
 }
 
@@ -4109,14 +4099,10 @@ fn cover_structural_pattern<V>(
 }
 impl SourceMatchArm {
     fn returns_binding(&self) -> bool {
-        let Some(PatternValueSyntax::Expression(pattern)) =
-            self.pattern.as_ref().and_then(PatternSyntax::value)
-        else {
+        let Some(PatternValueSyntax::Expression(pattern)) = self.pattern.value() else {
             return false;
         };
-        let SourceMatchBody::Expression(result) = &self.body else {
-            return false;
-        };
+        let result = &self.body;
         let name = |expression: &ExpressionSyntax| -> Option<String> {
             let variable = standalone_pattern_variable(expression)?;
             let VariableStemSyntax::Identifier(id) = variable.stem()? else {
@@ -4129,25 +4115,6 @@ impl SourceMatchArm {
                 .flatten()
         };
         name(&pattern).is_some_and(|bound| name(result).as_ref() == Some(&bound))
-    }
-}
-
-#[derive(Clone)]
-enum SourceMatchBody {
-    Expression(ExpressionSyntax),
-    Activation {
-        items: Vec<SyntaxNode>,
-        states: Vec<u32>,
-        syntax: SyntaxNode,
-    },
-}
-
-impl SourceMatchBody {
-    fn syntax(&self) -> &SyntaxNode {
-        match self {
-            Self::Expression(expression) => expression.syntax(),
-            Self::Activation { syntax, .. } => syntax,
-        }
     }
 }
 
@@ -4891,20 +4858,12 @@ struct SemanticBuilder {
     outputs: Vec<PendingOutput>,
     constraints: Vec<PendingConstraint>,
     bindings: BTreeMap<String, PendingBinding>,
-    document_bindings: BTreeMap<String, PendingBinding>,
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
     input_defaults: Option<output_projection::InputDefaults>,
-    local_functions: BTreeMap<String, document_lowering::document_functions::LocalFunction>,
-    callable_bindings: BTreeMap<String, document_lowering::document_functions::SourceCallable>,
-    // Resource parameters bind lexical names, never value slots or snapshots.
-    context_bindings: BTreeMap<String, String>,
     checked_contexts: Option<Arc<ContextRecords>>,
-    document_function_plans:
-        BTreeMap<String, Arc<document_lowering::document_functions::DocumentFunctionPlan>>,
     local_fsms: BTreeMap<String, document_lowering::document_fsms::DeclaredFsm>,
     resolved_source_modules: BTreeSet<String>,
-    active_functions: Vec<String>,
     active_fsms: Vec<String>,
     // A callable frame belongs to the comprehension where it was entered.
     // Its own recursion may stay in that body, but cannot jump out of a new
@@ -4913,7 +4872,6 @@ struct SemanticBuilder {
     activation_owned_states: BTreeSet<u32>,
     activation_publications: BTreeMap<u32, usize>,
     ordinary_written_states: BTreeSet<u32>,
-    activation_assignment_depth: usize,
     patterns: Vec<SourceSemanticPattern>,
     resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
@@ -4971,24 +4929,17 @@ impl SemanticBuilder {
             collection_identities: false,
             constraints: Vec::new(),
             bindings: BTreeMap::new(),
-            document_bindings: BTreeMap::new(),
             scope_definitions: BTreeSet::new(),
             external_definitions: BTreeSet::new(),
             input_defaults: None,
-            local_functions: BTreeMap::new(),
-            callable_bindings: BTreeMap::new(),
-            context_bindings: BTreeMap::new(),
             checked_contexts: None,
-            document_function_plans: BTreeMap::new(),
             local_fsms: BTreeMap::new(),
             resolved_source_modules: BTreeSet::new(),
-            active_functions: Vec::new(),
             active_fsms: Vec::new(),
             active_recursive_outputs: Vec::new(),
             activation_owned_states: BTreeSet::new(),
             activation_publications: BTreeMap::new(),
             ordinary_written_states: BTreeSet::new(),
-            activation_assignment_depth: 0,
             patterns: Vec::new(),
             resource_writes: BTreeMap::new(),
             retained_result_boundary: None,
@@ -6171,21 +6122,17 @@ impl SemanticBuilder {
                 let function_name = node_text(function.syntax())?;
                 // Resolve the callable before lowering arguments. A rejected name
                 // must not allocate nested calls or constants in this builder.
-                let document_callable = self.has_document_callable(&function_name);
-                if !document_callable {
-                    document_lowering::document_imports::admit_catalog_call(
-                        &self.resolved_source_modules,
-                        &function_name,
-                        function.syntax(),
-                    )?;
-                }
+                document_lowering::document_imports::admit_catalog_call(
+                    &self.resolved_source_modules,
+                    &function_name,
+                    function.syntax(),
+                )?;
                 let arguments = self.required(
                     value.arguments(),
                     value.syntax(),
                     "a function argument list",
                 )?;
-                let declaration = if document_callable
-                    || self.is_sequence_fold(&function_name)
+                let declaration = if self.is_sequence_fold(&function_name)
                     || self.is_sequence_enumerate(&function_name)
                     || function_name == "map/replace"
                 {
@@ -6236,19 +6183,20 @@ impl SemanticBuilder {
             .map(CallArgument::Value)
             .chain(values.iter().map(CallArgument::Expression));
         let Some(selected) = selected else {
-            if !self.has_document_callable(function_name) {
-                if self.is_sequence_fold(function_name) {
-                    return self.sequence_fold_call(receiver, &values, &names, syntax);
-                }
-                if self.is_sequence_enumerate(function_name) {
-                    return self.sequence_enumerate_call(receiver, &values, &names, syntax);
-                }
-                if function_name == "map/replace" {
-                    return self.map_replace_call(receiver, &values, &names, syntax);
-                }
+            if self.is_sequence_fold(function_name) {
+                return Err(Self::unbound_fold_step(receiver, &values, &names, syntax));
             }
-            let call = self.resolve_document_call(function_name, &names, syntax)?;
-            return self.emit_document_call(&call, actuals, syntax);
+            if self.is_sequence_enumerate(function_name) {
+                return self.sequence_enumerate_call(receiver, &values, &names, syntax);
+            }
+            if function_name == "map/replace" {
+                return self.map_replace_call(receiver, &values, &names, syntax);
+            }
+            return Err(SourceSemanticError {
+                code: "source-semantics/unknown-function",
+                message: format!("unknown function {function_name}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
         };
         match selected {
             DeclaredSourceCall::Export(name, declaration) => {
@@ -6910,26 +6858,7 @@ impl SemanticBuilder {
         let context = self.required(path.context(), path.syntax(), "a resource context")?;
         let address = self.required(path.address(), path.syntax(), "a resource path")?;
         let name = node_text(context.syntax())?;
-        let name = self.bound_context(&name, path.syntax())?;
         Ok(format!("@{name}/{}", node_text(address.syntax())?))
-    }
-
-    fn bound_context<'a>(
-        &'a self,
-        name: &'a str,
-        syntax: &SyntaxNode,
-    ) -> Result<&'a str, SourceSemanticError> {
-        if self.active_functions.is_empty() {
-            return Ok(name);
-        }
-        self.context_bindings
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/implicit-context-capture",
-                message: format!("pass @{name} as an explicit context argument"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            })
     }
 
     fn variable(&mut self, variable: &VariableSyntax) -> Result<PendingValue, SourceSemanticError> {
@@ -6961,9 +6890,6 @@ impl SemanticBuilder {
                     ConversionSite::Cast,
                 )
             });
-        }
-        if !matches!(variable.stem(), Some(VariableStemSyntax::Context(_))) {
-            self.require_function_local_binding(&name, variable.syntax())?;
         }
         let schema = annotation.unwrap_or_else(dynamic_schema_draft);
         let declared = self
@@ -9725,7 +9651,6 @@ impl SemanticBuilder {
         if let Some(value) = self.bindings.get(&name).copied() {
             return self.read_document_binding(value, node);
         }
-        self.require_function_local_binding(&name, node)?;
         self.input_for_name(name, node)
     }
 
@@ -10432,33 +10357,6 @@ impl SemanticBuilder {
         PendingValue::Node(index)
     }
 
-    fn emit_resource_send(
-        &mut self,
-        send: &mech_syntax::document::ContextSendSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let target = self.required(send.target(), send.syntax(), "a resource-send target")?;
-        let path = match target.stem() {
-            Some(VariableStemSyntax::Context(path)) => path,
-            _ => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/invalid-resource-send-target",
-                    message: "a resource send target must be context-addressed".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(target.syntax()),
-                });
-            }
-        };
-        let target_name = self.context_path(&path)?;
-        let expression =
-            self.required(send.expression(), send.syntax(), "a resource-send value")?;
-        self.emit_resource_write(
-            &target_name,
-            mech_core::ResourceIntent::Send,
-            path.syntax(),
-            &expression,
-            send.syntax(),
-        )
-    }
-
     fn emit_resource_write(
         &mut self,
         target_name: &str,
@@ -10695,19 +10593,17 @@ impl SemanticBuilder {
         for constraint in &mut self.constraints {
             constraint.value = remapped(constraint.value).expect("constraint keeps its producer");
         }
-        for bindings in [&mut self.bindings, &mut self.document_bindings] {
-            bindings.retain(|_, binding| {
-                let value = match binding {
-                    PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
-                    PendingBinding::MutableState(_) => return true,
-                };
-                let Some(retained) = remapped(*value) else {
-                    return false;
-                };
-                *value = retained;
-                true
-            });
-        }
+        self.bindings.retain(|_, binding| {
+            let value = match binding {
+                PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
+                PendingBinding::MutableState(_) => return true,
+            };
+            let Some(retained) = remapped(*value) else {
+                return false;
+            };
+            *value = retained;
+            true
+        });
     }
 
     fn finish(self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
@@ -13188,56 +13084,6 @@ mod review_tests;
 mod mask_review_tests;
 
 impl SemanticBuilder {
-    fn retain_activation_pattern_nodes(
-        &mut self,
-        start: usize,
-        constraint_start: usize,
-        inputs: &mut [PendingValue],
-        syntax: &SyntaxNode,
-    ) -> Result<(), SourceSemanticError> {
-        let generated = self.nodes.split_off(start);
-        let mut remap = BTreeMap::new();
-        let mut next = start as u32;
-        for (offset, node) in generated.iter().enumerate() {
-            if !matches!(node.body, PendingNodeBody::CollectionBinding) {
-                remap.insert(start as u32 + offset as u32, next);
-                next += 1;
-            }
-        }
-        let remap_value = |value: &mut PendingValue| -> Result<(), SourceSemanticError> {
-            let PendingValue::Node(index) = value else {
-                return Ok(());
-            };
-            if (*index as usize) < start {
-                return Ok(());
-            }
-            *index = *remap.get(index).ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/activation-computed-pattern-binding",
-                message:
-                    "a computed activation pattern cannot depend on a binding from the same pattern"
-                        .to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            })?;
-            Ok(())
-        };
-        for mut node in generated {
-            if matches!(node.body, PendingNodeBody::CollectionBinding) {
-                continue;
-            }
-            for input in &mut node.inputs {
-                remap_value(input)?;
-            }
-            self.nodes.push(node);
-        }
-        for input in inputs {
-            remap_value(input)?;
-        }
-        for constraint in &mut self.constraints[constraint_start..] {
-            remap_value(&mut constraint.value)?;
-        }
-        Ok(())
-    }
-
     fn pattern_input(
         &self,
         value: PendingValue,
@@ -13380,13 +13226,9 @@ impl SemanticBuilder {
             .iter()
             .map(|arm| {
                 Ok(SourceMatchArm {
-                    pattern: Some(self.required(arm.pattern(), arm.syntax(), "match pattern")?),
+                    pattern: self.required(arm.pattern(), arm.syntax(), "match pattern")?,
                     guard: arm.guard(),
-                    body: SourceMatchBody::Expression(self.required(
-                        arm.value(),
-                        arm.syntax(),
-                        "match result",
-                    )?),
+                    body: self.required(arm.value(), arm.syntax(), "match result")?,
                     syntax: arm.syntax().clone(),
                 })
             })
@@ -13394,14 +13236,12 @@ impl SemanticBuilder {
         let source = self.schema_draft_of(scrutinee)?;
         if let SchemaBody::Matrix {element,..} = &source.body
             && matches!(element.as_ref(), SchemaBody::Option(_))
-            && arms.iter().any(|arm| arm.pattern.as_ref().is_some_and(|p| {
-                matches!(p.value(), Some(PatternValueSyntax::Expression(ref e)) if is_absence_pattern(e))
-            })) {
+            && arms.iter().any(|arm| matches!(arm.pattern.value(), Some(PatternValueSyntax::Expression(ref e)) if is_absence_pattern(e))) {
             return self.lift_collection(scrutinee, "match", syntax, |builder, item| {
-                builder.lower_match_expression(item, &arms, syntax, false, None, false)
+                builder.lower_match_expression(item, &arms, syntax, None)
             });
         }
-        self.lower_match_expression(scrutinee, &arms, syntax, false, expected_result, false)
+        self.lower_match_expression(scrutinee, &arms, syntax, expected_result)
     }
 
     /// Artifact block IDs start at zero per root and follow preorder within
@@ -13419,9 +13259,7 @@ impl SemanticBuilder {
         scrutinee: PendingValue,
         arms: &[SourceMatchArm],
         syntax: &SyntaxNode,
-        partial: bool,
         expected_result: Option<&SchemaDraft>,
-        activation: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
         self.match_depth += 1;
         let saved_next = self.begin_control_tree();
@@ -13429,9 +13267,7 @@ impl SemanticBuilder {
             scrutinee,
             arms,
             syntax,
-            partial,
             expected_result,
-            activation,
         );
         if self.control_depth == 0 {
             self.next_control_block = saved_next;
@@ -13445,9 +13281,7 @@ impl SemanticBuilder {
         scrutinee: PendingValue,
         arms: &[SourceMatchArm],
         syntax: &SyntaxNode,
-        partial: bool,
         expected_result: Option<&SchemaDraft>,
-        activation: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
         let error = |message: &str, syntax: &SyntaxNode| SourceSemanticError {
             code: "source-semantics/unsupported-match",
@@ -13477,165 +13311,146 @@ impl SemanticBuilder {
         let mut result_schema = None::<(SchemaDraft, mech_core::Schema)>;
         let mut open_results = Vec::<String>::new();
         for arm in arms {
-            if activation && coverage.is_complete() {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unreachable-activation-arm",
-                    message: "an unguarded irrefutable activation arm must be last".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(&arm.syntax),
-                });
-            }
             let saved = self.bindings.clone();
             let saved_definitions = self.scope_definitions.clone();
             let binding_start = self.nodes.len();
             let constraint_start = self.constraints.len();
             let lowered_arm = (|| -> Result<PendingMatchArm, SourceSemanticError> {
                 let mut pattern_bindings = BTreeMap::new();
-                let pattern = match arm.pattern.as_ref() {
-                    None => crate::MatchPattern::Wildcard,
-                    Some(pattern_syntax) => match self.required(
-                        pattern_syntax.value(),
-                        pattern_syntax.syntax(),
-                        "pattern value",
-                    )? {
-                        PatternValueSyntax::Wildcard(_) => crate::MatchPattern::Wildcard,
-                        PatternValueSyntax::Expression(expression)
-                            if !matches!(scrutinee_schema.body, SchemaBody::Set { .. })
-                                || singleton_set_item(&expression).is_none() =>
+                let pattern_syntax = &arm.pattern;
+                let pattern = match self.required(
+                    pattern_syntax.value(),
+                    pattern_syntax.syntax(),
+                    "pattern value",
+                )? {
+                    PatternValueSyntax::Wildcard(_) => crate::MatchPattern::Wildcard,
+                    PatternValueSyntax::Expression(expression)
+                        if !matches!(scrutinee_schema.body, SchemaBody::Set { .. })
+                            || singleton_set_item(&expression).is_none() =>
+                    {
+                        if is_absence_pattern(&expression)
+                            && matches!(scrutinee_schema.body, SchemaBody::Option(_))
                         {
-                            if is_absence_pattern(&expression)
-                                && matches!(scrutinee_schema.body, SchemaBody::Option(_))
-                            {
-                                crate::MatchPattern::Structural(
-                                    self.absence_pattern(&scrutinee_schema),
-                                )
-                            } else if let Some(variable) = standalone_pattern_variable(&expression)
-                            {
-                                let Some(VariableStemSyntax::Identifier(identifier)) =
-                                    variable.stem()
-                                else {
-                                    return Err(error(
-                                        "match binding requires a lexical identifier",
+                            crate::MatchPattern::Structural(self.absence_pattern(&scrutinee_schema))
+                        } else if let Some(variable) = standalone_pattern_variable(&expression) {
+                            let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
+                            else {
+                                return Err(error(
+                                    "match binding requires a lexical identifier",
+                                    variable.syntax(),
+                                ));
+                            };
+                            let mut binding_schema: PendingSchema = match &scrutinee_schema.body {
+                                SchemaBody::Option(payload) => {
+                                    schema_component(&scrutinee_schema, payload).into()
+                                }
+                                _ => scrutinee_schema.clone(),
+                            };
+                            if let Some(annotation) = variable.annotation() {
+                                let mut schema = self.annotation_schema_draft(&annotation)?;
+                                if !schema.dimension_parameters.is_empty() {
+                                    schema = specialize_annotation_dimensions(
+                                        &binding_schema,
+                                        &schema,
                                         variable.syntax(),
-                                    ));
-                                };
-                                let mut binding_schema: PendingSchema = match &scrutinee_schema.body
-                                {
-                                    SchemaBody::Option(payload) if !activation => {
-                                        schema_component(&scrutinee_schema, payload).into()
-                                    }
-                                    _ => scrutinee_schema.clone(),
-                                };
-                                if let Some(annotation) = variable.annotation() {
-                                    let mut schema = self.annotation_schema_draft(&annotation)?;
-                                    if !schema.dimension_parameters.is_empty() {
-                                        schema = specialize_annotation_dimensions(
-                                            &binding_schema,
+                                    )
+                                    .or_else(|_| {
+                                        specialize_annotation_dimensions(
+                                            &scrutinee_schema,
                                             &schema,
                                             variable.syntax(),
                                         )
-                                        .or_else(|_| {
-                                            specialize_annotation_dimensions(
-                                                &scrutinee_schema,
-                                                &schema,
-                                                variable.syntax(),
-                                            )
-                                        })?;
-                                    }
-                                    if schema != binding_schema && schema != scrutinee_schema {
-                                        return Err(error(
-                                            "match binding requires the scrutinee or its optional payload schema",
-                                            variable.syntax(),
-                                        ));
-                                    }
-                                    binding_schema = schema.into();
+                                    })?;
                                 }
-                                // Give a lexical binding its own call-local region. Besides
-                                // making ordinary matches explicit, this lets a recursive
-                                // invocation bind the new scrutinee without aliasing the
-                                // caller's frame.
-                                let node = self.collection_binding(
-                                    binding_schema.clone(),
-                                    variable.annotation().is_none(),
-                                    "match-binding",
-                                    variable.syntax(),
-                                )?;
-                                let value = PendingValue::Node(node);
-                                self.bindings.insert(
-                                    node_text(identifier.syntax())?,
-                                    PendingBinding::Value(value),
-                                );
-                                pattern_bindings.insert(node, 0);
-                                crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
-                                    local: 0,
-                                    schema: binding_schema.into_owned(),
-                                })
-                            } else {
-                                let start = self.nodes.len();
-                                let literal = self
-                                    .expression_with_expected(
-                                        &expression,
-                                        Some(ExpectedSchema::Value(&scrutinee_schema)),
-                                    )?
-                                    .0;
-                                let PendingValue::Constant(index) = literal else {
+                                if schema != binding_schema && schema != scrutinee_schema {
                                     return Err(error(
-                                        "match literal patterns must be constant",
-                                        expression.syntax(),
-                                    ));
-                                };
-                                if self.constants[index].schema != scrutinee_schema
-                                    && self.constants[index].schema.finalize_ref().ok().as_ref()
-                                        != Some(&literal_scrutinee_schema)
-                                {
-                                    return Err(SourceSemanticError {
-                                        code: "source-semantics/incompatible-match-pattern",
-                                        message:
-                                            "match literal pattern must have the scrutinee schema"
-                                                .to_owned(),
-                                        anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                                    });
-                                }
-                                if self.nodes.len() != start {
-                                    return Err(error(
-                                        "match literal pattern cannot execute operations",
-                                        expression.syntax(),
+                                        "match binding requires the scrutinee or its optional payload schema",
+                                        variable.syntax(),
                                     ));
                                 }
-                                match &self.constants[index].data {
-                                    ValueDataDraft::Enum(EnumDraft {
-                                        ordinal,
-                                        payload: None,
-                                    }) if matches!(
-                                        scrutinee_schema.body,
-                                        SchemaBody::Enum { .. }
-                                    ) =>
-                                    {
-                                        crate::MatchPattern::Structural(
-                                            crate::CollectionPattern::Enum {
-                                                ordinal: *ordinal,
-                                                payload: None,
-                                            },
-                                        )
-                                    }
-                                    _ => crate::MatchPattern::Literal(index),
+                                binding_schema = schema.into();
+                            }
+                            // Give a lexical binding its own call-local region. Besides
+                            // making ordinary matches explicit, this lets a recursive
+                            // invocation bind the new scrutinee without aliasing the
+                            // caller's frame.
+                            let node = self.collection_binding(
+                                binding_schema.clone(),
+                                variable.annotation().is_none(),
+                                "match-binding",
+                                variable.syntax(),
+                            )?;
+                            let value = PendingValue::Node(node);
+                            self.bindings.insert(
+                                node_text(identifier.syntax())?,
+                                PendingBinding::Value(value),
+                            );
+                            pattern_bindings.insert(node, 0);
+                            crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
+                                local: 0,
+                                schema: binding_schema.into_owned(),
+                            })
+                        } else {
+                            let start = self.nodes.len();
+                            let literal = self
+                                .expression_with_expected(
+                                    &expression,
+                                    Some(ExpectedSchema::Value(&scrutinee_schema)),
+                                )?
+                                .0;
+                            let PendingValue::Constant(index) = literal else {
+                                return Err(error(
+                                    "match literal patterns must be constant",
+                                    expression.syntax(),
+                                ));
+                            };
+                            if self.constants[index].schema != scrutinee_schema
+                                && self.constants[index].schema.finalize_ref().ok().as_ref()
+                                    != Some(&literal_scrutinee_schema)
+                            {
+                                return Err(SourceSemanticError {
+                                    code: "source-semantics/incompatible-match-pattern",
+                                    message: "match literal pattern must have the scrutinee schema"
+                                        .to_owned(),
+                                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
+                                });
+                            }
+                            if self.nodes.len() != start {
+                                return Err(error(
+                                    "match literal pattern cannot execute operations",
+                                    expression.syntax(),
+                                ));
+                            }
+                            match &self.constants[index].data {
+                                ValueDataDraft::Enum(EnumDraft {
+                                    ordinal,
+                                    payload: None,
+                                }) if matches!(scrutinee_schema.body, SchemaBody::Enum { .. }) => {
+                                    crate::MatchPattern::Structural(
+                                        crate::CollectionPattern::Enum {
+                                            ordinal: *ordinal,
+                                            payload: None,
+                                        },
+                                    )
                                 }
+                                _ => crate::MatchPattern::Literal(index),
                             }
                         }
-                        _ => {
-                            let mut names = BTreeMap::new();
-                            let pattern = self.lexical_match_pattern(
-                                pattern_syntax,
-                                &scrutinee_schema,
-                                &mut names,
-                                &mut pattern_bindings,
-                                None,
-                                activation,
-                                &mut inputs,
-                                &mut captures,
-                            )?;
-                            crate::MatchPattern::Structural(pattern)
-                        }
-                    },
+                    }
+                    _ => {
+                        let mut names = BTreeMap::new();
+                        let pattern = self.lexical_match_pattern(
+                            pattern_syntax,
+                            &scrutinee_schema,
+                            &mut names,
+                            &mut pattern_bindings,
+                            None,
+                            false,
+                            &mut inputs,
+                            &mut captures,
+                        )?;
+                        crate::MatchPattern::Structural(pattern)
+                    }
                 };
                 if matches!(pattern, crate::MatchPattern::Literal(_))
                     && !crate::is_control_literal_schema(&literal_scrutinee_schema)
@@ -13678,17 +13493,15 @@ impl SemanticBuilder {
                     None
                 };
                 let absent_literal_hint = identity_payload.as_ref().filter(|_| {
-                    matches!(&arm.body, SourceMatchBody::Expression(result) if numeric_boundaries::open_number(result.syntax()))
-                        && arm.pattern.as_ref().is_some_and(|p| matches!(p.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e)))
+                    numeric_boundaries::open_number(arm.body.syntax())
+                        && matches!(arm.pattern.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e))
                 });
-                let open_result = match &arm.body {
-                    SourceMatchBody::Expression(result) if expected_result.is_none() => {
-                        // In an undeclared match only a bare integer spelling
-                        // defers defaulting until another arm supplies a kind.
-                        // A declared output instead guides every arm above.
-                        bare_decimal(result.syntax())
-                    }
-                    _ => None,
+                // Only a bare decimal in an undeclared match can wait
+                // for another arm to supply the result kind.
+                let open_result = if expected_result.is_none() {
+                    bare_decimal(arm.body.syntax())
+                } else {
+                    None
                 };
                 let peer_hint = open_result
                     .as_ref()
@@ -13699,71 +13512,15 @@ impl SemanticBuilder {
                             .and_then(builtin_kind)
                             .is_some_and(is_numeric)
                     });
-                let (mut body, schema) = match &arm.body {
-                    SourceMatchBody::Expression(result) => self.control_block(
-                        result,
-                        &pattern,
-                        &pattern_bindings,
-                        scrutinee,
-                        &mut inputs,
-                        &mut captures,
-                        expected_result.or(absent_literal_hint).or(peer_hint),
-                    )?,
-                    SourceMatchBody::Activation {
-                        items,
-                        states,
-                        syntax,
-                    } => {
-                        let saved_writer_inputs = states
-                            .iter()
-                            .map(|state| {
-                                let writer = self.states[*state as usize].producer_node as usize;
-                                (*state, self.nodes[writer].inputs[0])
-                            })
-                            .collect::<Vec<_>>();
-                        let result = self.control_block_with(
-                            syntax,
-                            &pattern,
-                            &pattern_bindings,
-                            scrutinee,
-                            &mut inputs,
-                            &mut captures,
-                            |builder| {
-                                for item in items {
-                                    match item.kind() {
-                                        SyntaxKind::VariableDefine => {
-                                            builder.definition(
-                                                &VariableDefineSyntax::cast(item.clone()).unwrap(),
-                                            )?;
-                                        }
-                                        SyntaxKind::TupleDestructure => {
-                                            builder.document_tuple_destructure(item)?;
-                                        }
-                                        SyntaxKind::VariableAssign | SyntaxKind::OpAssign => {
-                                            builder.document_assignment(item)?;
-                                        }
-                                        SyntaxKind::Expression => {
-                                            builder.expression(
-                                                &ExpressionSyntax::cast(item.clone()).unwrap(),
-                                            )?;
-                                        }
-                                        _ => unreachable!("activation body was preflighted"),
-                                    }
-                                }
-                                let values = states
-                                    .iter()
-                                    .map(|state| builder.current_state_value(*state))
-                                    .collect();
-                                builder.pack_activation_values(values, syntax)
-                            },
-                        );
-                        for (state, value) in saved_writer_inputs {
-                            let writer = self.states[state as usize].producer_node as usize;
-                            self.nodes[writer].inputs[0] = value;
-                        }
-                        result?
-                    }
-                };
+                let (mut body, schema) = self.control_block(
+                    &arm.body,
+                    &pattern,
+                    &pattern_bindings,
+                    scrutinee,
+                    &mut inputs,
+                    &mut captures,
+                    expected_result.or(absent_literal_hint).or(peer_hint),
+                )?;
                 // When a typed arm follows open literals, resolve those
                 // literals from their original spelling, never rounded bits.
                 if open_result.is_none()
@@ -13799,7 +13556,7 @@ impl SemanticBuilder {
                     &mut body,
                     schema,
                     expected_result,
-                    activation,
+                    false,
                     &arm.syntax,
                 )?;
                 Ok(PendingMatchArm {
@@ -13812,16 +13569,7 @@ impl SemanticBuilder {
             self.scope_definitions = saved_definitions;
             let lowered_arm = match lowered_arm {
                 Ok(lowered_arm) => {
-                    if activation {
-                        self.retain_activation_pattern_nodes(
-                            binding_start,
-                            constraint_start,
-                            &mut inputs,
-                            &arm.syntax,
-                        )?;
-                    } else {
-                        self.nodes.truncate(binding_start);
-                    }
+                    self.nodes.truncate(binding_start);
                     lowered_arm
                 }
                 Err(error) => {
@@ -13858,7 +13606,7 @@ impl SemanticBuilder {
             }
             lowered.push(lowered_arm);
         }
-        if !partial && !coverage.is_complete() {
+        if !coverage.is_complete() {
             return Err(SourceSemanticError {
                 code: "source-semantics/non-exhaustive-match",
                 message: "match needs an unguarded wildcard/binding or complete finite structural coverage".to_owned(),
@@ -13867,19 +13615,11 @@ impl SemanticBuilder {
         }
         let index = self.nodes.len() as u32;
         self.nodes.push(PendingNode {
-            body: if activation {
-                PendingNodeBody::Activation(PendingMatch {
-                    partial,
-                    captures,
-                    arms: lowered,
-                })
-            } else {
-                PendingNodeBody::Match(PendingMatch {
-                    partial,
-                    captures,
-                    arms: lowered,
-                })
-            },
+            body: PendingNodeBody::Match(PendingMatch {
+                partial: false,
+                captures,
+                arms: lowered,
+            }),
             inferable_projection: false,
             inputs,
             schema: result_schema.expect("exhaustive match has arms").0.into(),

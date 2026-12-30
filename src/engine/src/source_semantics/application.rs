@@ -52,11 +52,6 @@ pub(crate) fn application_arguments(
     })
 }
 
-enum ApplicationCallable {
-    Document(Box<ResolvedDocumentCall>),
-    Catalog(CatalogCall),
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ApplicationCount<T> {
     Literal(u64),
@@ -176,29 +171,19 @@ impl SemanticBuilder {
         arguments: &StageArguments,
         stage: &SyntaxNode,
         syntax: &SyntaxNode,
-    ) -> Result<ApplicationCallable, SourceSemanticError> {
-        if self.has_document_callable(name) {
-            let call = self.resolve_document_call(name, &arguments.names, stage)?;
-            call.carrier_schema(arguments.carrier, stage)?;
-            return Ok(ApplicationCallable::Document(Box::new(call)));
-        }
+    ) -> Result<CatalogCall, SourceSemanticError> {
         document_lowering::document_imports::admit_catalog_call(
             &self.resolved_source_modules,
             name,
             syntax,
         )?;
         let (name, declaration) = self.named_call_declaration(name, syntax)?;
-        Ok(ApplicationCallable::Catalog(CatalogCall::resolve(
-            name,
-            declaration,
-            &arguments.names,
-            stage,
-        )?))
+        CatalogCall::resolve(name, declaration, &arguments.names, stage)
     }
 
     fn apply_callable(
         &mut self,
-        callable: &ApplicationCallable,
+        callable: &CatalogCall,
         input: PendingValue,
         arguments: &StageArguments,
         syntax: &SyntaxNode,
@@ -207,12 +192,7 @@ impl SemanticBuilder {
             Some(expr) => CallArgument::Expression(expr),
             None => CallArgument::Value(input),
         });
-        match callable {
-            ApplicationCallable::Document(call) => self.emit_document_call(call, actuals, syntax),
-            ApplicationCallable::Catalog(call) => {
-                self.emit_catalog_call(call, actuals, syntax, None, None)
-            }
-        }
+        self.emit_catalog_call(callable, actuals, syntax, None, None)
     }
 
     pub(super) fn application(
@@ -238,16 +218,9 @@ impl SemanticBuilder {
         // The seed is lowered once. A concrete common numeric argument context
         // follows normal call contextual typing; explicit literal suffixes and
         // annotations keep their existing authority.
-        let seed_context = match resolved.first() {
-            Some((ApplicationCallable::Document(call), _, stage, arguments)) => Some(
-                call.carrier_schema(arguments.carrier, stage.syntax())?
-                    .clone(),
-            ),
-            Some((ApplicationCallable::Catalog(call), _, _, arguments)) => {
-                call.contexts[call.order.parameter(arguments.carrier)].clone()
-            }
-            _ => None,
-        };
+        let seed_context = resolved.first().and_then(|(call, _, _, arguments)| {
+            call.contexts[call.order.parameter(arguments.carrier)].clone()
+        });
         let mut value = self.expression_body_with_expected(
             &seed,
             seed_context.as_ref().map(ExpectedSchema::CallArgument),
@@ -258,18 +231,10 @@ impl SemanticBuilder {
                 None => self.apply_callable(&callable, value, &arguments, syntax)?,
                 Some(count) => {
                     let count = count.try_map(|x| self.expression_body_with_expected(&x, None))?;
-                    let parameter = match &callable {
-                        ApplicationCallable::Document(call)
-                            if matches!(count, ApplicationCount::Literal(_)) =>
-                        {
-                            Some(call.carrier_schema(arguments.carrier, syntax)?.clone())
-                        }
-                        _ => None,
-                    };
                     self.counted_application(
                         value,
                         count,
-                        parameter,
+                        None,
                         None,
                         syntax,
                         |builder, carrier| {

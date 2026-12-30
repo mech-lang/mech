@@ -196,7 +196,6 @@ impl SemanticBuilder {
             &mut self.declaration_schemas,
             &mut Declarations::default(),
         )?;
-        self.document_function_plans.clear();
         Ok(())
     }
 }

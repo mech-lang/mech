@@ -34,21 +34,6 @@ impl SemanticBuilder {
         let selection = match self.select_receiver_member(&schema, &name, syntax, arity) {
             Ok(selection) => selection,
             Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {
-                // A source function can take the receiver as its first argument.
-                let schema = schema.into_owned();
-                let arity = arity.unwrap_or(1);
-                if self.has_document_callable(&name)
-                    && self.document_receiver_matches(&name, &schema, arity, syntax)?
-                {
-                    return self.invoke_source_call(
-                        &name,
-                        None,
-                        Some(receiver),
-                        arguments.as_ref(),
-                        syntax,
-                        None,
-                    );
-                }
                 let operation = match name.as_str() {
                     "replace" if matches!(schema.body, SchemaBody::Map { .. }) => "map/replace",
                     "enumerate" if arguments.is_some() => "sequence/enumerate",
@@ -125,11 +110,6 @@ impl SemanticBuilder {
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>();
-        let excluded_names = self
-            .local_functions
-            .keys()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
         let receiver = if matches!(schema.body, SchemaBody::Dynamic) {
             None
         } else {
@@ -152,7 +132,6 @@ impl SemanticBuilder {
                 call_arity,
                 crate::ReceiverMemberQuery {
                     excluded_module_roots: &excluded,
-                    excluded_names: &excluded_names,
                     ..Default::default()
                 },
                 matches!(&schema.body, SchemaBody::String | SchemaBody::Matrix { .. }),

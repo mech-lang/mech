@@ -12,65 +12,36 @@ pub(in super::super) mod context_inputs;
 
 #[path = "recursive_statement_functions.rs"]
 mod recursive_statements;
-#[path = "function_kinds.rs"]
-mod function_kinds;
-pub(in super::super) use function_kinds::{CallArgument, ResolvedDocumentCall, SourceCallable};
-pub(in super::super) use function_kinds::callable_kind_accepts;
-use function_kinds::{FunctionKind, callable_error, statement_function_result};
+pub(in super::super) enum CallArgument<'a> {
+    Expression(&'a ExpressionSyntax),
+    Value(PendingValue),
+}
+
+fn callable_error(syntax: &SyntaxNode, code: &'static str, message: String) -> SourceSemanticError {
+    SourceSemanticError {
+        code,
+        message,
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    }
+}
 
 /// Context authority and callback identity are invariant for the lifetime
 /// of one lexical frame. Keep original formal positions even when the
 /// resident carrier includes only data and sampled observations.
 #[derive(Default)]
 pub(in crate::source_semantics) struct RecursiveBindings {
-    contexts: Vec<(usize, String, Option<String>)>,
-    callbacks: Vec<(usize, CallbackDefinition)>,
-}
-
-enum CallbackDefinition {
-    Document(Arc<DocumentFunctionPlan>),
-    Checked(Box<crate::draft16::SelectedFunction>),
-}
-
-impl PartialEq for CallbackDefinition {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Document(a), Self::Document(b)) => Arc::ptr_eq(a, b),
-            (Self::Checked(a), Self::Checked(b)) => a == b,
-            _ => false,
-        }
-    }
+    contexts: Vec<(usize, String, String)>,
+    callbacks: Vec<(usize, crate::draft16::SelectedFunction)>,
 }
 
 impl RecursiveBindings {
-    fn document(
-        parameters: &[String],
-        callbacks: &BTreeMap<String, SourceCallable>,
-        contexts: &BTreeMap<String, String>,
-    ) -> Self {
-        let mut bindings = Self::default();
-        for (position, formal) in parameters.iter().enumerate() {
-            if let Some(context) = contexts.get(formal) {
-                bindings.contexts.push((position, context.clone(), None));
-            }
-            if let Some(callback) = callbacks.get(formal) {
-                bindings.callbacks.push((
-                    position,
-                    CallbackDefinition::Document(callback.plan.clone()),
-                ));
-            }
-        }
-        bindings
-    }
-
     pub(in crate::source_semantics) fn context(
         &mut self,
         position: usize,
         name: &str,
         provider: &str,
     ) {
-        self.contexts
-            .push((position, name.into(), Some(provider.into())));
+        self.contexts.push((position, name.into(), provider.into()));
     }
 
     pub(in crate::source_semantics) fn callback(
@@ -81,10 +52,10 @@ impl RecursiveBindings {
     ) {
         self.callbacks.push((
             position,
-            CallbackDefinition::Checked(Box::new(crate::draft16::SelectedFunction {
+            crate::draft16::SelectedFunction {
                 origin: origin.into(),
                 signature: signature.clone(),
-            })),
+            },
         ));
     }
 
@@ -221,37 +192,6 @@ impl SemanticBuilder {
     }
 }
 
-/// Output annotations are resolved once in the declaring environment.
-/// Higher-order uses and inlined bodies read the same schema.
-struct DocumentFunctionBody {
-    node: SyntaxNode,
-    result: SchemaDraft,
-    outputs: Vec<(String, SchemaDraft)>,
-}
-
-/// Descriptor owned by the current document's function and nominal scopes.
-pub(in super::super) struct DocumentFunctionPlan {
-    parameters: Vec<(String, SchemaDraft)>,
-    parameter_order: Vec<String>,
-    function_parameters: BTreeMap<usize, FunctionKind>,
-    context_parameters: BTreeSet<usize>,
-    body: Option<DocumentFunctionBody>,
-    recursive: bool,
-    contains_check: std::sync::OnceLock<bool>,
-}
-
-fn remember_check(
-    cached: &std::sync::OnceLock<bool>,
-    check: impl FnOnce() -> Result<bool, SourceSemanticError>,
-) -> Result<bool, SourceSemanticError> {
-    if let Some(result) = cached.get() {
-        return Ok(*result);
-    }
-    let result = check()?;
-    let _ = cached.set(result);
-    Ok(result)
-}
-
 enum PatternLiftOutput {
     Set { upper_bound: Option<DimensionExpr> },
     Matrix { source_schema: SchemaDraft },
@@ -320,13 +260,6 @@ fn call_names(node: &SyntaxNode) -> Result<Vec<String>, SourceSemanticError> {
 /// Only calls to declarations in this lexical environment can close a
 /// cycle. Calls through parameters are checked against the parameter's
 /// contract, even when its name also denotes a module function.
-pub(crate) fn function_calls<'a>(
-    node: &SyntaxNode,
-    machine: impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
-) -> Result<BTreeSet<String>, SourceSemanticError> {
-    Ok(function_call_sites(node, machine)?.targets)
-}
-
 #[derive(Default)]
 pub(crate) struct FunctionCallSites {
     pub targets: BTreeSet<String>,
@@ -388,12 +321,6 @@ pub(crate) fn function_call_sites<'a>(
     Ok(calls)
 }
 
-#[derive(Clone, Debug)]
-pub(in crate::source_semantics) struct LocalFunction {
-    pub(super) syntax: SyntaxNode,
-    pub(super) calls: BTreeSet<String>,
-}
-
 pub(crate) fn recursive<'a>(
     root: &'a str,
     edges: impl Fn(&str) -> Option<&'a BTreeSet<String>>,
@@ -445,40 +372,6 @@ fn calls_back_to<'a>(
         }
     }
     false
-}
-
-fn contains_invariant(
-    node: &SyntaxNode,
-    functions: &BTreeMap<String, LocalFunction>,
-    visited: &mut BTreeSet<(DocumentId, Revision, u32)>,
-    depth: usize,
-) -> Result<bool, SourceSemanticError> {
-    if node.kind() == SyntaxKind::InvariantDefine {
-        return Ok(true);
-    }
-    let callees = call_names(node)?;
-    for name in callees {
-        if let Some(body) = functions.get(&name).map(|f| &f.syntax)
-            && visited.insert((body.source().document(), body.source().revision(), body.range().start.0))
-        {
-            if depth >= crate::MAX_CONTROL_DEPTH as usize {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/function-expansion-depth",
-                    message: "function check analysis exceeds the lexical depth limit".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(node),
-                });
-            }
-            if contains_invariant(body, functions, visited, depth + 1)? {
-                return Ok(true);
-            }
-        }
-    }
-    for child in node.children() {
-        if contains_invariant(&child, functions, visited, depth)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// A recursive pattern call rebinds its argument from this visit's
@@ -668,40 +561,6 @@ fn references_free_variable(
     Ok(false)
 }
 
-fn argument_representation(body: &SchemaBody) -> Option<BuiltinScalarKind> {
-    match body {
-        SchemaBody::IntegerInterval(interval) => argument_representation(&interval.base_body()),
-        SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => {
-            argument_representation(element)
-        }
-        _ => builtin_schema_for_body(body)
-            .and_then(builtin_kind)
-            .filter(|&k| is_numeric(k)),
-    }
-}
-
-fn lift_element_conforms(element: &SchemaBody, parameter: &SchemaDraft) -> bool {
-    if element == &parameter.body {
-        return true;
-    }
-    if matches!(
-        parameter.body,
-        SchemaBody::Matrix { .. } | SchemaBody::Set { .. } | SchemaBody::Dynamic
-    ) {
-        return false;
-    }
-    if schema_annotation_accepts(element, &parameter.body) {
-        return true;
-    }
-    let Ok(source) = ResolvedType::from_schema_body(element, &[]) else {
-        return false;
-    };
-    let Ok(target) = ResolvedType::from_schema_body(&parameter.body, &[]) else {
-        return false;
-    };
-    plan_explicit_cast(&source, &target).is_ok_and(|plan| !cast_requires_annotation(&plan.step))
-}
-
 pub(super) fn context_parameter(node: &SyntaxNode) -> bool {
     use mech_syntax::document::SyntaxElement;
     node.children_with_tokens()
@@ -752,41 +611,6 @@ fn parameter_annotation(
             )
         })?;
     Ok((node_text(&name)?, annotation))
-}
-
-fn function_parameter(
-    builder: &SemanticBuilder,
-    node: &SyntaxNode,
-) -> Result<(String, SchemaDraft), SourceSemanticError> {
-    let (name, annotation) = parameter_annotation(node)?;
-    Ok((name, builder.annotation_schema_draft(&annotation)?))
-}
-
-fn statement_function_outputs(
-    builder: &SemanticBuilder,
-    body: &SyntaxNode,
-    error: &impl Fn(&'static str, String) -> SourceSemanticError,
-    name: &str,
-) -> Result<Vec<(String, SchemaDraft)>, SourceSemanticError> {
-    let outputs = body
-        .children()
-        .find(|child| {
-            matches!(
-                child.kind(),
-                SyntaxKind::FunctionOutArg | SyntaxKind::FunctionOutArgs
-            )
-        })
-        .ok_or_else(|| {
-            error(
-                "source-semantics/missing-function-output",
-                format!("function {name} has no output declaration"),
-            )
-        })?;
-    outputs
-        .children()
-        .filter(|child| child.kind() == SyntaxKind::FunctionArg)
-        .map(|node| function_parameter(builder, &node))
-        .collect()
 }
 
 pub(super) fn source_function_name(function: &SyntaxNode) -> Result<String, SourceSemanticError> {
@@ -869,453 +693,6 @@ impl CanonicalSourceFrontend {
 }
 
 impl SemanticBuilder {
-    // A host sample is still live through immutable aliases and operators.
-    // Only closed, stateless producers may enter a function's lexical scope.
-    fn closed_document_value(&self, value: PendingValue) -> bool {
-        let mut pending = vec![value];
-        let mut seen = BTreeSet::new();
-        while let Some(edge) = pending.pop() {
-            match edge {
-                PendingValue::Constant(_) => {}
-                PendingValue::Node(id) => {
-                    if !seen.insert(id) {
-                        continue;
-                    }
-                    let node = &self.nodes[id as usize];
-                    let PendingNodeBody::Operation {
-                        requirement: None,
-                        contract,
-                        ..
-                    } = &node.body
-                    else {
-                        return false;
-                    };
-                    if node.state.is_some()
-                        || contract
-                            .as_ref()
-                            .is_some_and(|c| c.interaction != mech_core::ExternalInteraction::Pure)
-                    {
-                        return false;
-                    }
-                    pending.extend(node.inputs.iter().copied());
-                }
-                _ => return false,
-            }
-        }
-        true
-    }
-
-    pub(in super::super) fn require_function_local_binding(
-        &self,
-        name: &str,
-        syntax: &SyntaxNode,
-    ) -> Result<(), SourceSemanticError> {
-        if let Some(function) = self.active_functions.last() {
-            if matches!(
-                self.document_bindings.get(name),
-                Some(PendingBinding::MutableState(_) | PendingBinding::MutableLocal(_))
-            ) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/mutable-function-capture",
-                    message: format!(
-                        "function {function} cannot capture mutable document state {name}"
-                    ),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            if let Some(PendingBinding::Value(_)) = self.document_bindings.get(name) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/live-function-capture",
-                    message: format!(
-                        "function {function} cannot capture {name}. Pass live values and contexts explicitly"
-                    ),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            return Err(SourceSemanticError {
-                code: "source-semantics/unbound-function-input",
-                message: format!("function {function} references undeclared local {name}"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        Ok(())
-    }
-
-    fn document_function_plan(
-        &mut self,
-        name: &str,
-    ) -> Result<Arc<DocumentFunctionPlan>, SourceSemanticError> {
-        if let Some(plan) = self.document_function_plans.get(name) {
-            return Ok(Arc::clone(plan));
-        }
-        let function = &self.local_functions[name].syntax;
-        let mut parameters = Vec::new();
-        let mut parameter_order = Vec::new();
-        let mut function_parameters = BTreeMap::new();
-        let mut context_parameters = BTreeSet::new();
-        for Formal {
-            name: parameter,
-            annotation,
-            context,
-        } in formal_inputs(function)?
-        {
-            if context {
-                context_parameters.insert(parameter_order.len());
-            } else if let Some(kind) = self.function_kind_annotation(&annotation)? {
-                function_parameters.insert(parameter_order.len(), kind);
-            } else {
-                parameters.push((parameter.clone(), self.annotation_schema_draft(&annotation)?));
-            }
-            parameter_order.push(parameter);
-        }
-        let body = function
-            .children()
-            .find(|child| {
-                matches!(
-                    child.kind(),
-                    SyntaxKind::FunctionDefineExpression
-                        | SyntaxKind::FunctionDefineStatements
-                        | SyntaxKind::FunctionDefineMatchArms
-                )
-            })
-            .map(|node| {
-                let error = |code, message| callable_error(&node, code, message);
-                let (result, outputs) = if node.kind() == SyntaxKind::FunctionDefineStatements {
-                    let outputs = statement_function_outputs(self, &node, &error, name)?;
-                    let mut seen = BTreeSet::new();
-                    for (output, _) in &outputs {
-                        if !seen.insert(output) {
-                            return Err(error(
-                                "source-semantics/duplicate-function-output",
-                                format!("output {output} is declared twice"),
-                            ));
-                        }
-                    }
-                    (statement_function_result(&outputs, &node)?, outputs)
-                } else {
-                    let annotation = node
-                        .children()
-                        .find_map(KindAnnotationSyntax::cast)
-                        .ok_or_else(|| {
-                            error(
-                                "source-semantics/missing-function-output",
-                                format!("function {name} has no output kind"),
-                            )
-                        })?;
-                    (self.annotation_schema_draft(&annotation)?, Vec::new())
-                };
-                Ok(DocumentFunctionBody {
-                    node,
-                    result,
-                    outputs,
-                })
-            })
-            .transpose()?;
-        let plan = Arc::new(DocumentFunctionPlan {
-            parameters,
-            parameter_order,
-            function_parameters,
-            context_parameters,
-            body,
-            recursive: recursive(name, |key| self.local_functions.get(key).map(|f| &f.calls)),
-            contains_check: std::sync::OnceLock::new(),
-        });
-        self.document_function_plans
-            .insert(name.to_owned(), Arc::clone(&plan));
-        Ok(plan)
-    }
-
-    pub(in super::super) fn document_receiver_matches(
-        &mut self,
-        name: &str,
-        actual: &SchemaDraft,
-        arity: usize,
-        syntax: &SyntaxNode,
-    ) -> Result<bool, SourceSemanticError> {
-        if let Some(function) = self.bound_source_callable(name) {
-            let [receiver, ..] = function.kind.parameters.as_ref() else { return Ok(false); };
-            return Ok(function.kind.parameters.len() == arity && callable_kind_accepts(actual, receiver));
-        }
-        let plan = self.document_function_plan(name)?;
-        let Some((_, parameter)) = plan.parameters.first() else { return Ok(false); };
-        if plan.parameter_order.len() != arity
-            || plan.function_parameters.contains_key(&0)
-            || plan.context_parameters.contains(&0)
-            || matches!(actual.body, SchemaBody::Dynamic)
-        {
-            return Ok(false);
-        }
-        let specialized;
-        let parameter = if parameter.dimension_parameters.is_empty() {
-            parameter
-        } else {
-            let Ok(schema) = specialize_annotation_dimensions(actual, parameter, syntax) else { return Ok(false); };
-            specialized = schema;
-            &specialized
-        };
-        Ok(actual == parameter
-            || schema_annotation_accepts(&actual.body, &parameter.body)
-            || annotation_shape_identity::equivalent(actual, parameter))
-    }
-
-    fn emit_document_body(
-        &mut self,
-        name: &str,
-        plan: &DocumentFunctionPlan,
-        inputs: Vec<PendingValue>,
-        callbacks: BTreeMap<String, SourceCallable>,
-        contexts: BTreeMap<String, String>,
-        call: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let error = |code, message: String| SourceSemanticError {
-            code,
-            message,
-            anchor: SourceSemanticAnchor::for_node(call),
-        };
-        if callbacks.len() != plan.function_parameters.len()
-            || contexts.len() != plan.context_parameters.len()
-            || inputs.len() != plan.parameters.len()
-        {
-            return Err(callable_error(
-                call, "source-semantics/missing-call-argument",
-                format!("function {name} requires all declared function arguments"),
-            ));
-        }
-        let parameters = &plan.parameters;
-        let selected = inputs;
-        // A numeric store can round. At a Draft 16 call the entire
-        // argument representation must fit, even for a known small value.
-        // Check before either recursive capture or inlining can convert it.
-        for ((parameter, expected), &argument) in parameters.iter().zip(&selected) {
-            if matches!(argument, PendingValue::UnresolvedEmpty(_)) {
-                continue;
-            }
-            let actual = self.schema_draft_of(argument)?;
-            if let (Some(from), Some(to)) = (
-                argument_representation(&actual.body),
-                argument_representation(&expected.body),
-            ) && !mech_core::permitted_conversion(
-                &resolved_builtin_type(from, call)?,
-                &resolved_builtin_type(to, call)?,
-            ) {
-                return Err(error(
-                    "source-semantics/lossy-function-argument",
-                    format!(
-                        "{} cannot be passed losslessly to {name} parameter {parameter} of kind {}. Convert in an explicit binding first.",
-                        from.canonical_name(),
-                        to.canonical_name(),
-                    ),
-                ));
-            }
-        }
-        let declaration = plan.body.as_ref().ok_or_else(|| {
-            error(
-                "source-semantics/unsupported-function-body",
-                "canonical function has no supported body".to_owned(),
-            )
-        })?;
-        let body = &declaration.node;
-        let bindings = RecursiveBindings::document(&plan.parameter_order, &callbacks, &contexts);
-        if self.active_functions.iter().any(|active| active == name) {
-            let arguments = parameters
-                .iter()
-                .zip(selected)
-                .map(|((_, schema), input)| {
-                    self.conform_schema_draft(
-                        input,
-                        schema,
-                        call,
-                        "source-semantics/incompatible-function-argument",
-                        "recursive argument does not satisfy its declared kind",
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return self.emit_recursive_call(name, bindings, arguments, call);
-        }
-        if self.active_functions.len() >= crate::MAX_CONTROL_DEPTH as usize {
-            return Err(error(
-                "source-semantics/function-expansion-depth",
-                format!("function {name} exceeds the lexical expansion depth"),
-            ));
-        }
-        // Resolve immutable names from the defining document's already-produced
-        // bindings. Caller-local bindings never participate in this environment.
-        // Parameter insertion below deliberately shadows these document globals.
-        let mut local_bindings = self
-            .document_bindings
-            .iter()
-            .filter_map(|(name, binding)| match binding {
-                PendingBinding::Value(value) if self.closed_document_value(*value) => {
-                    Some((name.clone(), PendingBinding::Value(*value)))
-                }
-                _ => None,
-            })
-            .collect::<BTreeMap<_, _>>();
-        for parameter in callbacks.keys() {
-            local_bindings.remove(parameter);
-        }
-        let parameter_names = plan.parameter_order.iter().cloned().collect();
-        let mut arguments = selected;
-        let mut lifted_argument = None;
-        // Conform every non-broadcast argument before opening the generator.
-        // This evaluates each capture once, even for an empty matrix and
-        // regardless of which argument supplies the shape.
-        for (index, ((_, schema), input)) in parameters.iter().zip(&mut arguments).enumerate() {
-            let actual = self.schema_draft_of(*input)?;
-            let accepts_element = |element: &SchemaBody| {
-                schema.dimension_parameters.is_empty() && lift_element_conforms(element, schema)
-            };
-            let Some((element, output)) = PatternLiftOutput::collection(
-                actual.as_ref(),
-                parameters.len() == 1,
-                accepts_element,
-            ) else {
-                *input = self.conform_schema_draft(
-                    *input,
-                    schema,
-                    call,
-                    "source-semantics/incompatible-function-argument",
-                    "function argument does not satisfy its declared kind",
-                )?;
-                continue;
-            };
-            if lifted_argument.is_some() {
-                return Err(error(
-                    "source-semantics/incompatible-function-argument",
-                    format!("{name} cannot implicitly combine multiple matrix arguments"),
-                ));
-            }
-            lifted_argument = Some((index, element, output));
-        }
-        let lifted_collection = if let Some((index, element, output)) = lifted_argument {
-            let element = SchemaDraft {
-                dimension_parameters: Box::new([]),
-                body: element,
-            };
-            let (lift, item) = self.begin_pattern_lift(arguments[index], &element, output, call)?;
-            arguments[index] = self.conform_schema_draft(
-                item,
-                &parameters[index].1,
-                call,
-                "source-semantics/incompatible-function-argument",
-                "function argument does not satisfy its declared kind",
-            )?;
-            Some(lift)
-        } else {
-            None
-        };
-        for ((parameter, _), &value) in parameters.iter().zip(&arguments) {
-            local_bindings.insert(parameter.clone(), PendingBinding::Value(value));
-        }
-        let caller_bindings = std::mem::replace(&mut self.bindings, local_bindings);
-        let caller_callables = std::mem::replace(&mut self.callable_bindings, callbacks);
-        let caller_contexts = std::mem::replace(&mut self.context_bindings, contexts);
-        let caller_definitions = std::mem::replace(&mut self.scope_definitions, parameter_names);
-        let caller_external = std::mem::take(&mut self.external_definitions);
-        self.active_functions.push(name.to_owned());
-        if lifted_collection.is_some() {
-            self.comprehension_depth += 1;
-        }
-        // Function-local mutation versions local values. It must not allocate
-        // retained document state or make a pure call depend on its last visit.
-        self.local_mutation_depth += 1;
-        let result = (|| {
-            if body.kind() == SyntaxKind::FunctionDefineMatchArms {
-                return self.inline_pattern_function_body(
-                    name,
-                    body,
-                    &declaration.result,
-                    &arguments,
-                    call,
-                    plan.recursive.then_some(bindings),
-                );
-            }
-            let compile = |builder: &mut Self| match body.kind() {
-                SyntaxKind::FunctionDefineExpression => {
-                    builder.inline_expression_function_body(name, body, &declaration.result)
-                }
-                SyntaxKind::FunctionDefineStatements => builder.inline_statement_function_body(
-                    name,
-                    body,
-                    &declaration.outputs,
-                    call,
-                    &error,
-                ),
-                _ => unreachable!("only function bodies enter a declaration plan"),
-            };
-            // A selected body already orders its checks, but recursion needs
-            // a new argument frame at any depth. Never move a later closed
-            // expression to activation ahead of the invocation's checks.
-            if plan.recursive
-                || (self.control_depth == 0
-                    && (!plan.function_parameters.is_empty()
-                        || remember_check(&plan.contains_check, || {
-                            contains_invariant(
-                                body,
-                                &self.local_functions,
-                                &mut BTreeSet::new(),
-                                0,
-                            )
-                        })?))
-            {
-                self.inline_function_body_frame(
-                    name,
-                    body,
-                    parameters,
-                    &arguments,
-                    call,
-                    declaration.result.clone(),
-                    &error,
-                    plan.recursive.then_some(bindings),
-                    |builder, _| compile(builder),
-                )
-            } else {
-                compile(self)
-            }
-        })();
-        self.local_mutation_depth -= 1;
-        let result = if let Some(lift) = lifted_collection {
-            self.comprehension_depth -= 1;
-            self.control_depth -= 1;
-            result.and_then(|result| self.finish_pattern_lift(lift, result, name, call))
-        } else {
-            result
-        };
-        self.active_functions.pop();
-        self.bindings = caller_bindings;
-        self.callable_bindings = caller_callables;
-        self.context_bindings = caller_contexts;
-        self.scope_definitions = caller_definitions;
-        self.external_definitions = caller_external;
-        result
-    }
-
-    fn inline_expression_function_body(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-        expected: &SchemaDraft,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let expression = body
-            .children()
-            .find_map(ExpressionSyntax::cast)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/missing-function-output",
-                message: format!("function {name} has no result expression"),
-                anchor: SourceSemanticAnchor::for_node(body),
-            })?;
-        let value = self
-            .expression_with_expected(&expression, Some(ExpectedSchema::Value(expected)))?
-            .0;
-        self.conform_schema_draft(
-            value,
-            expected,
-            expression.syntax(),
-            "source-semantics/incompatible-function-output",
-            "function result does not satisfy its declared kind",
-        )
-    }
-
     /// Emit the selected generator with a local binding for each element.
     pub(in crate::source_semantics) fn lift_collection(
         &mut self,
@@ -1469,87 +846,6 @@ impl SemanticBuilder {
         )
     }
 
-    fn inline_statement_function_body(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-        outputs: &[(String, SchemaDraft)],
-        call: &SyntaxNode,
-        error: &impl Fn(&'static str, String) -> SourceSemanticError,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let mut units = Vec::new();
-        let mut exports = Vec::new();
-        for statement in body
-            .children()
-            .filter(|child| child.kind() == SyntaxKind::Statement)
-        {
-            collect_document_units(&statement, &mut units, &mut exports)?;
-        }
-        let mut bindings = self.bindings.keys().cloned().collect();
-        declare_document_inputs(self, &units, &mut bindings)?;
-        // Header output kinds are lexical expectations for their direct
-        // definitions, so empty/compound literals can lower before final
-        // return conformance. Nested calls supply their own headers instead
-        // of inheriting this map from an ambient builder field.
-        let expected_bindings = outputs.iter().cloned().collect();
-        compile_document_units_with_definition_context(
-            self,
-            units,
-            &bindings,
-            &mut Vec::new(),
-            false,
-            &expected_bindings,
-        )?;
-        let mut values = Vec::new();
-        for (output, schema) in outputs {
-            if !self.scope_definitions.contains(output) {
-                return Err(error(
-                    "source-semantics/undefined-function-output",
-                    format!("function {name} does not define output {output}"),
-                ));
-            }
-            let binding = self.bindings.get(output).copied().ok_or_else(|| {
-                error(
-                    "source-semantics/undefined-function-output",
-                    format!("function {name} does not define output {output}"),
-                )
-            })?;
-            let value = self.read_document_binding(binding, call)?;
-            values.push(self.conform_schema_draft(
-                value,
-                schema,
-                call,
-                "source-semantics/incompatible-function-output",
-                "function output does not satisfy its declared kind",
-            )?);
-        }
-        if let [value] = values.as_slice() {
-            return Ok(*value);
-        }
-        let mut dimensions = Vec::new();
-        let schemas = values
-            .iter()
-            .map(|value| {
-                embed_schema_draft(
-                    self.schema_draft_of(*value)?.as_ref(),
-                    &mut dimensions,
-                    SourceSemanticAnchor::for_node(call),
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(self.emit_with_schema_draft(
-            "core/composite-pack",
-            values,
-            SchemaDraft {
-                dimension_parameters: dimensions.into_boxed_slice(),
-                body: SchemaBody::Tuple(schemas.into_boxed_slice()),
-            },
-            call,
-            "function-outputs",
-            Some(name.to_owned()),
-        ))
-    }
-
     /// A partial function can fail when its caller selects an uncovered
     /// value. An enum function must still cover the declared variants.
     pub(in crate::source_semantics) fn partial_function_match(
@@ -1580,103 +876,6 @@ impl SemanticBuilder {
         result
     }
 
-    fn inline_pattern_function_body(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-        expected: &SchemaDraft,
-        arguments: &[PendingValue],
-        call: &SyntaxNode,
-        recursive: Option<RecursiveBindings>,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let scrutinee = if let [argument] = arguments {
-            *argument
-        } else {
-            let mut dimensions = Vec::new();
-            let elements = arguments
-                .iter()
-                .map(|argument| {
-                    function_argument_shape::embed(
-                        self.schema_draft_of(*argument)?.as_ref(),
-                        &mut dimensions,
-                        SourceSemanticAnchor::for_node(call),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            self.emit_with_schema_draft(
-                "core/composite-pack",
-                arguments.to_vec(),
-                SchemaDraft {
-                    dimension_parameters: dimensions.into_boxed_slice(),
-                    body: SchemaBody::Tuple(elements.into_boxed_slice()),
-                },
-                call,
-                "function-arguments",
-                Some(name.to_owned()),
-            )
-        };
-        let arms = body
-            .children()
-            .filter(|child| child.kind() == SyntaxKind::FunctionMatchArm)
-            .map(|arm| {
-                let pattern = arm.children().find_map(PatternSyntax::cast);
-                let value = arm
-                    .children()
-                    .find_map(ExpressionSyntax::cast)
-                    .ok_or_else(|| SourceSemanticError {
-                        code: "source-semantics/missing-function-arm-value",
-                        message: format!("function {name} has an arm without a value"),
-                        anchor: SourceSemanticAnchor::for_node(&arm),
-                    })?;
-                Ok(SourceMatchArm {
-                    pattern,
-                    guard: None,
-                    body: SourceMatchBody::Expression(value),
-                    syntax: arm,
-                })
-            })
-            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-        if recursive.is_some() {
-            for arm in &arms {
-                if let Some(parameter) = recursive_arm_capture(
-                    arm.pattern.as_ref(),
-                    None,
-                    arm.body.syntax(),
-                    self.scope_definitions.iter().map(String::as_str),
-                )? {
-                    return Err(SourceSemanticError::recursive_capture(
-                        name,
-                        &parameter,
-                        &arm.syntax,
-                    ));
-                }
-            }
-        }
-        let result = self.with_pattern_frame(
-            name,
-            expected.clone(),
-            scrutinee,
-            arguments.len() != 1,
-            recursive,
-            |builder, partial| {
-                builder.lower_match_expression(
-                    scrutinee,
-                    &arms,
-                    body,
-                    partial,
-                    Some(expected),
-                    false,
-                )
-            },
-        )?;
-        self.conform_schema_draft(
-            result,
-            expected,
-            call,
-            "source-semantics/incompatible-function-output",
-            "function output does not satisfy its declared kind",
-        )
-    }
 }
 
 #[cfg(test)]

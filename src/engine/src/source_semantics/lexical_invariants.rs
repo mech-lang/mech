@@ -12,7 +12,6 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
         if self.control_depth != 0
-            || !self.active_functions.is_empty()
             || self.local_mutation_depth != 0
         {
             return self.lexical_assertion(value, name, syntax);

@@ -23,19 +23,9 @@ pub(super) mod document_imports;
 mod document_types;
 pub(crate) use document_types::PendingEnums;
 
-/// Both declaration collection and graph lowering consume the same stable
-/// trigger. A tick is implicit only after local bindings are known.
-pub(super) struct DocumentActivation {
-    scope: ActivationScopeSyntax,
-    trigger: ExpressionSyntax,
-    name: String,
-}
-
-impl DocumentActivation {
-    fn syntax(&self) -> &SyntaxNode {
-        self.scope.syntax()
-    }
-
+/// Reject malformed triggers and nested definitions at the retained site.
+/// The module checker owns trigger binding and handler scheduling.
+fn validate_activation(activation: &ActivationScopeSyntax) -> Result<(), SourceSemanticError> {
     fn activation_item_value(mut item: SyntaxNode) -> Result<SyntaxNode, SourceSemanticError> {
         while item.kind() == SyntaxKind::Statement {
             item = required_child(
@@ -47,59 +37,52 @@ impl DocumentActivation {
         Ok(item)
     }
 
-    fn collect(activation: ActivationScopeSyntax) -> Result<Self, SourceSemanticError> {
-        let trigger_syntax = required_child(
-            activation.trigger(),
-            activation.syntax(),
-            "a stable trigger",
-        )?;
-        let trigger_variable =
-            standalone_pattern_variable(&trigger_syntax).ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/invalid-activation-trigger",
-                message: "an activation trigger must be a stable variable reference".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(trigger_syntax.syntax()),
-            })?;
-        let trigger_stem = required_child(
-            trigger_variable.stem(),
-            trigger_variable.syntax(),
-            "a stable trigger name",
-        )?;
-        let VariableStemSyntax::Identifier(trigger_identifier) = trigger_stem else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/invalid-activation-trigger",
-                message: "an activation trigger must be a local variable reference".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(trigger_variable.syntax()),
-            });
-        };
-        let trigger_name = node_text(trigger_identifier.syntax())?;
-        for body in activation
-            .body()
-            .into_iter()
-            .chain(activation.arms().into_iter().filter_map(|arm| arm.body()))
-        {
-            for item in body.items().into_iter().filter_map(|item| item.value()) {
-                let item = Self::activation_item_value(item)?;
-                if matches!(
-                    item.kind(),
-                    SyntaxKind::ActivationScope
-                        | SyntaxKind::ContextDeclaration
-                        | SyntaxKind::FunctionDefine
-                ) {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/activation-definition-unsupported",
-                        message: "activation scopes cannot declare handlers, contexts or functions"
-                            .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(&item),
-                    });
-                }
+    let trigger_syntax = required_child(
+        activation.trigger(),
+        activation.syntax(),
+        "a stable trigger",
+    )?;
+    let trigger_variable =
+        standalone_pattern_variable(&trigger_syntax).ok_or_else(|| SourceSemanticError {
+            code: "source-semantics/invalid-activation-trigger",
+            message: "an activation trigger must be a stable variable reference".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(trigger_syntax.syntax()),
+        })?;
+    let trigger_stem = required_child(
+        trigger_variable.stem(),
+        trigger_variable.syntax(),
+        "a stable trigger name",
+    )?;
+    let VariableStemSyntax::Identifier(_) = trigger_stem else {
+        return Err(SourceSemanticError {
+            code: "source-semantics/invalid-activation-trigger",
+            message: "an activation trigger must be a local variable reference".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(trigger_variable.syntax()),
+        });
+    };
+    for body in activation
+        .body()
+        .into_iter()
+        .chain(activation.arms().into_iter().filter_map(|arm| arm.body()))
+    {
+        for item in body.items().into_iter().filter_map(|item| item.value()) {
+            let item = activation_item_value(item)?;
+            if matches!(
+                item.kind(),
+                SyntaxKind::ActivationScope
+                    | SyntaxKind::ContextDeclaration
+                    | SyntaxKind::FunctionDefine
+            ) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/activation-definition-unsupported",
+                    message: "activation scopes cannot declare handlers, contexts or functions"
+                        .to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(&item),
+                });
             }
         }
-        Ok(Self {
-            scope: activation,
-            trigger: trigger_syntax,
-            name: trigger_name,
-        })
     }
+    Ok(())
 }
 
 pub(super) enum DocumentUnit {
@@ -111,7 +94,7 @@ pub(super) enum DocumentUnit {
     Enum(mech_syntax::document::EnumDefineSyntax),
     FsmSpecification(mech_syntax::document::FsmSpecificationSyntax),
     FsmImplementation(mech_syntax::document::FsmImplementationSyntax),
-    Activation(DocumentActivation),
+    Activation(ActivationScopeSyntax),
     Function(SyntaxNode),
     Statement(SyntaxNode),
     ResourceSend(mech_syntax::document::ContextSendSyntax),
@@ -131,14 +114,9 @@ pub(super) fn has_context_inputs(units: &[DocumentUnit]) -> bool {
     })
 }
 
-struct CompiledDocumentValue {
-    value: PendingValue,
-    syntax: SyntaxNode,
-}
-
-struct DeferredInline<T = PendingValue> {
+struct DeferredInline {
     inline: EvalInlineMechCodeSyntax,
-    captured: BTreeMap<String, T>,
+    captured: BTreeMap<String, Option<usize>>,
     waiting: BTreeSet<String>,
     comment: bool,
 }
@@ -999,7 +977,7 @@ fn schedule_inline_members(
             })?;
         }
     }
-    let mut pending = Vec::<DeferredInline<Option<usize>>>::new();
+    let mut pending = Vec::<DeferredInline>::new();
     let mut position = 0;
     let mut ordered = Vec::with_capacity(members.len());
     for member in members {
@@ -1044,9 +1022,18 @@ fn schedule_inline_members(
                 continue;
             }
         }
-        for ready in ready_inlines(&mut pending, |_, name| {
-            Ok(bound.contains(name).then_some(None))
-        })? {
+        // Capture each available local once. Earlier versions stay frozen
+        // while the expression waits for its remaining definitions.
+        for deferred in &mut pending {
+            deferred.waiting.retain(|name| {
+                if !bound.contains(name) {
+                    return true;
+                }
+                deferred.captured.insert(name.clone(), None);
+                false
+            });
+        }
+        for ready in pending.extract_if(.., |item| item.waiting.is_empty()) {
             let expression = required_child(
                 ready.inline.expression(),
                 ready.inline.syntax(),
@@ -1681,9 +1668,8 @@ fn collect_document_units(
         return Ok(());
     }
     if let Some(activation) = ActivationScopeSyntax::cast(node.clone()) {
-        output.push(DocumentUnit::Activation(DocumentActivation::collect(
-            activation,
-        )?));
+        validate_activation(&activation)?;
+        output.push(DocumentUnit::Activation(activation));
         return Ok(());
     }
     // Resolver-owned declarations participate through the canonical source
@@ -1894,205 +1880,6 @@ fn declare_document_inline_inputs(
     Ok(())
 }
 
-fn compile_document_units_with_definition_context(
-    builder: &mut SemanticBuilder,
-    units: Vec<DocumentUnit>,
-    local_bindings: &BTreeSet<String>,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-    interactive: bool,
-    expected_bindings: &BTreeMap<String, SchemaDraft>,
-) -> Result<Option<CompiledDocumentValue>, SourceSemanticError> {
-    let mut deferred_inline = Vec::new();
-    let mut last = compile_document_units_inner(
-        builder,
-        units,
-        local_bindings,
-        presentation,
-        &mut deferred_inline,
-        interactive,
-        expected_bindings,
-    )?;
-    refresh_deferred_inline(builder, &mut deferred_inline, presentation, &mut last)?;
-    retain_document_boundary_result(builder, last.as_ref());
-    if let Some(deferred) = deferred_inline.first() {
-        return Err(internal(
-            SourceSemanticAnchor::for_node(deferred.inline.syntax()),
-            "a deferred inline expression never received its local definition".to_owned(),
-        ));
-    }
-    Ok(last)
-}
-
-fn compile_document_units_inner(
-    builder: &mut SemanticBuilder,
-    units: Vec<DocumentUnit>,
-    local_bindings: &BTreeSet<String>,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-    deferred_inline: &mut Vec<DeferredInline>,
-    interactive: bool,
-    expected_bindings: &BTreeMap<String, SchemaDraft>,
-) -> Result<Option<CompiledDocumentValue>, SourceSemanticError> {
-    let mut last = None;
-    let mut units = units;
-    builder.schedule_implicit_ticks(&mut units, local_bindings)?;
-    for unit in units {
-        match unit {
-            DocumentUnit::ResolverDeclaration(_)
-            | DocumentUnit::Kind(_)
-            | DocumentUnit::Enum(_)
-            | DocumentUnit::FsmSpecification(_)
-            | DocumentUnit::FsmImplementation(_)
-            | DocumentUnit::Function(_)
-            | DocumentUnit::Import(_) => {}
-            DocumentUnit::Activation(activation) => {
-                let value = builder.document_activation(&activation)?;
-                value.resolved()?;
-                if last.is_none() {
-                    last = Some(CompiledDocumentValue {
-                        value,
-                        syntax: activation.syntax().clone(),
-                    });
-                }
-                refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
-            }
-            DocumentUnit::Statement(unit) => {
-                let result = match unit.kind() {
-                    SyntaxKind::VariableDefine => {
-                        let definition = VariableDefineSyntax::cast(unit).unwrap();
-                        if builder.bind_callable_alias(&definition)? {
-                            continue;
-                        }
-                        builder.definition_with_expected_bindings(&definition, expected_bindings)?
-                    }
-                    SyntaxKind::Expression => {
-                        builder.expression(&ExpressionSyntax::cast(unit).unwrap())?
-                    }
-                    SyntaxKind::TupleDestructure => builder.document_tuple_destructure(&unit)?,
-                    SyntaxKind::OpAssign | SyntaxKind::VariableAssign => {
-                        builder.document_assignment(&unit)?
-                    }
-                    _ => unreachable!("document statement selection is closed"),
-                };
-                result.0.resolved()?;
-                retain_later_document_value(
-                    &mut last,
-                    CompiledDocumentValue {
-                        value: result.0,
-                        syntax: result.1,
-                    },
-                );
-                refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
-            }
-            DocumentUnit::ResourceSend(send) => {
-                let value = builder.emit_resource_send(&send)?;
-                if last.is_none() {
-                    last = Some(CompiledDocumentValue {
-                        value,
-                        syntax: send.syntax().clone(),
-                    });
-                }
-                refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
-            }
-            DocumentUnit::Invariant(invariant) => {
-                let name = invariant
-                    .syntax()
-                    .children()
-                    .find(|child| child.kind() == SyntaxKind::Identifier)
-                    .ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(invariant.syntax()),
-                            "invariant definition has no name".to_owned(),
-                        )
-                    })?;
-                let expression = invariant
-                    .syntax()
-                    .children()
-                    .find_map(ExpressionSyntax::cast)
-                    .ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(invariant.syntax()),
-                            "invariant definition has no expression".to_owned(),
-                        )
-                    })?;
-                let (value, _) = builder.expression(&expression)?;
-                value.resolved()?;
-                if builder.schema_of(value)? != Some(BuiltinSchema::Bool) {
-                    return Err(SourceSemanticError::non_boolean_invariant(expression.syntax()));
-                }
-                let name = format!("{}!", node_text(&name)?);
-                builder.assert_condition(value, name, invariant.syntax())?;
-                refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
-            }
-            DocumentUnit::Comment(inline) => {
-                if let Some(deferred) = defer_inline(builder, &inline, local_bindings, true)? {
-                    deferred_inline.push(deferred);
-                } else {
-                    let compiled = compile_inline(builder, inline, presentation)?;
-                    if last.is_none() {
-                        last = Some(compiled);
-                    }
-                }
-            }
-            DocumentUnit::Inline(inline) => {
-                if let Some(deferred) = defer_inline(builder, &inline, local_bindings, false)? {
-                    deferred_inline.push(deferred);
-                } else {
-                    retain_later_document_value(
-                        &mut last,
-                        compile_inline(builder, inline, presentation)?,
-                    );
-                }
-            }
-            DocumentUnit::Fence(fence, fence_presentation, units) => {
-                if let Some(compiled) = compile_document_units_inner(
-                    builder,
-                    units,
-                    local_bindings,
-                    presentation,
-                    deferred_inline,
-                    interactive,
-                    expected_bindings,
-                )? {
-                    let value = builder.read_document_binding(
-                        PendingBinding::Value(compiled.value),
-                        &compiled.syntax,
-                    )?;
-                    if fence_presentation.show_output {
-                        presentation.push((
-                            SourceDocumentOutputKind::Fence,
-                            value,
-                            fence.syntax().clone(),
-                        ));
-                    }
-                    retain_later_document_value(
-                        &mut last,
-                        CompiledDocumentValue {
-                            value,
-                            syntax: compiled.syntax,
-                        },
-                    );
-                }
-                refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
-            }
-        }
-        retain_document_boundary_result(builder, last.as_ref());
-        // `ans` is a source-level alias of the preceding interactive value,
-        // not a live input or additional recurrence cell. Selection literals
-        // use this same sequential rule as ordinary submitted expressions.
-        if let Some(value) = &last {
-            builder
-                .bindings
-                .insert("ans".to_owned(), PendingBinding::Value(value.value));
-        }
-        if builder.active_functions.is_empty() {
-            // Advance only the document's completed lexical environment.
-            // Expanded function bodies cannot replace document globals.
-            builder.document_bindings.clone_from(&builder.bindings);
-        }
-    }
-    Ok(last)
-}
-
 fn inline_dependencies(
     inline: &EvalInlineMechCodeSyntax,
     local_bindings: &BTreeSet<String>,
@@ -2103,153 +1890,6 @@ fn inline_dependencies(
         return Err(SourceSemanticError::missing_answer(inline.syntax()));
     }
     Ok(references.into_iter().partition(|name| available(name)))
-}
-
-fn defer_inline(
-    builder: &mut SemanticBuilder,
-    inline: &EvalInlineMechCodeSyntax,
-    local_bindings: &BTreeSet<String>,
-    comment: bool,
-) -> Result<Option<DeferredInline>, SourceSemanticError> {
-    let (available, waiting) = inline_dependencies(inline, local_bindings, |name| {
-        builder.bindings.contains_key(name)
-    })?;
-    if waiting.is_empty() {
-        return Ok(None);
-    }
-    let mut captured = BTreeMap::new();
-    for name in &available {
-        let binding = builder.bindings.get(name).copied().ok_or_else(|| {
-            internal(
-                SourceSemanticAnchor::for_node(inline.syntax()),
-                format!("local inline binding {name} disappeared during capture"),
-            )
-        })?;
-        let value = builder.read_document_binding(binding, inline.syntax())?;
-        captured.insert(name.clone(), value);
-    }
-    Ok(Some(DeferredInline {
-        inline: inline.clone(),
-        captured,
-        waiting,
-        comment,
-    }))
-}
-
-/// Capture every newly available local once. Earlier captures survive
-/// while the expression waits for its remaining definitions.
-fn ready_inlines<T>(
-    pending: &mut Vec<DeferredInline<T>>,
-    mut capture: impl FnMut(&EvalInlineMechCodeSyntax, &str) -> Result<Option<T>, SourceSemanticError>,
-) -> Result<Vec<DeferredInline<T>>, SourceSemanticError> {
-    for deferred in pending.iter_mut() {
-        for name in &deferred.waiting {
-            if let Some(value) = capture(&deferred.inline, name)? {
-                deferred.captured.insert(name.clone(), value);
-            }
-        }
-        deferred
-            .waiting
-            .retain(|name| !deferred.captured.contains_key(name));
-    }
-    Ok(pending
-        .extract_if(.., |deferred| deferred.waiting.is_empty())
-        .collect())
-}
-
-fn refresh_deferred_inline(
-    builder: &mut SemanticBuilder,
-    deferred: &mut Vec<DeferredInline>,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-    last: &mut Option<CompiledDocumentValue>,
-) -> Result<(), SourceSemanticError> {
-    let ready = ready_inlines(deferred, |inline, name| {
-        builder
-            .bindings
-            .get(name)
-            .copied()
-            .map(|binding| builder.read_document_binding(binding, inline.syntax()))
-            .transpose()
-    })?;
-    for deferred in ready {
-        let comment = deferred.comment;
-        let compiled = compile_deferred_inline(builder, deferred, presentation)?;
-        if !comment {
-            retain_later_document_value(last, compiled);
-        }
-    }
-    Ok(())
-}
-
-fn compile_deferred_inline(
-    builder: &mut SemanticBuilder,
-    deferred: DeferredInline,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-) -> Result<CompiledDocumentValue, SourceSemanticError> {
-    for name in deferred.captured.keys() {
-        if !builder.bindings.contains_key(name) {
-            return Err(internal(
-                SourceSemanticAnchor::for_node(deferred.inline.syntax()),
-                format!("captured inline binding {name} has no current definition"),
-            ));
-        }
-    }
-    let mut previous = Vec::new();
-    for (name, value) in &deferred.captured {
-        let binding = builder
-            .bindings
-            .insert(name.clone(), PendingBinding::Value(*value))
-            .expect("captured bindings were validated before replacement");
-        previous.push((name.clone(), binding));
-    }
-    let compiled = compile_inline(builder, deferred.inline, presentation);
-    for (name, binding) in previous {
-        builder.bindings.insert(name, binding);
-    }
-    compiled
-}
-
-fn retain_document_boundary_result(
-    builder: &mut SemanticBuilder,
-    value: Option<&CompiledDocumentValue>,
-) {
-    if let Some(value) = value {
-        builder.retain_document_result(value.value, &value.syntax);
-    }
-}
-
-fn retain_later_document_value(
-    last: &mut Option<CompiledDocumentValue>,
-    candidate: CompiledDocumentValue,
-) {
-    if last
-        .as_ref()
-        .is_none_or(|current| current.syntax.range().start < candidate.syntax.range().start)
-    {
-        *last = Some(candidate);
-    }
-}
-
-fn compile_inline(
-    builder: &mut SemanticBuilder,
-    inline: EvalInlineMechCodeSyntax,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-) -> Result<CompiledDocumentValue, SourceSemanticError> {
-    let expression = builder.required(
-        inline.expression(),
-        inline.syntax(),
-        "an evaluated inline expression",
-    )?;
-    let value = builder.expression(&expression)?.0;
-    presentation.push((
-        SourceDocumentOutputKind::Inline,
-        value,
-        inline.syntax().clone(),
-    ));
-    Ok(CompiledDocumentValue {
-        value,
-        syntax: inline.syntax().clone(),
-    })
 }
 
 fn local_references(
@@ -2338,58 +1978,6 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    fn collect_activation_states(
-        &self,
-        states: &mut Vec<u32>,
-        items: &[SyntaxNode],
-        trigger: &str,
-    ) -> Result<(), SourceSemanticError> {
-        for item in items {
-            if let Some(state) = self.activation_assignment_state(item, trigger)?
-                && !states.contains(&state)
-            {
-                states.push(state);
-            }
-        }
-        Ok(())
-    }
-
-    fn activation_assignment_state(
-        &self,
-        syntax: &SyntaxNode,
-        trigger_name: &str,
-    ) -> Result<Option<u32>, SourceSemanticError> {
-        let target = match syntax.kind() {
-            SyntaxKind::VariableAssign => VariableAssignSyntax::cast(syntax.clone())
-                .and_then(|assignment| assignment.target()),
-            SyntaxKind::OpAssign => {
-                OpAssignSyntax::cast(syntax.clone()).and_then(|assignment| assignment.target())
-            }
-            SyntaxKind::VariableDefine => {
-                let definition = self.required(
-                    VariableDefineSyntax::cast(syntax.clone()),
-                    syntax,
-                    "an activation binding",
-                )?;
-                Self::check_activation_binding(definition.mutability_marker().is_some(), syntax)?;
-                return Ok(None);
-            }
-            SyntaxKind::Expression | SyntaxKind::TupleDestructure => return Ok(None),
-            _ => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/activation-definition-unsupported",
-                    message: "activations admit local values and register assignments".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-        }
-        .ok_or_else(|| missing_kind_child(syntax, "an assignment target"))?;
-        let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;
-        let name = node_text(stem.syntax())?;
-        Self::check_trigger_write(&name, trigger_name, syntax)?;
-        self.assignment_state(&target).map(Some)
-    }
-
     pub(super) fn claim_ordinary_state(
         &mut self,
         state: u32,
@@ -2448,239 +2036,6 @@ impl SemanticBuilder {
             }
         }
         Ok(())
-    }
-
-    fn schedule_implicit_ticks(
-        &self,
-        units: &mut [DocumentUnit],
-        local_bindings: &BTreeSet<String>,
-    ) -> Result<(), SourceSemanticError> {
-        if local_bindings.contains("tick") {
-            return Ok(());
-        }
-        for position in 0..units.len() {
-            let DocumentUnit::Activation(activation) = &units[position] else {
-                continue;
-            };
-            if !self.implicit_tick(activation) {
-                continue;
-            }
-            let mut reads = local_references(activation.syntax(), local_bindings)?;
-            reads.extend(document_functions::function_calls(
-                activation.syntax(),
-                |_| None,
-            )?);
-            let entry =
-                crate::source_semantics::activation_entry(&units[..position], &reads, |unit| {
-                    let DocumentUnit::Statement(node) = unit else {
-                        return None;
-                    };
-                    let definition = VariableDefineSyntax::cast(node.clone())?;
-                    if definition.mutability_marker().is_some() {
-                        return None;
-                    }
-                    let VariableStemSyntax::Identifier(identifier) =
-                        definition.variable()?.stem()?
-                    else {
-                        return None;
-                    };
-                    let name = node_text(identifier.syntax()).ok()?;
-                    if self.external_definitions.contains(&name) {
-                        return None;
-                    }
-                    // Context use, callback construction and provider effects
-                    // retain their lexical position. Calls through a named
-                    // slot also count as reads of that slot above.
-                    let mut todo = vec![definition.value()?.syntax().clone()];
-                    while let Some(expr) = todo.pop() {
-                        if matches!(
-                            expr.kind(),
-                            SyntaxKind::ContextAddressPath
-                                | SyntaxKind::ContextValue
-                                | SyntaxKind::PrefixedContextPath
-                                | SyntaxKind::ContextSend
-                                | SyntaxKind::LambdaExpression
-                        ) {
-                            return None;
-                        }
-                        todo.extend(expr.children());
-                    }
-                    Some(name)
-                });
-            units[entry..=position].rotate_right(1);
-        }
-        Ok(())
-    }
-
-    fn implicit_tick(&self, activation: &DocumentActivation) -> bool {
-        activation.name == "tick"
-            && !self.bindings.contains_key("tick")
-            && !self.input_schema_overrides.contains_key("tick")
-    }
-
-    fn document_activation(
-        &mut self,
-        declaration: &DocumentActivation,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let activation = &declaration.scope;
-        let trigger_name = &declaration.name;
-        let trigger = if self.implicit_tick(declaration) {
-            self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
-        } else {
-            self.expression(&declaration.trigger)?.0
-        };
-        trigger.resolved()?;
-
-        let activation_arms = activation.arms();
-        if !activation_arms.is_empty() {
-            let mut states = Vec::new();
-            let mut source_arms = Vec::new();
-            for arm in activation_arms {
-                let items = if let Some(body) = arm.body() {
-                    body.items()
-                        .into_iter()
-                        .filter_map(|item| item.value())
-                        .map(DocumentActivation::activation_item_value)
-                        .collect::<Result<Vec<_>, _>>()?
-                } else {
-                    vec![
-                        self.required(arm.value(), arm.syntax(), "an activation arm result")?
-                            .syntax()
-                            .clone(),
-                    ]
-                };
-                self.collect_activation_states(&mut states, &items, trigger_name)?;
-                source_arms.push((
-                    self.required(arm.pattern(), arm.syntax(), "an activation pattern")?,
-                    arm.guard(),
-                    items,
-                    arm.syntax().clone(),
-                ));
-            }
-            self.claim_activation_states(&states, activation.syntax())?;
-            let source_arms = source_arms
-                .into_iter()
-                .map(|(pattern, guard, items, syntax)| SourceMatchArm {
-                    pattern: Some(pattern),
-                    guard,
-                    body: SourceMatchBody::Activation {
-                        items,
-                        states: states.clone(),
-                        syntax: syntax.clone(),
-                    },
-                    syntax,
-                })
-                .collect::<Vec<_>>();
-            self.activation_assignment_depth += 1;
-            let value = self.lower_match_expression(
-                trigger,
-                &source_arms,
-                activation.syntax(),
-                false,
-                None,
-                true,
-            );
-            self.activation_assignment_depth -= 1;
-            let value = value?;
-            self.publish_activation_states(value, &states, &[], activation.syntax())?;
-            return Ok(value);
-        }
-        let items = activation
-            .body()
-            .map(|body| {
-                body.items()
-                    .into_iter()
-                    .filter_map(|item| item.value())
-                    .map(DocumentActivation::activation_item_value)
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .transpose()?
-            .unwrap_or_default();
-        let mut states = Vec::new();
-        self.collect_activation_states(&mut states, &items, trigger_name)?;
-        self.claim_activation_states(&states, activation.syntax())?;
-
-        self.begin_control_tree();
-        let saved_bindings = self.bindings.clone();
-        let saved_definitions = self.scope_definitions.clone();
-        let saved_writer_inputs = states
-            .iter()
-            .map(|state| {
-                let writer = self.states[*state as usize].producer_node as usize;
-                (*state, self.nodes[writer].inputs[0])
-            })
-            .collect::<Vec<_>>();
-        let pattern = crate::MatchPattern::Wildcard;
-        let mut inputs = vec![trigger];
-        let mut captures = Vec::new();
-        self.activation_assignment_depth += 1;
-        let result = self.control_block_with(
-            activation.syntax(),
-            &pattern,
-            &BTreeMap::new(),
-            trigger,
-            &mut inputs,
-            &mut captures,
-            |builder| {
-                for item in &items {
-                    match item.kind() {
-                        SyntaxKind::VariableDefine => {
-                            builder
-                                .definition(&VariableDefineSyntax::cast(item.clone()).unwrap())?;
-                        }
-                        SyntaxKind::TupleDestructure => {
-                            builder.document_tuple_destructure(item)?;
-                        }
-                        SyntaxKind::VariableAssign | SyntaxKind::OpAssign => {
-                            builder.document_assignment(item)?;
-                        }
-                        SyntaxKind::Expression => {
-                            builder.expression(&ExpressionSyntax::cast(item.clone()).unwrap())?;
-                        }
-                        _ => unreachable!("activation body was preflighted"),
-                    }
-                }
-                let values = states
-                    .iter()
-                    .map(|state| builder.current_state_value(*state))
-                    .collect();
-                builder.pack_activation_values(values, activation.syntax())
-            },
-        );
-        self.activation_assignment_depth -= 1;
-        self.bindings = saved_bindings;
-        self.scope_definitions = saved_definitions;
-        for (state, value) in saved_writer_inputs {
-            let writer = self.states[state as usize].producer_node as usize;
-            self.nodes[writer].inputs[0] = value;
-        }
-        let (block, schema) = result?;
-        let index = self.nodes.len() as u32;
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::Activation(PendingMatch {
-                partial: false,
-                captures,
-                arms: vec![PendingMatchArm {
-                    pattern,
-                    guard: None,
-                    body: block,
-                }],
-            }),
-            inferable_projection: false,
-            inputs,
-            schema: schema.into(),
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: "activation".to_owned(),
-                role: "activation",
-                detail: Some(trigger_name.clone()),
-                anchor: SourceSemanticAnchor::for_node(activation.syntax()),
-            },
-        });
-        let activation_value = PendingValue::Node(index);
-        self.publish_activation_states(activation_value, &states, &[], activation.syntax())?;
-        Ok(activation_value)
     }
 
     // A handler produces a candidate only when its trigger fires. Reads
@@ -2897,9 +2252,7 @@ impl SemanticBuilder {
                 .map(|value| (value, syntax.clone()));
         }
         let state = self.assignment_state(&target)?;
-        if self.activation_assignment_depth == 0 {
-            self.claim_ordinary_state(state, syntax)?;
-        }
+        self.claim_ordinary_state(state, syntax)?;
         let expected = self.schema_draft_of(PendingValue::State(state))?;
         if let Some(subscripts) = target.subscripts() {
             let value = self.document_selected_update(

@@ -173,7 +173,6 @@ impl SemanticBuilder {
         };
         let function = node_text(function.syntax())?;
         if !self.is_sequence_enumerate(&function)
-            || self.has_document_callable(&function)
             || document_lowering::document_imports::source_module_owns(
                 &self.resolved_source_modules,
                 &function,
