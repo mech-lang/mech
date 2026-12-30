@@ -317,26 +317,69 @@ def validate_document_roots(frontend: str, lowering: str) -> list[str]:
         "frontend.compile_document_projection(",
         "document,inputs.catalog,&inputs.schemas,inputs.external.unwrap_or(&empty),published,",
         "ProjectionResources::Resolved(&inputs.writes),inputs.modules,",
-        "live.named_output(name)",
+        "live.require_outputs(published,",
         "live.bind_resource_input(&name,request)",
     )
     projection = "pub fn compile_document_projection("
     failures = validate_shared_owners(frontend, *entries)
-    failures.extend(validate_shared_owners(lowering, projection))
     failures.extend(validate_compiler_owners(
         frontend, entries,
         forbidden=("ProjectionResources::Runtime", "compile_collected_document(", ".or_else("),
         single=(".compile(", ".compile_document_projection("),
     ))
-    failures.extend(validate_compiler_owners(lowering, {
-        projection: ("self.collect_checked_module(", "module.requirements()",
-                     "program.link(module)", "self.emit_checked_graph("),
-    }, single=(".collect_checked_module(", ".emit_checked_graph(")))
+    roots = {
+        projection: ("self.compile_selection(", "Selection::document(document)?",
+                     "schemas,external,published,options,resources,value_modules,", "defaults.split(graph)"),
+        "fn compile_selection(": (
+            "self.collect_checked_module(", "self.check_projection_grants(&module,resources)?",
+            "program.link(module)?", "self.emit_checked_graph(",
+        ),
+        "fn check_projection_grants(": ("module.requirements()", "grant==request"),
+        "fn compile_ordered_documents(": (
+            "module.ordered_root(", "Selection::document(&root.document)?",
+            "local.collect_checked_module(", "local.check_projection_grants(",
+            "ProjectionResources::Resolved(&root.resource_writes)", "program.link(module)?",
+            "frontend.emit_checked_graph(",
+        ),
+        "fn compile_named_scope(": ("collect_document_units(", ".isolated(frontend)"),
+        "fn compile_mika_section(": ("compile_named_scope(", "collect_document_units(", ".isolated(frontend)"),
+        "fn isolated(": ("reject_isolated_nominal_declarations(", "local.compile_selection("),
+        "fn compile_schema_drafts(": ("self.input_schemas.extend(", "self.frontend.compile_selection(", "self.selection"),
+        "fn prepare_mixed_document_with_catalog_and_resources(": (
+            "CanonicalCoordinatorPlan{", "device.compile_selection(", "compute.require_outputs(",
+            "defaults.split(compute)",
+        ),
+    }
+    failures.extend(validate_shared_owners(lowering, *roots))
+    failures.extend(validate_compiler_owners(
+        lowering, roots,
+        single=(".collect_checked_module(", ".emit_checked_graph(", ".compile_selection("),
+    ))
     code = compiler_code(frontend + "\n" + lowering)
-    for retired in ("compile_document_with_options", "compile_document_with_capture_options",
+    for retired in ("compile_collected_document", "compile_document_units", "compile_document_with_options", "compile_document_with_capture_options",
                     "compile_document_resource_projection", "compile_document_with_planning_projection"):
         if re.search(rf"\b{retired}\b", code):
             failures.append(f"document compiler retains retired route {retired}")
+    return failures
+
+
+def validate_graph_emission(emitter: str, outputs: str) -> list[str]:
+    """Retained roots verify their module and requested outputs before use."""
+    owners = {
+        "fn compile_resolved_sources(": ("RetainedRoot::document(", "self.emit_checked_graph("),
+        "fn emit_checked_graph(": (
+            "module.matches_source(", "module.follows(previous)", "!module.follows(None)",
+            ".ordered_dependencies(",
+            "program.verify_checked(", "inliner.emit_documents(",
+        ),
+    }
+    failures = validate_shared_owners(emitter, *owners)
+    failures.extend(validate_compiler_owners(
+        emitter, owners, single=(".verify_checked(", ".emit_documents(", ".emit_checked_graph("),
+    ))
+    failures.extend(validate_compiler_owners(outputs, {
+        "fn require_outputs(": ("fornameinpublished", "self.named_output(name).is_none()", "returnErr("),
+    }))
     return failures
 
 
@@ -747,6 +790,10 @@ def run(root: Path = ROOT) -> list[str]:
     failures.extend(validate_document_roots(
         (engine / "frontend.rs").read_text(),
         (engine / "document_lowering.rs").read_text(),
+    ))
+    failures.extend(validate_graph_emission(
+        (engine / "typed_calls.rs").read_text(),
+        (engine / "output_projection.rs").read_text(),
     ))
     failures.extend(validate_import_resolution(
         (root / "src/runtime/src/runtime/program/compiler_documents.rs").read_text(),

@@ -46,6 +46,37 @@ class ProgramArtifactContractTests(unittest.TestCase):
         ):
             self.assertTrue(CHECKER.validate_document_roots(frontend, changed))
 
+    def test_selected_roots_cannot_skip_admission_or_change_owners(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        frontend = (engine / "frontend.rs").read_text()
+        lowering = (engine / "document_lowering.rs").read_text()
+        self.assertEqual(CHECKER.validate_document_roots(frontend, lowering), [])
+        for before in (
+            "self.check_projection_grants(", "module.requirements()", "local.collect_checked_module(",
+            "local.check_projection_grants(", "device.compile_selection(", "self.frontend.compile_selection(",
+            "compute.require_outputs(", "local.compile_selection(", ".isolated(frontend)",
+        ):
+            with self.subTest(before=before):
+                self.assertIn(before, lowering)
+                changed = lowering.replace(before, f"/* {before} */ bypass(", 1)
+                self.assertTrue(CHECKER.validate_document_roots(frontend, changed))
+        for retired in ("compile_collected_document", "compile_document_units"):
+            self.assertTrue(CHECKER.validate_document_roots(frontend, lowering + f"\nfn {retired}() {{}}"))
+
+    def test_retained_graph_requires_verification_and_exact_outputs(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        emitter = (engine / "typed_calls.rs").read_text()
+        outputs = (engine / "output_projection.rs").read_text()
+        self.assertEqual(CHECKER.validate_graph_emission(emitter, outputs), [])
+        for before in ("module.matches_source(", "module.follows(previous)", "module.follows(None)",
+                       ".ordered_dependencies(", "program.verify_checked(", "inliner.emit_documents("):
+            with self.subTest(before=before):
+                self.assertIn(before, emitter)
+                changed = emitter.replace(before, "bypass(", 1)
+                self.assertTrue(CHECKER.validate_graph_emission(changed, outputs))
+        changed = outputs.replace("self.named_output(name).is_none()", "false", 1)
+        self.assertTrue(CHECKER.validate_graph_emission(emitter, changed))
+
     def canonical_product_sources(self) -> tuple[str, str]:
         return (
             (ROOT / "src/engine/src/program/compiler_planning.rs").read_text(),
