@@ -270,6 +270,34 @@ count += 1f32
 count
 "#;
     check_scene(source, true);
+    let forwarded = source.replace(
+        "result := publish(@view, sample(@clock) * 6)",
+        "relay(@dest<@{:write(replace)}>, angle<f64>) = n<f64> :=\n  n := publish(@dest, angle).\n\nresult := relay(@view, sample(@clock) * 6)",
+    );
+    check_scene(&forwarded, true);
+
+    let incompatible = source.replace(
+        "@screen/replace <- {angle: angle}",
+        "@screen/replace <- {angle: angle}\n  @screen/replace <- true",
+    );
+    let trace = Log::default();
+    let mut compiler = scene_builder(&Clock {
+        trace: trace.clone(),
+        driven: false,
+    })
+    .build_compiler()
+    .unwrap();
+    let failure = compiler
+        .compile_mixed_source(&incompatible)
+        .err()
+        .expect("one write port requires a consistent payload");
+    assert!(
+        format!("{failure:?}").contains("source-semantics/context-payload"),
+        "{failure:?}"
+    );
+    let log = trace.lock().unwrap();
+    assert!(log.reads.is_empty() && log.frames.is_empty());
+    assert_eq!(log.prepared, 0);
 }
 
 fn scene_builder(clock: &Clock) -> RuntimeBuilder {

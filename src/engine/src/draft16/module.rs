@@ -2,6 +2,8 @@ use super::*;
 use crate::source_semantics::{Declarations, ImportedContext, Role, recursive};
 use mech_syntax::document::{AstNode, ExportDeclarationSyntax};
 
+type ContextActuals = BTreeMap<(String, String), BTreeSet<String>>;
+
 type ReadResolver<'a> =
     dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::SchemaDraft)>> + 'a;
 
@@ -232,7 +234,7 @@ impl Module {
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
-        actuals: Option<&BTreeMap<(String, String), BTreeSet<String>>>,
+        actuals: Option<&ContextActuals>,
         resolve_machines: impl FnOnce(&mut Self) -> CheckResult<()>,
     ) -> CheckResult<Self> {
         use crate::source_semantics::RetainedMember;
@@ -486,7 +488,8 @@ impl Module {
                 body,
             });
         }
-        m.check(&declarations).map_err(|e| e.context(&name))?;
+        m.check(&declarations, actuals)
+            .map_err(|e| e.context(&name))?;
         if let Some(root) = &mut m.ordered {
             // A local callable is a checked dispatch target, never a
             // physical result. Reject explicit callable expressions even
@@ -507,11 +510,7 @@ impl Module {
 
     // A formal restricts authority. An actual can supply a payload, never
     // a new path or operation. Check every caller before checking the body.
-    fn bind_context_reads(
-        &self,
-        f: &mut Function,
-        actuals: &BTreeMap<(String, String), BTreeSet<String>>,
-    ) -> CheckResult<()> {
+    fn bind_context_reads(&self, f: &mut Function, actuals: &ContextActuals) -> CheckResult<()> {
         for param in &mut f.signature.inputs {
             let Some(alias) = param.name.as_deref() else {
                 continue;
@@ -1166,7 +1165,142 @@ impl Module {
         points
     }
 
-    fn check(&mut self, declarations: &Declarations) -> CheckResult<()> {
+    // A host may grant a write without specifying its payload. Infer the
+    // exact schema from the sender in a non-recording frame, then check the
+    // whole function normally against the completed view. No operation or
+    // path is added to either side of the call.
+    fn bind_context_writes(&mut self, actuals: &ContextActuals) -> CheckResult<()> {
+        let mut sends = Vec::new();
+        for (name, f) in &self.functions {
+            let Body::Block(block) = &f.body else {
+                continue;
+            };
+            let mut ports = BTreeMap::new();
+            for (index, parameter) in f.signature.inputs.iter().enumerate() {
+                let (Kind::Context(view), Some(alias)) = (&parameter.kind, &parameter.name) else {
+                    continue;
+                };
+                for access in view {
+                    if access.operation == ":write" && access.payload.is_none() {
+                        ports.insert(format!("{alias}/{}", access.path), index);
+                    }
+                }
+            }
+            if ports.is_empty() {
+                continue;
+            }
+            let mut frame = Frame::new(self, 1);
+            frame.parameters(&f.signature, None)?;
+            let Some(last) = block.iter().rposition(|stmt| {
+                matches!(&stmt.form, Form::Update { target: Expr::Name(port), .. } if ports.contains_key(port))
+            }) else {
+                continue;
+            };
+            for stmt in &block[..=last] {
+                if let Form::Update {
+                    target: Expr::Name(port),
+                    value,
+                    ..
+                } = &stmt.form
+                    && let Some(index) = ports.get(port)
+                    && let Some((alias, path)) = port.split_once('/')
+                {
+                    let payload = frame.receive(value, None, Destination::Argument)?;
+                    sends.push((
+                        name.clone(),
+                        *index,
+                        alias.trim_start_matches('@').to_owned(),
+                        path.to_owned(),
+                        payload.kind,
+                    ));
+                } else {
+                    frame.statement(stmt, Some((&f.outputs, &f.signature.result)))?;
+                }
+            }
+        }
+        fn port<'a>(kind: &'a mut Kind, path: &str) -> CheckResult<&'a mut Access> {
+            let Kind::Context(view) = kind else {
+                return Err("expected a context".into());
+            };
+            let access = view
+                .iter_mut()
+                .find(|c| c.operation == ":write" && c.path == path)
+                .ok_or_else(|| format!("context does not permit a write at {path}"))?;
+            Ok(access)
+        }
+        fn supply(access: &mut Access, payload: &Kind) -> CheckResult<()> {
+            let path = &access.path;
+            if access
+                .payload
+                .as_ref()
+                .is_some_and(|prior| prior != payload)
+            {
+                return Err(CheckError::new(
+                    "source-semantics/context-payload",
+                    format!("incompatible write payloads at {path}"),
+                ));
+            }
+            access.payload = Some(payload.clone());
+            Ok(())
+        }
+        if sends.is_empty() {
+            return Ok(());
+        }
+        for (name, index, alias, path, payload) in sends {
+            let f = self
+                .functions
+                .get_mut(&name)
+                .expect("registered local function");
+            supply(port(&mut f.signature.inputs[index].kind, &path)?, &payload)?;
+            for actual in actuals.get(&(name, alias)).into_iter().flatten() {
+                let binding = self
+                    .contexts
+                    .get_mut(&format!("@{actual}"))
+                    .ok_or_else(|| format!("unknown context @{actual}"))?;
+                supply(port(&mut binding.kind, &path)?, &payload)?;
+            }
+        }
+        // The call graph also records intermediate views. Reconcile only
+        // writes already present on the same actual and exact path.
+        for (name, f) in &mut self.functions {
+            for parameter in &mut f.signature.inputs {
+                let (Kind::Context(view), Some(alias)) = (&mut parameter.kind, &parameter.name)
+                else {
+                    continue;
+                };
+                let key = (name.clone(), alias.trim_start_matches('@').into());
+                for actual in actuals.get(&key).into_iter().flatten() {
+                    let Some(Value {
+                        kind: Kind::Context(provider),
+                        ..
+                    }) = self.contexts.get(&format!("@{actual}"))
+                    else {
+                        continue;
+                    };
+                    for clause in provider.iter().filter(|c| c.operation == ":write") {
+                        if let Some(payload) = &clause.payload
+                            && let Some(access) = view
+                                .iter_mut()
+                                .find(|a| a.operation == ":write" && a.path == clause.path)
+                        {
+                            supply(access, payload)?;
+                        }
+                    }
+                }
+            }
+            let Some(Export::Function(symbol)) = self.symbols.get_mut(name) else {
+                return Err("missing local function".into());
+            };
+            symbol.signature.clone_from(&f.signature);
+        }
+        Ok(())
+    }
+
+    fn check(
+        &mut self,
+        declarations: &Declarations,
+        actuals: Option<&ContextActuals>,
+    ) -> CheckResult<()> {
         let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
@@ -1234,6 +1368,11 @@ impl Module {
         }
         self.constants = constants;
         self.constant_sources = sources;
+        if self.resolved_writes.is_some()
+            && let Some(actuals) = actuals
+        {
+            self.bind_context_writes(actuals)?;
+        }
         let mut graph = BTreeMap::<String, BTreeSet<String>>::new();
         let mut stable = false;
         let mut requests = vec![];
