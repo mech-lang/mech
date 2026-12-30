@@ -27,6 +27,8 @@ pub struct ActivatedTrigger {
 
 #[derive(Debug, Clone)]
 enum Step {
+    // Immutable initial data can have a payload type but no arrivals.
+    Dormant,
     Input {
         roots: BTreeSet<CellSlotId>,
         read: ResidentReadLocation,
@@ -124,7 +126,7 @@ impl Reductions {
                         ));
                     }
                 }
-                Step::Input { .. } | Step::Tick => {}
+                Step::Input { .. } | Step::Tick | Step::Dormant => {}
             }
         }
         if !stack.is_empty() {
@@ -158,9 +160,6 @@ impl Reductions {
             let step = match op {
                 TriggerOp::Input { .. } => {
                     let source = edges.next().ok_or_else(invalid)?;
-                    let ArtifactSource::Slot(id) = source else {
-                        return Err(invalid());
-                    };
                     let mut roots = BTreeSet::new();
                     collect_resident_input_dependencies(
                         artifact,
@@ -169,17 +168,21 @@ impl Reductions {
                         &mut BTreeSet::new(),
                         &mut roots,
                     )?;
-                    if roots.is_empty() {
-                        return Err(invalid());
-                    }
                     self.leaves
                         .entry(node)
                         .or_default()
                         .extend(roots.iter().copied());
-                    Step::Input {
-                        roots,
-                        read: resolve_read(layout, source)?,
-                        slot: layout.slots[id.get() as usize].clone(),
+                    if roots.is_empty() {
+                        Step::Dormant
+                    } else {
+                        let ArtifactSource::Slot(id) = source else {
+                            return Err(invalid());
+                        };
+                        Step::Input {
+                            roots,
+                            read: resolve_read(layout, source)?,
+                            slot: layout.slots[id.get() as usize].clone(),
+                        }
                     }
                 }
                 TriggerOp::Tick => Step::Tick,
@@ -293,6 +296,7 @@ impl ReactiveInstance {
                 &mut self.workspace.trigger_attempt.emitted[trigger.start..][..trigger.steps.len()];
             for (id, step) in trigger.steps.iter().enumerate() {
                 flags[id] = match step {
+                    Step::Dormant => false,
                     Step::Tick => true,
                     Step::Input { roots, .. } => {
                         batch.is_none_or(|batch| roots.iter().any(|id| batch.contains(id)))
@@ -363,6 +367,7 @@ impl ReactiveInstance {
                     }
                     emitted[id].then(|| Data::Tuple(tuple.into_boxed_slice()))
                 }
+                Step::Dormant => None,
                 _ if !emitted[id] => None,
                 Step::Tick => Some(Data::Bool(true)),
                 Step::Input { read, slot, .. } => {

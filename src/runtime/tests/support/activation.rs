@@ -821,3 +821,97 @@ fn activation_tree_suspension_expires_data_and_consumes_once() {
         );
     });
 }
+
+#[test]
+fn activation_tree_precedence_collisions_and_static_captures() {
+    let header = C.split_once("~> c").unwrap().0;
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "c"],
+    };
+    let precedence = format!(
+        "{header}~> a || b && c\n  | (:a(x), z) => {{ result = x + z }}\n  | (:b(y), z) => {{ result = y * z }}\n  | (:both((x,y)), z) => {{ result = x + y + z }}\nresult"
+    );
+    let grouped = format!(
+        "{header}~> a || (b && c)\n  | :left(x) => {{ result = x }}\n  | :right((y,z)) => {{ result = y * z }}\n  | :both((x,(y,z))) => {{ result = x + y * z }}\nresult"
+    );
+    let header = header
+        .replace(", :read(c<u64>)", "")
+        .replace("c := @feed/c\n", "");
+    let collision = format!(
+        "{header}both := b\n~> a || both\n  | :left(x) => {{ result = x }}\n  | :right(y) => {{ result = y }}\n  | :both((x,y)) => {{ result = x + y }}\nresult"
+    );
+    let header = header
+        .replace(":read(a<u64>), ", "")
+        .replace("a := @feed/a\n", "");
+    let initial = format!(
+        "{header}fixed-value := 3u64\n~> fixed-value || b\n  | :b(y) => {{ result = y }}\n  | * => {{ result = 99u64 }}\nresult"
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &precedence,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                numbers(rt, &[("a", 2)]);
+                numbers(rt, &[("c", 10)]);
+                assert_eq!(rt.resident_production_probe().activation_firings, 0);
+                numbers(rt, &[("a", 2), ("c", 10)]);
+                assert_eq!(output(rt), Data::U64(12));
+                numbers(rt, &[("b", 3), ("c", 10)]);
+                assert_eq!(output(rt), Data::U64(30));
+                numbers(rt, &[("a", 2), ("b", 3), ("c", 10)]);
+                assert_eq!(output(rt), Data::U64(15));
+            },
+        );
+        on_host(
+            ex,
+            opt,
+            &grouped,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                numbers(rt, &[("a", 2)]);
+                assert_eq!(output(rt), Data::U64(2));
+                numbers(rt, &[("b", 3)]);
+                numbers(rt, &[("c", 10)]);
+                assert_eq!(rt.resident_production_probe().activation_firings, 1);
+                numbers(rt, &[("b", 3), ("c", 10)]);
+                assert_eq!(output(rt), Data::U64(30));
+                numbers(rt, &[("c", 10), ("a", 2), ("b", 3)]);
+                assert_eq!(output(rt), Data::U64(32));
+            },
+        );
+        on_host(
+            ex,
+            opt,
+            &collision,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                numbers(rt, &[("b", 3)]);
+                assert_eq!(output(rt), Data::U64(3));
+                numbers(rt, &[("a", 2), ("b", 3)]);
+                assert_eq!(output(rt), Data::U64(5));
+            },
+        );
+        on_host(
+            ex,
+            opt,
+            &initial,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                assert_eq!(rt.resident_production_probe().activation_firings, 0);
+                numbers(rt, &[("b", 2)]);
+                assert_eq!(output(rt), Data::U64(2));
+            },
+        );
+    });
+}

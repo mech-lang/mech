@@ -14462,9 +14462,9 @@ fn build_plan(
             break;
         }
     }
-    // The scheduler runs an activation exactly when its trigger input set
-    // is empty or intersects this turn's inputs. Compute that set once, also
-    // for validating a value crossing an ordered activation boundary.
+    // This set schedules activation work and validates values crossing
+    // an ordered region. A compound handler also needs its root decision
+    // before any captures, user stores or effects can run.
     let mut triggers = BTreeMap::new();
     for node in artifact.nodes() {
         let crate::ExecutableNodeBody::Activation(control) = &node.body else {
