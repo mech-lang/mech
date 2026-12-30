@@ -140,6 +140,9 @@ impl<C> ComprehensionDeclaration<C> {
                             ComprehensionStep::Operation(ComprehensionOperation {
                                 local: operation.local,
                                 body: match &operation.body {
+                                    super::ControlOperationBody::RequireCurrent(id) => {
+                                        super::ControlOperationBody::RequireCurrent(id.clone())
+                                    }
                                     super::ControlOperationBody::Assert => {
                                         super::ControlOperationBody::Assert
                                     }
@@ -480,7 +483,8 @@ pub(super) fn validate_comprehension_inner(
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 match &operation.body {
-                    super::ControlOperationBody::Assert => {
+                    super::ControlOperationBody::Assert
+                    | super::ControlOperationBody::RequireCurrent(_) => {
                         if !super::control::is_assertion_signature(
                             &draft.schemas,
                             &operation_inputs,

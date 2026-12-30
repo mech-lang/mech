@@ -386,6 +386,7 @@ impl BindingRelocation<'_> {
                 | crate::ControlOperationBody::Recur(_)
                 | crate::ControlOperationBody::Suspend
                 | crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_)
                 | crate::ControlOperationBody::Publish => {}
             }
         }
@@ -517,6 +518,7 @@ impl BindingRelocation<'_> {
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                         crate::ControlOperationBody::Match(declaration) => {
                             self.match_declaration(declaration)

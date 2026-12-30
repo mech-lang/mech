@@ -64,7 +64,7 @@ impl PendingComprehension {
                         PendingControlOperationBody::Operation { .. }
                         | PendingControlOperationBody::Recur(_)
                         | PendingControlOperationBody::Suspend
-                        | PendingControlOperationBody::Assert
+                        | PendingControlOperationBody::Assert(_)
                         | PendingControlOperationBody::Publish => {}
                         PendingControlOperationBody::Match(nested) => {
                             nested.visit_schemas(constants, visit);
@@ -1611,7 +1611,7 @@ impl SemanticBuilder {
             })?;
             match node.body {
                 PendingNodeBody::CollectionBinding => {}
-                PendingNodeBody::LocalAssert if node.state.is_none() => {
+                PendingNodeBody::LocalAssert(sample) if node.state.is_none() => {
                     let inputs = require_preceding_collection_inputs(
                         node.inputs
                             .into_iter()
@@ -1623,7 +1623,7 @@ impl SemanticBuilder {
                     steps.push(PendingComprehensionStep::Operation(
                         PendingComprehensionOperation {
                             local: scheduled_local,
-                            body: PendingControlOperationBody::Assert,
+                            body: PendingControlOperationBody::Assert(sample),
                             schema: node.schema.into(),
                             inputs,
                         },
@@ -2353,7 +2353,10 @@ pub(super) fn resolve_comprehension(
                     ComprehensionStep::Operation(ComprehensionOperation {
                         local: operation.local,
                         body: match &operation.body {
-                            PendingControlOperationBody::Assert => {
+                            PendingControlOperationBody::Assert(Some(id)) => {
+                                crate::ControlOperationBody::RequireCurrent(id.clone())
+                            }
+                            PendingControlOperationBody::Assert(None) => {
                                 crate::ControlOperationBody::Assert
                             }
                             PendingControlOperationBody::Operation {

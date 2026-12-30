@@ -171,6 +171,7 @@ pub(super) fn all_local_definitions(
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                     }
                 }
@@ -208,6 +209,7 @@ pub(super) fn all_match_local_definitions(
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                         crate::ControlOperationBody::Match(nested) => append(nested, output),
                         crate::ControlOperationBody::Iteration(nested) => {
@@ -820,12 +822,14 @@ pub(super) fn bind_inner(
                 let (retained_local_count, excluded_locals) =
                     operation_retained_local_scope(operation).ok_or_else(unsupported)?;
                 let (reference, contract_id) = match &operation.body {
-                    crate::ControlOperationBody::Assert => {
+                    crate::ControlOperationBody::Assert
+                    | crate::ControlOperationBody::RequireCurrent(_) => {
                         let index = ActivatedNodeIndex(steps.len() as u32);
                         steps.push(ActivatedTurnStep::Assert(super::ActivatedAssertion {
                             artifact_node: owner,
                             block: crate::ControlBlockId(control.id.0),
                             local: operation.local,
+                            current: super::current_sample_slot(artifact, owner, &operation.body)?,
                             condition: input_reads[0],
                             write: ResidentWriteLocation {
                                 slot: output_slot,

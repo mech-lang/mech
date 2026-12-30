@@ -24,6 +24,7 @@ fn nested<'a, C>(
         | ControlOperationBody::Recur(_)
         | ControlOperationBody::Suspend
         | ControlOperationBody::Assert
+        | ControlOperationBody::RequireCurrent(_)
         | ControlOperationBody::Publish => return,
     };
     pending.push((control, depth));

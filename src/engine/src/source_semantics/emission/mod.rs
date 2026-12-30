@@ -204,7 +204,19 @@ struct Emission {
     trigger: Option<Trigger>,
 }
 
+// A check at entry dominates all ordinary uses in this activation.
+// A conditional use retains its own lexical obligation.
+#[derive(Clone, Copy, PartialEq)]
+enum CheckPoint {
+    Pending,
+    Shared,
+    Entry,
+    Use(usize),
+}
+
 struct Trigger {
+    first_node: usize,
+    checks: BTreeMap<mech_core::type_system::kind::Event, CheckPoint>,
     name: String,
     edge: PendingValue,
 }
@@ -1033,6 +1045,17 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 edges.bindings.push((name.as_str(), edge, None));
             }
         }
+        // A producer used by several handlers can be required on
+        // different paths. Keep the tests inside those activations.
+        let mut shared = BTreeMap::new();
+        for (_, contract) in module.scheduled_handlers() {
+            for origin in contract.live_samples.keys() {
+                shared
+                    .entry(origin)
+                    .and_modify(|v| *v = true)
+                    .or_insert(false);
+            }
+        }
         let mut handlers = module.scheduled_handlers().peekable();
         let mut covered = module.global_requirements().to_vec();
         self.begin_effects(module.global_requirements(), None)?;
@@ -1061,6 +1084,36 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     edges,
                     syntax,
                 )?;
+                // Timing requirements cannot add or remove a trigger.
+                let trigger =
+                    self.activation_trigger(handler, &contract.producer, &frame, inputs)?;
+                self.emission.remaining = outer.remaining;
+                // Keep a compound check together so that a later missing
+                // observation cannot mask an earlier failure.
+                let lexical = contract.live_samples.keys().any(|id| shared[id]);
+                self.begin_effects(
+                    required,
+                    Some(Trigger {
+                        first_node: self.builder.nodes.len(),
+                        checks: contract
+                            .live_samples
+                            .keys()
+                            .map(|origin| {
+                                (
+                                    origin.clone(),
+                                    if lexical {
+                                        CheckPoint::Shared
+                                    } else {
+                                        CheckPoint::Pending
+                                    },
+                                )
+                            })
+                            .collect(),
+                        name: event.into(),
+                        edge: trigger,
+                    }),
+                )?;
+                self.activation_block(module, handler, trigger, frame)?;
                 for (origin, path) in &contract.live_samples {
                     let qualified = |id: &mech_core::type_system::kind::Event| match id {
                         mech_core::type_system::kind::Event::Named { module, name } => {
@@ -1077,32 +1130,40 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     })?;
                     let requirement = crate::artifact::SampleRequirement {
                         producer: qualified(origin)?,
+                        at_use: match self
+                            .emission
+                            .trigger
+                            .as_ref()
+                            .and_then(|t| t.checks.get(origin))
+                        {
+                            Some(CheckPoint::Entry) => false,
+                            Some(CheckPoint::Use(_)) => true,
+                            _ => return Err(self.unsupported("missing protected sample use")),
+                        },
                         activation: if contract.observations.contains(path) {
                             Some(qualified(&contract.producer)?)
                         } else {
                             None
                         },
                     };
-                    if edges
-                        .sample_producers
-                        .insert(request.clone(), requirement.clone())
-                        .is_some_and(|prior| prior != requirement)
-                    {
-                        return Err(self.unsupported("ambiguous sample producer"));
+                    match edges.sample_producers.entry(request.clone()) {
+                        std::collections::btree_map::Entry::Vacant(entry) => {
+                            entry.insert(requirement);
+                        }
+                        std::collections::btree_map::Entry::Occupied(mut entry) => {
+                            let prior = entry.get_mut();
+                            if prior.producer != requirement.producer
+                                || prior.activation.is_some()
+                                    && requirement.activation.is_some()
+                                    && prior.activation != requirement.activation
+                            {
+                                return Err(self.unsupported("ambiguous sample producer"));
+                            }
+                            prior.activation = prior.activation.take().or(requirement.activation);
+                            prior.at_use |= requirement.at_use;
+                        }
                     }
                 }
-                // Timing requirements cannot add or remove a trigger.
-                let trigger =
-                    self.activation_trigger(handler, &contract.producer, &frame, inputs)?;
-                self.emission.remaining = outer.remaining;
-                self.begin_effects(
-                    required,
-                    Some(Trigger {
-                        name: event.into(),
-                        edge: trigger,
-                    }),
-                )?;
-                self.activation_block(module, handler, trigger, frame)?;
                 self.finish_effects(module, contract.writes)?;
                 outer.remaining = self.emission.remaining;
                 self.emission = outer;

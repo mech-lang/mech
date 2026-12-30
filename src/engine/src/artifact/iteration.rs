@@ -119,7 +119,7 @@ impl<C> IterationDeclaration<C> {
             .operations
             .iter()
             .any(|operation| match &operation.body {
-                ControlOperationBody::Assert => false,
+                ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => false,
                 super::ControlOperationBody::Suspend => true,
                 super::ControlOperationBody::Match(control) => control.contains_suspend(),
                 super::ControlOperationBody::Comprehension(control) => control.contains_suspend(),
@@ -168,6 +168,9 @@ impl<C> IterationDeclaration<C> {
                             schema: operation.schema,
                             body: match &operation.body {
                                 ControlOperationBody::Assert => ControlOperationBody::Assert,
+                                ControlOperationBody::RequireCurrent(id) => {
+                                    ControlOperationBody::RequireCurrent(id.clone())
+                                }
                                 super::ControlOperationBody::Operation {
                                     operation: reference,
                                     contract,
@@ -347,7 +350,7 @@ pub(super) fn validate_iteration_inner(
     // operation, including unused/dead branches and nested controls.
     fn pure<C>(body: &ControlOperationBody<C>) -> bool {
         match body {
-            ControlOperationBody::Assert => true,
+            ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => true,
             ControlOperationBody::Operation { .. } => true,
             ControlOperationBody::Iteration(control) => control
                 .body
@@ -414,7 +417,7 @@ pub(super) fn validate_iteration_inner(
             .map(|value| value_schema(*value, index))
             .collect::<Result<Vec<_>, _>>()?;
         match &operation.body {
-            ControlOperationBody::Assert => {
+            ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => {
                 if !super::control::is_assertion_signature(
                     &draft.schemas,
                     &operation_inputs,

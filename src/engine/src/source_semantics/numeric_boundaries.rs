@@ -1010,6 +1010,56 @@ impl SemanticBuilder {
         rewrite(result);
     }
 
+    /// A verified finite scalar scaled by a finite factor of magnitude
+    /// at most one cannot overflow. No other operation, prior statement,
+    /// conversion or arbitrary user function is entitled to this proof.
+    pub(super) fn total_argument_prefix(&self, start: usize) -> bool {
+        let Some(prefix) = self.nodes.get(start..) else {
+            return false;
+        };
+        let Some((product, tail)) = prefix.split_first() else {
+            return true;
+        };
+        let pure = |node: &PendingNode| {
+            node.state.is_none()
+                && matches!(&node.body, PendingNodeBody::Operation {
+                requirement: None, contract: Some(contract), ..
+            } if contract.interaction == mech_core::ExternalInteraction::Pure)
+        };
+        if !pure(product) {
+            return false;
+        }
+        let PendingNodeBody::Operation { operation, .. } = &product.body else {
+            return false;
+        };
+        if !matches!(
+            operation.canonical_name().as_str(),
+            "math/mul" | "core/ieee-mul"
+        ) {
+            return false;
+        }
+        if !tail.is_empty()
+            && !matches!(tail, [guard] if pure(guard)
+            && guard.inputs.as_slice() == [PendingValue::Node(start as u32)]
+            && matches!(&guard.body, PendingNodeBody::Operation { operation, .. }
+                if operation.canonical_name() == "core/require-finite"))
+        {
+            return false;
+        }
+        let [a, b] = product.inputs.as_slice() else {
+            return false;
+        };
+        let scalar = SchemaBody::FloatingPoint(FloatWidth::W64);
+        let scale = |edge| {
+            matches!(self.numeric_evidence(edge),
+            Some(ValueDataDraft::F64(bits)) if bits.to_f64().abs() <= 1.0)
+        };
+        self.schema_draft_of(PendingValue::Node(start as u32))
+            .is_ok_and(|s| s.body == scalar)
+            && ((scale(*a) && self.proven_finite_input(*b, &scalar))
+                || (scale(*b) && self.proven_finite_input(*a, &scalar)))
+    }
+
     fn proven_finite_input(&self, edge: PendingValue, lane: &SchemaBody) -> bool {
         let Ok(schema) = self.schema_draft_of(edge) else {
             return false;

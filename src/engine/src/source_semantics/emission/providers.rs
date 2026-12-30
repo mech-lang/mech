@@ -159,6 +159,62 @@ impl SemanticBuilder {
 }
 
 impl<'g> Emitter<'g> {
+    // Only a total, unconditional prefix may move a check to entry.
+    // Ordered regions remove their local nodes on exit. An assertion
+    // still in the active prefix dominates this use, including nested
+    // controls. A sibling branch cannot inherit it.
+    pub(super) fn require_samples(
+        &mut self,
+        required: &[mech_core::type_system::kind::Event],
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        use mech_core::type_system::kind::Event;
+        if required.is_empty() {
+            return Ok(());
+        }
+        for origin in required {
+            let Some(trigger) = &mut self.emission.trigger else {
+                return Err(self.error("protected sample outside its activation"));
+            };
+            let Some(point) = trigger.checks.get_mut(origin) else {
+                return Err(self.error("unbound protected sample use"));
+            };
+            if *point == CheckPoint::Entry {
+                continue;
+            }
+            if *point == CheckPoint::Pending
+                && self.builder.total_argument_prefix(trigger.first_node)
+                && self.emission.guard.is_none()
+                && self.builder.control_depth == 1
+            {
+                *point = CheckPoint::Entry;
+                continue;
+            }
+            let Event::Named { module, name } = origin else {
+                return Err(self.error("protected sample without a producer"));
+            };
+            if let CheckPoint::Use(index) = *point
+                && let Some(node) = self.builder.nodes.get(index)
+                && let PendingNodeBody::LocalAssert(Some(id)) = &node.body
+                && &id.0 == module
+                && &id.1 == name
+            {
+                continue;
+            }
+            *point = CheckPoint::Use(self.builder.nodes.len());
+            let condition = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+            self.builder.lexical_check(
+                condition,
+                format!(":fresh({name})"),
+                Some(Box::new((module.clone(), name.clone()))),
+                syntax,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn context<'v>(
         &self,
         module: &'v Module,

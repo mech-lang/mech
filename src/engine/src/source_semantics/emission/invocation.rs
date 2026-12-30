@@ -298,6 +298,19 @@ impl<'g> Emitter<'g> {
             };
             Ok(Operand::Value(edge, param, None))
         })?;
+        // All source arguments have run. Keep their failure order before
+        // entering the consumer, even when named arguments change position.
+        if self
+            .emission
+            .trigger
+            .as_ref()
+            .is_some_and(|t| !t.checks.is_empty())
+        {
+            for source in 0..values.len() {
+                let i = plan.order.parameter(source);
+                self.require_samples(plan.signature.inputs[i].temporal.fresh_inputs(), syntax)?;
+            }
+        }
         if let Some((index, _)) = &plan.collection_lift {
             let i = *index;
             let Operand::Value(source, ..) = values[i] else {

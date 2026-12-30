@@ -333,6 +333,9 @@ pub enum ResidentExecutionError {
         slot: CellSlotId,
     },
     ExternalSummaryRequired,
+    MissingCurrentSample {
+        slot: CellSlotId,
+    },
     ExternalPublicationUnauthorized,
     EffectIntentCapacity,
     CounterOverflow,
@@ -1520,11 +1523,11 @@ impl ReactiveInstance {
         if !self.plan.live_sample_inputs.is_empty() {
             return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
         }
-        self.prepare_value_turn(inputs, roots, replies)
+        self.prepare_value_turn(inputs, roots, replies, &[])
     }
 
-    /// The coordinator checked the producer, version and attempt before
-    /// granting entry. A raw engine caller cannot manufacture that grant.
+    /// The coordinator supplies version claims for this attempt alone.
+    /// A raw engine caller cannot manufacture that grant.
     #[doc(hidden)]
     pub fn prepare_coordinated_turn(
         &mut self,
@@ -1534,17 +1537,12 @@ impl ReactiveInstance {
         roots: ResidentTurnRoots<'_>,
         replies: &mut Replies<'_>,
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        for slot in &self.plan.live_sample_inputs {
-            let active = match roots {
-                ResidentTurnRoots::All => true,
-                ResidentTurnRoots::Triggers(ids) => ids.contains(slot),
-                ResidentTurnRoots::Initial | ResidentTurnRoots::Continuation => false,
-            };
-            if active != samples.iter().any(|(id, v)| id == slot && *v > 0) {
-                return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
-            }
-        }
-        self.prepare_value_turn(inputs, roots, replies)
+        self.prepare_value_turn(inputs, roots, replies, samples)
+    }
+
+    #[doc(hidden)]
+    pub fn take_sample_checks(&mut self) -> usize {
+        std::mem::take(&mut self.workspace.sample_checks)
     }
 
     fn prepare_value_turn(
@@ -1552,16 +1550,38 @@ impl ReactiveInstance {
         inputs: &[CapturedValueInput<'_>],
         roots: ResidentTurnRoots<'_>,
         replies: &mut Replies<'_>,
+        samples: &[(mech_core::CellSlotId, u64)],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        self.workspace.attempt_samples.clear();
+        self.workspace.sample_checks = 0;
         if self.candidate_active {
             return Err(ResidentExecutionError::ActiveCandidate);
         }
         let working_epoch = self
             .next_epoch
             .ok_or(ResidentExecutionError::EpochExhausted)?;
+        for &(slot, deferred) in &self.plan.live_sample_inputs {
+            let active = match roots {
+                ResidentTurnRoots::All => true,
+                ResidentTurnRoots::Triggers(ids) => ids.contains(&slot),
+                ResidentTurnRoots::Initial | ResidentTurnRoots::Continuation => false,
+            };
+            let supplied = samples.iter().any(|(id, v)| *id == slot && *v > 0);
+            if deferred {
+                if active && supplied {
+                    self.workspace.attempt_samples.push((slot, false));
+                }
+                continue;
+            }
+            if active != supplied {
+                self.workspace.attempt_samples.clear();
+                return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+            }
+        }
         self.next_epoch = working_epoch.checked_next().ok();
         let before_epoch = self.published_epoch();
         if let Err(error) = self.begin_value_workspace(inputs, roots) {
+            self.workspace.attempt_samples.clear();
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
@@ -1591,9 +1611,12 @@ impl ReactiveInstance {
         };
         let limits =
             budget::ResidentExecutionLimits::from_plan(self.plan.memory_plan.budget_limits);
-        if let Err(error) =
-            limits.with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe, replies))
-        {
+        let outcome = limits
+            .with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe, replies));
+        // No proof survives this invocation, including a suspension,
+        // failure or candidate that is later abandoned before publication.
+        self.workspace.attempt_samples.clear();
+        if let Err(error) = outcome {
             self.abort_candidate(working_epoch);
             return Err(error);
         }
@@ -1941,9 +1964,13 @@ impl ReactiveInstance {
         {
             return Ok(());
         }
+        let active = match roots {
+            ResidentTurnRoots::Triggers(ids) if !ids.is_empty() => Some(ids),
+            ResidentTurnRoots::Continuation => Some(&[][..]),
+            _ => None,
+        };
         if inputs.len() < self.plan.inputs.len()
-            && let ResidentTurnRoots::Triggers(active) = roots
-            && !active.is_empty()
+            && let Some(active) = active
             && self.plan.inputs.iter().all(|declared| {
                 inputs.iter().any(|input| input.slot == declared.slot)
                     || (!active.contains(&declared.artifact_slot)

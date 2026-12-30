@@ -623,7 +623,7 @@ fn number_operation(op: &mut PendingControlOperationBody, next: &mut u32) {
         }
         PendingControlOperationBody::Operation { .. }
         | PendingControlOperationBody::Recur(_)
-        | PendingControlOperationBody::Assert
+        | PendingControlOperationBody::Assert(_)
         | PendingControlOperationBody::Suspend
         | PendingControlOperationBody::Publish => {}
     }

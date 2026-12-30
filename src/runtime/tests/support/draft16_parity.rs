@@ -700,6 +700,17 @@ fn on_declared(
     on_declared_modules(ex, opt, source, &[], check);
 }
 
+fn declared_document(source: &str) -> mech_runtime::SourceDocument {
+    mech_runtime::SourceDocument::parse_resolved(
+        "memory:signals.mec",
+        mech_syntax::document::Revision(0),
+        source,
+        Default::default(),
+    )
+    .unwrap()
+    .with_nominal_origin(mech_core::CanonicalNominalPath::new(vec!["signals".to_owned()]).unwrap())
+}
+
 fn on_declared_modules(
     ex: &GraphNumericBackend,
     opt: Optimizations,
@@ -707,14 +718,7 @@ fn on_declared_modules(
     modules: &[(&str, &str)],
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
-    let doc = mech_runtime::SourceDocument::parse_resolved(
-        "memory:signals.mec",
-        mech_syntax::document::Revision(0),
-        source,
-        Default::default(),
-    )
-    .unwrap()
-    .with_nominal_origin(mech_core::CanonicalNominalPath::new(vec!["signals".to_owned()]).unwrap());
+    let doc = declared_document(source);
     on_resolved_input(
         ex,
         opt,

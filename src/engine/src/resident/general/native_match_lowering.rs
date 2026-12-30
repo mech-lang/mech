@@ -721,6 +721,12 @@ impl<'a> Builder<'a> {
                 .collect::<Result<Vec<_>, _>>()?;
             let result = self.value(self.type_for_schema(operation.schema)?)?;
             let (start, end) = match &operation.body {
+                ControlOperationBody::RequireCurrent(_) => {
+                    return Err(unsupported(
+                        owner,
+                        "current observation requires a resident turn",
+                    ));
+                }
                 ControlOperationBody::Assert => self.assertion(at, &args, result)?,
                 ControlOperationBody::Operation {
                     operation,

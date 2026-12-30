@@ -156,6 +156,11 @@ fn temporal_first_packet_leaves_the_other_driver_dormant() {
 
 #[test]
 fn temporal_recorded_turns_keep_observation_slots_when_gps_is_absent() {
+    check_recorded_observations(FRESH);
+    check_recorded_observations(&guarded_fix());
+}
+
+fn check_recorded_observations(source: &str) {
     use mech_engine::__resident::{ActivationFacts, ResidentIntegrityMode, activate_external};
     use mech_runtime::{
         CapturedInputBatch, ResidentExternalCoordinator, ResidentExternalLimits,
@@ -165,7 +170,7 @@ fn temporal_recorded_turns_keep_observation_slots_when_gps_is_absent() {
         .install(builder())
         .build_compiler()
         .unwrap()
-        .compile_source_artifact(FRESH)
+        .compile_source_artifact(source)
         .unwrap();
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
@@ -1065,11 +1070,22 @@ fn temporal_joint_graph_preserves_each_origin_and_requires_the_linked_activation
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(opts);
-        let product = compiler.compile_source_artifact(JOINT).unwrap();
-        let artifact = product.artifact();
-        let mut sections = encode_program_artifact_sections(artifact).unwrap();
-        let nodes: Value = from_slice(&sections.nodes).unwrap();
-        assert_eq!(nodes["revision"], 21);
+        // Supplying both parameters directly admits entry checks (v21).
+        // Summing before the consumer can fail and needs ordered checks.
+        let direct = JOINT
+            .replace(
+                "fuse(x<f64 ~ {:fresh(gps), :fresh(imu)}>)",
+                "fuse(x<f64 ~ :fresh(gps)>, y<f64 ~ :fresh(imu)>)",
+            )
+            .replace(":= x.", ":= x + y.")
+            .replace("fuse(fix + delta)", "fuse(fix, delta)");
+        for (source, revision) in [(&*direct, 21), (JOINT, 22)] {
+            let product = compiler.compile_source_artifact(source).unwrap();
+            let artifact = product.artifact();
+            let mut sections = encode_program_artifact_sections(artifact).unwrap();
+            let nodes: Value = from_slice(&sections.nodes).unwrap();
+            assert_eq!(nodes["revision"], revision);
+
         let decoded = decode_program_artifact_sections(&sections).unwrap();
         let mut pairs = decoded
             .slots()
@@ -1117,5 +1133,280 @@ fn temporal_joint_graph_preserves_each_origin_and_requires_the_linked_activation
             error.kind_message().contains("provider does not attest"),
             "{error:?}"
         );
+        }
     }
+}
+
+fn guarded_fix() -> String {
+    FRESH.replace(
+        "fix = correct(gps * 1<m>, 1<m>)",
+        "fix = (gps > 0.0)? | true => correct(gps * 1<m>, 1<m>) | false => 0<m>.",
+    )
+}
+
+#[test]
+fn temporal_guarded_obligation_requires_its_linked_slot_and_wire_revision() {
+    use mech_engine::{decode_program_artifact_sections, encode_program_artifact_sections};
+    use serde_json::{Value, from_slice, to_vec};
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let compiled = compiler.compile_source_artifact(&guarded_fix()).unwrap();
+        let mut sections = encode_program_artifact_sections(compiled.artifact()).unwrap();
+        let decoded = decode_program_artifact_sections(&sections).unwrap();
+        assert_eq!(
+            decoded
+                .slots()
+                .iter()
+                .filter(|s| decoded.sample_at_use(s.slot))
+                .count(),
+            1
+        );
+        let mut nodes: Value = from_slice(&sections.nodes).unwrap();
+        assert_eq!(nodes["revision"], 22);
+        // Retaining the slot is insufficient if the protected consumer
+        // lost its check or its identity was changed.
+        fn replace_site(value: &mut Value, replacement: &Value) -> usize {
+            match value {
+                Value::Object(entries) if entries.contains_key("RequireCurrent") => {
+                    *value = replacement.clone();
+                    1
+                }
+                Value::Object(entries) => entries
+                    .values_mut()
+                    .map(|v| replace_site(v, replacement))
+                    .sum(),
+                Value::Array(values) => values
+                    .iter_mut()
+                    .map(|v| replace_site(v, replacement))
+                    .sum(),
+                _ => 0,
+            }
+        }
+        let original = sections.nodes.clone();
+        for replacement in [
+            Value::from("Assert"),
+            serde_json::json!({"RequireCurrent":["sensor://flight/events","imu"]}),
+        ] {
+            let mut malformed = nodes.clone();
+            assert_eq!(replace_site(&mut malformed, &replacement), 1);
+            sections.nodes = to_vec(&malformed).unwrap();
+            assert!(decode_program_artifact_sections(&sections).is_err());
+        }
+        nodes["revision"] = Value::from(20);
+        sections.nodes = to_vec(&nodes).unwrap();
+        assert!(decode_program_artifact_sections(&sections).is_err());
+        sections.nodes = original;
+        let mut slots: Value = from_slice(&sections.slots).unwrap();
+        for slot in slots.as_array_mut().unwrap() {
+            slot.as_object_mut().unwrap().remove("sample_at_use");
+        }
+        sections.slots = to_vec(&slots).unwrap();
+        assert!(decode_program_artifact_sections(&sections).is_err());
+    }
+}
+
+#[test]
+fn temporal_only_dominating_checks_reuse_a_live_observation() {
+    let call = "correct(gps * 1<m>, 1<m>)";
+    let repeated = guarded_fix().replace(call, &format!("correct({call}, 1<m>)"));
+    let siblings = guarded_fix().replace("false => 0<m>", &format!("false => {call}"));
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        for (source, count) in [(&repeated, 1), (&siblings, 2)] {
+            let product = compiler.compile_source_artifact(source).unwrap();
+            let sections =
+                mech_engine::encode_program_artifact_sections(product.artifact()).unwrap();
+            let nodes = std::str::from_utf8(&sections.nodes).unwrap();
+            assert_eq!(nodes.matches("\"RequireCurrent\"").count(), count);
+        }
+    }
+}
+
+#[test]
+fn temporal_dormant_branch_does_not_require_a_current_version() {
+    let source = guarded_fix();
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                let f = |v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v));
+                let expected = |x, n| Data::Tuple(vec![f(x), Data::U64(n), f(0.)].into());
+                one(GPS, rt, -1.).expect("the guarded call is dormant");
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 0);
+                assert_eq!(output(rt), expected(0., 1));
+                let error = one(GPS, rt, 10.).expect_err("the selected call needs a version");
+                assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                assert_eq!(output(rt), expected(0., 1));
+                GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                assert_eq!(output(rt), expected(11., 2));
+                GPS.submit_versioned(rt, [("row", -1.)], Some(("row", 1)))
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                assert_eq!(output(rt), expected(0., 3));
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 2);
+                GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                    .unwrap();
+                assert!(
+                    rt.drain_host_inputs(1)
+                        .unwrap_err()
+                        .kind_message()
+                        .contains(":fresh(gps)")
+                );
+                assert_eq!(output(rt), expected(0., 3));
+            },
+        );
+    });
+}
+
+#[test]
+fn temporal_earlier_failure_precedes_a_protected_call() {
+    for source in [
+        FRESH.replace("fix = correct", "checked := 1.0 / gps\n  fix = correct"),
+        FRESH.replace("gps * 1<m>", "(1.0 / gps) * 1<m>"),
+        FRESH
+            .replace("bias<m ~ :constant>", "bias<m>")
+            .replace("1<m>, 1<m>)", "1<m>, (1.0 / gps) * 1<m>)"),
+    ] {
+        crate::each_recovery_executor(|ex, opt| {
+            on_host(
+                ex,
+                opt,
+                &source,
+                Default::default(),
+                &[],
+                Some(FEED),
+                |rt| {
+                    let error = one(GPS, rt, 0.).expect_err("division must fail first");
+                    assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
+                    assert!(ex.take_error().unwrap().contains("division by zero"));
+                    assert_eq!(rt.resident_production_probe().live_sample_checks, 0);
+                    assert!(rt.program_output_value().unwrap().is_none());
+                    let error = one(GPS, rt, 2.).expect_err("the selected call needs a version");
+                    assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                    GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                        .unwrap();
+                    rt.drain_host_inputs(1).unwrap();
+                },
+            );
+        });
+    }
+}
+
+#[test]
+fn temporal_direct_and_joint_activations_can_share_one_sample() {
+    let source = JOINT
+        .replace(
+            "@feed :=",
+            "read(x<f64 ~ :fresh(gps)>) => <f64> := x.\n@feed :=",
+        )
+        .replace(
+            "~total",
+            "gps := @feed/row\n~single<f64> := 0\n~> gps { single = read(gps) }\n~total",
+        )
+        .replace("\nanswer\n", "\n(single, answer)\n");
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                FEED.submit_versions(rt, [("row", 3.), ("accel", 4.)], [("row", 1), ("accel", 2)])
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                let f = |v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v));
+                let prior = Data::Tuple(vec![f(3.), f(7.)].into());
+                assert_eq!(output(rt), prior);
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 2);
+                FEED.submit_versions(rt, [("row", 3.), ("accel", 5.)], [("row", 1), ("accel", 3)])
+                    .unwrap();
+                assert!(
+                    rt.drain_host_inputs(1)
+                        .unwrap_err()
+                        .kind_message()
+                        .contains(":fresh(gps)")
+                );
+                assert_eq!(output(rt), prior);
+                FEED.submit_versions(rt, [("row", 3.), ("accel", 5.)], [("row", 2), ("accel", 3)])
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                assert_eq!(output(rt), Data::Tuple(vec![f(3.), f(8.)].into()));
+            },
+        );
+    });
+}
+
+#[test]
+fn temporal_suspended_payload_keeps_its_value_and_loses_its_proof() {
+    let carry = r#"#Carry(x<m>) => <m>
+  | :Start(x<m>)
+  | :Saved(x<m>).
+#Carry(x) -> :Start(x)
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => x.
+"#;
+    let source = format!(
+        "{carry}{}",
+        guarded_fix().replace("(fix, calls, velocity)", "#Carry(fix)")
+    );
+    let stale = source.replace(":Saved(x) => x.", ":Saved(x) => correct(x, 1<m>).");
+    crate::each_recovery_executor(|ex, opt| {
+        let error = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&stale)
+            .err()
+            .expect("a saved value is not a current observation");
+        assert!(
+            error.kind_message().contains("requires :fresh(gps)"),
+            "{error:?}"
+        );
+        let document = declared_document(&source);
+        on_resolved_input(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            builder,
+            Some(FEED),
+            Some(&document),
+            |rt| {
+                let f = |v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v));
+                GPS.submit_versioned(rt, [("row", 6.)], Some(("row", 1)))
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                assert_eq!(output(rt), f(7.));
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 1);
+                GPS.submit_versioned(rt, [("row", 6.)], Some(("row", 1)))
+                    .unwrap();
+                let error = rt.drain_host_inputs(1).unwrap_err();
+                assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                assert_eq!(output(rt), f(7.));
+                GPS.submit_versioned(rt, [("row", 7.)], Some(("row", 2)))
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                assert_eq!(output(rt), f(8.));
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 3);
+            },
+        );
+    });
 }

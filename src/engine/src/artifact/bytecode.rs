@@ -44,6 +44,8 @@ const OPAQUE_OUTPUT_REVISION: u32 = 19;
 const LIVE_SAMPLE_REVISION: u32 = 20;
 // A named provider activation is a non-erasable grouping obligation.
 const OBSERVATION_ACTIVATION_REVISION: u32 = 21;
+// A reader must execute the obligation in its selected lexical block.
+const GUARDED_SAMPLE_REVISION: u32 = 22;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -188,10 +190,14 @@ struct WireSlot {
     sample_producer: Option<(String, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sample_activation: Option<(String, String)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sample_at_use: bool,
 }
 
 fn wire_graph_revision(slots: &[WireSlot], opaque: bool) -> u32 {
-    if slots.iter().any(|s| s.sample_activation.is_some()) {
+    if slots.iter().any(|s| s.sample_at_use) {
+        GUARDED_SAMPLE_REVISION
+    } else if slots.iter().any(|s| s.sample_activation.is_some()) {
         OBSERVATION_ACTIVATION_REVISION
     } else if slots.iter().any(|s| s.sample_producer.is_some()) {
         LIVE_SAMPLE_REVISION
@@ -444,6 +450,9 @@ enum WireControlOperationBody {
     Comprehension(WireComprehensionDeclaration),
     Recur(u8),
     Assert,
+    /// A lexical check on a linked producer. The enclosing turn supplies
+    /// the witness. No sampled payload is copied into the operation.
+    RequireCurrent(Box<(String, String)>),
 
     Suspend,
     Publish,
@@ -614,6 +623,7 @@ pub fn encode_program_artifact_sections(
                 .sample_producers()
                 .get(&slot.slot)
                 .map(|r| r.producer.clone()),
+            sample_at_use: artifact.sample_at_use(slot.slot),
             sample_activation: artifact
                 .sample_producers()
                 .get(&slot.slot)
@@ -884,7 +894,7 @@ fn decode_program_artifact_sections_owned(
     }
     if slots
         .iter()
-        .any(|s| s.sample_activation.is_some() && s.sample_producer.is_none())
+        .any(|s| (s.sample_activation.is_some() || s.sample_at_use) && s.sample_producer.is_none())
     {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "observation activation without producer",
@@ -900,6 +910,7 @@ fn decode_program_artifact_sections_owned(
                     super::SampleRequirement {
                         producer,
                         activation: s.sample_activation.clone(),
+                        at_use: s.sample_at_use,
                     },
                 )
             })
@@ -1915,6 +1926,9 @@ fn wire_control_operation_body(
         }
         super::ControlOperationBody::Recur(ancestor) => WireControlOperationBody::Recur(*ancestor),
         super::ControlOperationBody::Assert => WireControlOperationBody::Assert,
+        super::ControlOperationBody::RequireCurrent(id) => {
+            WireControlOperationBody::RequireCurrent(id.clone())
+        }
 
         super::ControlOperationBody::Suspend => WireControlOperationBody::Suspend,
         super::ControlOperationBody::Publish => WireControlOperationBody::Publish,
@@ -2376,6 +2390,9 @@ fn control_operation_body_from_wire(
         }
         WireControlOperationBody::Recur(ancestor) => super::ControlOperationBody::Recur(ancestor),
         WireControlOperationBody::Assert => super::ControlOperationBody::Assert,
+        WireControlOperationBody::RequireCurrent(id) => {
+            super::ControlOperationBody::RequireCurrent(id)
+        }
 
         WireControlOperationBody::Suspend => super::ControlOperationBody::Suspend,
         WireControlOperationBody::Publish => super::ControlOperationBody::Publish,
@@ -2599,6 +2616,7 @@ fn wire_control_body_operation_ids(body: &WireControlOperationBody) -> Vec<u32> 
         WireControlOperationBody::Recur(_)
         | WireControlOperationBody::Suspend
         | WireControlOperationBody::Assert
+        | WireControlOperationBody::RequireCurrent(_)
         | WireControlOperationBody::Publish => Vec::new(),
     }
 }

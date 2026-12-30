@@ -101,6 +101,9 @@ pub enum ControlOperationBody<C = OperationContractId> {
     /// the candidate; true produces the same Bool. This is engine-owned
     /// control, not a document constraint or a selected library implementation.
     Assert,
+    /// A lexical check on a linked producer. The enclosing turn supplies
+    /// the witness. No sampled payload is copied into the operation.
+    RequireCurrent(Box<(String, String)>),
 
     /// Suspend the enclosing declared FSM with the operation's single state
     /// input. Suspension publishes no result in the current turn; resident
@@ -983,7 +986,7 @@ pub(super) fn validate_match_inner(
                                 guarded,
                             )?;
                         }
-                        ControlOperationBody::Assert => {
+                        ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => {
                             if !is_assertion_signature(&draft.schemas, &inputs, operation.schema) {
                                 return Err(invalid(
                                     "lexical assertion requires one Bool input and Bool result",
@@ -1332,6 +1335,7 @@ fn control_counts<C>(
                                 | ControlOperationBody::Recur(_)
                                 | ControlOperationBody::Suspend
                                 | ControlOperationBody::Assert
+                                | ControlOperationBody::RequireCurrent(_)
                                 | ControlOperationBody::Publish => {}
                             }
                         }
@@ -1371,6 +1375,7 @@ fn control_counts<C>(
                                 | ControlOperationBody::Recur(_)
                                 | ControlOperationBody::Suspend
                                 | ControlOperationBody::Assert
+                                | ControlOperationBody::RequireCurrent(_)
                                 | ControlOperationBody::Publish => {}
                             }
                         }
@@ -1401,6 +1406,7 @@ fn control_counts<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1453,6 +1459,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1477,6 +1484,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1497,6 +1505,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1594,6 +1603,7 @@ impl<C> MatchDeclaration<C> {
                     ControlOperationBody::Operation { .. }
                     | ControlOperationBody::Recur(_)
                     | ControlOperationBody::Assert
+                    | ControlOperationBody::RequireCurrent(_)
                     | ControlOperationBody::Publish => false,
                 })
         })
@@ -1664,6 +1674,9 @@ impl<C> MatchDeclaration<C> {
                                     ControlOperationBody::Recur(*ancestor)
                                 }
                                 ControlOperationBody::Assert => ControlOperationBody::Assert,
+                                ControlOperationBody::RequireCurrent(id) => {
+                                    ControlOperationBody::RequireCurrent(id.clone())
+                                }
 
                                 ControlOperationBody::Suspend => ControlOperationBody::Suspend,
                                 ControlOperationBody::Publish => ControlOperationBody::Publish,
@@ -1709,6 +1722,7 @@ impl<C> super::ComprehensionDeclaration<C> {
                 ControlOperationBody::Operation { .. }
                 | ControlOperationBody::Recur(_)
                 | ControlOperationBody::Assert
+                | ControlOperationBody::RequireCurrent(_)
                 | ControlOperationBody::Publish => false,
             }
         })

@@ -513,6 +513,11 @@ fn rejected_artifact_record(
             "ResidentExternalSummaryRequired",
             "resident external turns require prepared-turn coordination",
         ),
+        ArtifactResidentExecutionError::MissingCurrentSample { .. } => (
+            TurnFailurePhase::Execution,
+            "ResidentCurrentSample",
+            "protected use requires a current observation",
+        ),
         ArtifactResidentExecutionError::ExternalPublicationUnauthorized => (
             TurnFailurePhase::Publication,
             "ResidentExternalPublicationUnauthorized",

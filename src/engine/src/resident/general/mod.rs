@@ -366,6 +366,7 @@ pub struct ActivatedAssertion {
     pub block: crate::ControlBlockId,
     pub local: u32,
     pub condition: ResidentReadLocation,
+    pub(crate) current: Option<CellSlotId>,
     pub write: ResidentWriteLocation,
 }
 
@@ -623,7 +624,7 @@ pub struct ActivatedPlan {
     /// A driven observation can remain absent only when every use belongs
     /// to an activation triggered exclusively by that very observation.
     isolated_trigger_inputs: Box<[CellSlotId]>,
-    live_sample_inputs: Box<[CellSlotId]>,
+    live_sample_inputs: Box<[(CellSlotId, bool)]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
     activation_turn_inputs: Box<
@@ -1491,6 +1492,10 @@ impl StateArena {
 
 #[derive(Debug)]
 pub struct TurnWorkspace {
+    // Only protected observation slots participate. Never capture this
+    // attempt's claims in a continuation or a published value.
+    attempt_samples: Vec<(CellSlotId, bool)>,
+    sample_checks: usize,
     pub(crate) input: TypedResidentArena,
     pub(crate) scratch: TypedResidentArena,
     pub(crate) dirty_bits: Box<[u64]>,
@@ -1546,6 +1551,13 @@ impl TurnWorkspace {
                 ResidentStorageClass::Scratch,
                 memory,
             )?,
+            attempt_samples: Vec::with_capacity(
+                plan.live_sample_inputs
+                    .iter()
+                    .filter(|(_, deferred)| *deferred)
+                    .count(),
+            ),
+            sample_checks: 0,
             dirty_bits: vec![0; words].into_boxed_slice(),
             suppressed_activation_bits: vec![0; words].into_boxed_slice(),
             executed_bits: vec![0; words].into_boxed_slice(),
@@ -2722,6 +2734,7 @@ fn append_comprehension_execution_cases(
                 )?;
             }
             crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_)
             | crate::ControlOperationBody::Recur(_)
             | crate::ControlOperationBody::Suspend
             | crate::ControlOperationBody::Publish => {}
@@ -2811,7 +2824,8 @@ fn append_iteration_execution_cases(
                     targets: ExecutionTargetSet::RESIDENT_CPU,
                 });
             }
-            crate::ControlOperationBody::Assert => {}
+            crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_) => {}
             crate::ControlOperationBody::Recur(_)
             | crate::ControlOperationBody::Suspend
             | crate::ControlOperationBody::Publish => {
@@ -2902,6 +2916,7 @@ fn append_match_execution_cases(
                     )?;
                 }
                 crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_)
                 | crate::ControlOperationBody::Recur(_)
                 | crate::ControlOperationBody::Suspend
                 | crate::ControlOperationBody::Publish => {}
@@ -14999,7 +15014,11 @@ fn build_plan(
         inputs,
         turn_trigger_inputs,
         isolated_trigger_inputs: isolated_trigger_inputs.into_boxed_slice(),
-        live_sample_inputs: artifact.sample_producers().keys().copied().collect(),
+        live_sample_inputs: artifact
+            .sample_producers()
+            .iter()
+            .map(|(&slot, requirement)| (slot, requirement.at_use))
+            .collect(),
         activation_turn_inputs: activation_turn_inputs.into_boxed_slice(),
         outputs,
         output_materializations,
@@ -25161,6 +25180,22 @@ fn activate_match_pattern(
     })
 }
 
+fn current_sample_slot(
+    artifact: &ProgramArtifact,
+    owner: NodeId,
+    body: &crate::ControlOperationBody,
+) -> Result<Option<CellSlotId>, ResidentActivationError> {
+    let crate::ControlOperationBody::RequireCurrent(id) = body else {
+        return Ok(None);
+    };
+    artifact
+        .sample_producers()
+        .iter()
+        .find(|(_, r)| r.at_use && &r.producer == id.as_ref())
+        .map(|(&slot, _)| Some(slot))
+        .ok_or(ResidentActivationError::InvalidExternalNode { node: owner })
+}
+
 fn bind_match_arms(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
@@ -25492,11 +25527,13 @@ fn bind_control_block(
         } = &operation.body
         else {
             match &operation.body {
-                crate::ControlOperationBody::Assert => {
+                crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_) => {
                     steps.push(ActivatedTurnStep::Assert(ActivatedAssertion {
                         artifact_node: owner,
                         block: block.id,
                         local: operation.node,
+                        current: current_sample_slot(artifact, owner, &operation.body)?,
                         condition: input_reads[0],
                         write: ResidentWriteLocation {
                             slot: output_slot,

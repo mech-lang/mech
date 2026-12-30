@@ -3834,7 +3834,7 @@ enum PendingNodeBody {
     Fsm(crate::FsmDeclaration),
     CollectionBinding,
     RecursiveCall(u8),
-    LocalAssert,
+    LocalAssert(Option<Box<(String, String)>>),
 
     Suspend,
     Publish,
@@ -3931,7 +3931,7 @@ impl PendingMatch {
                         PendingControlOperationBody::Operation { .. }
                         | PendingControlOperationBody::Recur(_)
                         | PendingControlOperationBody::Suspend
-                        | PendingControlOperationBody::Assert
+                        | PendingControlOperationBody::Assert(_)
                         | PendingControlOperationBody::Publish => {}
                     }
                 }
@@ -4321,7 +4321,7 @@ enum PendingControlOperationBody {
     Comprehension(PendingComprehension),
     Iteration(PendingIteration),
     Recur(u8),
-    Assert,
+    Assert(Option<Box<(String, String)>>),
 
     Suspend,
     Publish,
@@ -9334,7 +9334,7 @@ impl SemanticBuilder {
                     }
                     PendingNodeBody::CollectionBinding
                     | PendingNodeBody::RecursiveCall(_)
-                    | PendingNodeBody::LocalAssert
+                    | PendingNodeBody::LocalAssert(_)
                     | PendingNodeBody::Suspend
                     | PendingNodeBody::Publish => {
                         unreachable!("lexical bindings cannot escape collection lowering")
@@ -12042,7 +12042,7 @@ impl SemanticBuilder {
                 PendingNodeBody::RecursiveCall(ancestor) => {
                     PendingControlOperationBody::Recur(ancestor)
                 }
-                PendingNodeBody::LocalAssert => PendingControlOperationBody::Assert,
+                PendingNodeBody::LocalAssert(sample) => PendingControlOperationBody::Assert(sample),
 
                 PendingNodeBody::Suspend => PendingControlOperationBody::Suspend,
                 PendingNodeBody::Publish => PendingControlOperationBody::Publish,
@@ -12170,7 +12170,12 @@ fn resolve_pending_control_block(
                     PendingControlOperationBody::Recur(ancestor) => {
                         crate::ControlOperationBody::Recur(*ancestor)
                     }
-                    PendingControlOperationBody::Assert => crate::ControlOperationBody::Assert,
+                    PendingControlOperationBody::Assert(Some(id)) => {
+                        crate::ControlOperationBody::RequireCurrent(id.clone())
+                    }
+                    PendingControlOperationBody::Assert(None) => {
+                        crate::ControlOperationBody::Assert
+                    }
                     PendingControlOperationBody::Suspend => crate::ControlOperationBody::Suspend,
                     PendingControlOperationBody::Publish => crate::ControlOperationBody::Publish,
                 },

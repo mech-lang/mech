@@ -1289,6 +1289,18 @@ impl ResidentExternalCoordinator {
         })
     }
 
+    fn turn_error(&self, turn: TurnId, error: ResidentExecutionError) -> MechError {
+        if let ResidentExecutionError::MissingCurrentSample { slot } = &error
+            && let Some((module, event)) = self.artifact.sample_producer(*slot)
+        {
+            return invalid_value(format!(
+                "attempt {} requires :fresh({event}) from {module}",
+                turn.get()
+            ));
+        }
+        resident_execution_error(error)
+    }
+
     // Versions arrive only through the one-use admission or the exact
     // recorded batch. Held snapshot rows are never evidence for a turn.
     fn checked_samples(
@@ -1305,6 +1317,14 @@ impl ResidentExternalCoordinator {
                 let Some(&committed) = self.committed_samples.get(&slot) else {
                     continue;
                 };
+                if self.artifact.sample_at_use(slot) {
+                    // An invalid or absent claim cannot satisfy the protected
+                    // use. Reaching a different branch is still legal.
+                    if let Some(version) = version.filter(|v| v.get() > committed) {
+                        updates.push((slot, version.get()));
+                    }
+                    continue;
+                }
                 self.structural_probe.live_sample_checks =
                     self.structural_probe.live_sample_checks.saturating_add(1);
                 let Some(version) = version.filter(|v| v.get() > committed) else {
@@ -1348,7 +1368,8 @@ impl ResidentExternalCoordinator {
         if !active.is_empty() {
             updates.sort_unstable_by_key(|(slot, _)| *slot);
             for &slot in self.committed_samples.keys() {
-                if let Some(activation) = self.artifact.sample_activation(slot)
+                if !self.artifact.sample_at_use(slot)
+                    && let Some(activation) = self.artifact.sample_activation(slot)
                     && active.contains(&activation)
                     && updates.binary_search_by_key(&slot, |(id, _)| *id).is_err()
                 {
@@ -1570,7 +1591,7 @@ impl ResidentExternalCoordinator {
                         before_epoch,
                         mode,
                         phase,
-                        input_error.unwrap_or_else(|| resident_execution_error(error)),
+                        input_error.unwrap_or_else(|| self.turn_error(turn, error)),
                     );
                 }
             };
@@ -1587,6 +1608,10 @@ impl ResidentExternalCoordinator {
                 prepublication,
             )
         })();
+        self.structural_probe.live_sample_checks = self
+            .structural_probe
+            .live_sample_checks
+            .saturating_add(instance.take_sample_checks());
         self.instance = Some(instance);
         // Also unwind an internal error before a receipt could be created.
         if let Some(error) = self.cancel_consumption(turn) {
@@ -1778,7 +1803,7 @@ impl ResidentExternalCoordinator {
                         .map(|(_, v)| v)
                 },
             )
-            .map_err(resident_execution_error)?;
+            .map_err(|error| self.turn_error(turn, error))?;
             let materialized = match materialize_effects(
                 &prepared_turn,
                 &self.artifact,
@@ -2503,10 +2528,14 @@ impl ResidentExternalCoordinator {
     }
 
     fn can_omit_input(&self, mode: ResidentExternalTurnMode, ordinal: usize) -> bool {
-        mode == ResidentExternalTurnMode::Ordinary
-            && self.latest_live_inputs[ordinal].is_none()
-            && self.pending_live_inputs[ordinal].is_none()
-            && self.independent_driver(ordinal)
+        let may_skip = match mode {
+            ResidentExternalTurnMode::Ordinary => self.pending_live_inputs[ordinal].is_none(),
+            // A pending packet belongs to a later turn. Resume from the
+            // accepted snapshot, including an independent port's absence.
+            ResidentExternalTurnMode::ContinuationDrain => true,
+            _ => false,
+        };
+        may_skip && self.latest_live_inputs[ordinal].is_none() && self.independent_driver(ordinal)
     }
 
     // Advance once over the plan for each pass through an already bound
@@ -2552,7 +2581,10 @@ impl ResidentExternalCoordinator {
             let packet_value = host_updates
                 .and_then(|values| values.get(ordinal))
                 .and_then(Option::as_ref);
-            if packet && packet_value.is_none() && self.can_omit_input(mode, ordinal) {
+            if (packet || mode == ResidentExternalTurnMode::ContinuationDrain)
+                && packet_value.is_none()
+                && self.can_omit_input(mode, ordinal)
+            {
                 continue;
             }
             let fact = (|| -> MResult<LiveInputFact> {

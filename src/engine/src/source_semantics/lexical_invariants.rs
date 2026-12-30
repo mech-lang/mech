@@ -27,6 +27,16 @@ impl SemanticBuilder {
         name: String,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        self.lexical_check(condition, name, None, syntax)
+    }
+
+    pub(super) fn lexical_check(
+        &mut self,
+        condition: PendingValue,
+        name: String,
+        producer: Option<Box<(String, String)>>,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
         if self.control_depth == 0 {
             return Err(SourceSemanticError {
                 code: "source-semantics/unframed-lexical-invariant",
@@ -35,7 +45,7 @@ impl SemanticBuilder {
             });
         }
         self.nodes.push(PendingNode {
-            body: PendingNodeBody::LocalAssert,
+            body: PendingNodeBody::LocalAssert(producer),
             inferable_projection: false,
             inputs: vec![condition],
             schema: builtin_schema_draft(BuiltinSchema::Bool).into(),

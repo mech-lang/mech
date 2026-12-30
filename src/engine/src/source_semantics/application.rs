@@ -130,7 +130,7 @@ impl PendingIteration {
                 PendingControlOperationBody::Operation { .. }
                 | PendingControlOperationBody::Recur(_)
                 | PendingControlOperationBody::Suspend
-                | PendingControlOperationBody::Assert
+                | PendingControlOperationBody::Assert(_)
                 | PendingControlOperationBody::Publish => {}
             }
         }
@@ -374,7 +374,7 @@ impl SemanticBuilder {
                 return Err(error());
             }
             let body = match node.body {
-                PendingNodeBody::LocalAssert => PendingControlOperationBody::Assert,
+                PendingNodeBody::LocalAssert(sample) => PendingControlOperationBody::Assert(sample),
                 PendingNodeBody::Operation {
                     operation,
                     contract: Some(contract),

@@ -274,7 +274,9 @@ fn pure_control(artifact: &ProgramArtifact, body: &ControlOperationBody) -> bool
             .operations
             .iter()
             .all(|operation| pure_control(artifact, &operation.body)),
-        ControlOperationBody::Recur(_) | ControlOperationBody::Assert => true,
+        ControlOperationBody::Recur(_)
+        | ControlOperationBody::Assert
+        | ControlOperationBody::RequireCurrent(_) => true,
         ControlOperationBody::Suspend | ControlOperationBody::Publish => false,
     }
 }

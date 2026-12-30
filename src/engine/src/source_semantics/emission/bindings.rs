@@ -173,6 +173,9 @@ impl Emitter<'_> {
             }
             _ => self.checked_value(module, expr, checked)?,
         };
+        if let Form::Define { timing, .. } = &statement.form {
+            self.require_samples(timing.fresh_inputs(), self.syntax)?;
+        }
         // A new document binding captures a retained read at this occurrence.
         // A later write may replace the slot, but cannot change that read.
         let edge = if matches!(site, BindingSite::Document(_))

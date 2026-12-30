@@ -125,6 +125,11 @@ impl CanonicalArtifactWriter {
                 self.u8(*ancestor);
             }
             super::ControlOperationBody::Assert => self.u8(8),
+            super::ControlOperationBody::RequireCurrent(id) => {
+                self.u8(9);
+                self.string(&id.0);
+                self.string(&id.1);
+            }
 
             super::ControlOperationBody::Suspend => self.u8(4),
             super::ControlOperationBody::Publish => self.u8(5),
@@ -776,6 +781,10 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
             writer.string(&requirement.producer.1);
         }
         for (slot, requirement) in draft.sample_producers {
+            if requirement.at_use {
+                writer.bytes(b"observation-at-use-v1");
+                writer.u32(slot.get());
+            }
             if let Some((module, activation)) = &requirement.activation {
                 writer.bytes(b"observation-activation-v1");
                 writer.u32(slot.get());

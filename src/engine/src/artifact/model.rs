@@ -35,6 +35,7 @@ impl SemanticIdentity {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SampleRequirement {
     pub producer: (String, String),
+    pub at_use: bool,
     /// A provider activation contract can attest several producers.
     /// None keeps the direct observation trigger's v20 representation.
     pub activation: Option<(String, String)>,
@@ -123,6 +124,7 @@ fn append_block_contract_handles(
             super::ControlOperationBody::Recur(_)
             | super::ControlOperationBody::Suspend
             | super::ControlOperationBody::Assert
+            | super::ControlOperationBody::RequireCurrent(_)
             | super::ControlOperationBody::Publish => {}
         }
     }
@@ -211,6 +213,7 @@ fn append_comprehension_contract_handles(
                     super::ControlOperationBody::Recur(_)
                     | super::ControlOperationBody::Suspend
                     | super::ControlOperationBody::Assert
+                    | super::ControlOperationBody::RequireCurrent(_)
                     | super::ControlOperationBody::Publish => {}
                 }
                 locals.push(operation.schema);
@@ -532,13 +535,27 @@ impl NodeDeclaration {
     }
 }
 
+// Both consumers walk exactly the lexical blocks admitted by the artifact.
+enum References<'a> {
+    Operations(&'a mut Vec<OperationReference>),
+    Samples(NodeId, &'a mut BTreeMap<(String, String), NodeId>),
+}
+
+impl References<'_> {
+    fn operation(&mut self, reference: &OperationReference) {
+        if let Self::Operations(entries) = self {
+            entries.push(reference.clone());
+        }
+    }
+}
+
 fn control_body_operation_references(
     body: &super::ControlOperationBody,
-    references: &mut Vec<OperationReference>,
+    references: &mut References<'_>,
 ) {
     match body {
         super::ControlOperationBody::Operation { operation, .. } => {
-            references.push(operation.clone());
+            references.operation(operation);
         }
         super::ControlOperationBody::Match(control) => {
             match_operation_references(control, references);
@@ -551,6 +568,11 @@ fn control_body_operation_references(
                 control_body_operation_references(&operation.body, references);
             }
         }
+        super::ControlOperationBody::RequireCurrent(id) => {
+            if let References::Samples(node, entries) = references {
+                entries.entry(id.as_ref().clone()).or_insert(*node);
+            }
+        }
         super::ControlOperationBody::Recur(_)
         | super::ControlOperationBody::Suspend
         | super::ControlOperationBody::Assert
@@ -558,10 +580,7 @@ fn control_body_operation_references(
     }
 }
 
-fn match_operation_references(
-    control: &super::MatchDeclaration,
-    references: &mut Vec<OperationReference>,
-) {
+fn match_operation_references(control: &super::MatchDeclaration, references: &mut References<'_>) {
     for block in control
         .arms
         .iter()
@@ -575,16 +594,16 @@ fn match_operation_references(
 
 fn comprehension_operation_references(
     control: &super::ComprehensionDeclaration,
-    references: &mut Vec<OperationReference>,
+    references: &mut References<'_>,
 ) {
     for operation in control.operations() {
         control_body_operation_references(&operation.body, references);
     }
 }
 
-fn node_operation_references(body: &ExecutableNodeBody, references: &mut Vec<OperationReference>) {
+fn node_operation_references(body: &ExecutableNodeBody, references: &mut References<'_>) {
     match body {
-        ExecutableNodeBody::Operation(operation) => references.push(operation.operation.clone()),
+        ExecutableNodeBody::Operation(operation) => references.operation(&operation.operation),
         ExecutableNodeBody::Comprehension(control) => {
             comprehension_operation_references(control, references);
         }
@@ -764,7 +783,7 @@ impl ProgramArtifact {
     pub fn operation_references(&self) -> Vec<OperationReference> {
         let mut references = Vec::new();
         for node in &self.nodes {
-            node_operation_references(&node.body, &mut references);
+            node_operation_references(&node.body, &mut References::Operations(&mut references));
         }
         references.extend(
             self.constraints
@@ -788,7 +807,7 @@ impl ProgramArtifact {
             {
                 continue;
             }
-            node_operation_references(&node.body, &mut references);
+            node_operation_references(&node.body, &mut References::Operations(&mut references));
         }
         references.sort();
         references.dedup();
@@ -852,6 +871,11 @@ impl ProgramArtifact {
             .map(|r| (r.producer.0.as_str(), r.producer.1.as_str()))
     }
 
+    /// A guarded obligation must execute only on entry to its protected use.
+    pub fn sample_at_use(&self, slot: CellSlotId) -> bool {
+        self.sample_producers.get(&slot).is_some_and(|r| r.at_use)
+    }
+
     pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
         self.sample_producers
             .get(&slot)?
@@ -868,8 +892,11 @@ impl ProgramArtifact {
         mut self,
         producers: SampleProducers,
     ) -> Result<Self, ArtifactBuildError> {
-        if self.sample_producers == producers {
-            return Ok(self);
+        // Check both directions, including a graph whose last observation
+        // requirement was removed. Each producer has exactly one slot.
+        let mut sites = BTreeMap::new();
+        for node in &self.nodes {
+            node_operation_references(&node.body, &mut References::Samples(node.node, &mut sites));
         }
         let mut events = BTreeSet::new();
         for (&slot, requirement) in &producers {
@@ -880,11 +907,21 @@ impl ProgramArtifact {
                 .is_some_and(|(module, event)| module.is_empty() || event.is_empty())
                 || producer.0.is_empty()
                 || producer.1.is_empty()
+                || requirement.at_use != sites.remove(producer).is_some()
                 || !events.insert(producer)
                 || self.observation_request(slot).is_none()
             {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
+        }
+        if let Some((_, node)) = sites.into_iter().next() {
+            return Err(ArtifactBuildError::InvalidControl {
+                node,
+                reason: "protected sample use without a linked observation",
+            });
+        }
+        if self.sample_producers == producers {
+            return Ok(self);
         }
         self.sample_producers = producers;
         self.revision =

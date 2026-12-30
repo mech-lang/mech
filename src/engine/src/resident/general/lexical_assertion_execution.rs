@@ -25,6 +25,20 @@ impl ReactiveInstance {
             Ok(())
         })()
         .map_err(fail)?;
+        if let Some(slot) = assertion.current {
+            let checked = self
+                .workspace
+                .attempt_samples
+                .iter_mut()
+                .find(|(id, _)| *id == slot);
+            if !matches!(checked, Some((_, true))) {
+                self.workspace.sample_checks = self.workspace.sample_checks.saturating_add(1);
+                let Some((_, witnessed)) = checked else {
+                    return Err(ResidentExecutionError::MissingCurrentSample { slot });
+                };
+                *witnessed = true;
+            }
+        }
         match self.read_location(assertion.condition, epoch) {
             Some(ResidentValueRef::Bool([1])) => {}
             Some(ResidentValueRef::Bool([0])) => {
