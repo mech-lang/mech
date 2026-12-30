@@ -263,9 +263,9 @@ class TypeSystemCheckerTests(unittest.TestCase):
         root = self.fixture()
         self.replace(
             root,
-            "src/engine/src/source_semantics/frontend.rs",
-            "        let (mut name, _) = operator_name(operator);",
-            "        lhs.representation();\n        let (mut name, _) = operator_name(operator);",
+            "src/engine/src/draft16/aggregate.rs",
+            "let name = catalog::operator_name(",
+            "lhs.representation();\n        let name = catalog::operator_name(",
         )
         self.assert_failure(root, "formula + inspects runtime representation")
 
@@ -273,20 +273,22 @@ class TypeSystemCheckerTests(unittest.TestCase):
         sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
         self.assertEqual(CHECKER.operator_failures(sources), [])
         for module, call in (
-            ("frontend", "infix_operands"),
-            ("frontend", "resolve_maintained_call(name,"),
-            ("frontend", "emit_checked_operation(name,"),
-            ("numeric_boundaries", "CheckedOperation::resolve"),
-            ("numeric_boundaries", "self.emit_numeric_pair("),
-            ("numeric_boundaries", "self.numeric_arithmetic("),
-            ("numeric_boundaries", "self.numeric_comparison("),
-            ("numeric_boundaries", "self.refine_numeric_result("),
-            ("numeric_emission", "self.emit_resolved_comparison("),
-            ("numeric_emission", "verify_resolved_operator"),
-            ("checked_numeric", "Number::resolve_binary_with_intermediates"),
+            ("draft16/eval", "self.check_binary("),
+            ("draft16/eval", "self.binary_with_plan("),
+            ("draft16/eval", "CheckedOperation::resolve"),
+            ("draft16/aggregate", ".select_call("),
+            ("draft16/catalog", "self.select_catalog_call("),
+            ("source_semantics/emission/values", "self.checked_call("),
+            ("source_semantics/emission/values", ".emit_numeric_pair("),
+            ("source_semantics/numeric_boundaries", "self.numeric_arithmetic("),
+            ("source_semantics/numeric_boundaries", "self.numeric_comparison("),
+            ("source_semantics/numeric_boundaries", "self.refine_numeric_result("),
+            ("source_semantics/numeric_emission", "self.emit_resolved_comparison("),
+            ("source_semantics/numeric_emission", "verify_resolved_operator"),
+            ("source_semantics/checked_numeric", "Number::resolve_binary_with_intermediates"),
         ):
             with self.subTest(call=call):
-                path = f"src/engine/src/source_semantics/{module}.rs"
+                path = f"src/engine/src/{module}.rs"
                 self.assertIn(call, sources[path])
                 # The previous call in a comment must not satisfy the check.
                 changed = sources[path].replace(call, f"bypass /* {call} */")
@@ -300,11 +302,11 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.assertIn("formula + does not select the core numeric planner",
                       CHECKER.operator_failures({**sources, path: changed}))
 
-        path = "src/engine/src/source_semantics/numeric_boundaries.rs"
+        path = "src/engine/src/draft16/eval.rs"
         for call in ("CheckedOperation::resolve", "Number::resolve_binary",
                      "a.resolve_binary_with_intermediates", "a.binary"):
             with self.subTest(call=call):
-                changed = sources[path].replace("let Some(decision) =", f"{call}(); let Some(decision) =")
+                changed = sources[path].replace("let plan = CheckedOperation::resolve(", f"{call}(); let plan = CheckedOperation::resolve(")
                 self.assertIn("formula + must resolve numeric operands exactly once",
                               CHECKER.operator_failures({**sources, path: changed}))
 
@@ -322,11 +324,25 @@ class TypeSystemCheckerTests(unittest.TestCase):
                 failures = CHECKER.operator_failures({**sources, path: changed})
                 self.assertTrue(any(expected in error for error in failures), failures)
 
+    def test_emission_requires_the_recorded_operation_and_cannot_reselect(self):
+        sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
+        path = "src/engine/src/source_semantics/emission/values.rs"
+        for original, bypass in [
+            ("let operation = checked", "let operation = replacement"),
+            ("emit_numeric_pair(operation,", "emit_numeric_pair(other,"),
+            ("let value = match operation", "self.select_call(); let value = match operation"),
+        ]:
+            with self.subTest(bypass=bypass):
+                self.assertIn(original, sources[path])
+                changed = sources[path].replace(original, bypass)
+                failures = CHECKER.operator_failures({**sources, path: changed})
+                self.assertIn("formula + lost checked operator selection before emission", failures)
+
     def test_formula_numeric_branch_cannot_probe_storage(self):
         root = self.fixture()
-        call = "let Some(decision) ="
+        call = "let plan = CheckedOperation::resolve("
         self.replace(
-            root, "src/engine/src/source_semantics/numeric_boundaries.rs",
+            root, "src/engine/src/draft16/eval.rs",
             call, "a.representation();\n        " + call,
         )
         self.assert_failure(root, "formula + inspects runtime representation")
@@ -372,14 +388,15 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.assert_failure(root, "does not format a semantic type name")
 
     def test_source_match_guard_semantic_schema_regression_fails(self):
-        root = self.fixture()
-        self.replace(
-            root,
-            "src/engine/src/source_semantics/frontend.rs",
-            "if schema.body != SchemaBody::Bool {",
-            "if schema.body != SchemaBody::F64 {",
-        )
-        self.assert_failure(root, "match guard does not require the semantic Boolean schema")
+        for path, call in [
+            ("draft16/call.rs", "self.expr(guard, Some(&Kind::Bool), Destination::Operand)"),
+            ("draft16/call.rs", "self.finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)"),
+            ("source_semantics/emission/invocation.rs", "frame.value(module, expr, &Kind::Bool, Destination::Operand)"),
+        ]:
+            with self.subTest(call=call):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/" + path, call, call.replace("Bool", "F64"))
+                self.assert_failure(root, "match guard does not require the semantic Boolean schema")
 
     def test_source_match_exact_result_schema_regression_fails(self):
         root = self.fixture()
@@ -412,16 +429,14 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
 
-    def test_both_match_lowerings_require_the_shared_join(self):
-        for path in ["frontend.rs", "ordered_effects.rs"]:
+    def test_checked_match_emission_requires_the_shared_join(self):
+        for path, call in [
+            ("emission/invocation.rs", "self.builder.guarded_case_values("),
+            ("ordered_effects.rs", "self.join_arm_result("),
+        ]:
             with self.subTest(path=path):
                 root = self.fixture()
-                self.replace(
-                    root,
-                    f"src/engine/src/source_semantics/{path}",
-                    "self.join_arm_result(",
-                    "self.skip_result_check(",
-                )
+                self.replace(root, f"src/engine/src/source_semantics/{path}", call, "self.skip_result_check(")
                 self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
     def test_a_declared_match_axis_must_accept_and_convert_each_arm(self):
