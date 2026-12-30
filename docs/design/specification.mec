@@ -3379,7 +3379,8 @@ fsm-args := left-parenthesis,
             ?[list-separator, (call-arg-with-binding | call-arg)],
             right-parenthesis ;
 
-activation-scope := async-transition-operator, expression, whitespace0,
+activation-trigger := expression, *(list-separator, whitespace0, expression) ;
+activation-scope := async-transition-operator, activation-trigger, whitespace0,
                     ((left-brace, whitespace0,
                       ?mech-code, right-brace)
                      | (+activation-arm, ?period)) ;
@@ -4067,7 +4068,7 @@ async; `fsm-pipe` tries state, async, then output. These are ordinary ordered
 alternatives.
 
 Selection rule:
-After activation `~>`, the trigger expression is committed. A following left
+After activation `~>`, the trigger list is committed. A following left
 brace selects the fixed block form; otherwise one-or-more pattern arms are
 committed. Within each arm, a left brace selects a block body; otherwise an
 expression body is required. Empty fixed blocks and empty arm blocks are
@@ -4078,6 +4079,54 @@ The leading `~>` is an activation operator only when followed by a trigger
 expression, so bare `~> { ... }` is not an activation. In an FSM, `~>`
 introduces an asynchronous value transition, while a braced FSM transition is
 introduced only by `->`.
+
+Activation occurrences and payloads (Draft 16 proposal)
+
+A turn admits one batch of producer occurrences. An occurrence carries its
+payload even when the payload is false or has the same bits as an earlier
+version. Initialization, a held read, a capture update and re-delivery of an
+already committed version establish no occurrence. Provider versions are
+subject to admission. Every operator can emit at most once per turn.
+
+Only producer references, grouping, conjunction, disjunction and comma
+are valid trigger expressions. Logical operators have their ordinary
+spellings, precedence and associativity. Comma binds last. An ungrouped
+comma list produces one flat tuple in source order. Parentheses preserve
+a grouped child. This rule applies between the activation operator and
+the start of its body. It leaves ordinary expressions, tuples, arm guards,
+temporal clauses and FSM transitions unchanged.
+
+* `~> a` emits the occurrence payload of a.
+* `~> a && b` or `~> a ∧ b` requires both children in this batch and emits
+  their ordered pair. A partial conjunction retains nothing.
+* `~> a || b` or `~> a ∨ b` emits `:a(av)`, `:b(bv)` or `:both((av, bv))`.
+  Evaluate both children against the same complete batch. For a composite
+  child, duplicate labels or a collision with `:both`, the individual labels
+  are `:left` and `:right` at that binary node. In `(a || b) || c` an isolated
+  b(3) produces `:left(:b(3))`. Labels are independent of producer identity.
+* `~> a, b` retains one latest complete payload per child until all children
+  are ready. Replace all arrivals before testing readiness. A completed
+  child can fill a parent on the same turn. Consumption clears every slot
+  of the completed node on commit. Pending slots are local to one handler
+  instance. Abort preserves prior slots and state and suppresses delivery.
+
+The root payload is the subject of the ordinary exhaustive arm match.
+Bindings are arm-local. Guards sample captures in order only on a firing.
+A simultaneous alternative needs coverage, possibly by a wildcard. For
+`~> c, (a || b)`, separate arrivals a(2), b(3), c(10) emit `(10, :b(3))`.
+A single batch containing a(2) and b(3) followed by c(10) instead emits
+`(10, :both((2, 3)))`. A subsequent c alone waits for another right child.
+
+A temporal clause on a Kirby qualifies a use of a value. A single clause
+or a braced set can require a compile-time constant, activation stability,
+an upper bound on changes or current producer data. For example
+`<m ~ {:on(gps), :fresh(gps)}>` requires both properties. A change bound
+does not schedule a turn or grant access. Freshness requires a real data
+contribution on every successful path from a current, attested observation.
+History can coexist with it. A tag, a guard, a literal and the activation
+itself provide no such evidence. A waiting comma component may be historical.
+A pending payload stores neither authority nor an attempt proof. Revalidate
+on retry or resume. See Draft 16 §§1.6, 6.4.3, 7.6, 9.1.1, 11.9.3 and 11.9.4.
 
 FSM continuation semantics:
 

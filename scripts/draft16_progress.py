@@ -88,22 +88,31 @@ def progress(rows):
     }
 
 
-def temporal_score(rows):
-    """Additional obligations under C-0603. Keep historical group counts comparable."""
-    cases = {r["locator"]: r for r in rows if r["locator"].startswith("C-0603.temporal")}
-    expected = {f"C-0603.temporal{i:02}" for i in range(1, 23)}
+def extension_score(rows, key, prefix, count, section, title):
+    """Additional obligations under C-0603 keep separate denominators."""
+    root = f"C-0603.{key}"
+    cases = {r["locator"]: r for r in rows if r["locator"].startswith(root)}
+    expected = {f"{root}{i:02}" for i in range(1, count + 1)}
     if cases.keys() != expected:
-        raise ValueError("Expected exactly T01–T22 under C-0603")
+        raise ValueError(f"Expected exactly {prefix}01–{prefix}{count:02} under C-0603")
     for locator, row in cases.items():
         number = locator[-2:]
-        if row["section"] != "11.9.3" or not row["case"].startswith(f"T{number} "):
-            raise ValueError(f"{locator} needs its matching §11.9.3 case")
+        if row["section"] != section or not row["case"].startswith(f"{prefix}{number} "):
+            raise ValueError(f"{locator} needs its matching §{section} case")
         issue_number(row)
     done = sum(r["stage"] in COMPLETE for r in cases.values())
     partial = sum(r["stage"] == "partial" for r in cases.values())
     unverified = sum(r["stage"] == "unverified" for r in cases.values())
-    return (f"**Temporal coeffects** · {done} of 22 cases complete · {22 - done} open"
+    return (f"**{title}** · {done} of {count} cases complete · {count - done} open"
             f" · {partial} partial · {unverified} unverified")
+
+
+def temporal_score(rows):
+    return extension_score(rows, "temporal", "T", 22, "11.9.3", "Temporal coeffects")
+
+
+def activation_score(rows):
+    return extension_score(rows, "trigger", "A", 12, "11.9.4", "Activation triggers")
 
 
 def case_report(rows, groups, locator):
@@ -275,7 +284,7 @@ def audit_references(rows, groups, report, lookup=rust_functions):
     for row in rows:
         locator = row["locator"]
         if groups.get(group_for(locator)) != "complete" and not (
-            locator.startswith("C-0603.temporal") and row["stage"] in COMPLETE
+            locator.startswith(("C-0603.temporal", "C-0603.trigger")) and row["stage"] in COMPLETE
         ):
             continue
         count += 1
@@ -363,6 +372,8 @@ def main():
     print(score(current))
     temporal = temporal_score(rows)
     print(temporal)
+    activation = activation_score(rows)
+    print(activation)
     if args.audit_references:
         try:
             report = (ROOT / LEDGER).with_suffix(".md").read_text(encoding="utf-8")
@@ -405,6 +416,7 @@ def main():
             parser.error("Expected exactly one work list progress marker")
         for marker, content in (
             ("temporal", temporal),
+            ("activation", activation),
             ("outcomes", outcome_table(rows, current)),
             ("sections", table),
             ("issues", issue_table(rows, current)),

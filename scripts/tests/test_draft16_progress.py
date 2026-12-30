@@ -5,7 +5,7 @@ import csv
 import unittest
 
 from scripts.draft16_progress import (
-    LEDGER, PLAN, ROOT, SETUP, audit_references, breakdown, case_report, history_table,
+    LEDGER, PLAN, ROOT, SETUP, activation_score, audit_references, breakdown, case_report, history_table,
     issue_table, outcome_table, progress, remaining_table, score, section_table, temporal_score,
 )
 
@@ -14,6 +14,22 @@ class ProgressTests(unittest.TestCase):
     def setUp(self):
         with (ROOT / LEDGER).open(encoding="utf-8", newline="") as stream:
             self.rows = {row["locator"]: row for row in csv.DictReader(stream)}
+
+    def test_activation_addendum_cannot_replace_temporal_cases(self):
+        rows = self.rows.values()
+        before = temporal_score(rows)
+        groups = progress(rows)
+        for name, row in self.rows.items():
+            if name.startswith("C-0603.trigger"):
+                row["stage"] = "unverified"
+        self.assertIn("0 of 12", activation_score(rows))
+        self.rows["C-0603.trigger02"]["stage"] = "partial"
+        self.assertIn("1 partial · 11 unverified", activation_score(rows))
+        self.assertEqual(before, temporal_score(rows))
+        self.assertEqual(groups.keys(), progress(rows).keys())
+        del self.rows["C-0603.trigger12"]
+        with self.assertRaisesRegex(ValueError, "A01"):
+            activation_score(rows)
 
     def test_temporal_cases_have_a_separate_denominator_and_cannot_disappear(self):
         rows = self.rows.values()

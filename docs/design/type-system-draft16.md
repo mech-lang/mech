@@ -389,12 +389,27 @@ The retained sum can change on `both`. The observation names do not change
 that writer into two separate handlers. Qualifying the sum cannot change
 which inputs schedule the handler.
 
-Check live evidence after authorization and before the first protected
-entry or transfer. Reuse a dominating check only for the same producer,
-version and attempt. Commit, abort, suspension and invalidation expire
-that evidence. Revalidate on retry and resume. The calibration above
-needs no provider handle. Reading a sensor or writing a log still needs its
-own authority and respects existing per-path counts.
+Check live evidence after authorization at the first protected use. For a
+call, evaluate the arguments in source order, then check the requirement
+before entering the consumer or transferring ownership. A preceding
+argument failure takes priority. A skipped branch performs no check.
+An earlier check can cover a use only if it dominates that use and the
+producer, version and attempt are the same. A compiler may move a check
+earlier only if reaching it is certain and no observable action or failure
+can intervene. Commit, abort, suspension and invalidation expire the
+evidence. Revalidate on retry and resume. The calibration above needs
+no provider handle. Sensor reads and log writes still require their own
+authority and respect existing per-path counts.
+
+In the [flight example](../../examples/draft16/gps-imu.mec), the GPS
+activation takes a row and elapsed time. A first IMU-only packet needs
+neither. A packet that does activate GPS must supply the inputs that its
+body uses or have a valid retained value where holding is allowed. Only
+a current row can meet a fresh GPS requirement. Implementing a simultaneous
+packet by scheduling the individual bodies once requires equivalent
+observations and ordered behavior. Every protected port must have the
+same producer on the individual and simultaneous activation contracts.
+The loader checks both declarations, including for decoded bytecode.
 
 ### 9.1.1. Inference before optimization
 
@@ -416,6 +431,38 @@ independent for each occurrence, component and version.
   proof. Keep access and ordering obligations even for an ignored argument.
 * Reject an unmet explicit requirement at its use. Optimization cannot
   change acceptance or remove observable checks, effects or failures.
+
+## Activation triggers and pattern matching
+
+Use a comma when the most recent arrival from each side should wait for
+the other. Use `&&` (or `∧`) when both must arrive on the same turn. Use
+`||` (or `∨`) when either should wake the observer. Its payload keeps the
+two alternatives distinct even if both have the same kind.
+
+```mech
+~result<u64> := 0u64
+
+~> c, (a || b)
+  | (x, :a(y)) => { result = x + y }
+  | (x, :b(y)) => { result = x * y }
+  | (x, :both((y, z))) => { result = x + y + z }
+```
+
+With the [three declared inputs](../../src/engine/tests/fixtures/activation/c-latest.mec),
+a(2) followed by b(3) replaces the right child. A subsequent c(10)
+pairs with `:b(3)` and stores 30. If a and b arrive together, c(10) pairs
+with `:both((2, 3))` and stores 15. A later b(4) before c would replace
+that whole tag and give 40. The next cycle begins only after commit.
+The [conformance rows](draft16-temporal-coeffects.md#1194-activation-conformance)
+cover failure, guards and producer evidence.
+
+The checker constructs ordinary tuples and a closed enum per disjunction.
+Inferred labels use the source identifiers. Composite or colliding operands
+use `:left`, `:right` and `:both`. A comma list stays flat unless grouped.
+An arm must cover the simultaneous tag or supply a fallback. Captures keep
+their lexical meaning. Reading one does not add an event. Provider access
+and transfer checks still apply to selected uses. Use a copyable payload
+for retained pairing until affine transfer and destruction are qualified.
 
 ## Calculate a speed from a table
 

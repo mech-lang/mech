@@ -9,6 +9,18 @@
 **Temporal coeffects** · 0 of 22 cases complete · 22 open · 22 partial · 0 unverified
 <!-- /draft16-temporal -->
 
+<!-- draft16-activation -->
+**Activation triggers** · 0 of 12 cases complete · 12 open · 12 partial · 0 unverified
+<!-- /draft16-activation -->
+
+**Activation extension added December 30, 2026** · [§11.9.4 A01–A12](draft16-temporal-coeffects.md#1194-activation-conformance)
+tracks the [five source fixtures](../../src/engine/tests/fixtures/activation),
+transactional pairing and cross-route checks under [#1032](https://github.com/mech-lang/mech/issues/1032).
+These cases add requirements to C-0603. Preserve the original group IDs and
+the independent T01–T22 results. A local CPU result supplies partial evidence.
+Run the restored compiler, hardware, delivery, retry and downstream gates
+before closing any affected case or moving #1030 out of draft.
+
 **Scope added December 30, 2026** · Proposal A adds §11.9.3 T01–T22 to
 C-0603 under [#1032](https://github.com/mech-lang/mech/issues/1032). The
 original 283 groups keep their IDs and denominator. Earlier results give
@@ -25,10 +37,12 @@ selection during compilation, activation and subsequent turns.
 
 Follow the [compiler merge tracker](measurements/draft16-platform.md#compiler-merge-tracker)
 for previous and current failures. The [joint activation](draft16-temporal-coeffects.md#a-joint-observation-in-t08-and-t21)
-checks both versions against one admitted batch. Next, exercise separate
-and simultaneous handlers together, including a conditional consumer
-that does not run on every turn. Test invalidation on suspension and resume
-alongside the existing abort and retry checks.
+checks both versions against one admitted batch. Retain the first-use,
+suspension, retry and [composed packet tests](../../hosts/gpu/tests/support/temporal_flight.rs)
+on the rebuilt stack. A dormant handler must leave an absent port alone.
+A selected consumer must check its own producer even when a sibling
+branch has a successful check. Verify that decoded programs reject a
+missing combined declaration before any reads or deliveries.
 
 Keep the [shared checker and emitter](measurements/draft16-platform.md#standalone-expressions-and-state-machines)
 as the only place to lower temporal requirements. Verify that dormant

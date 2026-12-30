@@ -82,10 +82,84 @@ when the compiled program is loaded.
 
 The current host interface uses nonzero, increasing version numbers per
 committed producer. The numbers on different producers need no common
-clock. Direct obligations retain graph revision 20. Revision 21 carries
-a required activation in addition to each producer. This numbering is
-independent of module interface revisions. An older reader must reject
-a graph if it cannot enforce its obligations.
+clock. Graph and module interface revisions are independent. Select the
+lowest graph revision that can enforce every required obligation.
+
+| Graph revision | Additional obligation |
+| --- | --- |
+| 20 | Validate a direct, unconditional observation against the current attempt. |
+| 21 | Bind the provider activation to each required producer at entry. |
+| 22 | Check the selected lexical use after preceding operations that may fail. |
+| 23 | Validate the combined activation as well as the individual activations it schedules. |
+
+For instance, directly passing two readings can use revision 21. Adding
+them before the call can overflow and requires the ordering in revision 22.
+A skipped consumer never demands a version. Suspension preserves the
+ordinary value but ends the attempt. A resuming consumer must establish
+a new claim. A reader that cannot enforce an obligation must refuse the
+graph.
+
+For the full flight program, test individual and combined packets from
+the same stream. Start with IMU alone, before a GPS payload exists. Distinguish
+an absent row from a newly supplied empty row. Keep each protected use
+bound to the declared port on both the individual and combined activations.
+Remove each declaration independently at compilation and at link. Change
+one combined write and require the ownership conflict to remain visible.
+Reject each stale member separately, then retry the same pair of uncommitted
+versions. Check output rows, velocity, rate and deliveries after every turn.
+
+## §11.9.4 Activation conformance
+
+The [grammar and occurrence rules](specification.mec) extend Revised Proposal A.
+[A01–A12](measurements/draft16-platform.csv) belong to
+[#1032](https://github.com/mech-lang/mech/issues/1032). Preserve T01–T22 as
+a separate gate. Each fixture uses ordinary Mech inputs and publishes the
+selected state. Run the [runtime cases](../../src/runtime/tests/support/activation.rs)
+on the rebuilt type-system candidate and again with the array layer.
+
+| Case | Required observation |
+| --- | --- |
+| A01 Trigger grammar and stream | Keep grouping, Unicode and list, guard and annotation commas distinct. Verify operator and operand spans and incremental splits. |
+| A02 A Shared observers | Compare same-turn conjunction and cross-turn pairing in both orders, including equal values. |
+| A03 B Distinct alternatives | Select false, true and simultaneous arms by occurrence. Reject a missing :both and accept wildcard coverage. |
+| A04 C Latest right child | Assert tags, tuple values and firing counts in all eight rows, then start the next cycle. |
+| A05 D Sampled guard | Run all six orders. Evaluate the guard only on a complete triple and consume fallback pairings. |
+| A06 E Typed GPS and IMU | Preserve port identities and units. Pair two positions and one acceleration. Reverse dimensions as a negative control. |
+| A07 Grouped children and aliases | Check nested conjunction, rendezvous and disjunction. Preserve named and fallback labels and producer identities. |
+| A08 Provenance and versions | Separate firing sources and data origins. Check joint and selected evidence, stale versions, retries and committed duplicates. |
+| A09 Pending rollback | Abort replacement and consumption independently. Retry the same occurrence and verify the next cycle waits. |
+| A10 Effects and retry | Reject a selected failure with zero deliveries. Retry once. Suppress intents for all other alternatives. |
+| A11 Graph admission and cost | Reject stale encodings and mismatched payloads. Verify one activation, bounded storage, allocation and guard counts. |
+| A12 Full qualification | Compare source, artifact and decoded routes, optimization settings, executors, standalone lowering, suspension, recovery and the array replay. |
+
+For [C](../../src/engine/tests/fixtures/activation/c-latest.mec) start each
+row empty. Braces denote one admitted batch. The right side holds one
+complete value and never reconstructs a tag from later live readings.
+
+| Arrivals | Emitted value | Firings | Committed result |
+| --- | --- | ---: | ---: |
+| a(2) → b(3) → c(10) | `(10, :b(3))` | 1 | 30 |
+| b(3) → a(2) → c(10) | `(10, :a(2))` | 1 | 12 |
+| {a(2), b(3)} → c(10) | `(10, :both((2, 3)))` | 1 | 15 |
+| {a(2), b(3)} → b(4) → c(10) | `(10, :b(4))` | 1 | 40 |
+| c(10) → {b(3), a(2)} | `(10, :both((2, 3)))` | 1 | 15 |
+| c(8) → c(10) → a(2) | `(10, :a(2))` | 1 | 12 |
+| {b(3), c(10), a(2)} | `(10, :both((2, 3)))` | 1 | 15 |
+| a(2) → b(3) | none | 0 | 0 |
+
+An admitted conjunction can contribute both current readings. A disjunction
+contributes only the selected data. The `:both` alternative can carry both
+observations. A comma can complete on either side, so neither component
+alone has unconditional currency. Never promote a pending value to current
+by unpacking it. A constant, an ignored argument and a guard contribute no
+sample. Keep `~> both` as an independently declared packet contract in T08
+and T21.
+
+Graph revision 24 carries a bounded postorder reduction for compound triggers.
+The activation still receives one subject. The decoder verifies the root
+schema, arities and nested enum payloads. Earlier encodings retain their own
+revision. Check live evidence separately at protected uses. On abort discard
+the staged replacements, releases, user writes and sends together.
 
 ## Exit criteria
 

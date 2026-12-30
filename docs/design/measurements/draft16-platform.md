@@ -4,18 +4,18 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `3c5baf59c7` · December 30, 2026
+**Tested compiler** · `82106f27d4` · December 30, 2026
 
-**Now** · [Standalone expressions, definitions and state machines](#standalone-expressions-and-state-machines)
-use the shared checker and emitter. All 1,548 tests in the standalone
-comparison passed through the public entry points. The retirement audit
-found no remaining files or flagged names. It cannot prove that every
-operation has exactly one decision.
+**Now** · [Activation triggers and pattern matching](#activation-triggers-and-pattern-matching)
+distinguish a simultaneous observation from two successive arrivals.
+The CPU recovery profile passed 12 focused tests. All eight rows of
+fixture C produced the expected payload and firing count. Restart, abort
+and retry preserved the last committed pair or pending value.
 
-**Next** · Check freshness at the first protected use, including a skipped
-branch, multiple handlers with common observations and a suspended turn.
-Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
-Repeat qualification on the combined tree and after the array layer.
+**Next** · Check admission of decoded trigger identities, suspended turns,
+standalone eligibility and memory bounds. Repeat qualification on the
+combined tree and after arrays. Resolve the
+[hosted native failures](https://github.com/mech-lang/mech/issues/1055).
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
@@ -26,16 +26,17 @@ Repeat qualification on the combined tree and after the array layer.
 | Duplicate compiler paths | 3 files remain | 0 files and 0 flagged names | Verify one decision per operation across clients |
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
+| Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
 | Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
 
 **Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
 for the individual tests and open requirements. The original score excludes
-all 22 temporal cases.
+all 22 temporal and 12 activation cases.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#standalone-expressions-and-state-machines) ·
+[Current evidence](#activation-triggers-and-pattern-matching) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -8232,6 +8233,121 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Activation triggers and pattern matching
+
+**December 30, 2026.** [Typed triggers](https://github.com/mech-lang/mech/commit/cc1cfb24227e0b9a4a4dc9a0ed51960f13ebf008)
+and [resident state](https://github.com/mech-lang/mech/commit/82106f27d4387932ef1b1b9953c4c8f0d4b06025)
+extend [Revised Proposal A](../draft16-temporal-coeffects.md#1194-activation-conformance)
+under [#1032](https://github.com/mech-lang/mech/issues/1032). All
+12 activation cases have partial evidence. T01–T22 keep their own
+denominator. The historical rows and the original 283 groups retain
+their earlier meaning.
+
+The parser originally rejected `~> c, (a || b)`. A retained tree
+replaces the printed event name. The checker types the emitted subject
+once and retains the unit of each tuple member. A pattern no longer
+evaluates the trigger a second time. An immutable alias keeps the
+producer identity while the arm keeps its source label. The resident
+plan distinguishes a scheduled reduction from an enabled body. Graph
+revision 24 encodes that reduction. Earlier graphs keep their existing
+revision when the new operation is absent.
+
+##### Committed results
+
+The [five fixtures](../../../src/engine/tests/fixtures/activation) run
+through [the public runtime](../../../src/runtime/tests/support/activation.rs)
+from source, compiled artifacts and decoded bytecode, with optimizations
+off and on. A and B distinguish observers, Boolean false, simultaneous
+tags and a fallback. D covers all six arrival orders, two cycles and
+changes to the sampled limit. E produces 11 m, and swapping acceleration
+and position is a static error.
+
+| C input sequence | Observed payload | Firings | Result | Trigger snapshots |
+| --- | --- | ---: | ---: | ---: |
+| a(2) → b(3) → c(10) | `(10, :b(3))` | 1 | 30 | 3 |
+| b(3) → a(2) → c(10) | `(10, :a(2))` | 1 | 12 | 3 |
+| {a(2), b(3)} → c(10) | `(10, :both((2, 3)))` | 1 | 15 | 2 |
+| {a(2), b(3)} → b(4) → c(10) | `(10, :b(4))` | 1 | 40 | 3 |
+| c(10) → {b(3), a(2)} | `(10, :both((2, 3)))` | 1 | 15 | 2 |
+| c(8) → c(10) → a(2) | `(10, :a(2))` | 1 | 12 | 3 |
+| {b(3), c(10), a(2)} | `(10, :both((2, 3)))` | 1 | 15 | 1 |
+| a(2) → b(3) | No payload | 0 | 0 | 2 |
+
+C executes zero user guards. D executes one guard per completed triple
+and zero for a partial triple or a change to the limit. A companion
+C run exposes the tag and every bound value. The sink test stages a
+send, fails arithmetic, and observes zero deliveries. The retry stores
+30 with one delivery. An additional c waits. A later simultaneous tag
+selects the pure arm with zero staged sends and no additional delivery.
+
+The [resident probe](../../../src/engine/tests/activation_resident.rs)
+inspects one activation and two retained slots. Aborting replacement by
+b kept the published hash and a. Then c yielded 12. Aborting c after b
+kept b for an identical retry yielding 30. The restart test loaded a
+source journal through bytecode, saw the last complete tag and recovered
+the consumed state on the next restart. A duplicate version failed
+admission. An equal value with a new version fired.
+
+| Debug turn on Apple M3 | Heap requests | Requested bytes |
+| --- | ---: | ---: |
+| Partial a or b, including an aborted replacement | 7 | 768 |
+| c completing the a arm | 386 | 96,184 |
+| c completing the b arm, aborted or retried | 392 | 96,736 |
+| Another c alone | 4 | 640 |
+
+Counts cover preparation through publication or abort on the calling
+thread. The direct and decoded artifacts agreed. Each turn above
+materialized one trigger snapshot. The heap totals include the matcher
+and the rest of the turn. They measure cumulative requests. Peak live
+bytes, sustained replacement and release timing remain open.
+
+##### Protected observations
+
+[Use-site checks](https://github.com/mech-lang/mech/commit/9dd9d56017d51b5a67202438daac9975ff9d4a8e)
+and [the joint packet tests](https://github.com/mech-lang/mech/commit/078a1d7bc395b74853bb218eceb4e05cafe59c84)
+precede the trigger change. The flight replay used four executors,
+three loading routes, two optimization settings and both the qualified
+and unrestricted programs. In the failed joint frame GPS version 8
+and IMU version 4 published no send. Retrying them published one send
+and rows of lengths 3, 1,080 and 1,080. The protected trajectory made
+16 live checks and the unrestricted trajectory made zero. Optimized
+Metal dispatched 63 lanes in 27 kernels. These are measurements of
+the earlier flight revision. Transfer them only after a repeat.
+
+##### Test revisions and routes
+
+The [syntax suite](../../../src/syntax/tests/canonical_draft16.rs) passed
+618 tests at `cc1cfb2422`. The wider build then found missing cases in
+the native eligibility and test visitors. Opening an optional numeric
+value had also lost its payload kind. The two optional controls and the
+three activation controls passed together after `78c445bc95`.
+
+At `82106f27d4` the resident engine suite passed 1,870 tests with one
+ignored. The CPU recovery and Apple M3 runs each passed all 12 focused
+activation tests. For each row of C the runtime compared the three
+loading routes under the interpreter, resident, native and Metal
+executor settings with optimization disabled and enabled. All 24
+observations agreed. Both numeric lane counters and the device kernel
+counter were zero for C. Its control flow and integer work stayed in
+the shared resident implementation. The restart control has a separate
+journal path and runs once per test binary.
+
+Use separate Cargo targets for the engine and the runtime. All commands
+below use the pinned toolchain and lockfile. Run from the repository root.
+
+```sh
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test activation_resident --test canonical_document_state --no-fail-fast -- activation_trigger --nocapture
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute,resident-recovery --test draft16_graph --no-fail-fast -- activation_tree --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 activation_tree
+python3 scripts/draft16_progress.py --case C-0603
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The historical reference audit checked 577 rows at 88 revisions. It does
+not execute the cases. The release, integration and downstream repeats
+remain outstanding.
 
 #### Standalone expressions and state machines
 
