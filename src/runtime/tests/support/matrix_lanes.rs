@@ -70,6 +70,48 @@ a[[(1,3) (-1,2)]]"#;
 }
 
 #[test]
+fn published_collections_check_the_actual_number_of_keys_and_rows() {
+    cpu(collection_counts)
+}
+
+pub fn collection_counts(ex: &GraphNumericBackend, opt: Optimizations) {
+    let declarations = [
+        ("length", "scale(x<m>) => <m> := x.\n<+ scale"),
+        ("lib", "+> length/scale\n<+ scale"),
+    ];
+    let keys = r#"~last<u64> := 2u64
+~> tick { last = 1u64 }
+unique<{u64}:2> := [1u64 last 1u64]
+unique"#;
+    let rows = r#"~limit<f64> := 2
+~> tick { limit = 1 }
+pairs := [(n, 2 * n) | n <- [1 2], n <= limit]
+t<|x<f64> y<f64>|:2> := pairs
+t.y"#;
+    for prefix in ["", "d<m> := 1\n", "+> lib/scale\n"] {
+        for (body, table) in [(keys, false), (rows, true)] {
+            let source = format!("{prefix}{body}");
+            on_modules(ex, opt, &source, Default::default(), &declarations, |rt| {
+                if table {
+                    assert_rectangle(rt, [2, 1], &[2., 4.]);
+                } else {
+                    assert_eq!(
+                        output(rt),
+                        Data::Set(vec![Data::U64(1), Data::U64(2)].into())
+                    );
+                }
+                let before = output(rt);
+                for _ in 0..2 {
+                    rt.step_active_program()
+                        .expect_err("only one distinct key or surviving row");
+                    assert_eq!(output(rt), before);
+                }
+            });
+        }
+    }
+}
+
+#[test]
 fn fixed_combination_axes_preserve_snapshot_inputs() {
     cpu(snapshot_pairs)
 }

@@ -291,6 +291,7 @@ fn matrix_positions_all_executors() {
         matrix_lanes::coordinates(executor, opt);
         matrix_lanes::filtered_positions(executor, opt);
         matrix_lanes::snapshot_pairs(executor, opt);
+        matrix_lanes::collection_counts(executor, opt);
         check_initial_version(executor, opt);
         eprintln!(
             "matrix positions {name} optimized={} {:?}",
