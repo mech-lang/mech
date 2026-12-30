@@ -482,6 +482,9 @@ struct Binding {
     // A rounding operation can prove that an immutable scalar is whole.
     // Keep its floating representation until an actual ordinal use.
     rounded_position: bool,
+    // A live input or arm parameter can supply a checked positional read.
+    // State and equations need separate whole-position evidence.
+    input_parameter: bool,
     moved: Option<Box<OwnerMove>>,
     line: usize,
 }

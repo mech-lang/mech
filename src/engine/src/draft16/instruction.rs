@@ -268,13 +268,17 @@ impl Site<CheckedMatch> {
 }
 
 impl CheckedMatch {
-    pub fn inputs(&self) -> &[Kind] {
-        Self::subjects(&self.subject, self.activation)
+    pub fn inputs(&self, arms: &[Arm]) -> &[Kind] {
+        Self::subjects(&self.subject, self.activation, arms)
     }
 
-    pub(super) fn subjects(subject: &Kind, activation: bool) -> &[Kind] {
+    pub(super) fn subjects<'a>(subject: &'a Kind, activation: bool, arms: &[Arm]) -> &'a [Kind] {
+        // A name binds the whole subject. Only a tuple pattern opens its
+        // fields as separate lexical inputs.
         match subject {
-            Kind::Tuple(items) if !activation => items,
+            Kind::Tuple(items) if !activation && arms.iter().any(|arm| arm.fields().len() > 1) => {
+                items
+            }
             other => std::slice::from_ref(other),
         }
     }
@@ -806,6 +810,15 @@ impl CheckedSelection {
             (None, Some(Kind::Matrix(cell, _))) => **cell == Kind::Bool || Self::positional(cell),
             _ => false,
         }
+    }
+
+    /// A live numeric input to a scalar matrix read keeps its physical
+    /// representation. The resident applies the canonical ordinal rule at use.
+    pub(super) fn live_position(base: &Kind, index: &Expr, kind: &Kind, write: bool) -> bool {
+        !write
+            && matches!(base, Kind::Matrix(..))
+            && matches!(index, Expr::Name(_))
+            && matches!(kind, Kind::Numeric(k) if k.unit.is_scalar() && matches!(k.repr, Repr::F32 | Repr::F64))
     }
 
     pub(super) fn ordinal_kind(kind: &Kind) -> bool {

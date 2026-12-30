@@ -334,17 +334,27 @@ impl Scalars<'_> {
                     Kind::Set(element) | Kind::ExactSet(element, _) => (element, true),
                     _ => return Err(self.error("expected collection yield")),
                 };
-                // Inline ranges are evaluated at the generator, after
-                // collection setup. A previously bound range is a capture.
+                // Build ranges and literal grids inside the generator. Keep
+                // other leading expressions in caller order, including
+                // operations with effects or state reads.
                 let first = match steps.first() {
-                    Some(Clause::Generator(_, source)) if !matches!(source, Expr::Range(..)) => {
-                        Some(self.value(
-                            module,
-                            source,
-                            &plan.sources[0].source,
-                            Destination::Operand,
-                        )?)
+                    Some(Clause::Generator(_, Expr::Range(..))) => None,
+                    Some(Clause::Generator(_, Expr::Matrix(rows, _)))
+                        if rows.iter().flatten().all(|cell| {
+                            matches!(
+                                cell,
+                                Expr::Number(..) | Expr::IndexLiteral(_) | Expr::Literal(..)
+                            )
+                        }) =>
+                    {
+                        None
                     }
+                    Some(Clause::Generator(_, source)) => Some(self.value(
+                        module,
+                        source,
+                        &plan.sources[0].source,
+                        Destination::Operand,
+                    )?),
                     _ => None,
                 };
                 let syntax = self.syntax;

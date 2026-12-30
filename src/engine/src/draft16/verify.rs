@@ -284,7 +284,7 @@ impl instruction::CheckedMatch {
                 return Err("provider effects cannot capture structural bindings".into());
             }
         }
-        Arm::check_coverage(arms, self.inputs(), self.activation)
+        Arm::check_coverage(arms, self.inputs(arms), self.activation)
     }
 }
 
@@ -366,7 +366,10 @@ impl Arm {
                             _ => return Err("inconsistent match literal".into()),
                         }
                     }
-                    (Some(Expr::Number(..)), Kind::Numeric(_)) => Pattern::Never,
+                    (Some(Expr::IndexLiteral(_)), Kind::Index) => Pattern::Never,
+                    (Some(value), Kind::Numeric(_)) if value.numeric_literal()?.is_some() => {
+                        Pattern::Never
+                    }
                     _ => return Err("inconsistent match literal".into()),
                 });
             }
@@ -1205,10 +1208,12 @@ impl Verify<'_> {
                 if plan.ordinal.is_some() != scalar
                     || scalar
                         && matches!(&plan.base, Kind::Matrix(cell, _) if **cell != plan.result)
-                    || plan
-                        .ordinal
-                        .as_ref()
-                        .is_some_and(|kind| !instruction::CheckedSelection::ordinal_kind(kind))
+                    || plan.ordinal.as_ref().is_some_and(|kind| {
+                        !instruction::CheckedSelection::ordinal_kind(kind)
+                            && !instruction::CheckedSelection::live_position(
+                                &plan.base, i, kind, write,
+                            )
+                    })
                 {
                     return Err(Failure(
                         site.source.clone(),
@@ -1267,7 +1272,7 @@ impl Verify<'_> {
                 }
                 self.arms(
                     arms,
-                    &plan.inputs().iter().collect::<Vec<_>>(),
+                    &plan.inputs(arms).iter().collect::<Vec<_>>(),
                     plan.activation,
                 )?;
                 plan.validate(arms)

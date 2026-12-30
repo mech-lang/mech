@@ -78,10 +78,10 @@ impl Module {
         }
         // A nested arm keeps a reference to its parent until its body
         // is resolved. Keep the general expression dispatcher off that path.
-        let result = if current.kind() == K::Expression {
-            self.resolve_match(&current)
-        } else {
-            self.resolve_expression(&current)
+        let result = match current.kind() {
+            K::Expression => self.resolve_match(&current),
+            K::MatrixComprehension | K::SetComprehension => self.resolve_iteration(&current),
+            _ => self.resolve_expression(&current),
         };
         result.map_err(|error| error.at(&current))
     }
@@ -508,14 +508,6 @@ impl Module {
                 unsigned_counts: d::MapSyntax::cast(n.clone())
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
-            (K::MatrixComprehension | K::SetComprehension, [result, qualifiers @ ..]) => {
-                let target = if n.kind() == K::SetComprehension {
-                    IterationTarget::Set
-                } else {
-                    IterationTarget::Matrix
-                };
-                self.iteration(n, target, expr(result)?, qualifiers)?
-            }
             (K::InlineTable | K::RegularTable | K::FancyTable, _) => {
                 let value = d::TableValueSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
                 let (header, rows) = crate::source_semantics::table_parts(&value)?;
@@ -562,6 +554,22 @@ impl Module {
             }
             _ => return Err(unsupported(n).into()),
         })
+    }
+
+    fn resolve_iteration(&self, n: &Node) -> CheckResult<Expr> {
+        let mut children = n.children();
+        let result = children.next().ok_or_else(|| unsupported(n))?;
+        let target = if n.kind() == K::SetComprehension {
+            IterationTarget::Set
+        } else {
+            IterationTarget::Matrix
+        };
+        self.iteration(
+            n,
+            target,
+            self.resolve_operand(&result)?,
+            &children.collect::<Vec<_>>(),
+        )
     }
 
     fn iteration(

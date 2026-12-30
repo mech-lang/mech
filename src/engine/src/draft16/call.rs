@@ -339,9 +339,24 @@ impl Frame<'_> {
         expected: Option<&Kind>,
         site: Destination,
     ) -> Result<Value> {
-        let value = self.receive(subject, None, Destination::Operand)?;
         let activation = checked.is_activation();
-        let kinds = instruction::CheckedMatch::subjects(&value.kind, activation)
+        // A discarded scrutinee still owns an input edge, but no pattern
+        // can constrain the representation of a wildcard-only selection.
+        if !activation
+            && self.module.open_document
+            && arms.iter().all(|arm| matches!(arm.fields(), [None]))
+            && let Some(name) = self.free_operand(subject)
+        {
+            self.bind(name, Value::unknown(&Kind::Dynamic), false, false)?;
+        }
+        let value = self.receive(subject, None, Destination::Operand)?;
+        if value.kind == Kind::Dynamic && arms.iter().any(|arm| arm.binding().is_some()) {
+            return Err(CheckError::new(
+                "source-semantics/unsupported-match",
+                "a dynamic match subject cannot supply a typed binding",
+            ));
+        }
+        let kinds = instruction::CheckedMatch::subjects(&value.kind, activation, arms)
             .iter()
             .collect::<Vec<_>>();
         let mut exits = Vec::with_capacity(arms.len());
@@ -354,7 +369,7 @@ impl Frame<'_> {
             &kinds,
             activation,
             |_, i| {
-                if !activation && matches!(&value.kind, Kind::Tuple(_)) {
+                if kinds.len() > 1 {
                     Ok(value
                         .items()
                         .and_then(|items| items.get(i))
@@ -524,7 +539,7 @@ impl Frame<'_> {
                     }
                     let value = actual(self, i)?;
                     scope.enter(&mut self.locals, name)?;
-                    self.bind(name, value, false, false)?;
+                    self.bind_input(name, value)?;
                     continue;
                 }
                 if let Expr::Name(name) = expr
@@ -537,10 +552,9 @@ impl Frame<'_> {
                     }
                     continue;
                 }
-                if !matches!(
-                    expr,
-                    Expr::Number(..) | Expr::IndexLiteral(_) | Expr::Literal(..)
-                ) {
+                if !matches!(expr, Expr::IndexLiteral(_) | Expr::Literal(..))
+                    && expr.numeric_literal()?.is_none()
+                {
                     return Err("expected a literal pattern or *".into());
                 }
                 let pattern = self.receive(expr, Some(kinds[i]), Destination::Argument)?;

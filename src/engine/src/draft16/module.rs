@@ -1451,7 +1451,7 @@ impl Module {
         }
         if !self.host_inputs.is_empty() {
             for (name, kind) in &self.host_inputs {
-                frame.bind(name, Value::unknown(kind), false, false)?;
+                frame.bind_input(name, Value::unknown(kind))?;
             }
             frame.reads = Some(Default::default());
         }

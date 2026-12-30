@@ -160,10 +160,17 @@ impl<'a> Frame<'a> {
                 constant: false,
                 integer_grid: false,
                 rounded_position: false,
+                input_parameter: false,
                 moved: None,
                 line: self.line,
             },
         );
+        Ok(())
+    }
+
+    pub(super) fn bind_input(&mut self, name: &str, value: Value) -> Result<()> {
+        self.bind(name, value, false, false)?;
+        self.locals.bindings.get_mut(name).unwrap().input_parameter = true;
         Ok(())
     }
 
@@ -1448,6 +1455,7 @@ impl<'a> Frame<'a> {
                 self.match_expression(subject, arms, checked, expected, site)
             }
             Expr::Binary(..) => self.binary_chain(expr, expected, site),
+            Expr::Comprehension { .. } => self.comprehension(expr, expected),
             _ => self.other_expression(expr, expected, site),
         }?;
         // Initialization can disprove a store immediately. At an argument

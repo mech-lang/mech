@@ -437,7 +437,7 @@ impl<'g> Scalars<'g> {
                     .get()
                     .ok_or_else(|| self.error("missing match decision"))?;
                 let subject = self.value(module, input, &checked.subject, Destination::Operand)?;
-                let inputs = checked.inputs().iter().enumerate().collect::<Vec<_>>();
+                let inputs = checked.inputs(arms).iter().enumerate().collect::<Vec<_>>();
                 let edge = Scalars {
                     depth: self.depth,
                     builder: self.builder,

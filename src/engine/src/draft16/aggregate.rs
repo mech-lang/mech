@@ -1419,6 +1419,18 @@ impl Frame<'_> {
                 offsets,
             });
         }
+        if self.module.open_document
+            && instruction::CheckedSelection::live_position(kind, index, &i.kind, write)
+            && let Expr::Name(name) = index
+            && self
+                .locals
+                .bindings
+                .get(name)
+                .is_some_and(|b| b.input_parameter)
+        {
+            let (ordinal, selector) = self.axis_ordinal(&i, kind)?;
+            return Ok(Selection::Scalar(ordinal, selector));
+        }
         let address = write && matches!(self.repr(kind)?, Kind::Matrix(..));
         let i = if !write
             && matches!(self.repr(kind)?, Kind::Matrix(..))
@@ -2080,6 +2092,17 @@ impl Frame<'_> {
                 items.extend(values);
                 kind
             }
+            _ => unreachable!(),
+        };
+        Ok(Value {
+            kind,
+            data: Data::Items(items),
+        })
+    }
+
+    pub(super) fn comprehension(&mut self, e: &Expr, hint: Option<&Kind>) -> Result<Value> {
+        let mut items = vec![];
+        let kind = match e {
             Expr::Comprehension {
                 target,
                 checked: site,
@@ -2280,6 +2303,9 @@ impl Frame<'_> {
                             }
                         }
                     }
+                    Ok::<_, CheckError>(level)
+                })()
+                .and_then(|level| {
                     let result = if let IterationTarget::Map {
                         unsigned_counts, ..
                     } = target
@@ -2308,7 +2334,7 @@ impl Frame<'_> {
                         }
                     }
                     Ok::<_, CheckError>(result)
-                })();
+                });
                 scope.restore(&mut body.locals);
                 self.reads = body.reads;
                 self.locals = body.locals;
@@ -2323,8 +2349,12 @@ impl Frame<'_> {
                 // The resident loop owns set ordering and deduplication.
                 // Keep Cartesian products symbolic until its budget is active.
                 let collection = first.ok_or("missing comprehension generator")?;
+                // A nested yield has already been checked symbolically.
+                // Replaying it for each enclosing item would check the
+                // same subtree exponentially often even for singleton rows.
                 let symbolic = self.checking()
-                    && (!matches!(target, IterationTarget::Matrix)
+                    && (matches!(value.as_ref(), Expr::Comprehension { .. })
+                        || !matches!(target, IterationTarget::Matrix)
                         || (sources.iter().any(|s| s.refutable)
                             && (!collection.materialized()
                                 || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
