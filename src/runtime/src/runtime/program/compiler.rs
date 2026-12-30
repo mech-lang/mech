@@ -118,6 +118,8 @@ fn canonical_document_dependency_hash(document: &SourceDocument) -> MResult<u64>
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CanonicalProgramCompilationError {
     pub reason: String,
+    /// Present when checking or lowering retained syntax failed.
+    pub diagnostic: Option<mech_engine::SourceSemanticError>,
 }
 
 impl MechErrorKind for CanonicalProgramCompilationError {
@@ -134,6 +136,18 @@ fn canonical_compilation_error(reason: impl Into<String>) -> MechError {
     MechError::new(
         CanonicalProgramCompilationError {
             reason: reason.into(),
+            diagnostic: None,
+        },
+        None,
+    )
+    .with_compiler_loc()
+}
+
+fn source_compilation_error(error: mech_engine::SourceSemanticError) -> MechError {
+    MechError::new(
+        CanonicalProgramCompilationError {
+            reason: error.to_string(),
+            diagnostic: Some(error),
         },
         None,
     )
@@ -1106,9 +1120,7 @@ impl<'a> ProgramCompilerView<'a> {
                     })
                 },
             )
-            .map_err(|message| {
-                planning_error.unwrap_or_else(|| canonical_compilation_error(message))
-            })?;
+            .map_err(|error| planning_error.unwrap_or_else(|| source_compilation_error(error)))?;
         if entry.is_some() {
             return Ok((live, defaults, BTreeMap::new()));
         }

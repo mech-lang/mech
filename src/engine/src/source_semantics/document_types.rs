@@ -349,8 +349,9 @@ impl<'a> PendingEnums<'a> {
         types: &mut DocumentTypes,
         declarations: &mut Vec<PendingNominalDeclaration>,
         kinds: &mut crate::draft16::Kinds,
-        diagnostics: &mut Vec<String>,
-    ) -> Result<(), String> {
+        diagnostics: &mut Vec<crate::draft16::CheckError>,
+    ) -> crate::draft16::CheckResult<()> {
+        use crate::draft16::CheckError;
         for (name, declaration) in std::mem::take(&mut self.raw) {
             let RawTypeDeclaration::Enum { variants, syntax } = &declaration else {
                 unreachable!("enum declaration expected")
@@ -365,16 +366,18 @@ impl<'a> PendingEnums<'a> {
             match result {
                 Ok(schema) => {
                     schema.finalize_ref().map_err(|e| {
-                        format!("source-semantics/invalid-kind-declaration: {name}: {e:?}")
+                        CheckError::new(
+                            "source-semantics/invalid-kind-declaration",
+                            format!("{name}: {e:?}"),
+                        )
+                        .at(syntax)
                     })?;
                     kinds.insert(&name, crate::draft16::Kind::tag_kind(&schema.body).unwrap())?;
                     types.kinds.insert(name.clone(), schema);
-                    types
-                        .register_enum(&name, syntax, declarations)
-                        .map_err(|e| e.to_string())?;
+                    types.register_enum(&name, syntax, declarations)?;
                 }
                 Err(error) => {
-                    diagnostics.push(error.to_string());
+                    diagnostics.push(error.into());
                     self.raw.insert(name, declaration);
                 }
             }

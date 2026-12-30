@@ -2100,6 +2100,31 @@ fn retained(source: &str) -> crate::SourceDocument {
 }
 
 #[test]
+fn retained_compilation_and_loading_report_the_same_repeated_name() {
+    let source = "count := 1\ncount := 2\n";
+    let doc = retained(source);
+    let compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let mut runtime = RuntimeBuilder::new().build().unwrap();
+    for error in [
+        compiler.compile_executable(&doc, false).err().unwrap(),
+        runtime.load_document_program(&doc, Volatile).err().unwrap(),
+    ] {
+        let failure = error
+            .kind_as::<crate::CanonicalProgramCompilationError>()
+            .expect("source compilation failed");
+        let diagnostic = failure.diagnostic.as_ref().expect("retained diagnostic");
+        assert_eq!(diagnostic.code, "source-semantics/variable-already-defined");
+        assert_eq!(diagnostic.anchor.document, doc.source().document());
+        assert_eq!(diagnostic.anchor.revision, doc.source().revision());
+        let start = source.rfind("count").unwrap() as u32;
+        assert_eq!(diagnostic.anchor.range.start.0, start);
+        assert_eq!(diagnostic.anchor.range.end.0, start + 5);
+        assert_eq!(diagnostic.to_string(), error.display_message());
+    }
+    assert!(runtime.program_execution_info().program_revision.is_none());
+}
+
+#[test]
 fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
     let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
     let doc = retained(source);

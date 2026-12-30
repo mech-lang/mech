@@ -4661,7 +4661,7 @@ fn host_observation_schema_refines_only_its_declared_read() {
             .err()
             .expect("a separate read needs its own schema");
         assert!(
-            error.contains("observation") && error.contains("@other/sample"),
+            error.message.contains("observation") && error.message.contains("@other/sample"),
             "{error}"
         );
         for (read, port, expected) in [
@@ -4676,7 +4676,7 @@ fn host_observation_schema_refines_only_its_declared_read() {
             let error = compile(read, port, "")
                 .err()
                 .expect("undeclared or conflicting port");
-            assert!(error.contains(expected), "{error}");
+            assert!(error.message.contains(expected), "{error}");
         }
     }
 }

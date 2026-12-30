@@ -1,0 +1,92 @@
+//! Keep a checker's failure structured until its nearest retained occurrence
+//! is known. Kind and quantity operations alone have no source identity.
+use crate::source_semantics::{SourceSemanticAnchor, SourceSemanticError};
+use mech_syntax::document::SyntaxNode;
+use std::fmt::{self, Display};
+
+pub(crate) type CheckResult<T> = Result<T, CheckError>;
+
+#[derive(Debug)]
+pub(crate) struct CheckError {
+    code: &'static str,
+    message: String,
+    anchor: Option<SourceSemanticAnchor>,
+}
+
+impl CheckError {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            anchor: None,
+        }
+    }
+
+    // Pending declarations are retried together. Keep the first failure's
+    // identity and include the other unresolved dependencies in its detail.
+    pub(super) fn declarations(errors: Vec<Self>) -> Self {
+        let mut errors = errors.into_iter();
+        let mut first = errors
+            .next()
+            .expect("each unresolved declaration has a diagnostic");
+        for error in errors {
+            first.message.push('\n');
+            first.message.push_str(&error.to_string());
+        }
+        first
+    }
+
+    pub(crate) fn at(mut self, node: &SyntaxNode) -> Self {
+        self.anchor
+            .get_or_insert_with(|| SourceSemanticAnchor::for_node(node));
+        self
+    }
+
+    pub(super) fn declaration(error: impl Into<Self>, name: &str, node: &SyntaxNode) -> Self {
+        let line = node.source().line_index().line_of(node.range().start) + 1;
+        error.into().context(format_args!("{name}:{line}")).at(node)
+    }
+
+    pub(crate) fn context(mut self, context: impl Display) -> Self {
+        self.message = format!("{context}: {}", self.message);
+        self
+    }
+
+    pub(crate) fn into_source(self, root: &SyntaxNode) -> SourceSemanticError {
+        SourceSemanticError {
+            code: self.code,
+            message: self.message,
+            anchor: self
+                .anchor
+                .unwrap_or_else(|| SourceSemanticAnchor::for_node(root)),
+        }
+    }
+}
+
+impl From<SourceSemanticError> for CheckError {
+    fn from(error: SourceSemanticError) -> Self {
+        Self {
+            code: error.code,
+            message: error.message,
+            anchor: Some(error.anchor),
+        }
+    }
+}
+
+impl From<String> for CheckError {
+    fn from(message: String) -> Self {
+        Self::new("source-semantics/internal", message)
+    }
+}
+
+impl From<&str> for CheckError {
+    fn from(message: &str) -> Self {
+        Self::from(message.to_owned())
+    }
+}
+
+impl Display for CheckError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}

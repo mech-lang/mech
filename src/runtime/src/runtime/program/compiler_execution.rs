@@ -584,8 +584,8 @@ impl ProgramCompilerView<'_> {
                     scope,
                     &mut resolve,
                 )
-                .map_err(|message| {
-                    planning_error.unwrap_or_else(|| canonical_compilation_error(message))
+                .map_err(|error| {
+                    planning_error.unwrap_or_else(|| source_compilation_error(error))
                 })?;
             self.register_nominal_paths(doc, context, module.nominal_paths())?;
             if multiple || id >= documents.requested {
@@ -598,7 +598,7 @@ impl ProgramCompilerView<'_> {
                     Interface::decode(&bytes).map_err(canonical_compilation_error)?,
                 );
             }
-            program.link(module).map_err(canonical_compilation_error)?;
+            program.link(module).map_err(source_compilation_error)?;
         }
         let catalog = Arc::clone(&self.function_catalog);
         frontend
@@ -609,7 +609,7 @@ impl ProgramCompilerView<'_> {
                 catalog,
                 self.graph_options,
             )
-            .map_err(|e| canonical_compilation_error(e.to_string()))
+            .map_err(source_compilation_error)
     }
 
     pub(in crate::runtime::program) fn compile_inline_executable(

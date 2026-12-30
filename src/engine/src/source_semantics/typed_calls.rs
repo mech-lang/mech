@@ -439,12 +439,14 @@ impl CanonicalSourceFrontend {
         writes: Option<&BTreeMap<String, ExecutionResourceRequest>>,
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
         let mut module = Module::empty(
             entry,
             document.syntax(),
-            CatalogScope::new(catalog.clone())?,
-        )?;
+            CatalogScope::new(catalog.clone()).map_err(setup)?,
+        )
+        .map_err(setup)?;
         module.external_definitions.clone_from(external);
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
@@ -464,40 +466,44 @@ impl CanonicalSourceFrontend {
                 }
                 let context = module
                     .context_for_provider(&action.provider)
-                    .ok_or("missing provider context")?;
-                let request = action.request(context, &self.provider_bases)?;
+                    .ok_or_else(|| setup("missing provider context".into()))?;
+                let request = action
+                    .request(context, &self.provider_bases)
+                    .map_err(setup)?;
                 if action.protocol == ProviderAction::Take
                     || !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request))
                 {
-                    return Err("explicit host projections cannot detach an effect".into());
+                    return Err(setup(
+                        "explicit host projections cannot detach an effect".into(),
+                    ));
                 }
             }
         }
         let mut program = Program::default();
         program.link(module)?;
         let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
-        let graph = self
-            .emit_checked_graph(
-                &[(0, entry, document.clone())],
-                1,
-                &program,
-                catalog,
-                options,
-                Publication::Document(published, &exports),
-                projection.as_mut(),
-            )
-            .map_err(|e| e.to_string())?;
+        let graph = self.emit_checked_graph(
+            &[(0, entry, document.clone())],
+            1,
+            &program,
+            catalog,
+            options,
+            Publication::Document(published, &exports),
+            projection.as_mut(),
+        )?;
         // Host samples store the representation alone. A synthetic output
         // can carry a unit even when the caller selected no named quantity.
         for name in published {
             if let Some(output) = graph.named_output(name)
                 && graph.output_keys.contains_key(&(output as u32))
             {
-                return Err(format!("host port {name} would lose its checked kind"));
+                return Err(setup(format!(
+                    "host port {name} would lose its checked kind"
+                )));
             }
         }
         if let Some(projection) = projection {
-            let (live, init) = projection.split(graph).map_err(|e| e.to_string())?;
+            let (live, init) = projection.split(graph)?;
             Ok((live, Some(init)))
         } else {
             Ok((graph, None))

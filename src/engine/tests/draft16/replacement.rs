@@ -55,7 +55,8 @@ impl Program {
         let next = frame
             .convert(candidate, &binding.value.kind, Destination::Assignment)
             .map_err(|e| format!("replacement of {slot} with {}: {e}", contract.origin))?;
-        self.verify_specializations(frame.specializations)?;
+        self.verify_specializations(frame.specializations)
+            .map_err(|error| error.to_string())?;
         binding.value = next;
         Ok(())
     }

@@ -370,7 +370,7 @@ fn linked_modules_must_agree_on_the_intermediate_float_policy() {
             .link(mismatched)
             .expect_err("incompatible float policies");
         assert!(
-            message.contains("float policy") && message.contains("dep"),
+            message.message.contains("float policy") && message.message.contains("dep"),
             "{message}"
         );
         assert!(program.module("app").is_none());

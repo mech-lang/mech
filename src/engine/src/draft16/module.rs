@@ -168,8 +168,8 @@ impl Module {
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
-        resolve_machines: impl FnOnce(&mut Self) -> Result<()>,
-    ) -> Result<Self> {
+        resolve_machines: impl FnOnce(&mut Self) -> CheckResult<()>,
+    ) -> CheckResult<Self> {
         use crate::source_semantics::RetainedMember;
         use syntax::Form;
         let name = self.name.clone();
@@ -183,7 +183,7 @@ impl Module {
             if let Some(previous) = interfaces.insert(key, interface)
                 && previous != interface
             {
-                return Err(format!("conflicting interfaces for {key}"));
+                return Err(format!("conflicting interfaces for {key}").into());
             }
         }
         let mut m = self;
@@ -199,10 +199,9 @@ impl Module {
         for member in members {
             let node = match member {
                 RetainedMember::Executable(node) => {
-                    declarations.bind_values(&node).map_err(|error| {
-                        let line = node.source().line_index().line_of(node.range().start) + 1;
-                        format!("{name}:{line}: {error}")
-                    })?;
+                    declarations
+                        .bind_values(&node)
+                        .map_err(|error| CheckError::declaration(error, &name, &node))?;
                     globals.push(node);
                     continue;
                 }
@@ -210,7 +209,8 @@ impl Module {
             };
             if node.kind() == mech_syntax::document::SyntaxKind::ImportDeclaration {
                 let file = files.next().ok_or("unresolved file import")?;
-                m.import_resolved(file, &node, &mut declarations)?;
+                m.import_resolved(file, &node, &mut declarations)
+                    .map_err(|error| error.at(&node))?;
                 continue;
             }
             let stmt = syntax::retained::statement(&node)?;
@@ -225,7 +225,7 @@ impl Module {
                         providers,
                         resolve,
                     )
-                    .map_err(|e| format!("{name}:{line}: {e}"))?,
+                    .map_err(|e| CheckError::declaration(e, &name, &node))?,
                 Form::Export(s) => {
                     let site =
                         ExportDeclarationSyntax::cast(node).ok_or("missing export declaration")?;
@@ -235,7 +235,7 @@ impl Module {
                     m.handler_positions.insert(event.clone(), globals.len());
                     m.schedule.push((event.clone(), stmt.node));
                     if handlers.insert(event.clone(), statements).is_some() {
-                        return Err(format!("duplicate handler {event}"));
+                        return Err(format!("duplicate handler {event}").into());
                     }
                 }
                 Form::Kind {
@@ -246,24 +246,24 @@ impl Module {
                     let key = m
                         .kinds
                         .reserve_declaration(&lhs)
-                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                        .map_err(|e| CheckError::declaration(e, &name, &node))?;
                     declarations
                         .bind(&key, Role::Kind, None, &stmt.node)
-                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                        .map_err(|e| CheckError::declaration(e, &name, &node))?;
                     kinds.push((key, lhs, value, nominal, stmt.node, line));
                 }
                 Form::Function(f) => {
                     declarations
                         .bind_function(&stmt.node)
-                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                        .map_err(|e| CheckError::declaration(e, &name, &node))?;
                     functions.push((f, line, stmt.node));
                 }
                 Form::Context {
                     name,
                     provider,
                     view,
-                } => contexts.push((name, provider, view, line)),
-                _ => return Err(format!("{name}:{line}: expected a declaration")),
+                } => contexts.push((name, provider, view, stmt.node)),
+                _ => return Err(format!("{name}:{line}: expected a declaration").into()),
             }
         }
         if nested.next().is_some() {
@@ -286,7 +286,13 @@ impl Module {
             )?;
             for (key, lhs, rhs, nominal, node, line) in kinds {
                 if let Err(error) = m.kinds.declare(&lhs, &rhs, nominal) {
-                    diagnostics.push(format!("{name}:{line}: {lhs}: {error}"));
+                    diagnostics.push(
+                        CheckError::new(
+                            "source-semantics/invalid-kind-declaration",
+                            format!("{name}:{line}: {lhs}: {error}"),
+                        )
+                        .at(&node),
+                    );
                     retry.push((key, lhs, rhs, nominal, node, line));
                     continue;
                 }
@@ -295,33 +301,34 @@ impl Module {
                 if nominal {
                     let key = key.as_str();
                     if stores_context(&decl.kind) {
-                        return Err(format!("{lhs} cannot store a context"));
+                        return Err(format!("{lhs} cannot store a context").into());
                     }
                     if key.contains('/')
                         && matches!(decl.kind, Kind::Nominal { .. } | Kind::Dimension(_))
                     {
                         return Err(format!(
                             "line {line}: declaration {key} would alias a qualified origin"
-                        ));
+                        )
+                        .into());
                     }
                     if matches!(decl.kind, Kind::Nominal { .. }) {
                         declarations
                             .bind(key, Role::Constructor, Some(decl.origin()), &node)
-                            .map_err(|e| format!("{name}:{line}: {e}"))?;
+                            .map_err(|e| CheckError::declaration(e, &name, &node))?;
                         m.symbols.insert(key.into(), Export::Constructor(decl));
                     }
                 }
             }
             if retry.len() + enums.len() == before {
-                return Err(diagnostics.join("\n"));
+                return Err(CheckError::declarations(diagnostics));
             }
             kinds = retry;
         }
         resolve_machines(&mut m)?;
         // Payloads may name units or aliases declared in this module.
-        for (key, provider, view, line) in contexts {
+        for (key, provider, view, node) in contexts {
             m.context(&key, &provider, &view, resolve)
-                .map_err(|e| format!("{name}:{line}: {e}"))?;
+                .map_err(|e| CheckError::declaration(e, &name, &node))?;
         }
         // A supplied schema can fill an omitted payload for an exact
         // declared read. It cannot introduce a new context or grant.
@@ -341,17 +348,17 @@ impl Module {
                 .as_ref()
                 .is_some_and(|expected| expected != kind)
             {
-                return Err(format!(
-                    "input schema conflicts with the declared observation {name}"
-                ));
+                return Err(
+                    format!("input schema conflicts with the declared observation {name}").into(),
+                );
             }
             access.payload = Some(kind.clone());
         }
-        for (f, line, node) in &functions {
+        for (f, _, node) in &functions {
             let targets = crate::source_semantics::function_calls(node, |key| {
                 m.machines.get(key).map(|(machine, _)| machine)
             })
-            .map_err(|e| format!("{name}:{line}: {e}"))?;
+            .map_err(|e| CheckError::declaration(e, &name, &node))?;
             calls.insert(f.name.clone(), targets);
         }
         // Plan potential cycles before fixing any occurrence's size witnesses.
@@ -362,18 +369,26 @@ impl Module {
             .cloned()
             .collect();
         for (f, line, node) in functions {
-            let f = m.lower_function(f, line, &node)?;
-            m.register_function(f, line)?;
+            let f = m
+                .lower_function(f, line, &node)
+                .map_err(|error| CheckError::from(error).at(&node))?;
+            m.register_function(f, line)
+                .map_err(|error| CheckError::from(error).at(&node))?;
         }
         m.globals = globals
             .iter()
-            .map(|node| m.lower_statement(syntax::retained::statement(node)?))
-            .collect::<Result<_>>()?;
+            .map(|node| {
+                syntax::retained::statement(node)
+                    .and_then(|stmt| m.lower_statement(stmt))
+                    .map_err(|e| CheckError::from(e).at(node))
+            })
+            .collect::<CheckResult<_>>()?;
         for (event, body) in handlers {
             let body = m.lower_block(body)?;
             m.handlers.insert(event, body);
         }
-        m.check(&declarations).map_err(|e| format!("{name}: {e}"))?;
+        m.check(&declarations)
+            .map_err(|e| CheckError::from(e).context(&name))?;
         if let Some(root) = &mut m.ordered {
             // A local callable is a checked dispatch target, never a
             // physical result. Reject explicit callable expressions even
@@ -585,7 +600,7 @@ impl Module {
         file: FileImport<'_>,
         node: &mech_syntax::document::SyntaxNode,
         declarations: &mut Declarations,
-    ) -> Result<()> {
+    ) -> CheckResult<()> {
         let external = file.interface;
         let selectors = file.bindings.into_iter().map(|(local, key)| {
             let local = local.strip_suffix(&key).map_or_else(
@@ -611,7 +626,7 @@ impl Module {
         declarations: &mut Declarations,
         providers: &BTreeMap<String, ImportedContext>,
         resolve: &mut ReadResolver<'_>,
-    ) -> Result<()> {
+    ) -> CheckResult<()> {
         use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
         use syntax::retained::{kirby, text};
         let node = body.syntax();
@@ -664,7 +679,7 @@ impl Module {
                     }
                     ports
                 }
-                _ => return Err(format!("unresolved provider {selector}")),
+                _ => return Err(format!("unresolved provider {selector}").into()),
             };
             if let Some(export) = export {
                 view.retain(|a| {
@@ -674,27 +689,27 @@ impl Module {
                         .any(|op| a.operation.trim_start_matches(':') == op)
                 });
                 if view.is_empty() {
-                    return Err(format!(
-                        "provider {selector} exports no compatible operation"
-                    ));
+                    return Err(
+                        format!("provider {selector} exports no compatible operation").into(),
+                    );
                 }
             }
-            return self.bind_view(name, provider, view, &mut |base, path| {
-                if path == "*" {
-                    Ok(None)
-                } else {
-                    resolve(base, path)
-                }
-            });
+            return self
+                .bind_view(name, provider, view, &mut |base, path| {
+                    if path == "*" {
+                        Ok(None)
+                    } else {
+                        resolve(base, path)
+                    }
+                })
+                .map_err(Into::into);
         }
         if let Some(items) = self.catalog.select(&root, body)? {
             self.types
                 .register_catalog_types(&root, items.iter().map(|(_, item)| item.item.as_deref()));
             for (local, export) in &items {
                 identifier(local)?;
-                declarations
-                    .bind(local, Role::Catalog, Some(&export.canonical_name), node)
-                    .map_err(|e| e.to_string())?;
+                declarations.bind(local, Role::Catalog, Some(&export.canonical_name), node)?;
             }
             for (local, export) in items {
                 self.catalog
@@ -729,7 +744,7 @@ impl Module {
                             .map(String::as_str)
                             != Some(leaf)
                     {
-                        return Err(format!("invalid selector for {root}/{item}"));
+                        return Err(format!("invalid selector for {root}/{item}").into());
                     }
                     if let Some(rename) = &alias {
                         Self::check_selector_alias(leaf, rename)?;
@@ -803,7 +818,7 @@ impl Module {
         selected: impl IntoIterator<Item = (String, String)>,
         node: &mech_syntax::document::SyntaxNode,
         declarations: &mut Declarations,
-    ) -> Result<()> {
+    ) -> CheckResult<()> {
         external.validate()?;
         // Plan every selector before exposing either namespace to resolution.
         // Repeated imports must agree on both the origin and its interface.
@@ -829,19 +844,15 @@ impl Module {
                     Export::Constructor(decl) => (Role::Constructor, decl.origin()),
                     Export::Value(_) => {
                         let origin = format!("{}/{key}", external.module);
-                        declarations
-                            .bind(&local, Role::Value, Some(&origin), node)
-                            .map_err(|e| e.to_string())?;
+                        declarations.bind(&local, Role::Value, Some(&origin), node)?;
                         self.value_imports
                             .insert(local, (external.module.clone(), key.to_owned()));
                         continue;
                     }
                 };
-                declarations
-                    .bind(&local, role, Some(origin), node)
-                    .map_err(|e| e.to_string())?;
+                declarations.bind(&local, role, Some(origin), node)?;
                 if self.symbols.get(&local).is_some_and(|old| old != value) {
-                    return Err(format!("inconsistent definition of {origin}"));
+                    return Err(format!("inconsistent definition of {origin}").into());
                 }
                 values.push((local.clone(), value));
             }
@@ -850,9 +861,7 @@ impl Module {
                     .kinds
                     .get(key)
                     .ok_or_else(|| format!("missing export <{key}>"))?;
-                declarations
-                    .bind(&local, Role::Kind, Some(decl.origin()), node)
-                    .map_err(|e| e.to_string())?;
+                declarations.bind(&local, Role::Kind, Some(decl.origin()), node)?;
                 kinds.push((local, decl));
             }
         }
@@ -866,7 +875,7 @@ impl Module {
             .or_insert_with(|| external.clone())
             != external
         {
-            return Err(format!("conflicting interfaces for {}", external.module));
+            return Err(format!("conflicting interfaces for {}", external.module).into());
         }
         self.symbols.extend(
             values

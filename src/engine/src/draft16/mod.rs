@@ -10,6 +10,8 @@ mod host;
 mod oracle;
 #[cfg(test)]
 pub use oracle::{ExecutionStats, TurnEnvironment};
+mod diagnostic;
+pub(crate) use diagnostic::{CheckError, CheckResult};
 mod effects;
 mod host_callback;
 pub(crate) use host_callback::HostCallback;
@@ -735,7 +737,9 @@ impl Module {
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
     ) -> Result<Self> {
         let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
-        crate::CanonicalSourceFrontend.check_module(&document, name, imports, catalog)
+        crate::CanonicalSourceFrontend
+            .check_module(&document, name, imports, catalog)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -754,33 +758,37 @@ pub struct Program {
     stats: std::cell::Cell<ExecutionStats>,
 }
 impl Program {
-    pub fn link(&mut self, module: Module) -> Result<()> {
+    pub fn link(&mut self, module: Module) -> std::result::Result<(), crate::SourceSemanticError> {
+        let diagnostic = |message: String| CheckError::from(message).into_source(&module.source);
         for (name, expected) in &module.dependencies {
             let dependency = self
                 .modules
                 .get(name)
                 .filter(|dep| dep.interface() == expected)
-                .ok_or_else(|| format!("missing or incompatible implementation of {name}"))?;
+                .ok_or_else(|| {
+                    diagnostic(format!("missing or incompatible implementation of {name}"))
+                })?;
             // A resident graph has one intermediate arithmetic policy.
             // Validate it before committing any requested specialization.
             if dependency.ieee_intermediates != module.ieee_intermediates {
-                return Err(format!(
+                return Err(diagnostic(format!(
                     "incompatible float policy for {name} in {}",
                     module.name
-                ));
+                )));
             }
         }
         if self.modules.contains_key(&module.name) {
-            return Err(format!("duplicate module {}", module.name));
+            return Err(diagnostic(format!("duplicate module {}", module.name)));
         }
-        self.verify_specializations(module.specializations.clone())?;
+        self.verify_specializations(module.specializations.clone())
+            .map_err(|error| error.into_source(&module.source))?;
         self.modules.insert(module.name.clone(), module);
         Ok(())
     }
     /// A body-free import fixes the call contract in the client. Check
     /// the requested generic instances in their defining modules at link
     /// time, before the host creates a turn or enters any provider.
-    fn verify_specializations(&self, mut requests: Vec<(String, Signature)>) -> Result<()> {
+    fn verify_specializations(&self, mut requests: Vec<(String, Signature)>) -> CheckResult<()> {
         let mut checked = vec![];
         while let Some((id, signature)) = requests.pop() {
             if checked.contains(&(id.clone(), signature.clone())) {
@@ -794,13 +802,15 @@ impl Program {
             let mut frame = Frame::new(module, 0);
             let actual = frame
                 .check_specialization(&id, &signature)
-                .map_err(|e| format!("specialization of {id}: {e}"))?
+                .map_err(|e| {
+                    CheckError::from(e)
+                        .context(format_args!("specialization of {id}"))
+                        .at(&module.source)
+                })?
                 .ok_or("missing implementation")?;
             let contract = Summary::open(&signature)?;
             if !contract.permits(&actual) {
-                return Err(format!(
-                    "specialization of {id} exceeds its exported contract"
-                ));
+                return Err(format!("specialization of {id} exceeds its exported contract").into());
             }
             checked.push((id, signature));
             requests.extend(frame.specializations);

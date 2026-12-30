@@ -150,16 +150,16 @@ impl CanonicalSourceFrontend {
         name: &str,
         imports: &[crate::draft16::Interface],
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
-    ) -> Result<crate::draft16::Module, String> {
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
         let module =
             self.check_module_with_read_schemas(document, name, imports, catalog, |_, _| Ok(None))?;
         // A standalone interface has no host to preflight a deferred schema.
         // Every view, including one with no current writer, must be complete.
         for (provider, view) in module.views() {
             if let Some(access) = view.iter().find(|a| a.payload.is_none()) {
-                return Err(format!(
-                    "provider {provider} has no schema for {}",
-                    access.path
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(document.syntax()),
+                    format!("provider {provider} has no schema for {}", access.path),
                 ));
             }
         }
@@ -175,7 +175,7 @@ impl CanonicalSourceFrontend {
         imports: &[crate::draft16::Interface],
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
-    ) -> Result<crate::draft16::Module, String> {
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
         self.check_resolved_module(
             document,
             name,
@@ -199,7 +199,7 @@ impl CanonicalSourceFrontend {
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         previous: Option<&crate::draft16::Module>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
-    ) -> Result<crate::draft16::Module, String> {
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
         self.check_resolved_module(
             document,
             name,
@@ -223,7 +223,7 @@ impl CanonicalSourceFrontend {
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         scope: crate::draft16::ModuleScope<'_>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
-    ) -> Result<crate::draft16::Module, String> {
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
         self.check_resolved_module_with_selectors(
             document,
             name,
@@ -247,11 +247,13 @@ impl CanonicalSourceFrontend {
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         scope: crate::draft16::ModuleScope<'_>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<crate::draft16::Module, String> {
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
+        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
+        let scope_catalog = CatalogScope::new(catalog).map_err(setup)?;
         let mut module =
-            crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
+            crate::draft16::Module::empty(name, document.syntax(), scope_catalog).map_err(setup)?;
         if let crate::draft16::ModuleScope::Ordered(previous) = scope {
-            module.ordered_root(previous)?;
+            module.ordered_root(previous).map_err(setup)?;
         }
         self.collect_checked_module(document, imports, module, None, None, None, resolve)
     }
@@ -265,11 +267,10 @@ impl CanonicalSourceFrontend {
         resolved: Option<&BTreeSet<String>>,
         snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,
         mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<crate::draft16::Module, String> {
-        reject_recovered_syntax(document).map_err(|e| e.to_string())?;
+    ) -> Result<crate::draft16::Module, SourceSemanticError> {
+        reject_recovered_syntax(document)?;
         let (mut units, mut exports) = (Vec::new(), Vec::new());
-        collect_document_units(document.syntax(), &mut units, &mut exports)
-            .map_err(|e| e.to_string())?;
+        collect_document_units(document.syntax(), &mut units, &mut exports)?;
         module.declaration_preparation = exports.is_empty() && has_declarations(&units);
         // Value imports have already been selected and authorized by the
         // source resolver. The module checker still owns catalog calls and
@@ -343,33 +344,33 @@ impl CanonicalSourceFrontend {
                 if node.kind() == SyntaxKind::ActivationScope)
             })
         {
-            return Err("explicit host projections cannot detach a handler".into());
+            return Err(internal(
+                SourceSemanticAnchor::for_node(document.syntax()),
+                "explicit host projections cannot detach a handler".into(),
+            ));
         }
         if !inlines.is_empty() {
-            members = schedule_inline_members(&mut module, members, inlines)
-                .map_err(|e| e.to_string())?;
+            members = schedule_inline_members(&mut module, members, inlines)?;
         }
         let pending =
-            PendingEnums::collect(&enums, self.nominal_origin.as_ref(), &mut declarations)
-                .map_err(|e| e.to_string())?;
+            PendingEnums::collect(&enums, self.nominal_origin.as_ref(), &mut declarations)?;
         module.imported_enum_qualifiers = self.imported_enum_qualifiers.clone();
         module.ieee_intermediates = self.ieee_intermediates;
-        module.collect(
-            members.into_iter().chain(
-                exports
-                    .into_iter()
-                    .map(|e| RetainedMember::Declaration(e.syntax().clone())),
-            ),
-            imports,
-            &self.imported_contexts,
-            declarations,
-            pending,
-            &mut resolve,
-            |module| {
-                let mut resolved = BTreeMap::new();
-                module
-                    .types
-                    .resolve_document_fsms(
+        module
+            .collect(
+                members.into_iter().chain(
+                    exports
+                        .into_iter()
+                        .map(|e| RetainedMember::Declaration(e.syntax().clone())),
+                ),
+                imports,
+                &self.imported_contexts,
+                declarations,
+                pending,
+                &mut resolve,
+                |module| {
+                    let mut resolved = BTreeMap::new();
+                    module.types.resolve_document_fsms(
                         &machines,
                         self.nominal_origin
                             .as_ref()
@@ -377,20 +378,26 @@ impl CanonicalSourceFrontend {
                         &mut module.declarations,
                         &mut resolved,
                         Some(&module.kinds),
-                    )
-                    .map_err(|e| e.to_string())?;
-                for (name, machine) in resolved {
-                    let signature = machine.signature()?;
-                    module.machines.insert(name, (machine, signature));
-                }
-                // The scope walk needs the checked aliases and FSM bindings,
-                // but must run before any operand is resolved.
-                if let Some(supplied) = schemas {
-                    declare_checked_inputs(module, &units, supplied, snapshot_only, explicit_host)?;
-                }
-                Ok(())
-            },
-        )
+                    )?;
+                    for (name, machine) in resolved {
+                        let signature = machine.signature()?;
+                        module.machines.insert(name, (machine, signature));
+                    }
+                    // The scope walk needs the checked aliases and FSM bindings,
+                    // but must run before any operand is resolved.
+                    if let Some(supplied) = schemas {
+                        declare_checked_inputs(
+                            module,
+                            &units,
+                            supplied,
+                            snapshot_only,
+                            explicit_host,
+                        )?;
+                    }
+                    Ok(())
+                },
+            )
+            .map_err(|error| error.into_source(document.syntax()))
     }
 }
 
@@ -401,7 +408,7 @@ fn declare_checked_inputs(
     supplied: &BTreeMap<String, SchemaDraft>,
     snapshot_only: bool,
     explicit_host: bool,
-) -> Result<(), String> {
+) -> crate::draft16::CheckResult<()> {
     let mut declarations = BTreeMap::new();
     if !snapshot_only {
         let mut inputs = SemanticBuilder::new(SourceSemanticAnchor::for_node(&module.source));
@@ -417,15 +424,14 @@ fn declare_checked_inputs(
             supplied.keys().cloned().collect()
         };
         declare_document_inputs(&mut inputs, units, &mut bindings)
-            .and_then(|_| declare_document_inline_inputs(&mut inputs, units, &bindings))
-            .map_err(|e| e.to_string())?;
+            .and_then(|_| declare_document_inline_inputs(&mut inputs, units, &bindings))?;
         module.host_input_sites = inputs.input_annotation_sites.unwrap_or_default();
         declarations = inputs.input_declarations;
         declarations.retain(|name, _| !supplied.contains_key(name));
     }
     for (name, schema) in supplied.iter().chain(&declarations) {
         let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
-            .map_err(|e| e.to_string())?;
+            .map_err(|error| error.to_string())?;
         // A resolved snapshot carries the complete enum schema. A storage
         // signature has only its key and cannot reconstruct that contract.
         let kind = match &schema.body {
@@ -442,11 +448,9 @@ fn declare_checked_inputs(
         // still have an exact closed schema, with no erased semantic key.
         if typed_calls::aggregates::storage_key(&kind).is_some()
             || (supplied.contains_key(name) && !schema.dimension_parameters.is_empty())
-            || SemanticBuilder::checked_payload_schema(&kind, &module.source)
-                .map_err(|e| e.to_string())?
-                != *schema
+            || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema
         {
-            return Err(format!("host input {name} needs an exact schema"));
+            return Err(format!("host input {name} needs an exact schema").into());
         }
         if declarations.contains_key(name) {
             module.declared_inputs.insert(name.clone(), kind.clone());

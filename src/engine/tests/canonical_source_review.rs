@@ -1849,6 +1849,18 @@ fn review_duplicate_definitions_fail_at_the_second_name() {
             .unwrap();
         assert_eq!(error.code, "source-semantics/variable-already-defined");
         assert_eq!(error.anchor.document, DocumentId(822));
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = CanonicalSourceFrontend
+                .check_module(&document, "main", &[], None)
+                .err()
+                .expect("checked collection must reject a repeated name");
+            assert_eq!(checked.code, error.code);
+            assert_eq!(checked.anchor, error.anchor);
+            assert_eq!(checked.anchor.revision, Revision(6));
+            let span = checked.anchor.range;
+            assert_eq!(&source[span.start.0 as usize..span.end.0 as usize], "x");
+        }
         assert!(error.anchor.range.start.0 >= 7);
     }
 }

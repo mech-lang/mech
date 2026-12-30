@@ -1949,7 +1949,9 @@ mod tests {
             .link(check("data/reading + 1u64").unwrap())
             .unwrap_err();
         assert!(
-            error.contains("incompatible implementation of data"),
+            error
+                .message
+                .contains("incompatible implementation of data"),
             "{error}"
         );
         let mut damaged = check("data/reading + 1u64").unwrap();
@@ -2081,7 +2083,9 @@ mod tests {
         for _ in 0..2 {
             let error = program.link(client("invalid", "[true false]")).unwrap_err();
             assert!(
-                error.contains("changed specialization on recursive entry to step"),
+                error
+                    .message
+                    .contains("changed specialization on recursive entry to step"),
                 "{error}"
             );
             assert!(program.module("invalid").is_none());
@@ -2120,7 +2124,10 @@ mod tests {
         // An unsuccessful link may still have checked the intermediate
         // specialization. Its producer must be checked again on a cache hit.
         let first = program.link(client("app", r#""text""#)).unwrap_err();
-        assert!(first.contains("specialization of lib/plus"), "{first}");
+        assert!(
+            first.message.contains("specialization of lib/plus"),
+            "{first}"
+        );
         let entry = || bridge.instances.read().unwrap()["forward"].bodies[0].clone();
         let cached = entry();
         assert_eq!(program.link(client("app", r#""text""#)).unwrap_err(), first);
@@ -2868,13 +2875,9 @@ out := measure(@feed)"#,
     fn check_write_view(view: &str, body: &str) -> Result<Module> {
         let source = format!("@p := sensor://panel/main{{{view}}}\n{body}");
         let doc = syntax::parse_document(&source).map_err(|e| e.to_string())?;
-        crate::CanonicalSourceFrontend.check_module_with_read_schemas(
-            &doc,
-            "app",
-            &[],
-            None,
-            |_, _| Ok(None),
-        )
+        crate::CanonicalSourceFrontend
+            .check_module_with_read_schemas(&doc, "app", &[], None, |_, _| Ok(None))
+            .map_err(|error| error.to_string())
     }
 
     #[test]
