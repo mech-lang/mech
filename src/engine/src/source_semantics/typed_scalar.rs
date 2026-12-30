@@ -187,8 +187,9 @@ impl<'g> Scalars<'g> {
                 );
             }
         };
-        let raw = if matches!(cast.result, Kind::String)
-            && matches!(&cast.source, Kind::Numeric(n) if n.repr.is_integer())
+        let raw = if matches!(cast.result, Kind::String | Kind::Numeric(_))
+            && matches!(&cast.source, Kind::Numeric(n) if n.repr.is_integer()
+                && (n.interval.is_some() || cast.result == Kind::String))
         {
             self.builder.integer_storage(raw, syntax)?
         } else {

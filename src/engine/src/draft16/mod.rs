@@ -410,13 +410,13 @@ impl State {
         self.bindings
             .iter()
             .filter(|(_, b)| b.moved.is_none())
-            .map(|(key, b)| (key.as_str(), &b.value))
+            .map(|(key, b)| (key.as_str(), b.observed()))
     }
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.bindings
             .get(name)
             .filter(|b| b.moved.is_none())
-            .map(|b| &b.value)
+            .map(Binding::observed)
     }
     /// Activation may use the checked initializer even when the current
     /// turn can no longer assume that value.
@@ -453,6 +453,9 @@ struct OwnerMove {
 struct Binding {
     value: Value,
     initial: Option<Box<Value>>,
+    // A computed first-turn matrix is useful for inspection. Subsequent
+    // expressions must read the live version through `value`.
+    candidate: Option<Box<Value>>,
     // Keep the destination independent of the most recently observed axes.
     // This is needed when a mutable <[T]> is initialized by a concrete row.
     dynamic_matrix: Option<Kind>,

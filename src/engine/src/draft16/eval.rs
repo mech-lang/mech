@@ -151,6 +151,7 @@ impl<'a> Frame<'a> {
             Binding {
                 value,
                 initial: None,
+                candidate: None,
                 dynamic_matrix: None,
                 mutable,
                 borrowed,
@@ -886,13 +887,27 @@ impl<'a> Frame<'a> {
                 {
                     return Err("nested replacement requires an addressed store".into());
                 }
+                // An indexed root update runs again on each turn. Its
+                // declared lane type survives, its initializer value does
+                // not. Keep a first-turn sample out of the proof scope.
+                let live_matrix = published
+                    && !path.is_empty()
+                    && matches!(self.locals.bindings[name].value.kind, Kind::Matrix(..));
+                let sample = if live_matrix {
+                    let slot = self.locals.bindings.get_mut(name).unwrap();
+                    let previous = slot.observed().clone();
+                    slot.new_version();
+                    Some(previous)
+                } else {
+                    None
+                };
                 let index = (!path.is_empty())
                     .then(|| self.indexed_place(name, &path))
                     .transpose()?;
                 let b = &self.locals.bindings[name];
                 // A replacement needs the declared kind, not a copy of
                 // the previous row. Preserve the target for indexed edits.
-                let indexed = index.as_ref().map(|_| b.value.clone());
+                let indexed = sample.or_else(|| index.as_ref().map(|_| b.value.clone()));
                 let destination = match &index {
                     Some(place) => place.selected.kind.clone(),
                     None => b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone(),
@@ -942,14 +957,26 @@ impl<'a> Frame<'a> {
                     if index.is_some() {
                         self.record_value(stmt, &destination, Destination::Compound, None);
                     }
-                    let result = self.check_binary(
-                        checked,
-                        &old,
-                        op,
-                        &rhs,
-                        Some(&arithmetic),
-                        [target, value],
-                    )?;
+                    let result = self
+                        .check_binary(checked, &old, op, &rhs, Some(&arithmetic), [target, value])
+                        .map_err(|error| {
+                            if index.as_ref().is_some_and(aggregate::IndexedPlace::scatter)
+                                && let Kind::Matrix(cell, _) = &arithmetic
+                                && matches!(cell.as_ref(), Kind::Numeric(k) if k.repr.is_integer())
+                                && let Some(n) = rhs.number()
+                                && n.is_open()
+                                && n.as_integer().is_none()
+                                && let Some(expr) = stmt.checked.source.as_ref().and_then(|node| {
+                                    node.first_child(mech_syntax::document::SyntaxKind::Expression)
+                                })
+                            {
+                                return error
+                                    .receiver("source-semantics/invalid-number-literal")
+                                    .context(expr.text().unwrap_or_else(|_| n.to_string()))
+                                    .at(&expr);
+                            }
+                            error
+                        })?;
                     if index.as_ref().is_some_and(aggregate::IndexedPlace::scatter) {
                         scatter_rhs = Some(rhs);
                     }
@@ -965,7 +992,7 @@ impl<'a> Frame<'a> {
                         Some(rhs) => (rhs, operator.as_str()),
                         None => (&next, "="),
                     };
-                    self.apply_indices(&mut before.data, &ix, source, op)?;
+                    self.apply_indices(&mut before.data, &ix, source, op, live_matrix)?;
                     before
                 } else {
                     next
@@ -973,7 +1000,14 @@ impl<'a> Frame<'a> {
                 #[cfg(test)]
                 let next = self.snapshot_value(next, true);
                 let b = self.locals.bindings.get_mut(name).unwrap();
-                b.value = next.clone();
+                let next = if live_matrix {
+                    b.candidate = next.materialized().then(|| Box::new(next));
+                    b.value.clone()
+                } else {
+                    b.candidate = None;
+                    b.value = next.clone();
+                    next
+                };
                 b.moved = None;
                 self.facts.update(name);
                 // Only retained slots have a standing contract. A changed

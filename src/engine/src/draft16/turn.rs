@@ -144,9 +144,14 @@ impl Module {
 }
 
 impl Binding {
+    pub(super) fn observed(&self) -> &Value {
+        self.candidate.as_deref().unwrap_or(&self.value)
+    }
+
     /// Preserve the activation seed separately. A reactive reader can see
     /// different values on later turns even if it precedes the handler.
     pub(super) fn new_version(&mut self) {
+        self.candidate = None;
         let next = Value::unknown(self.dynamic_matrix.as_ref().unwrap_or(&self.value.kind));
         let previous = std::mem::replace(&mut self.value, next);
         self.initial.get_or_insert_with(|| Box::new(previous));

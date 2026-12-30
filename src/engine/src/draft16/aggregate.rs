@@ -658,7 +658,7 @@ impl Frame<'_> {
             .map_err(|_| "selector outside 1..=u32::MAX in magnitude")?;
             return Ok((self.ordinal_offset(position, extent, None)?, kind));
         }
-        self.ordinal(input, extent, None)
+        self.ordinal(input, extent, None, false)
     }
 
     pub(super) fn record_selection(
@@ -975,6 +975,7 @@ impl Frame<'_> {
         place: &IndexedPlace,
         source: &Value,
         operator: &str,
+        sample: bool,
     ) -> Result<()> {
         fn members(data: &mut Data) -> Option<&mut [Value]> {
             match data {
@@ -1095,9 +1096,21 @@ impl Frame<'_> {
             *lane = if operator == "=" {
                 rhs.clone()
             } else {
-                let result =
-                    self.binary(lane, operator.trim_end_matches('='), rhs, Some(&lane.kind))?;
-                self.convert(result, &lane.kind, Destination::Compound)?
+                // The symbolic step already verified the operation and
+                // receiver. A failed sample cannot prove a live store will
+                // fail. Discard the complete sample, including earlier edits.
+                let result = self
+                    .binary(lane, operator.trim_end_matches('='), rhs, Some(&lane.kind))
+                    .and_then(|value| self.convert(value, &lane.kind, Destination::Compound));
+                match result {
+                    Ok(value) => value,
+                    Err(_) if sample => {
+                        self.flow.may_fail = true;
+                        *data = Data::Unknown;
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                }
             };
         }
         Ok(())
@@ -1229,7 +1242,7 @@ impl Frame<'_> {
                 let offset = if matches!(item.kind, Kind::Tuple(_)) {
                     self.coordinate_offset(item, kind)?
                 } else {
-                    self.ordinal(item, kind, len)?.0
+                    self.ordinal(item, kind, len, false)?.0
                 };
                 if let (Some(offset), Some(indices)) = (offset, &mut known) {
                     indices.push(offset);
@@ -1366,7 +1379,8 @@ impl Frame<'_> {
                 offsets,
             });
         }
-        let (ordinal, selector) = self.ordinal(&i, kind, len)?;
+        let address = write && matches!(self.repr(kind)?, Kind::Matrix(..));
+        let (ordinal, selector) = self.ordinal(&i, kind, len, address)?;
         if self.checking() && matches!(self.repr(kind)?, Kind::Tuple(_)) && !index.constant(self) {
             // The current value of mutable state cannot select a permanent
             // member kind. A homogeneous tuple still admits a live ordinal.
@@ -1381,6 +1395,7 @@ impl Frame<'_> {
         i: &Value,
         kind: &Kind,
         len: Option<usize>,
+        address: bool,
     ) -> Result<(Option<usize>, Kind)> {
         // A permutation supplies Index storage. Bounds still depend on
         // the selected collection and must be checked at the use.
@@ -1408,6 +1423,20 @@ impl Frame<'_> {
         };
         let selector = Kind::Numeric(NumericKind::scalar(k.repr));
         if !n.is_known() {
+            self.flow.may_fail = true;
+            return Ok((None, selector));
+        }
+        // A scalar store has no result shape or member kind to infer
+        // from its position. Bounds failure belongs to the executing
+        // address, in order with the preceding candidate edits.
+        if address
+            && self.checking()
+            && let Some(i) = n.as_i64()
+            && i.unsigned_abs() <= mech_core::PORTABLE_SELECTOR_INDEX_MAX
+            && (i == 0
+                || selector_extent(self.repr(kind)?)
+                    .is_some_and(|extent| i.unsigned_abs() > extent))
+        {
             self.flow.may_fail = true;
             return Ok((None, selector));
         }

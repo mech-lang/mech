@@ -1197,10 +1197,13 @@ impl CheckedCast {
         })
     }
 
-    // Formatting consumes the stored integer. Keep the interval on the
-    // checked source, including for a subsequent use of the same binding.
+    // Formatting and a lossless widening use the stored integer. Keep
+    // its interval on the checked producer for all subsequent uses.
     fn conversion_input(source: &Kind, target: &Kind) -> Result<mech_core::ResolvedType> {
-        if let (Kind::Numeric(n), Kind::String) = (source, target)
+        if let Kind::Numeric(n) = source
+            && (target == &Kind::String
+                || matches!(target, Kind::Numeric(to)
+                if to.unit.is_scalar() && to.interval.is_none() && n.repr.lossless_to(to.repr)))
             && n.unit.is_scalar()
             && n.interval.is_some()
             && n.repr.is_integer()
@@ -1274,6 +1277,14 @@ impl CheckedCast {
             }
             (Kind::Numeric(n), Kind::String) if n.unit.is_scalar() && n.repr.is_integer() => {
                 Kind::String
+            }
+            (Kind::Numeric(n), Kind::Numeric(to))
+                if n.unit.is_scalar()
+                    && n.repr.is_integer()
+                    && scalar(requested)
+                    && n.repr.lossless_to(to.repr) =>
+            {
+                requested.clone()
             }
             (a, b) if scalar(a) && scalar(b) => b.clone(),
             _ => return Err("incompatible local occurrence annotation".into()),
