@@ -2293,7 +2293,12 @@ fn checked_empty_sets_preserve_an_open_node_width_and_execute_after_round_trip()
         program.link(module).unwrap();
         for options in [Optimizations::NONE, Optimizations::ALL] {
             let compiled = frontend
-                .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+                .compile_checked_roots(
+                    &[(0, "app", tree.clone())],
+                    &program,
+                    catalog.clone(),
+                    options,
+                )
                 .unwrap();
             assert!(matches!(
                 output(&compiled),

@@ -3301,7 +3301,12 @@ fn check_collection_outputs(source: &str, expected: ValueDataDraft) {
     program.link(module).unwrap();
     let checked = |options| {
         frontend
-            .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+            .compile_checked_roots(
+                &[(0, "app", tree.clone())],
+                &program,
+                catalog.clone(),
+                options,
+            )
             .unwrap()
     };
     for graph in [

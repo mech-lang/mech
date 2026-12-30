@@ -897,6 +897,17 @@ impl Frame<'_> {
                     .map(|&index| clauses.get(index).ok_or("missing qualifier"))
                     .collect::<std::result::Result<Vec<_>, _>>()?;
                 let filtered = steps.iter().any(|q| matches!(q, Clause::Filter(_)));
+                // A leading generator runs in its caller. Its range can
+                // materialize during constant evaluation or an oracle turn
+                // even when the symbolic body cannot know its length.
+                let mut leading = if let Some(Clause::Generator(_, source)) = steps.first() {
+                    let outer = std::mem::take(&mut self.flow);
+                    let value = self.generator_source(source);
+                    let flow = std::mem::replace(&mut self.flow, outer);
+                    Some((value?, flow))
+                } else {
+                    None
+                };
                 let mut sources = Vec::new();
                 let mut first = None;
                 // A symbolic evaluation checks all paths, including an empty
@@ -939,7 +950,12 @@ impl Frame<'_> {
                                 bound.push(name.as_str());
                             }
                             Clause::Generator(pattern, source) => {
-                                let collection = body.generator_source(source)?;
+                                let collection = if let Some((leading, flow)) = leading.take() {
+                                    body.flow = flow;
+                                    leading
+                                } else {
+                                    body.generator_source(source)?
+                                };
                                 let item = body.element(&collection, None)?;
                                 // A source runs once per enclosing item. Mark
                                 // moves at that level before entering its loop.
@@ -1009,8 +1025,12 @@ impl Frame<'_> {
                             steps.as_slice(),
                             [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]
                         ));
-                let materialized = !symbolic
-                    && self.comprehension_items(&steps, Some(&collection), value, &mut items)?;
+                // If a definition or guard precedes the first source,
+                // evaluate it in that lexical prefix on each actual turn.
+                let seed =
+                    matches!(steps.first(), Some(Clause::Generator(..))).then_some(&collection);
+                let materialized =
+                    !symbolic && self.comprehension_items(&steps, seed, value, &mut items)?;
                 let kind = if *set {
                     if v.kind.affine() {
                         return Err("set keys must be copyable".into());
