@@ -5267,6 +5267,84 @@ fn declared_fsm_failed_yields_and_resumes_preserve_the_published_continuation() 
     not(feature = "no_std")
 ))]
 #[test]
+fn recursive_calls_retain_static_callbacks_in_their_original_positions() {
+    use mech_engine::draft16::{Optimizations, Program};
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    // Both callbacks have the same type. Only the original targets, in their
+    // original positions, may cross a recursive call without a runtime edge.
+    for (next, valid) in [
+        ("advance, advance(amount), finish", true),
+        ("finish, advance(amount), advance", false),
+    ] {
+        let source = format!(
+            r#"inc(x<u64>) => <u64> := x + 1u64.
+twice(x<u64>) => <u64> := x + x.
+walk(n<u64>, advance<(u64) => u64>, amount<u64>, finish<(u64) => u64>) => result<u64> :=
+  result := (n == 0u64)? | true => finish(amount) | * => walk(n - 1u64, {next}).
+relay(f<(u64) => u64>, g<(u64) => u64>) => <u64> := walk(3u64, f, 2u64, g).
+relay(inc, twice)
+"#
+        );
+        let tree = mech_syntax::draft16::parse_document(&source).unwrap();
+        let module = frontend
+            .check_module(&tree, "app", &[], Some(catalog.clone()))
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let checked = |options| {
+            frontend.compile_checked_roots(
+                &[(0, "app", tree.clone())],
+                &program,
+                catalog.clone(),
+                options,
+            )
+        };
+        for graph in [
+            frontend.compile_document(&tree),
+            checked(Optimizations::NONE),
+            checked(Optimizations::ALL),
+        ] {
+            if !valid {
+                let error = graph.err().expect("swapped callbacks must be rejected");
+                assert_eq!(error.code, "source-semantics/recursive-callback-change");
+                continue;
+            }
+            let artifact = graph.unwrap().compile_artifact().unwrap();
+            let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+            for artifact in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x540, 43),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                assert_eq!(
+                    instance
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(10)
+                );
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
 fn declared_fsm_saved_ticket_moves_only_on_publication() {
     use mech_engine::draft16::{Optimizations, Program};
     use std::sync::Arc;

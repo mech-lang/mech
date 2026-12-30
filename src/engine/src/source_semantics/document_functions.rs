@@ -19,10 +19,110 @@ pub(in super::super) use function_kinds::{CallArgument, ResolvedDocumentCall, So
 pub(in super::super) use function_kinds::callable_kind_accepts;
 use function_kinds::{FunctionKind, callable_error, statement_function_result};
 
+/// Context authority and callback identity are invariant for the lifetime
+/// of one lexical frame. Keep original formal positions even when the
+/// resident carrier includes only data and sampled observations.
+#[derive(Default)]
+pub(in crate::source_semantics) struct RecursiveBindings {
+    contexts: Vec<(usize, String, Option<String>)>,
+    callbacks: Vec<(usize, CallbackDefinition)>,
+}
+
+enum CallbackDefinition {
+    Document(LinkedSourceFunction),
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    Checked(Box<crate::draft16::SelectedFunction>),
+}
+
+impl PartialEq for CallbackDefinition {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Document(a), Self::Document(b)) => a.has_same_definition(b),
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            (Self::Checked(a), Self::Checked(b)) => a == b,
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            _ => false,
+        }
+    }
+}
+
+impl RecursiveBindings {
+    fn document(
+        parameters: &[String],
+        callbacks: &BTreeMap<String, SourceCallable>,
+        contexts: &BTreeMap<String, String>,
+    ) -> Self {
+        let mut bindings = Self::default();
+        for (position, formal) in parameters.iter().enumerate() {
+            if let Some(context) = contexts.get(formal) {
+                bindings.contexts.push((position, context.clone(), None));
+            }
+            if let Some(callback) = callbacks.get(formal) {
+                bindings.callbacks.push((
+                    position,
+                    CallbackDefinition::Document(callback.function.clone()),
+                ));
+            }
+        }
+        bindings
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(in crate::source_semantics) fn context(
+        &mut self,
+        position: usize,
+        name: &str,
+        provider: &str,
+    ) {
+        self.contexts
+            .push((position, name.into(), Some(provider.into())));
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(in crate::source_semantics) fn callback(
+        &mut self,
+        position: usize,
+        origin: &str,
+        signature: &crate::draft16::Signature,
+    ) {
+        self.callbacks.push((
+            position,
+            CallbackDefinition::Checked(Box::new(crate::draft16::SelectedFunction {
+                origin: origin.into(),
+                signature: signature.clone(),
+            })),
+        ));
+    }
+
+    fn require_same(
+        &self,
+        name: &str,
+        next: &Self,
+        call: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if self.contexts != next.contexts {
+            return Err(callable_error(
+                call,
+                "source-semantics/recursive-context-change",
+                format!("recursive calls to {name} must retain their context bindings"),
+            ));
+        }
+        if self.callbacks != next.callbacks {
+            return Err(callable_error(
+                call,
+                "source-semantics/recursive-callback-change",
+                format!("recursive calls to {name} must keep the same function arguments"),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// A recursive call uses the active lexical frame's carrier. Its dimensions
 /// can be turn-scoped even when the seed and the next argument are constants.
 pub(in crate::source_semantics) struct CallFrame {
     name: String,
+    bindings: Option<RecursiveBindings>,
     output: SchemaDraft,
     packed: Option<SchemaDraft>,
     depth: usize,
@@ -36,6 +136,7 @@ impl SemanticBuilder {
         output: SchemaDraft,
         subject: PendingValue,
         packed: bool,
+        bindings: Option<RecursiveBindings>,
     ) -> Result<(), SourceSemanticError> {
         let packed = if packed {
             Some(self.schema_draft_of(subject)?.into_owned())
@@ -44,6 +145,7 @@ impl SemanticBuilder {
         };
         self.active_recursive_outputs.push(CallFrame {
             name: name.to_owned(),
+            bindings,
             output,
             packed,
             depth: self.control_depth + 1,
@@ -62,6 +164,7 @@ impl SemanticBuilder {
     pub(in crate::source_semantics) fn emit_recursive_call(
         &mut self,
         name: &str,
+        bindings: RecursiveBindings,
         arguments: Vec<PendingValue>,
         call: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
@@ -78,6 +181,11 @@ impl SemanticBuilder {
             .rev()
             .find(|frame| frame.name == name)
             .ok_or_else(|| error("has no active callable frame"))?;
+        frame
+            .bindings
+            .as_ref()
+            .ok_or_else(|| error("has no recursive argument frame"))?
+            .require_same(name, &bindings, call)?;
         if self.comprehension_depth != frame.comprehension_depth {
             return Err(callable_error(
                 call,
@@ -848,23 +956,8 @@ impl SemanticBuilder {
             )
         })?;
         let body = &declaration.node;
+        let bindings = RecursiveBindings::document(&plan.parameter_order, &callbacks, &contexts);
         if self.active_functions.iter().any(|active| active == name) {
-            if contexts != self.context_bindings {
-                return Err(callable_error(
-                    call,
-                    "source-semantics/recursive-context-change",
-                    format!("recursive calls to {name} must retain their context bindings"),
-                ));
-            }
-            if callbacks.iter().any(|(parameter, callback)| {
-                self.callable_bindings.get(parameter)
-                    .is_none_or(|active| !active.function.has_same_definition(&callback.function))
-            }) {
-                return Err(callable_error(
-                    call, "source-semantics/recursive-callback-change",
-                    format!("recursive calls to {name} must keep the same function arguments"),
-                ));
-            }
             let arguments = parameters
                 .iter()
                 .zip(selected)
@@ -878,7 +971,7 @@ impl SemanticBuilder {
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            return self.emit_recursive_call(name, arguments, call);
+            return self.emit_recursive_call(name, bindings, arguments, call);
         }
         if self.enclosing_function_depth + self.active_functions.len() >= crate::MAX_CONTROL_DEPTH as usize {
             return Err(error(
@@ -992,7 +1085,7 @@ impl SemanticBuilder {
                     &declaration.result,
                     &arguments,
                     call,
-                    plan.recursive,
+                    plan.recursive.then_some(bindings),
                 );
             }
             let compile = |builder: &mut Self| match body.kind() {
@@ -1032,7 +1125,7 @@ impl SemanticBuilder {
                     call,
                     declaration.result.clone(),
                     &error,
-                    plan.recursive,
+                    plan.recursive.then_some(bindings),
                     |builder, _| compile(builder),
                 )
             } else {
@@ -1326,7 +1419,7 @@ impl SemanticBuilder {
         expected: &SchemaDraft,
         arguments: &[PendingValue],
         call: &SyntaxNode,
-        recursive: bool,
+        recursive: Option<RecursiveBindings>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let scrutinee = if let [argument] = arguments {
             *argument
@@ -1375,7 +1468,7 @@ impl SemanticBuilder {
                 })
             })
             .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-        if recursive {
+        if recursive.is_some() {
             for arm in &arms {
                 let mut bindings = Vec::new();
                 if let Some(pattern) = &arm.pattern {
@@ -1400,7 +1493,13 @@ impl SemanticBuilder {
             self.schema_draft_of(scrutinee)?.body,
             SchemaBody::Enum { .. }
         );
-        self.enter_call_frame(name, expected.clone(), scrutinee, arguments.len() != 1)?;
+        self.enter_call_frame(
+            name,
+            expected.clone(),
+            scrutinee,
+            arguments.len() != 1,
+            recursive,
+        )?;
         let result =
             self.lower_match_expression(scrutinee, &arms, body, !enum_input, Some(expected), false);
         self.active_recursive_outputs.pop();
@@ -1433,6 +1532,31 @@ mod recursive_capture_tests {
         let syntax = find(parsed.syntax()).unwrap();
         assert_eq!(syntax.syntax().range(), parsed.source.full_range());
         syntax
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[test]
+    fn recursive_contexts_keep_their_formal_position_and_authority() {
+        let call = expression("walk(1)");
+        let bindings = |position, name: &str, provider: &str| {
+            let mut bindings = RecursiveBindings::default();
+            bindings.context(position, name, provider);
+            bindings
+        };
+        let active = bindings(1, "first", "cli/input");
+        active
+            .require_same("walk", &bindings(1, "first", "cli/input"), call.syntax())
+            .unwrap();
+        for changed in [
+            bindings(2, "first", "cli/input"),
+            bindings(1, "second", "cli/input"),
+            bindings(1, "first", "cli/other"),
+        ] {
+            let error = active
+                .require_same("walk", &changed, call.syntax())
+                .unwrap_err();
+            assert_eq!(error.code, "source-semantics/recursive-context-change");
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! even if its initializer is a constant.
 use super::*;
 use crate::draft16::Number;
+use document_lowering::document_functions::RecursiveBindings;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
@@ -1060,10 +1061,10 @@ impl<'g> Scalars<'g> {
             Operand::Function(id, _) if self.builder.in_call_frame(id) => {
                 // An active frame may accept a new width. Bind its runtime
                 // arguments directly after checking the original formals.
-                let arguments = self.argument_edges(inputs)?;
-                let edge = self
-                    .builder
-                    .emit_recursive_call(id, arguments, self.syntax)?;
+                let (bindings, arguments) = self.recursive_arguments(inputs)?;
+                let edge =
+                    self.builder
+                        .emit_recursive_call(id, bindings, arguments, self.syntax)?;
                 self.check_arguments(&plan.sizes.returns, values, Some(edge))?;
                 return Ok(edge);
             }
@@ -1126,17 +1127,24 @@ impl<'g> Scalars<'g> {
         }
     }
 
-    fn argument_edges(&self, inputs: CallInputs<'_>) -> Result<Vec<PendingValue>> {
-        inputs
-            .values
-            .iter()
-            .filter(|value| !matches!(value, Operand::Context { .. }))
-            .map(|value| match value {
-                Operand::Value(edge, ..) => Ok(*edge),
-                _ => Err(self.error("recursive argument needs a runtime value")),
-            })
-            .chain(inputs.reads.iter().map(|(_, edge)| Ok(*edge)))
-            .collect()
+    fn recursive_arguments(
+        &self,
+        inputs: CallInputs<'_>,
+    ) -> Result<(RecursiveBindings, Vec<PendingValue>)> {
+        let mut bindings = RecursiveBindings::default();
+        let mut arguments = Vec::new();
+        for (position, value) in inputs.values.iter().enumerate() {
+            match value {
+                Operand::Value(edge, ..) => arguments.push(*edge),
+                Operand::Context { provider, name } => bindings.context(position, name, provider),
+                Operand::Function(origin, Some(signature)) => {
+                    bindings.callback(position, origin, signature);
+                }
+                _ => return Err(self.error("recursive callback needs a fixed function target")),
+            }
+        }
+        arguments.extend(inputs.reads.iter().map(|(_, edge)| *edge));
+        Ok((bindings, arguments))
     }
 
     // Formal axes are dimension witnesses. Equality obligations remain on
@@ -1175,7 +1183,7 @@ impl<'g> Scalars<'g> {
         let params = &body.signature.inputs;
         let mut fields = params
             .iter()
-            .filter(|p| !matches!(p.kind, Kind::Context(_)))
+            .filter(|p| !matches!(p.kind, Kind::Context(_) | Kind::Function(_)))
             .map(|p| {
                 let name = p
                     .name
@@ -1200,7 +1208,10 @@ impl<'g> Scalars<'g> {
                 self.frame_schema(kind)?,
             ));
         }
-        let arguments = self.argument_edges(inputs)?;
+        let (bindings, arguments) = self.recursive_arguments(inputs)?;
+        if arguments.len() != fields.len() || inputs.values.len() != params.len() {
+            return Err(self.error("inconsistent recursive arguments"));
+        }
         let result = self.frame_schema(&body.signature.result)?;
         let syntax = self.syntax;
         let error = |code, message| SourceSemanticError {
@@ -1216,7 +1227,7 @@ impl<'g> Scalars<'g> {
             syntax,
             result,
             &error,
-            true,
+            Some(bindings),
             |builder, bound| {
                 // Restore the original parameter positions for selectors,
                 // dependent sizes and the match subject. Only data edges
@@ -1233,7 +1244,7 @@ impl<'g> Scalars<'g> {
                     .iter()
                     .zip(inputs.values)
                     .map(|(p, argument)| match argument {
-                        Operand::Context { .. } => Ok(argument.clone()),
+                        Operand::Context { .. } | Operand::Function(..) => Ok(argument.clone()),
                         _ => data
                             .next()
                             .map(|edge| Operand::Value(*edge, &p.kind, None))

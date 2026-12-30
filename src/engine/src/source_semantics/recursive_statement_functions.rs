@@ -16,12 +16,14 @@ impl SemanticBuilder {
         call: &SyntaxNode,
         expected: SchemaDraft,
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
-        recursive: bool,
+        frame_bindings: Option<RecursiveBindings>,
         compile: impl FnOnce(&mut Self, &[PendingValue]) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let open_carrier = recursive && parameters
-            .iter()
-            .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
+        let recursive = frame_bindings.is_some();
+        let open_carrier = recursive
+            && parameters
+                .iter()
+                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
         let argument_fields = parameters
             .iter()
             .zip(arguments)
@@ -171,7 +173,7 @@ impl SemanticBuilder {
             }
         }
 
-        self.enter_call_frame(name, expected, scrutinee, packed)?;
+        self.enter_call_frame(name, expected, scrutinee, packed, frame_bindings)?;
         self.match_depth += 1;
         let result = self.control_block_with(
             body,
