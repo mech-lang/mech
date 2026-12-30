@@ -232,6 +232,15 @@ fn reject_geometry(runtime: &mut crate::MechRuntime, rows: usize, columns: usize
     assert_same_output(runtime, &prior);
 }
 
+fn correct_geometry(rt: &mut crate::MechRuntime, rows: usize, columns: usize) {
+    // Admission restores invalid input to the head of the queue.
+    // Replace only that source's packet before retrying.
+    assert_eq!(rt.pending_host_input_count().unwrap(), 1);
+    rt.ingress().submit_latest(packet(rows, columns)).unwrap();
+    expect_accepted(rt, rows, columns);
+    assert_eq!(rt.pending_host_input_count().unwrap(), 0);
+}
+
 #[test]
 fn resource_schema_planning_preserves_identity_lifetimes_and_bounds() {
     for axes in [
@@ -315,6 +324,23 @@ fn resource_schema_mixed_axes_keep_activation_extent_and_allow_turn_changes() {
             }
             reject_geometry(&mut runtime, bad_shape.0, bad_shape.1);
         }
+    }
+}
+
+#[test]
+fn resource_schema_mixed_axes_preserve_activation_width_across_numeric_checks() {
+    for decoded in [false, true] {
+        let axes = [
+            Axis::Parameter(DimensionLifetime::Turn, 8),
+            Axis::Parameter(DimensionLifetime::Activation, 3),
+        ];
+        let (mut runtime, _) = loaded(planned(1, 2, axes), SOURCE, decoded);
+        for height in [3, 1, 8] {
+            accept(&mut runtime, height, 2);
+        }
+        reject_geometry(&mut runtime, 3, 1);
+        correct_geometry(&mut runtime, 2, 2);
+        reject_geometry(&mut runtime, 9, 2);
     }
 }
 
@@ -722,12 +748,6 @@ fn checked_observations_preserve_two_live_axes_through_a_handler() {
     use crate::ResidentDurabilityPolicy::Retained;
     use mech_engine::draft16::Optimizations;
     let reads = Arc::new(AtomicUsize::new(0));
-    let correct = |rt: &mut crate::MechRuntime, rows, columns| {
-        // Admission restores invalid input to the head of the queue.
-        // Replace only that source's packet before retrying.
-        rt.ingress().submit_latest(packet(rows, columns)).unwrap();
-        expect_accepted(rt, rows, columns);
-    };
     for axes in ["", ":*,*", ":2,*", ":*,1"] {
         let sample = match axes {
             ":2,*" => planned(2, 2, [Axis::Fixed(2), Axis::InferredWidth]),
@@ -774,12 +794,12 @@ fn checked_observations_preserve_two_live_axes_through_a_handler() {
                     ":2,*" => {
                         accept(&mut rt, 2, 3);
                         reject_geometry(&mut rt, 3, 2);
-                        correct(&mut rt, 2, 4);
+                        correct_geometry(&mut rt, 2, 4);
                     }
                     ":*,1" => {
                         accept(&mut rt, 3, 1);
                         reject_geometry(&mut rt, 1, 3);
-                        correct(&mut rt, 4, 1);
+                        correct_geometry(&mut rt, 4, 1);
                     }
                     _ => {
                         accept(&mut rt, 2, 3);

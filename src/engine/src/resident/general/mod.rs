@@ -12111,6 +12111,16 @@ fn complete_activation_shape_facts_with_analysis(
                 .copied()
                 .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
             if !source_has_activation_shape_fact(artifact, source, &facts) {
+                // With the identical schema, SameAsInput also preserves
+                // the source's activation-lived parameters. A mixed shape
+                // is still just a seed, never a fixed layout for later turns.
+                if let ArtifactSource::Slot(slot) = forwarded_output_source(artifact, source)?
+                    && artifact.slots()[slot.get() as usize].schema
+                        == artifact.slots()[output.get() as usize].schema
+                    && let Some(seed) = facts.slot_shape_seeds.get(&slot).cloned()
+                {
+                    facts.slot_shape_seeds.entry(output).or_insert(seed);
+                }
                 continue;
             }
             let extents = source_extents(artifact, source, &facts)?;
