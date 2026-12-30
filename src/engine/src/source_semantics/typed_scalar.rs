@@ -1459,10 +1459,13 @@ impl<'g> Scalars<'g> {
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
         // A closed match re-enters at its subject, so only the current
-        // arm's bindings are available. Sampled reads and varying shapes
-        // already use a separate argument frame refreshed on every visit.
+        // arm's bindings are available. Only data parameters occupy subject
+        // positions. Context and callback bindings stay outside the payload,
+        // so a mixed signature needs the separate argument frame refreshed
+        // on every visit, just like sampled reads and varying shapes.
         if let Body::Match(arms) = &body.body
             && inputs.reads.is_empty()
+            && fields.len() == params.len()
             && !fields
                 .iter()
                 .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema))
