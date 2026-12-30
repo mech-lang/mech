@@ -581,22 +581,10 @@ impl Scalars<'_> {
                             };
                             let anchor = SourceSemanticAnchor::for_node(pattern.syntax.syntax());
                             let fields = &binding.fields;
-                            let mut annotated = Vec::new();
-                            pattern.layout.bindings(&mut |local, annotation| {
-                                if annotation.is_some() {
-                                    annotated.push(local as usize);
-                                }
-                            });
-                            let annotations = annotated
-                                .into_iter()
-                                .map(|i| {
-                                    Ok((binding.names[i].clone(), frame.frame_schema(&fields[i])?))
-                                })
-                                .collect::<Result<BTreeMap<_, _>>>()?;
                             let items = builder.resolved_generator(
                                 edge,
                                 &pattern.syntax,
-                                &annotations,
+                                &binding.layout,
                                 start,
                                 events,
                             )?;

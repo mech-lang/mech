@@ -26,9 +26,13 @@ impl<'m, 'a> MachineArm<'m, 'a> {
     /// current state value. The same pattern layout drives generators.
     pub fn tuple_bindings(node: &SyntaxNode, kind: &Kind) -> Result<Vec<(String, Kind)>> {
         let pattern = operands::binding_pattern(node, None)?;
-        let projection = pattern
+        let layout = crate::source_semantics::GeneratorLayout::resolve(None, &pattern, kind)?;
+        let projection = layout
             .project(&Value::unknown(kind))?
             .ok_or("inconsistent machine tuple fields")?;
+        if projection.refutable {
+            return Err("machine tuple bindings must be irrefutable".into());
+        }
         Ok(pattern
             .names
             .into_iter()

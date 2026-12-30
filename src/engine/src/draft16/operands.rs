@@ -8,56 +8,38 @@ use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsu
 pub(super) fn binding_pattern(
     node: &Node,
     kinds: Option<&Kinds>,
-) -> Result<instruction::GeneratorPattern> {
+) -> CheckResult<instruction::GeneratorPattern> {
     let syntax = d::PatternSyntax::cast(node.clone()).ok_or_else(|| unsupported(node))?;
-    fn resolve(
-        pattern: &d::PatternSyntax,
-        names: &mut Vec<String>,
-        kinds: Option<&Kinds>,
-    ) -> Result<crate::CollectionPattern<Option<Box<Kind>>, ()>> {
-        use crate::CollectionPattern as P;
-        use d::PatternValueSyntax::*;
-        Ok(match pattern.value() {
-            Some(Wildcard(_)) => P::Wildcard,
-            Some(Tuple(tuple)) => P::Tuple(
-                tuple
-                    .items()
-                    .iter()
-                    .map(|item| resolve(item, names, kinds))
-                    .collect::<Result<_>>()?,
-            ),
-            Some(Array(array)) => crate::source_semantics::array_pattern(
-                &array,
-                |_, message| message.to_owned(),
-                |item, _| resolve(item, names, kinds),
-            )?,
-            Some(Expression(expression))
-                if let Some(variable) =
-                    crate::source_semantics::standalone_pattern_variable(&expression)
-                    && let Some(d::VariableStemSyntax::Identifier(id)) = variable.stem() =>
-            {
-                let local = u32::try_from(names.len()).map_err(|_| "too many pattern bindings")?;
-                names.push(text(id.syntax())?);
-                let schema = variable
-                    .annotation()
-                    .map(|annotation| {
-                        kinds
-                            .ok_or_else(|| unsupported(pattern.syntax()))?
-                            .resolve(&kirby(annotation.syntax())?)
-                            .map(Box::new)
-                    })
-                    .transpose()?;
-                P::Bind { local, schema }
-            }
-            _ => return Err(unsupported(pattern.syntax())),
-        })
-    }
     let mut names = Vec::new();
-    let layout = resolve(&syntax, &mut names, kinds)?;
+    let mut annotations = BTreeMap::new();
+    for (name, annotation) in crate::source_semantics::generator_bindings(&syntax)? {
+        if let Some(annotation) = annotation {
+            let kind = kinds
+                .ok_or_else(|| unsupported(node))?
+                .resolve(&kirby(annotation.syntax())?)?
+                .pattern_storage();
+            if let Some(previous) = annotations.insert(name.clone(), kind.clone())
+                && previous != kind
+            {
+                return Err("repeated binding annotation differs from its established kind".into());
+            }
+        }
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let root = match syntax.value() {
+        Some(d::PatternValueSyntax::Expression(_)) => names
+            .first()
+            .and_then(|name| annotations.get(name))
+            .cloned(),
+        _ => None,
+    };
     Ok(instruction::GeneratorPattern {
         syntax,
         names,
-        layout,
+        annotations,
+        root,
     })
 }
 

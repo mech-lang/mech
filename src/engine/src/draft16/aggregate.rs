@@ -262,8 +262,8 @@ impl Value {
     }
 }
 
-// Project only disjoint lexical slots. The retained source still supplies the
-// executable pattern. A failed length test skips an item, just like a filter.
+// Project disjoint lexical slots from the same layout used for emission.
+// A failed length or equality test skips an item, just like a filter.
 pub(super) struct Projection {
     pub fields: Vec<Value>,
     pub refutable: bool,
@@ -324,24 +324,25 @@ impl instruction::GeneratorPattern {
         &self,
         source: &Kind,
     ) -> Result<Option<Box<instruction::CheckedCast>>> {
-        if let crate::CollectionPattern::Bind {
-            schema: Some(target),
-            ..
-        } = &self.layout
-            && matches!(target.as_ref(), Kind::Numeric(_))
+        if let Some(target @ Kind::Numeric(_)) = &self.root
             && let Kind::Matrix(element, axes) = source
             && **element == Kind::String
         {
-            let row = Kind::Matrix(Box::new(Kind::Option(target.clone())), axes.clone());
+            let row = Kind::Matrix(
+                Box::new(Kind::Option(Box::new(target.clone()))),
+                axes.clone(),
+            );
             return Ok(instruction::CheckedCast::initializer(source, &row)?.map(Box::new));
         }
         Ok(None)
     }
+}
 
+impl crate::source_semantics::GeneratorLayout {
     pub(super) fn project(&self, item: &Value) -> Result<Option<Projection>> {
         use crate::CollectionPattern as P;
         fn visit(
-            pattern: &P<Option<Box<Kind>>, ()>,
+            pattern: &P<Option<Box<Kind>>, u32>,
             kind: &Kind,
             item: Option<&Value>,
             out: &mut Projection,
@@ -364,6 +365,14 @@ impl instruction::GeneratorPattern {
                             };
                             (target, payload)
                         }
+                        (Some(target), Kind::Dynamic)
+                            if target != kind && target.can_embed_dynamic() =>
+                        {
+                            // Absence or a mismatched embedded schema filters
+                            // this element on the resident path.
+                            out.refutable = true;
+                            (target, None)
+                        }
                         (Some(target), _) if target != kind => {
                             return Err(
                                 "pattern annotation differs from the collection element".into()
@@ -375,6 +384,36 @@ impl instruction::GeneratorPattern {
                         .push(item.cloned().unwrap_or_else(|| Value::unknown(kind)));
                 }
                 (P::Wildcard, _) => (),
+                (P::Equal(index), _) => {
+                    let bound = out
+                        .fields
+                        .get(*index as usize)
+                        .ok_or("missing generator binding")?;
+                    if bound.kind != *kind || bound.kind.affine() {
+                        return Err("incompatible repeated generator binding".into());
+                    }
+                    if let Some(item) = item
+                        && item.materialized()
+                        && bound.materialized()
+                    {
+                        return equal(bound, item);
+                    }
+                }
+                (P::Enum { payload: None, .. }, Kind::Enum { .. } | Kind::Option(_)) => (),
+                (P::Tuple(patterns), Kind::Dynamic) => {
+                    out.refutable = true;
+                    for part in patterns {
+                        if !visit(part, kind, None, out)? {
+                            return Ok(false);
+                        }
+                    }
+                }
+                (P::Array { .. }, Kind::Dynamic) => {
+                    out.refutable = true;
+                    let row =
+                        Kind::Matrix(Box::new(Kind::Dynamic), vec![Size::Fixed(1), Size::Any]);
+                    return visit(pattern, &row, None, out);
+                }
                 (P::Tuple(patterns), Kind::Tuple(fields)) if patterns.len() == fields.len() => {
                     for (i, (part, field)) in patterns.iter().zip(fields).enumerate() {
                         if !visit(part, field, items.and_then(|xs| xs.get(i)), out)? {
@@ -427,13 +466,13 @@ impl instruction::GeneratorPattern {
             Ok(true)
         }
         let mut values = Projection {
-            fields: Vec::with_capacity(self.names.len()),
-            refutable: !crate::artifact::structurally_irrefutable_shape(&self.layout),
+            fields: Vec::with_capacity(self.len()),
+            refutable: !crate::artifact::structurally_irrefutable_shape(&self.slots),
         };
-        if !visit(&self.layout, &item.kind, Some(item), &mut values)? {
+        if !visit(&self.slots, &item.kind, Some(item), &mut values)? {
             return Ok(None);
         }
-        if values.fields.len() != self.names.len() {
+        if values.fields.len() != self.len() {
             return Err("inconsistent lexical bindings".into());
         }
         Ok(Some(values))
@@ -1926,10 +1965,16 @@ impl Frame<'_> {
                                     }
                                 }
                                 level = bound.len();
-                                let Projection { fields, refutable } = pattern
+                                let layout = crate::source_semantics::GeneratorLayout::resolve(
+                                    Some(body.module),
+                                    pattern,
+                                    &item.kind,
+                                )?;
+                                let Projection { fields, refutable } = layout
                                     .project(&item)?
                                     .ok_or("expected a symbolic generator element")?;
                                 sources.push(instruction::CheckedGenerator {
+                                    layout,
                                     fields: fields.iter().map(|field| field.kind.clone()).collect(),
                                     refutable,
                                     conversion,
@@ -1989,8 +2034,8 @@ impl Frame<'_> {
                 // evaluate it in that lexical prefix on each actual turn.
                 let seed =
                     matches!(steps.first(), Some(Clause::Generator(..))).then_some(&collection);
-                let materialized =
-                    !symbolic && self.comprehension_items(&steps, seed, value, &mut items)?;
+                let materialized = !symbolic
+                    && self.comprehension_items(&steps, &sources, seed, value, &mut items)?;
                 let mut blocks = None;
                 let kind = if *set {
                     if v.kind.affine() {
@@ -2142,6 +2187,7 @@ impl Frame<'_> {
     fn comprehension_items(
         &mut self,
         steps: &[&Clause],
+        sources: &[instruction::CheckedGenerator],
         first: Option<&Value>,
         value: &Expr,
         items: &mut Vec<Value>,
@@ -2162,7 +2208,7 @@ impl Frame<'_> {
                     .boolean()
                 {
                     Some(false) => Ok(true),
-                    Some(true) => self.comprehension_items(rest, first, value, items),
+                    Some(true) => self.comprehension_items(rest, sources, first, value, items),
                     None if self.checking() => Ok(false),
                     None => Err("unresolved comprehension predicate".into()),
                 };
@@ -2175,7 +2221,7 @@ impl Frame<'_> {
                 let last = self.locals.last.take();
                 let facts = self.facts.clone();
                 self.statement(stmt, None)?;
-                let result = self.comprehension_items(rest, first, value, items);
+                let result = self.comprehension_items(rest, sources, first, value, items);
                 self.locals.bindings.remove(name);
                 self.facts = facts;
                 self.line = line;
@@ -2190,8 +2236,9 @@ impl Frame<'_> {
             inner = self.generator_source(source)?;
             &inner
         };
+        let (plan, sources) = sources.split_first().ok_or("missing generator evidence")?;
         let parsed;
-        let collection = if let Some(cast) = pattern.conversion(&collection.kind)? {
+        let collection = if let Some(cast) = &plan.conversion {
             parsed = cast.text_row(collection)?;
             &parsed
         } else {
@@ -2223,13 +2270,13 @@ impl Frame<'_> {
             if let Some(env) = self.environment {
                 env.charge(1)?;
             }
-            let Some(Projection { fields, .. }) = pattern.project(x)? else {
+            let Some(Projection { fields, .. }) = plan.layout.project(x)? else {
                 continue;
             };
             self.bind_generator_item(pattern, fields, (bound == 0).then_some(&mut bound))?;
             #[cfg(test)]
             let before = (items.len(), items.capacity());
-            if !self.comprehension_items(rest, None, value, items)? {
+            if !self.comprehension_items(rest, sources, None, value, items)? {
                 known = false;
                 break;
             }

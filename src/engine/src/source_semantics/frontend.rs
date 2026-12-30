@@ -71,7 +71,7 @@ pub(crate) use match_pattern::CheckedPattern;
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-pub(crate) use comprehension::array_pattern;
+pub(crate) use comprehension::{GeneratorLayout, generator_bindings};
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 
@@ -1890,6 +1890,8 @@ fn collect_pattern_bindings(
             {
                 output.push(PatternBinding {
                     name: node_text(identifier.syntax())?,
+                    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+                    annotation: variable.annotation(),
                 });
             }
             Vec::new()
@@ -4169,9 +4171,11 @@ struct PendingConstraint {
     value: PendingValue,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 struct PatternBinding {
     name: String,
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    annotation: Option<KindAnnotationSyntax>,
 }
 
 struct KindPaths(BTreeMap<KindId, CanonicalNominalPath>);

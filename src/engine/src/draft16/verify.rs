@@ -1353,11 +1353,13 @@ impl Verify<'_> {
                     };
                     let conversion = pattern.conversion(kind).map_err(|_| invalid())?;
                     let base = conversion.as_ref().map_or(base, |cast| &cast.result);
-                    let projection = pattern
+                    let projection = binding
+                        .layout
                         .project(&Value::unknown(&binding.item))
                         .map_err(|_| invalid())?
                         .ok_or_else(invalid)?;
-                    if conversion != binding.conversion
+                    if !binding.layout.belongs_to(pattern, &binding.item)
+                        || conversion != binding.conversion
                         || pattern.names != binding.names
                         || binding.names.iter().any(|name| !names.insert(name))
                         || binding.refutable != projection.refutable
@@ -3582,6 +3584,47 @@ out := measure(@feed)"#,
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn generator_comparisons_require_their_own_lexical_layout() {
+        let mut module = Module::compile(
+            "pairs",
+            "pairs := [(1u64,2u64) (3u64,3u64)]\nall := [x | (x,*) <- pairs]\nsame := [x | (x,x) <- pairs]",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &module.globals[1].form
+        else {
+            panic!("expected unfiltered source")
+        };
+        let other = checked.get().unwrap().sources[0].layout.clone();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &mut module.globals[2].form
+        else {
+            panic!("expected equality filter")
+        };
+        let source = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        assert!(plan.sources[0].refutable);
+        assert_eq!(plan.sources[0].names, ["x"]);
+        plan.sources[0].layout = other;
+        plan.sources[0].refutable = false;
+        *checked = Site::at(&source);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("exchanging equal-typed layouts must fail before the yield");
+        assert_eq!(range, source.range());
+        assert!(message.contains("inconsistent comprehension generators"));
     }
 
     #[test]

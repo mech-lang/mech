@@ -127,6 +127,120 @@ impl PatternScope<'_> {
     }
 }
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) fn generator_bindings(
+    pattern: &PatternSyntax,
+) -> Result<Vec<(String, Option<KindAnnotationSyntax>)>, SourceSemanticError> {
+    let mut bindings = Vec::new();
+    collect_pattern_bindings(pattern, &mut bindings)?;
+    Ok(bindings
+        .into_iter()
+        .map(|b| (b.name, b.annotation))
+        .collect())
+}
+
+/// A generator freezes lexical slots before the yield is checked. Retain
+/// semantic annotations (including units and owners) alongside each schema.
+/// Graph node indices only exist when the checked loop is emitted.
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GeneratorLayout {
+    anchor: SourceSemanticAnchor,
+    subject: crate::draft16::Kind,
+    pub(crate) slots: CollectionPattern<Option<Box<crate::draft16::Kind>>, u32>,
+    schemas: Vec<SchemaDraft>,
+    names: Vec<String>,
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+impl GeneratorLayout {
+    pub(crate) fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    pub(crate) fn resolve(
+        module: Option<&crate::draft16::Module>,
+        pattern: &crate::draft16::GeneratorPattern,
+        subject: &crate::draft16::Kind,
+    ) -> crate::draft16::CheckResult<Self> {
+        let node = pattern.syntax.syntax();
+        let anchor = SourceSemanticAnchor::for_node(node);
+        let mut builder = SemanticBuilder::new(anchor);
+        if let Some(module) = module {
+            builder.types.clone_from(&module.types);
+            builder
+                .imported_enum_qualifiers
+                .clone_from(&module.imported_enum_qualifiers);
+        }
+        let checked = pattern
+            .annotations
+            .iter()
+            .map(|(name, kind)| {
+                Ok((
+                    name.clone(),
+                    SemanticBuilder::checked_frame_schema(kind, node)?,
+                ))
+            })
+            .collect::<Result<BTreeMap<_, _>, SourceSemanticError>>()?;
+        let schema = SemanticBuilder::checked_frame_schema(subject, node)?;
+        let mut names = BTreeMap::new();
+        let layout = builder.collection_pattern_in(
+            &pattern.syntax,
+            &schema,
+            0,
+            &mut PatternScope {
+                names: &mut names,
+                checked: Some(&checked),
+                samples: None,
+            },
+        )?;
+        let invalid = || {
+            unsupported(
+                node,
+                "a generator requires lexical bindings and local comparisons",
+            )
+        };
+        if !builder.inputs.is_empty()
+            || names.len() != pattern.names.len()
+            || builder.nodes.len() != names.len()
+        {
+            return Err(invalid().into());
+        }
+        let mut schemas = Vec::with_capacity(names.len());
+        let slots = layout.try_map(
+            &mut |local, value| {
+                let name = pattern.names.get(local as usize).ok_or_else(invalid)?;
+                if local as usize != schemas.len() || names.get(name) != Some(value) {
+                    return Err(invalid());
+                }
+                schemas.push(builder.schema_draft_of(*value)?.into());
+                Ok((local, pattern.annotations.get(name).cloned().map(Box::new)))
+            },
+            &mut |value| match value {
+                PendingValue::Node(index) if (*index as usize) < names.len() => Ok(*index),
+                _ => Err(invalid()),
+            },
+        )?;
+        Ok(Self {
+            anchor,
+            subject: subject.clone(),
+            names: pattern.names.clone(),
+            slots,
+            schemas,
+        })
+    }
+
+    pub(crate) fn belongs_to(
+        &self,
+        pattern: &crate::draft16::GeneratorPattern,
+        subject: &crate::draft16::Kind,
+    ) -> bool {
+        self.anchor == SourceSemanticAnchor::for_node(pattern.syntax.syntax())
+            && self.subject == *subject
+            && self.names == pattern.names
+    }
+}
+
 pub(super) enum Qualifier {
     Generator {
         source: PendingValue,
@@ -262,7 +376,7 @@ fn comparison_factor(formula: &FormulaSyntax) -> Option<(&FactorSyntax, Variable
 
 /// Keep the location and meaning of a rest marker identical while
 /// resolving lexical owners and while building the executable pattern.
-pub(crate) fn array_pattern<S, V, E>(
+fn array_pattern<S, V, E>(
     array: &mech_syntax::document::ArrayPatternSyntax,
     error: impl Fn(&SyntaxNode, &str) -> E,
     mut lower: impl FnMut(&PatternSyntax, bool) -> Result<CollectionPattern<S, V>, E>,
@@ -1392,33 +1506,30 @@ impl SemanticBuilder {
         &mut self,
         source: PendingValue,
         pattern: &PatternSyntax,
-        checked: &BTreeMap<String, SchemaDraft>,
+        layout: &GeneratorLayout,
         start: usize,
         events: &mut Vec<(usize, Qualifier)>,
     ) -> Result<BTreeMap<String, PendingValue>, SourceSemanticError> {
-        let element = self.generator_element(source, pattern.syntax())?;
-        // Checked bindings belong to the caller's lexical operand scope.
-        // Keep the ordinary pattern builder's temporary names private.
-        let saved = std::mem::take(&mut self.bindings);
+        let node = pattern.syntax();
+        let base = self.nodes.len() as u32;
         let mut names = BTreeMap::new();
-        let resolved = self.collection_pattern_in(
-            pattern,
-            &element,
-            start,
-            &mut PatternScope {
-                names: &mut names,
-                checked: Some(checked),
-                samples: None,
+        let pattern = layout.slots.try_map(
+            &mut |local, annotation| {
+                let name = &layout.names[local as usize];
+                let schema = &layout.schemas[local as usize];
+                let index = self.collection_binding(
+                    schema.clone(),
+                    annotation.is_none(),
+                    "collection-binding",
+                    node,
+                )?;
+                let value = PendingValue::Node(index);
+                names.insert(name.clone(), value);
+                Ok::<_, SourceSemanticError>((index - start as u32, value))
             },
-        );
-        self.bindings = saved;
-        events.push((
-            self.nodes.len(),
-            Qualifier::Generator {
-                source,
-                pattern: resolved?,
-            },
-        ));
+            &mut |local| Ok(PendingValue::Node(base + *local)),
+        )?;
+        events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
         Ok(names)
     }
 
@@ -3549,13 +3660,19 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
             .resolved_collection(syntax, false, Default::default(), |b, start, events| {
-                let item = b.resolved_generator(
-                    raw,
-                    &pattern,
-                    &Default::default(),
-                    start,
-                    events,
-                )?["item"];
+                let retained = crate::draft16::GeneratorPattern {
+                    syntax: pattern.clone(),
+                    names: vec!["item".to_owned()],
+                    annotations: BTreeMap::new(),
+                    root: None,
+                };
+                let kind = crate::draft16::payload_kind(
+                    &builtin_schema_draft(BuiltinSchema::U16).body,
+                    &[],
+                )
+                .unwrap();
+                let layout = GeneratorLayout::resolve(None, &retained, &kind).unwrap();
+                let item = b.resolved_generator(raw, &pattern, &layout, start, events)?["item"];
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;

@@ -11,6 +11,10 @@ fn signature(kinds: &Kinds, text: &str) -> Signature {
 fn dynamic_storage_requires_a_concrete_data_schema() {
     let kinds = Kinds::new("main");
     assert_ne!(Kind::Any, Kind::Dynamic);
+    assert_eq!(
+        Kind::Tuple(vec![Kind::Any, Kind::Option(Box::new(Kind::Any))]).pattern_storage(),
+        Kind::Tuple(vec![Kind::Dynamic, Kind::Option(Box::new(Kind::Dynamic))])
+    );
     assert!(!Kind::Dynamic.accepts(&Kind::Bool));
     assert!(!Kind::Bool.accepts(&Kind::Dynamic));
     assert!(Kind::Tuple(vec![Kind::Dynamic, Kind::Bool]).can_embed_dynamic());

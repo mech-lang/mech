@@ -192,6 +192,30 @@ impl Kind {
         self.visit(false, &mut |kind| matches!(kind, Self::Nominal { .. }))
     }
 
+    /// A wildcard in a pattern describes an addressable field. It cannot
+    /// infer a different static kind at each iteration of the same loop.
+    pub fn pattern_storage(mut self) -> Self {
+        fn visit(k: &mut Kind) {
+            match k {
+                Kind::Any => *k = Kind::Dynamic,
+                Kind::Tuple(fields) => fields.iter_mut().for_each(visit),
+                Kind::Record(fields) | Kind::Table(fields, _) => {
+                    fields.iter_mut().for_each(|(_, field)| visit(field));
+                }
+                Kind::Matrix(element, _) | Kind::Set(element) | Kind::Option(element) => {
+                    visit(element)
+                }
+                Kind::Map(key, value) => {
+                    visit(key);
+                    visit(value);
+                }
+                _ => (),
+            }
+        }
+        visit(&mut self);
+        self
+    }
+
     /// Dynamic storage retains the physical schema. Capabilities, ownership,
     /// unresolved kinds and private representations cannot be boxed as data.
     pub fn can_embed_dynamic(&self) -> bool {

@@ -909,12 +909,16 @@ pub(crate) type UnarySite = Site<CheckedUnary>;
 pub(crate) struct GeneratorPattern {
     pub syntax: mech_syntax::document::PatternSyntax,
     pub names: Vec<String>,
-    pub layout: crate::CollectionPattern<Option<Box<Kind>>, ()>,
+    pub annotations: BTreeMap<String, Kind>,
+    pub root: Option<Kind>,
 }
 
 impl PartialEq for GeneratorPattern {
     fn eq(&self, other: &Self) -> bool {
-        self.layout == other.layout && self.names == other.names
+        use mech_syntax::document::AstNode;
+        self.syntax.syntax().text() == other.syntax.syntax().text()
+            && self.annotations == other.annotations
+            && self.names == other.names
     }
 }
 
@@ -927,6 +931,7 @@ pub(crate) enum Clause {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedGenerator {
+    pub layout: crate::source_semantics::GeneratorLayout,
     pub source: Kind,
     pub conversion: Option<Box<CheckedCast>>,
     pub names: Vec<String>,
