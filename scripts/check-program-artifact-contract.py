@@ -531,8 +531,10 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "if!requests.reads.is_empty(){letresolver=ResidentExternalContractResolver::new(self.resources);",
             "forrequestinwrites.values(){",
             "ExternalRequirementContractResolver::resolve_external_contract(&resolver,&requirement)?.is_none(){returnErr(",
-            ".compile_document_projection_with_grants(entry.unwrap_or(),&document.document(),Some(Arc::clone(&self.function_catalog)),",
-            "entry.is_none().then_some(&requests.reads),writes,modules,",
+            ".compile_document_projection(entry.unwrap_or(),&document.document(),Some(Arc::clone(&self.function_catalog)),"
+            "&schemas,external,published,self.graph_options,"
+            "matchentry{Some(_)=>mech_engine::ProjectionResources::Runtime,"
+            "None=>mech_engine::ProjectionResources::Granted{reads:Some(&requests.reads),writes}},modules,",
             "ifletSome(index)=pending.take(){inferred=Some(self.canonical_document_requests("
             "&mutself.frontend(document),index,&document.document())?);}",
             "letreads=&inferred.as_ref().unwrap_or(requests).reads;",
@@ -573,9 +575,10 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.preflight_canonical_artifact(&artifact,planned_reads,&context.checked_reads)?;}",
             "Ok((artifact,context.source_dependencies))",
         ),
-    }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies("),
+    }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies(",
+                  ".compile_document_projection_with_grants("),
        single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(",
-               ".check_source_modules(", ".compile_document_projection_with_grants(")))
+               ".check_source_modules(", ".compile_document_projection(")))
     return failures
 
 

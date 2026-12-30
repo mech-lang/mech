@@ -73,6 +73,16 @@ class ProgramArtifactContractTests(unittest.TestCase):
         failures = check(changed)
         self.assertTrue(any(owner in failure for failure in failures), failures)
 
+    def test_projection_must_preserve_runtime_admission_and_explicit_grants(self) -> None:
+        for before, after in [
+            ("Some(_) => mech_engine::ProjectionResources::Runtime", "None => mech_engine::ProjectionResources::Runtime"),
+            ("None => mech_engine::ProjectionResources::Granted", "None => mech_engine::ProjectionResources::Runtime"),
+            ("reads: Some(&requests.reads)", "reads: None"),
+            ("reads: Some(&requests.reads),\n                        writes,", "reads: Some(&requests.reads), writes: None,"),
+        ]:
+            with self.subTest(binding=before):
+                self.assert_owner_rejects("fn compile_projection(", before, after)
+
     def test_projection_cannot_discard_the_runtime_catalog(self) -> None:
         self.assert_owner_rejects(
             "fn compile_projection(", "Some(Arc::clone(&self.function_catalog))", "None"
