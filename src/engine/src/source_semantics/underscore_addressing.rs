@@ -3,10 +3,10 @@ use super::*;
 
 const SEQUENCE_LENGTH: &str = "sequence/length";
 
-pub(super) struct SelectedReceiverMember {
-    canonical_name: String,
+pub(crate) struct SelectedReceiverMember {
+    pub(crate) canonical_name: String,
     declaration: mech_core::FunctionTypeDeclaration,
-    unary: Option<(
+    pub(crate) unary: Option<(
         mech_core::ResolvedOverload,
         ResolvedOutputSchemaRule,
         OperationContractDeclaration,
@@ -155,7 +155,6 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         call_arity: Option<usize>,
     ) -> Result<SelectedReceiverMember, SourceSemanticError> {
-        use crate::{ReceiverMemberCompatibility as Compatibility, ReceiverMemberRole as Role};
         let (Some(catalog), Some(environment)) = (
             self.function_catalog.as_ref(),
             self.function_environment.as_ref(),
@@ -189,13 +188,45 @@ impl SemanticBuilder {
                     })?,
             )
         };
+        environment
+            .select_source_member(
+                catalog,
+                receiver.as_ref(),
+                name,
+                syntax,
+                call_arity,
+                crate::ReceiverMemberQuery {
+                    excluded_module_roots: &excluded,
+                    excluded_names: &excluded_names,
+                    ..Default::default()
+                },
+                matches!(&schema.body, SchemaBody::String | SchemaBody::Matrix { .. }),
+            )
+            .map(|(_, selection)| selection)
+    }
+}
+
+impl crate::FunctionEnvironment {
+    /// Select the exported operation once. Explicit suffix arguments still
+    /// require full overload resolution after checking the receiver prefix.
+    pub(crate) fn select_source_member(
+        &self,
+        catalog: &mech_core::FunctionCatalog,
+        receiver: Option<&ResolvedType>,
+        name: &str,
+        syntax: &SyntaxNode,
+        call_arity: Option<usize>,
+        scope: crate::ReceiverMemberQuery<'_>,
+        allow_length: bool,
+    ) -> Result<(String, SelectedReceiverMember), SourceSemanticError> {
+        use crate::{ReceiverMemberCompatibility as Compatibility, ReceiverMemberRole as Role};
         let mut selections = BTreeMap::new();
         let mut candidates = BTreeSet::new();
         let mut unresolved = false;
         let mut wrong_arity = BTreeSet::new();
-        for member in environment.receiver_members(
+        for member in self.receiver_members(
             catalog,
-            receiver.as_ref(),
+            receiver,
             crate::ReceiverMemberQuery {
                 role: if call_arity.is_some() {
                     Role::Completion
@@ -203,9 +234,8 @@ impl SemanticBuilder {
                     Role::UnaryPureProjection
                 },
                 exact_name: Some(name),
-                excluded_module_roots: &excluded,
-                excluded_names: &excluded_names,
                 include_unavailable: true,
+                ..scope
             },
         ) {
             if let Some(arity) = call_arity
@@ -252,7 +282,10 @@ impl SemanticBuilder {
                 }
                 _ => continue,
             };
-            selections.insert(member.canonical_name, (member.declaration, unary));
+            selections.insert(
+                member.canonical_name,
+                (member.visible_names, member.declaration, unary),
+            );
         }
         if selections.len() > 1 {
             let names = selections.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -264,24 +297,38 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if let Some((canonical_name, (declaration, unary))) = selections.into_iter().next() {
-            return Ok(SelectedReceiverMember {
-                canonical_name,
-                declaration,
-                unary,
-            });
+        if let Some((canonical_name, (visible_names, declaration, unary))) =
+            selections.into_iter().next()
+        {
+            let local = visible_names.into_vec().into_iter().next().ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing receiver binding".into(),
+                )
+            })?;
+            return Ok((
+                local,
+                SelectedReceiverMember {
+                    canonical_name,
+                    declaration,
+                    unary,
+                },
+            ));
         }
         // Sequence length is a built-in projection for String and matrix receivers.
         if name == "length"
             && call_arity.is_none_or(|arity| arity == 1)
-            && matches!(&schema.body, SchemaBody::String | SchemaBody::Matrix { .. })
+            && allow_length
             && let Some(declaration) = catalog.source_type_declaration(SEQUENCE_LENGTH)
         {
-            return Ok(SelectedReceiverMember {
-                canonical_name: SEQUENCE_LENGTH.to_owned(),
-                declaration: declaration.clone(),
-                unary: None,
-            });
+            return Ok((
+                SEQUENCE_LENGTH.to_owned(),
+                SelectedReceiverMember {
+                    canonical_name: SEQUENCE_LENGTH.to_owned(),
+                    declaration: declaration.clone(),
+                    unary: None,
+                },
+            ));
         }
         if candidates.is_empty()
             && let Some(arity) = call_arity

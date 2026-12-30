@@ -64,6 +64,8 @@ pub enum Kind {
     /// A Platform index retains its own storage contract. It is not an
     /// integer representation and cannot enter arithmetic by coercion.
     Index,
+    /// An opaque field selector, distinct from text and numeric ordinals.
+    Id,
 }
 
 #[cfg_attr(
@@ -408,6 +410,7 @@ impl Kinds {
             }
             _ if self.pending.contains(name) => Err(format!("unresolved local kind '{name}'")),
             "index" | "ix" => Ok(Kind::Index),
+            "id" => Ok(Kind::Id),
             _ if let Some(repr) = Repr::parse(name) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
             _ if let Some(unit) = Unit::builtin(name) => Ok(Kind::Unit(unit)),
             _ if let Some(dim) = dimension(name) => Ok(Kind::Dimension(dim)),

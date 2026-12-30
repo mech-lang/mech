@@ -39,7 +39,6 @@ struct Length {
 impl Length {
     fn measured(expr: &Expr) -> Option<Self> {
         let (key, site) = match expr {
-            Expr::Project(name, _, site) => (name, site),
             Expr::Call(_, args, _, site) => {
                 let [Expr::Name(key)] = args.as_slice() else {
                     return None;

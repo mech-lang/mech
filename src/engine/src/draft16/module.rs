@@ -663,6 +663,8 @@ impl Module {
             });
         }
         if let Some(items) = self.catalog.select(&root, body)? {
+            self.types
+                .register_catalog_types(&root, items.iter().map(|(_, item)| item.item.as_deref()));
             for (local, export) in &items {
                 identifier(local)?;
                 declarations
@@ -1187,7 +1189,12 @@ impl Closed for Expr {
     fn constant(&self, frame: &Frame) -> bool {
         let closed = |e: &Expr| e.constant(frame);
         match self {
-            Expr::Empty | Expr::Text(_) | Expr::Number(..) | Expr::Kind(_) | Expr::Bool(_) => true,
+            Expr::Empty
+            | Expr::Text(_)
+            | Expr::Key(_)
+            | Expr::Number(..)
+            | Expr::Kind(_)
+            | Expr::Bool(_) => true,
             Expr::Name(key) => {
                 if let Some(local) = frame.locals.bindings.get(key) {
                     return local.constant;

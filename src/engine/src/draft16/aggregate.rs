@@ -99,6 +99,7 @@ pub(super) fn equal(a: &Value, b: &Value) -> Result<bool> {
     }
     match (&a.data, &b.data) {
         (Data::Text(x), Data::Text(y)) => Ok(x == y),
+        (Data::Id(x), Data::Id(y)) => Ok(x == y),
         (Data::Bool(x), Data::Bool(y)) => Ok(x == y),
         _ => Err("expected comparable values".into()),
     }
@@ -2037,18 +2038,24 @@ impl Frame<'_> {
         }))
     }
 
-    pub fn project(
+    pub(super) fn project(
         &mut self,
-        name: &str,
         member: &str,
+        args: &[Expr],
+        layout: &instruction::CallLayout,
         site: &instruction::Site<CheckedCall>,
+        syntax: &mech_syntax::document::SyntaxNode,
     ) -> Result<Value> {
-        let receiver = self.read(name)?;
+        let first = args.first().ok_or("missing receiver")?;
+        let receiver = self.expr(first, first.ordinal_range().as_ref(), Destination::Argument)?;
+        let call_arity = syntax
+            .first_child(mech_syntax::document::SyntaxKind::ArgumentList)
+            .map(|_| args.len());
         let mut choices = BTreeMap::new();
         for (key, symbol) in &self.module.symbols {
             if let Export::Function(f) = symbol
                 && f.origin.rsplit('/').next() == Some(member)
-                && f.signature.inputs.len() == 1
+                && f.signature.inputs.len() == args.len()
                 && f.signature.inputs[0].kind.accepts(&receiver.kind)
                 && f.summary.writes == Bound::ZERO
                 && f.summary.requires.is_empty()
@@ -2064,34 +2071,37 @@ impl Frame<'_> {
         if let Some(catalog) = &scope.distribution
             && let Ok(actual) = super::catalog::argument(&receiver)
         {
-            for candidate in scope.names.receiver_members(
+            let shadowed = self
+                .module
+                .symbols
+                .keys()
+                .chain(self.locals.bindings.keys())
+                .chain(self.captures.keys())
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            match scope.names.select_source_member(
                 catalog,
                 Some(&actual),
+                member,
+                syntax,
+                call_arity,
                 crate::ReceiverMemberQuery {
-                    exact_name: Some(member),
+                    excluded_names: &shadowed,
                     ..Default::default()
                 },
+                false,
             ) {
-                let Some(local) = candidate.visible_names.iter().find(|key| {
-                    !self.module.symbols.contains_key(key.as_str())
-                        && !self.locals.bindings.contains_key(key.as_str())
-                        && !self.captures.contains_key(key.as_str())
-                }) else {
-                    continue;
-                };
-                match candidate.compatibility {
-                    crate::ReceiverMemberCompatibility::Available {
-                        resolution, rule, ..
-                    } => {
+                Ok((local, candidate)) => {
+                    if let Some((resolution, rule, _)) = candidate.unary {
                         selected.insert(candidate.canonical_name.clone(), (resolution, rule));
-                        choices.insert(candidate.canonical_name, local.clone());
                     }
-                    crate::ReceiverMemberCompatibility::Ambiguous(e) => return Err(e.to_string()),
-                    _ => {}
+                    choices.insert(candidate.canonical_name, local);
                 }
+                Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {}
+                Err(error) => return Err(error.to_string()),
             }
         }
-        if scope.distribution.is_none() {
+        if scope.distribution.is_none() && args.len() == 1 {
             // An embedding without a distribution still checks the built-in
             // signatures. Resolve by the exported item, never the call alias.
             for (local, export) in &self.module.builtins {
@@ -2112,6 +2122,7 @@ impl Frame<'_> {
             }
         }
         if member == "length"
+            && args.len() == 1
             && matches!(receiver.kind, Kind::Set(_) | Kind::Matrix(..))
             && scope.prelude("sequence/length").is_some()
         {
@@ -2120,7 +2131,7 @@ impl Frame<'_> {
         if choices.len() != 1 {
             return Err(if choices.is_empty() {
                 format!(
-                    "source-semantics/unavailable-underscore-address: missing member {member} for {name}"
+                    "source-semantics/unavailable-underscore-address: missing member {member} for receiver"
                 )
             } else {
                 format!(
@@ -2130,17 +2141,12 @@ impl Frame<'_> {
             });
         }
         let (origin, local) = choices.into_iter().next().unwrap();
-        let args = [Expr::Name(name.into())];
-        if let Some(resolved) = selected.remove(&origin) {
-            self.call_with_receiver(
-                &local,
-                &args,
-                &Default::default(),
-                Some(site),
-                Some((receiver, resolved)),
-            )
-        } else {
-            self.checked_call(&local, &args, Some(site))
-        }
+        self.call_with_receiver(
+            &local,
+            args,
+            layout,
+            Some(site),
+            Some((receiver, selected.remove(&origin))),
+        )
     }
 }

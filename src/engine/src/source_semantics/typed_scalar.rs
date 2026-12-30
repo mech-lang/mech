@@ -466,6 +466,7 @@ impl<'g> Scalars<'g> {
             return self.receive_edge(module, source, kind, site);
         }
         match (expr, kind) {
+            (Expr::Key(name), Kind::Id) => Ok(self.builder.field_key(name)),
             (Expr::Text(text), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone()))),
@@ -728,7 +729,6 @@ impl<'g> Scalars<'g> {
         module: &Module,
         expr: &'a Expr,
     ) -> Result<(PendingValue, &'a Kind)> {
-        let receiver;
         let (name, args, site) = match expr {
             Expr::Pipe {
                 initial,
@@ -794,10 +794,6 @@ impl<'g> Scalars<'g> {
                 return Ok((result, &repeat.seed));
             }
             Expr::Call(name, args, _, site) => (name, args.as_slice(), site),
-            Expr::Project(key, member, site) => {
-                receiver = [Expr::Name(key.clone())];
-                (member, receiver.as_slice(), site)
-            }
             _ => return Err(self.error("missing invocation")),
         };
         let call = site

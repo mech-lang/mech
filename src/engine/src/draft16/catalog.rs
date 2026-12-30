@@ -230,6 +230,8 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
             Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
             Kind::Bool => Ok(BuiltinScalarKind::Bool.kind_expr()),
             Kind::Index => Ok(KindExpr::Index),
+            Kind::Id => Ok(KindExpr::Id),
+            Kind::Enum { key, .. } => Ok(KindExpr::Enum(*key)),
             Kind::Atom(key) => Ok(KindExpr::Atom(*key)),
             Kind::Record(fields) | Kind::Table(fields, _) => {
                 let members = fields
@@ -314,6 +316,11 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
 pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     match expr {
         KindExpr::Index => Ok(Kind::Index),
+        KindExpr::Id => Ok(Kind::Id),
+        KindExpr::Enum(key) if *key == mech_core::sort_order_key() => {
+            Kind::tag_kind(&mech_core::sort_order_schema())
+                .ok_or_else(|| "invalid sort order schema".into())
+        }
         KindExpr::Atom(key) => Ok(Kind::Atom(*key)),
         KindExpr::Record(fields)
         | KindExpr::Table {

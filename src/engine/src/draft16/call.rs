@@ -768,22 +768,13 @@ impl Frame<'_> {
         Ok(())
     }
 
-    pub(super) fn checked_call(
-        &mut self,
-        name: &str,
-        args: &[Expr],
-        site: Option<&instruction::Site<CheckedCall>>,
-    ) -> Result<Value> {
-        self.call_with_receiver(name, args, &Default::default(), site, None)
-    }
-
     pub(super) fn call_with_receiver(
         &mut self,
         name: &str,
         args: &[Expr],
         layout: &instruction::CallLayout,
         site: Option<&instruction::Site<CheckedCall>>,
-        receiver: Option<(Value, super::catalog::Selection)>,
+        receiver: Option<(Value, Option<super::catalog::Selection>)>,
     ) -> Result<Value> {
         let labels = &layout.names;
         let mut order = crate::source_semantics::ArgumentOrder::default();
@@ -849,20 +840,16 @@ impl Frame<'_> {
         // need the argument kinds. In either case visit each argument once.
         let mut raw = Vec::with_capacity(args.len());
         let mut catalog = None;
+        // The receiver was evaluated to select the operation. Only a
+        // projection also supplies a complete overload and conversions.
+        let selected = receiver.and_then(|(value, selection)| {
+            raw.push(value);
+            selection
+        });
         let target = if operation.is_some() || symbol.is_some() {
-            let selected = if let Some((value, resolved)) = receiver {
-                raw.push(value);
-                Some(resolved)
-            } else {
-                for arg in args {
-                    raw.push(self.expr(
-                        arg,
-                        arg.ordinal_range().as_ref(),
-                        Destination::Argument,
-                    )?);
-                }
-                None
-            };
+            for arg in &args[raw.len()..] {
+                raw.push(self.expr(arg, arg.ordinal_range().as_ref(), Destination::Argument)?);
+            }
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
             let op = if let Some(operator) = symbol {
@@ -930,7 +917,7 @@ impl Frame<'_> {
                 return Err(format!("incorrect arity for {name}"));
             }
             order.evaluate_first(args.len(), layout.first);
-            for (i, arg) in args.iter().enumerate() {
+            for (i, arg) in args.iter().enumerate().skip(raw.len()) {
                 let param = &signature.inputs[order.parameter(i)];
                 raw.push(self.expr(arg, Some(&param.kind), Destination::Argument)?);
             }

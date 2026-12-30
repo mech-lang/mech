@@ -877,11 +877,6 @@ impl Verify<'_> {
                     ));
                 }
             }
-            Expr::Project(_, _, site) => {
-                let call = self.record(site, "projection")?;
-                self.call(call, 1, None)
-                    .map_err(|msg| Failure(site.source.clone(), msg))?;
-            }
             Expr::Axis(base, selectors, site) => {
                 self.expr(base)?;
                 let plan = self.record(site, "matrix axes")?;
@@ -1312,6 +1307,7 @@ impl Verify<'_> {
             | Expr::Bool(_)
             | Expr::Number(..)
             | Expr::Text(_)
+            | Expr::Key(_)
             | Expr::Empty
             | Expr::Kind(_) => {}
         }
@@ -2301,7 +2297,7 @@ mod tests {
                 panic!()
             };
             let Form::Define {
-                value: Expr::Project(_, _, site) | Expr::Call(_, _, _, site),
+                value: Expr::Call(_, _, _, site),
                 ..
             } = &stmts[0].form
             else {

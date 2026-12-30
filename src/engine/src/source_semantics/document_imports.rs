@@ -118,10 +118,8 @@ impl SemanticBuilder {
             });
         }
         let items = catalog_items(&module, &body, syntax, catalog.module_exports(&module))?;
-        let imports_sort_order = matches!(module.as_str(), "table" | "sequence")
-            && items
-                .iter()
-                .any(|(_, item)| item.item.as_deref() == Some("sort-indices"));
+        self.types
+            .register_catalog_types(&module, items.iter().map(|(_, item)| item.item.as_deref()));
         for (name, export) in &items {
             names.bind(name, Role::Catalog, Some(&export.canonical_name), syntax)?;
             if self.linked_source_functions.contains_key(name) {
@@ -143,32 +141,39 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 })?;
         }
-        if imports_sort_order && !self.types.kinds.contains_key("sequence/sort-order") {
+        Ok(())
+    }
+}
+
+impl DocumentTypes {
+    pub(crate) fn register_catalog_types<'a>(
+        &mut self,
+        module: &str,
+        mut items: impl Iterator<Item = Option<&'a str>>,
+    ) {
+        if !matches!(module, "table" | "sequence")
+            || !items.any(|item| item == Some("sort-indices"))
+        {
+            return;
+        }
+        if !self.kinds.contains_key("sequence/sort-order") {
             let schema = SchemaDraft {
                 dimension_parameters: Box::new([]),
                 body: mech_core::sort_order_schema(),
             };
             if let SchemaBody::Enum { variants, .. } = &schema.body {
                 for (ordinal, variant) in variants.iter().enumerate() {
-                    self.types
-                        .variants
-                        .entry(variant.name.clone())
-                        .or_default()
-                        .push(DeclaredEnumVariant {
+                    self.variants.entry(variant.name.clone()).or_default().push(
+                        DeclaredEnumVariant {
                             schema: schema.clone(),
                             ordinal: ordinal as u32,
                             payload: None,
                         });
                 }
             }
-            self.types
-                .kinds
-                .insert("table/sort-order".into(), schema.clone());
-            self.types
-                .kinds
-                .insert("sequence/sort-order".into(), schema);
+            self.kinds.insert("table/sort-order".into(), schema.clone());
+            self.kinds.insert("sequence/sort-order".into(), schema);
         }
-        Ok(())
     }
 }
 

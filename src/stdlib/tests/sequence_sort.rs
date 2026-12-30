@@ -478,9 +478,58 @@ fn invalid_directions_and_allocation_failures_preserve_managed_output() {
     }
 }
 
+fn check_projection(source: String, check: impl Fn(&Value)) {
+    run_projection(&source, check).unwrap_or_else(|err| panic!("{source}: {err}"));
+}
+
+fn run_projection(source: &str, check: impl Fn(&Value)) -> Result<(), String> {
+    use mech_engine::draft16::Optimizations;
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x5352), Revision(0), source.to_owned()).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(
+        parsed.is_strictly_clean(),
+        "{source}: {:?}",
+        parsed.diagnostics
+    );
+    let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let catalog = mech_stdlib::source_catalog();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "app",
+                &doc,
+                catalog.clone(),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )?;
+        let original = graph.compile_artifact().unwrap();
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for artifact in [&original, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x5352, 0),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap_or_else(|err| panic!("{source}: {err:?}"));
+            instance.turn(&[]).unwrap();
+            check(&instance.copied_output(0).unwrap());
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn sorted_indices_keep_their_schema_when_selecting_rows() {
-    use mech_engine::draft16::Optimizations;
     for selection in [
         "[keys[i] | i <- order]",
         "keys[order]",
@@ -490,59 +539,55 @@ fn sorted_indices_keep_their_schema_when_selecting_rows() {
         let source = format!(
             "+> sequence\ncounts := [4u64 8u64 8u64]\nkeys := [\"a\" \"z\" \"c\"]\norder := sequence/sort-indices(counts, \"desc\", keys, \"asc\")\n{selection}\n"
         );
-        let parsed = parse_canonical_document(
-            TextSnapshot::new(DocumentId(0x5352), Revision(0), source).unwrap(),
-            ParseConfig::default(),
-        );
-        assert!(
-            parsed.is_strictly_clean(),
-            "{selection}: {:?}",
-            parsed.diagnostics
-        );
-        let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
-        let catalog = mech_stdlib::source_catalog();
-        for options in [Optimizations::NONE, Optimizations::ALL] {
-            let (graph, _) = CanonicalSourceFrontend::default()
-                .compile_document_projection_with_grants(
-                    "app",
-                    &doc,
-                    catalog.clone(),
-                    &Default::default(),
-                    &Default::default(),
-                    &Default::default(),
-                    options,
-                    None,
-                    None,
-                    None,
-                    |_, _| Ok(None),
+        check_projection(source, |result| {
+            assert_eq!(
+                result.canonical_data_draft().unwrap(),
+                ValueDataDraft::Matrix(
+                    ["c", "z", "a"]
+                        .map(|s| ValueDataDraft::String(s.into()))
+                        .into()
                 )
-                .unwrap();
-            let original = graph.compile_artifact().unwrap();
-            let encoded = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
-            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
-            for artifact in [&original, &decoded] {
-                let mut instance = activate(
-                    ReactiveInstanceId::new(0x5352, 0),
-                    artifact,
-                    &catalog,
-                    &ActivationFacts::default(),
-                )
-                .unwrap_or_else(|err| panic!("{selection}: {err:?}"));
-                instance.turn(&[]).unwrap();
-                assert_eq!(
-                    instance
-                        .copied_output(0)
-                        .unwrap()
-                        .canonical_data_draft()
-                        .unwrap(),
-                    ValueDataDraft::Matrix(
-                        ["c", "z", "a"]
-                            .map(|s| ValueDataDraft::String(s.into()))
-                            .into()
-                    )
-                );
-            }
-        }
+            );
+        });
+    }
+}
+
+#[test]
+fn checked_receiver_sort_keeps_arity_and_named_argument_errors() {
+    for (call, code) in [
+        ("values_sort-indices()", "receiver-call-arity"),
+        (
+            "values_sort-indices(unknown: :desc)",
+            "unknown-call-argument",
+        ),
+        ("values_sort-indices", "unavailable-underscore-address"),
+    ] {
+        let source = format!("+> sequence\nvalues := [1u64 2u64]\n{call}\n");
+        let err = run_projection(&source, |_| panic!("accepted {call}")).unwrap_err();
+        assert!(err.contains(code), "{source}: {err}");
+    }
+}
+
+#[test]
+fn checked_table_sort_keeps_field_ids_distinct_from_direction_tags() {
+    let source = "+> table\nr := | label<u64> count<u64> | 4 2 | 7 2 | 1 1 |\n";
+    check_projection(
+        format!("{source}r_sort-indices([(.count, :asc), (.label, :desc)])\n"),
+        |out| assert_indices(out, &[3, 2, 1]),
+    );
+}
+
+#[test]
+fn checked_sequence_sort_selects_the_receiver_before_ordering_arguments() {
+    let source = "+> sequence\n+> table\nvalues := [10u64 2u64 10u64 3u64]\n";
+    for call in [
+        "values_sort-indices(direction: :desc)",
+        "values_sort-indices(:desc)",
+        "sequence/sort-indices(values, :desc)",
+    ] {
+        check_projection(format!("{source}{call}\n"), |out| {
+            assert_indices(out, &[1, 3, 4, 2])
+        });
     }
 }
 

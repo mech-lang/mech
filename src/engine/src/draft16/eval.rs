@@ -63,6 +63,7 @@ pub fn schema(kind: &Kind) -> String {
         Kind::String => "string".into(),
         Kind::Bool => "bool".into(),
         Kind::Index => "index".into(),
+        Kind::Id => "id".into(),
         Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none() => n.repr.name().into(),
         _ => format!("{kind:?}"),
     }
@@ -1469,6 +1470,10 @@ impl<'a> Frame<'a> {
                 Ok(Value::unknown(&result))
             }
             Expr::Text(s) => Ok(Value::string(s)),
+            Expr::Key(name) => Ok(Value {
+                kind: Kind::Id,
+                data: Data::Id(mech_core::hash_str(name)),
+            }),
             Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::Kind(k) => Ok(Value {
                 kind: Kind::Meta(k.clone()),
@@ -1571,7 +1576,13 @@ impl<'a> Frame<'a> {
                     })
             }
             Expr::Call(name, args, labels, plan) => {
-                self.call_with_receiver(name, args, labels, Some(plan), None)
+                if let Some(node) = &plan.source
+                    && node.kind() == mech_syntax::document::SyntaxKind::ReceiverMember
+                {
+                    self.project(name, args, labels, plan, node)
+                } else {
+                    self.call_with_receiver(name, args, labels, Some(plan), None)
+                }
             }
             Expr::Match(subject, arms, checked) => {
                 self.match_expression(subject, arms, checked, expected, site)
@@ -1586,7 +1597,6 @@ impl<'a> Frame<'a> {
                 step,
                 checked,
             } => self.iterate(initial, count, step, checked),
-            Expr::Project(name, key, site) => self.project(name, key, site),
             // Only the literal receives payload guidance. A name or call
             // producing an option keeps its tag until the receiving edge.
             Expr::Matrix(_, _) if let Some(Kind::Option(payload)) = expected => {
@@ -1674,6 +1684,7 @@ impl<'a> Frame<'a> {
             }
             let equal = match (&x.data, &y.data) {
                 (Data::Text(a), Data::Text(b)) => a == b,
+                (Data::Id(a), Data::Id(b)) => a == b,
                 (Data::Bool(a), Data::Bool(b)) => a == b,
                 _ => return Ok(Value::unknown(&Kind::Bool)),
             };

@@ -1125,6 +1125,7 @@ pub(crate) enum Expr {
         checked: Site<CheckedTag>,
     },
     Text(String),
+    Key(String),
     Bool(bool),
     Kind(Box<Kind>),
     Negate(Box<Expr>, UnarySite),
@@ -1137,7 +1138,6 @@ pub(crate) enum Expr {
     Match(Box<Expr>, Vec<Arm>, Site<CheckedMatch>),
     Call(String, Vec<Expr>, CallLayout, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
-    Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     Axis(Box<Expr>, Box<[Option<Expr>]>, Site<CheckedAxes>),
     Field(Box<Expr>, String, SelectionSite),
@@ -1191,7 +1191,7 @@ impl Expr {
     /// can have a different receiver, argument or ownership obligation.
     pub(super) fn diagnostic(&self, message: String) -> String {
         let source = match self {
-            Self::Call(_, _, _, site) | Self::Project(_, _, site) => &site.source,
+            Self::Call(_, _, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
             Self::Range(_, _, site) => &site.source,
@@ -1489,7 +1489,7 @@ impl Expr {
     }
 
     pub(crate) fn is_invocation(&self) -> bool {
-        matches!(self, Self::Call(..) | Self::Project(..) | Self::Pipe { .. })
+        matches!(self, Self::Call(..) | Self::Pipe { .. })
     }
 
     /// Apply the spelling's own suffix before the receiving context.

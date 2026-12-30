@@ -66,6 +66,32 @@ impl Module {
         let expr = |n: &Node| self.resolve_operand(n);
         let children = n.children().collect::<Vec<_>>();
         let parts = children.as_slice();
+        // Receiver notation contributes argument zero. Retain the same
+        // argument order and spelling as a qualified call, including labels.
+        let call = |name: String,
+                    receiver: Option<Expr>,
+                    arguments: Vec<d::AnyCallArgumentSyntax>,
+                    site: &Node|
+         -> Result<Expr> {
+            let (names, values) =
+                crate::source_semantics::ordered_arguments(arguments, receiver.is_some())
+                    .map_err(|e| e.to_string())?;
+            let names = if site.kind() != K::FsmPipe && names.iter().all(String::is_empty) {
+                Box::default()
+            } else {
+                names.into_boxed_slice()
+            };
+            Ok(Expr::Call(
+                name,
+                receiver
+                    .into_iter()
+                    .map(Ok)
+                    .chain(values.iter().map(|v| expr(v.syntax())))
+                    .collect::<Result<_>>()?,
+                instruction::CallLayout { names, first: 0 },
+                Site::at(site),
+            ))
+        };
         let list = |node: &Node| {
             node.children()
                 .map(|e| expr(&e))
@@ -169,21 +195,14 @@ impl Module {
                 for s in selectors {
                     match s.kind() {
                         K::ReceiverMember => {
-                            let Expr::Name(name) = value else {
-                                return Err(
-                                    "use an intermediate binding for successive projections".into(),
-                                );
-                            };
-                            let member =
-                                s.first_child(K::Identifier).ok_or_else(|| unsupported(s))?;
-                            if s.first_child(K::ArgumentList).is_some() {
-                                return Err(format!(
-                                    "source-semantics/unavailable-underscore-address: use an explicit call, e.g. {name}-{}(...)",
-                                    text(&member)?
-                                )
-                                .into());
-                            }
-                            value = Expr::Project(name, text(&member)?, Site::at(s));
+                            let suffix = d::ReceiverMemberSyntax::cast(s.clone())
+                                .ok_or_else(|| unsupported(s))?;
+                            let member = suffix.name().ok_or_else(|| unsupported(s))?;
+                            let arguments = suffix
+                                .arguments()
+                                .map(|a| a.arguments())
+                                .unwrap_or_default();
+                            value = call(text(member.syntax())?, Some(value), arguments, s)?;
                         }
                         K::SubscriptList => {
                             for sub in s.children() {
@@ -329,25 +348,7 @@ impl Module {
                         )
                     }
                 };
-                let (names, values) = crate::source_semantics::ordered_arguments(arguments, false)
-                    .map_err(|e| e.to_string())?;
-                let labels = if n.kind() != K::FsmPipe && names.iter().all(String::is_empty) {
-                    Box::default()
-                } else {
-                    names.into_boxed_slice()
-                };
-                Expr::Call(
-                    name,
-                    values
-                        .iter()
-                        .map(|v| expr(v.syntax()))
-                        .collect::<Result<_>>()?,
-                    instruction::CallLayout {
-                        names: labels,
-                        first: 0,
-                    },
-                    Site::at(n),
-                )
+                call(name, None, arguments, n)?
             }
             (K::LambdaExpression, [inputs @ .., body]) => Expr::Lambda(
                 inputs
@@ -572,6 +573,10 @@ impl Module {
         }
         match lit.value() {
             Some(Value::Empty(_)) => Ok(Expr::Empty),
+            Some(Value::Key(key)) => {
+                let name = key.identifier().ok_or_else(|| unsupported(n))?;
+                Ok(Expr::Key(text(name.syntax())?))
+            }
             Some(Value::KindAnnotation(k)) => Ok(Expr::Kind(Box::new(
                 self.kinds.resolve(&kirby(k.syntax())?)?,
             ))),

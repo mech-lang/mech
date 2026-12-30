@@ -464,6 +464,7 @@ enum Data {
     Number(Number),
     Bool(bool),
     Text(String),
+    Id(u64),
     Items(Vec<Value>),
     SharedMatrix(Arc<Vec<Value>>),
     Context(String),
@@ -575,7 +576,7 @@ impl Value {
             Data::Items(xs) => xs.iter().all(Self::materialized),
             Data::SharedMatrix(xs) => xs.iter().all(Self::materialized),
             Data::Number(n) => n.is_known(),
-            Data::Text(_) | Data::Bool(_) | Data::Kind => true,
+            Data::Text(_) | Data::Id(_) | Data::Bool(_) | Data::Kind => true,
             _ => false,
         }
     }

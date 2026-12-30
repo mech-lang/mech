@@ -1448,6 +1448,12 @@ impl SemanticBuilder {
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
             Kind::Index => BuiltinSchema::Index,
+            Kind::Id => {
+                return Ok(SchemaDraft {
+                    body: SchemaBody::Id,
+                    dimension_parameters: Box::new([]),
+                });
+            }
             Kind::Numeric(number) => return Ok(Self::numeric_schema(number.repr)),
             Kind::QuantityKey(_) => {
                 return Ok(SchemaDraft {
