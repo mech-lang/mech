@@ -602,6 +602,8 @@ pub(crate) struct CheckedKeys {
 pub(crate) struct CheckedSelection {
     pub key: Option<CheckedKey>,
     pub base: Kind,
+    /// Keep the signed representation until the addressed extent is known.
+    pub ordinal: Option<Repr>,
     /// A matrix index gathers, a scalar index selects a single ordinal.
     pub indices: Option<Kind>,
     /// A closed tuple selector fixes the member even if the physical

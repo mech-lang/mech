@@ -776,8 +776,8 @@ impl<'a> Frame<'a> {
                 let next = if let (Some(ix), Some(mut before)) = (index, indexed) {
                     use super::aggregate::Selection;
                     match (ix, &mut before.data) {
-                        (Selection::Scalar(Some(i)), Data::Items(xs)) => xs[i] = next,
-                        (Selection::Scalar(Some(i)), Data::SharedMatrix(xs)) => {
+                        (Selection::Scalar(Some(i), _), Data::Items(xs)) => xs[i] = next,
+                        (Selection::Scalar(Some(i), _), Data::SharedMatrix(xs)) => {
                             Arc::make_mut(xs)[i] = next
                         }
                         (

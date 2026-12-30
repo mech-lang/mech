@@ -635,6 +635,7 @@ impl Verify<'_> {
             || !valid
             || plan.key.is_some()
             || plan.indices.is_some()
+            || plan.ordinal.is_some()
             || plan.tuple_ordinal.is_some()
         {
             return Err(Failure(
@@ -747,6 +748,16 @@ impl Verify<'_> {
                 self.expr(x)?;
                 self.expr(i)?;
                 let plan = self.record(site, "selection")?;
+                let scalar = plan.key.is_none() && plan.indices.is_none();
+                if plan.ordinal.is_some() != scalar
+                    || plan.ordinal.is_some_and(|repr| !repr.is_integer())
+                    || (matches!(e, Expr::Axis(..)) && !scalar)
+                {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent selector representation".into(),
+                    ));
+                }
                 match (&plan.base, &plan.key) {
                     (Kind::Map(key, result), Some(p))
                         if p.covers(key)
@@ -2532,6 +2543,53 @@ out := measure(@feed)"#,
             message.contains("inconsistent field selection"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn signed_ordinals_check_both_ends_and_keep_integer_evidence() {
+        for index in [
+            "0",
+            "-4",
+            "4u64",
+            "-4294967296",
+            "4294967296u64",
+            "1.5",
+            "-1<m>",
+            "1f64",
+        ] {
+            let source = format!("xs := [7u64 8u64 9u64]\nout := xs[{index}]");
+            assert!(Module::compile("rows", &source, &[]).is_err(), "{index}");
+        }
+        for (index, value, repr) in [
+            ("-1", 9, Repr::I64),
+            ("-3i32", 7, Repr::I32),
+            ("2u64", 8, Repr::U64),
+        ] {
+            let source = format!("xs := [7u64 8u64 9u64]\nout := xs[{index}]");
+            let mut module = Module::compile("rows", &source, &[]).unwrap();
+            let out = module.checked().get("out").unwrap();
+            assert_eq!(out.number().unwrap().as_u64(), Some(value));
+            let Form::Define {
+                value: Expr::Index(_, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let syntax = site.source.clone().unwrap();
+            let mut plan = site.get().unwrap().clone();
+            assert_eq!(plan.ordinal, Some(repr));
+            plan.ordinal = None;
+            *site = Site::at(&syntax);
+            site.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let msg = program
+                .verify_checked(|_, msg| msg)
+                .err()
+                .expect("missing ordinal representation");
+            assert!(msg.contains("selector representation"), "{msg}");
+        }
     }
 
     #[test]

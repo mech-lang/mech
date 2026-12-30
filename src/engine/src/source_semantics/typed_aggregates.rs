@@ -1004,11 +1004,17 @@ impl<'g> Scalars<'g> {
         ))
     }
 
-    fn index_ordinal(&mut self, module: &Module, index: &Expr) -> Result<PendingValue> {
+    fn index_ordinal(
+        &mut self,
+        module: &Module,
+        index: &Expr,
+        repr: Option<Repr>,
+    ) -> Result<PendingValue> {
+        let repr = repr.ok_or_else(|| self.error("missing checked selector representation"))?;
         self.value(
             module,
             index,
-            &Kind::Numeric(NumericKind::scalar(Repr::U64)),
+            &Kind::Numeric(NumericKind::scalar(repr)),
             Destination::Operand,
         )
     }
@@ -1071,13 +1077,20 @@ impl<'g> Scalars<'g> {
             if let Some((path, _)) = &mut write {
                 path.push(parent);
             }
-            (column, vec![Some(self.index_ordinal(module, index)?)])
+            (
+                column,
+                vec![Some(self.index_ordinal(
+                    module,
+                    index,
+                    producer.ordinal.or(plan.ordinal),
+                )?)],
+            )
         } else if let Expr::Axis(base, axis, index, _) = expr
             && write.is_none()
         {
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
             let mut selectors = vec![None; 2];
-            selectors[*axis] = Some(self.index_ordinal(module, index)?);
+            selectors[*axis] = Some(self.index_ordinal(module, index, plan.ordinal)?);
             (source, selectors)
         } else if let Expr::Field(base, key, _) = expr
             && write.is_none()
@@ -1100,7 +1113,7 @@ impl<'g> Scalars<'g> {
                 self.builder
                     .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
             } else {
-                self.index_ordinal(module, index)?
+                self.index_ordinal(module, index, plan.ordinal)?
             };
             if let Kind::Table(columns, _) = &plan.base {
                 let Kind::Record(fields) = &plan.result else {

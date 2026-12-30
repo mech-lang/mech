@@ -2215,6 +2215,62 @@ fn review_complex_separators_distinguish_hex_digits_from_decimal_exponents() {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_relative_selectors_use_the_producer_extent() {
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ValueData};
+    use mech_engine::draft16::{Optimizations, Program};
+    use mech_engine::resident::{ActivationFacts, activate};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let tree = mech_syntax::draft16::parse_document(
+        "tail(ids<[u64]>) => <u64> := ids[-1].\n\
+         at(ids<[u64]>, i<i64>) => <u64> := ids[i].\n\
+         xs := [7u64 8u64 9u64]\n\
+         tail(xs) + at(xs,-2i64) + xs[1u64]",
+    )
+    .unwrap();
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let artifact = frontend
+            .compile_checked_roots(
+                &[(0, "app", tree.clone())],
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(822, 67),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert!(matches!(
+                instance.copied_output(0).unwrap().data(),
+                ValueData::U64(24)
+            ));
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_empty_sets_preserve_an_open_node_width_and_execute_after_round_trip() {
     use mech_core::{
         CardinalitySpec, DimensionExpr, FunctionCatalogBuilder, ReactiveInstanceId, ValueData,

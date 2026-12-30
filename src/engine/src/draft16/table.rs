@@ -165,15 +165,29 @@ impl Frame<'_> {
                 return Err("expected a mutable table".into());
             };
             let (j, kind) = column(fields, key)?;
-            let i = self.index(index, &owner)?;
+            let selection = self.selection(index, &owner)?;
+            let Selection::Scalar(i, _) = selection else {
+                return Err("expected a scalar selector".into());
+            };
             // Keep both selectors, including the logical column's row axes.
-            let intermediate = if matches!(target, Expr::Field(..)) {
+            let row_first = matches!(target, Expr::Field(..));
+            let intermediate = if row_first {
                 Kind::Record(fields.clone())
             } else {
                 Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()])
             };
-            self.record_selection(first, &owner.kind, None, &intermediate);
-            self.record_selection(last, &intermediate, None, kind);
+            self.record_selection(
+                first,
+                &owner.kind,
+                row_first.then_some(&selection),
+                &intermediate,
+            );
+            self.record_selection(
+                last,
+                &intermediate,
+                (!row_first).then_some(&selection),
+                kind,
+            );
             (j, kind, i)
         } else {
             let Kind::Record(fields) = &owner.kind else {

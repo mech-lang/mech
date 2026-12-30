@@ -8,7 +8,7 @@ use super::*;
 /// source extent, describe the result. A missing offset needs a live check.
 pub(super) enum Selection {
     Key(Box<Value>, CheckedKey),
-    Scalar(Option<usize>),
+    Scalar(Option<usize>, Repr),
     Indices {
         kind: Kind,
         offsets: Option<Vec<usize>>,
@@ -175,7 +175,7 @@ impl Frame<'_> {
         }
         let i = self.expr(index, None, Destination::Operand)?;
         let extent = Kind::Matrix(element.clone(), vec![axes[axis].clone()]);
-        let selected = self.ordinal(&i, &extent, None)?;
+        let (selected, repr) = self.ordinal(&i, &extent, None)?;
         self.ensure_live_place(base)?;
         let mut shape = axes.clone();
         shape[axis] = Size::Fixed(1);
@@ -204,7 +204,8 @@ impl Frame<'_> {
             kind: Kind::Matrix(element.clone(), shape),
             data,
         };
-        self.record_selection(site, &matrix.kind, None, &result.kind);
+        let selection = Selection::Scalar(selected, repr);
+        self.record_selection(site, &matrix.kind, Some(&selection), &result.kind);
         Ok(result)
     }
 
@@ -223,12 +224,18 @@ impl Frame<'_> {
                         Some(Selection::Key(_, plan)) => Some(plan.clone()),
                         _ => None,
                     },
+                    ordinal: match selection {
+                        Some(Selection::Scalar(_, repr)) => Some(*repr),
+                        _ => None,
+                    },
                     indices: match selection {
                         Some(Selection::Indices { kind, .. }) => Some(kind.clone()),
                         _ => None,
                     },
                     tuple_ordinal: match selection {
-                        Some(Selection::Scalar(Some(offset))) if matches!(base, Kind::Tuple(_)) => {
+                        Some(Selection::Scalar(Some(offset), _))
+                            if matches!(base, Kind::Tuple(_)) =>
+                        {
                             Some(*offset as u64 + 1)
                         }
                         _ => None,
@@ -269,13 +276,6 @@ impl Frame<'_> {
         Ok(result)
     }
 
-    pub fn index(&mut self, index: &Expr, value: &Value) -> Result<Option<usize>> {
-        match self.selection(index, value)? {
-            Selection::Scalar(i) => Ok(i),
-            _ => Err("expected a scalar selector".into()),
-        }
-    }
-
     pub(super) fn selection(&mut self, index: &Expr, value: &Value) -> Result<Selection> {
         self.index_parts(index, &value.kind, value.items().map(<[_]>::len))
     }
@@ -301,7 +301,7 @@ impl Frame<'_> {
                 }
                 Ok(Value::unknown(result))
             }
-            Selection::Scalar(i) => self.element(value, *i),
+            Selection::Scalar(i, _) => self.element(value, *i),
             Selection::Indices { kind, offsets } => {
                 let Kind::Matrix(_, axes) = kind else {
                     unreachable!()
@@ -426,7 +426,7 @@ impl Frame<'_> {
             let offsets = if let Some(items) = i.items() {
                 let mut known = Some(Vec::with_capacity(items.len()));
                 for item in items {
-                    let offset = self.ordinal(item, kind, len)?;
+                    let (offset, _) = self.ordinal(item, kind, len)?;
                     if let (Some(offset), Some(indices)) = (offset, &mut known) {
                         indices.push(offset);
                     } else {
@@ -443,34 +443,49 @@ impl Frame<'_> {
                 offsets,
             });
         }
-        let ordinal = self.ordinal(&i, kind, len)?;
+        let (ordinal, repr) = self.ordinal(&i, kind, len)?;
         if self.checking() && matches!(self.repr(kind)?, Kind::Tuple(_)) && !index.constant(self) {
             // The current value of mutable state cannot select a permanent
             // member kind. A homogeneous tuple still admits a live ordinal.
             self.flow.may_fail = true;
-            return Ok(Selection::Scalar(None));
+            return Ok(Selection::Scalar(None, repr));
         }
-        Ok(Selection::Scalar(ordinal))
+        Ok(Selection::Scalar(ordinal, repr))
     }
 
-    fn ordinal(&mut self, i: &Value, kind: &Kind, len: Option<usize>) -> Result<Option<usize>> {
+    fn ordinal(
+        &mut self,
+        i: &Value,
+        kind: &Kind,
+        len: Option<usize>,
+    ) -> Result<(Option<usize>, Repr)> {
         if matches!(i.kind, Kind::Nominal { .. }) {
             return Err("a nominal value is not an integer selector".into());
         }
         let n = i.number().ok_or("expected an integer selector")?;
-        let n = n.resolve(Some(&NumericKind::scalar(Repr::U64)))?;
-        if !matches!(n.kind(),Some(k) if k.repr.is_integer() && k.unit.is_scalar()) {
+        // Only open literals receive an ordinal context. A live signed
+        // operand must reach the selector with its original representation.
+        let hint = if n.as_i64().is_some_and(|v| v < 0) {
+            Repr::I64
+        } else {
+            Repr::U64
+        };
+        let n = n.resolve(Some(&NumericKind::scalar(hint)))?;
+        let Some(k) = n
+            .kind()
+            .filter(|k| k.repr.is_integer() && k.unit.is_scalar())
+        else {
             return Err("expected an integer selector".into());
-        }
+        };
         if !n.is_known() {
             self.flow.may_fail = true;
-            return Ok(None);
+            return Ok((None, k.repr));
         }
         let i = n
-            .as_u64()
-            .filter(|i| *i > 0 && *i <= u32::MAX as u64)
-            .ok_or("selector outside 1..=u32::MAX")?;
-        let len = match self.repr(kind)? {
+            .as_i64()
+            .filter(|i| (1..=mech_core::PORTABLE_SELECTOR_INDEX_MAX).contains(&i.unsigned_abs()))
+            .ok_or("selector outside 1..=u32::MAX in magnitude")?;
+        let extent = match self.repr(kind)? {
             Kind::Tuple(fields) => Some(fields.len() as u64),
             Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
             Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
@@ -480,14 +495,20 @@ impl Frame<'_> {
                     None
                 }
             }),
-            _ => len.map(|n| n as u64),
+            _ => None,
         };
-        if len.is_some_and(|len| i > len) {
-            return Err(format!("index {i} is out of bounds"));
-        }
-        self.flow.may_fail |= len.is_none();
-        Ok(Some(i as usize - 1))
+        self.flow.may_fail |= extent.is_none();
+        let Some(len) = extent.or_else(|| len.map(|n| n as u64)) else {
+            // The final position of a negative selector depends on this
+            // turn's extent. Never treat its magnitude as a forward offset.
+            return Ok(((i > 0).then(|| (i - 1) as usize), k.repr));
+        };
+        let upper = usize::try_from(len).map_err(|_| "selector extent overflow")?;
+        let offset = mech_core::relative_positional_index(i, upper)
+            .map_err(|_| format!("index {i} is out of bounds"))?;
+        Ok((Some(offset), k.repr))
     }
+
     pub fn element(&self, value: &Value, index: Option<usize>) -> Result<Value> {
         let k = element_kind(self.repr(&value.kind)?, index)?;
         if let (Some(i), Some(xs)) = (index, value.items()) {
