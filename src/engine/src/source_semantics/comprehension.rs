@@ -2281,46 +2281,28 @@ impl SemanticBuilder {
             _ => None,
         };
         if let Some(enum_expected) = enum_expected {
-            let SchemaBody::Enum { key, variants } = &enum_expected.body else {
-                unreachable!("optional enum pattern projection retains the enum body")
+            // The constructor and every pattern consume the same nominal
+            // declaration, including its qualifier and payload requirement.
+            let spelling = node_text(name)?;
+            let ResolvedTag::Variant(variant) = self.types.resolve_tag(
+                &self.imported_enum_qualifiers,
+                spelling.trim_start_matches(':'),
+                Some(&enum_expected),
+                name,
+                !items.is_empty(),
+            )?
+            else {
+                return Err(unsupported(name, "expected an enum variant in pattern"));
             };
-            let name_text = node_text(name)?;
-            let variant_name = name_text.trim_start_matches(':');
-            let variant_name = if let Some((qualifier, variant)) = variant_name.rsplit_once('/') {
-                // Imported enum values carry their exact schema, although
-                // their defining declaration is not local to this document.
-                let local = self.types.kinds.get(qualifier);
-                if !local.is_some_and(|schema| schema.body == enum_expected.body)
-                    && (local.is_some()
-                        || self.imported_enum_qualifiers.get(key).map(String::as_str)
-                            != Some(qualifier))
-                {
-                    return Err(unsupported(name, "unknown enum qualifier in pattern"));
-                }
-                variant
-            } else {
-                variant_name
-            };
-            let (ordinal, variant) = variants
-                .iter()
-                .enumerate()
-                .find(|(_, variant)| variant.name == variant_name)
-                .ok_or_else(|| unsupported(name, "unknown enum variant in pattern"))?;
             let payload = match (&variant.payload, items.as_slice()) {
                 (None, []) => None,
                 (Some(payload), [pattern]) => Some(Box::new(self.collection_pattern_in(
                     pattern,
-                    &canonical_component_schema_draft(&enum_expected, payload, name)?,
+                    &canonical_component_schema_draft(&variant.schema, payload, name)?,
                     start,
                     scope,
                 )?)),
-                (None, _) => {
-                    return Err(unsupported(
-                        name,
-                        "enum variant pattern has an unexpected payload",
-                    ));
-                }
-                (Some(_), _) => {
+                _ => {
                     return Err(unsupported(
                         name,
                         "enum variant pattern requires exactly one payload pattern",
@@ -2328,8 +2310,7 @@ impl SemanticBuilder {
                 }
             };
             return Ok(CollectionPattern::Enum {
-                ordinal: u32::try_from(ordinal)
-                    .map_err(|_| unsupported(name, "enum variant identity is exhausted"))?,
+                ordinal: variant.ordinal,
                 payload,
             });
         }
