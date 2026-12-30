@@ -939,27 +939,17 @@ impl Frame<'_> {
             && !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name);
-        if catalog_candidate {
+        let export = if catalog_candidate {
             crate::source_semantics::admit_catalog_call(
                 &self.module.catalog.resolved_source_modules,
                 name,
                 site.and_then(|site| site.source.as_ref())
                     .unwrap_or(&self.module.source),
             )?;
-        }
-        let export = self
-            .module
-            .builtins
-            .get(name)
-            .or_else(|| self.module.catalog.prelude(name))
-            .cloned()
-            .map(catalog::CatalogBinding::Export)
-            .or_else(|| {
-                self.module
-                    .catalog
-                    .standalone(name, &self.module.builtins)
-                    .map(catalog::CatalogBinding::Standalone)
-            });
+            self.module.catalog_operation(name)?
+        } else {
+            None
+        };
         if catalog_candidate && export.is_none() {
             match name {
                 "enumerate" | "sequence/enumerate" => {
@@ -1067,20 +1057,16 @@ impl Frame<'_> {
             // formal position can differ from the written position.
             let sort_hint = if let Some(op) = &operation
                 && args.len() == 2
-                && let Some(declaration) = crate::source_semantics::exported_type(
-                    self.module.catalog.distribution.as_deref(),
-                    op.name(),
-                )
                 && matches!(
-                    declaration.template,
+                    op.declaration.template,
                     Some(
                         mech_core::SourceSchemeTemplate::TableSortIndices
                             | mech_core::SourceSchemeTemplate::SequenceSortIndices
                     )
                 ) {
                 let (order, _) = crate::source_semantics::ArgumentOrder::catalog(
-                    op.name(),
-                    &declaration,
+                    op.binding.name(),
+                    &op.declaration,
                     labels,
                 )
                 .map_err(|(code, message)| CheckError::new(code, message))?;
@@ -1089,7 +1075,7 @@ impl Frame<'_> {
                         .unwrap_or(&self.module.source),
                 );
                 let contexts = crate::source_semantics::declared_call_argument_contexts(
-                    &declaration,
+                    &op.declaration,
                     args.len(),
                     anchor,
                 );
@@ -1141,14 +1127,15 @@ impl Frame<'_> {
                     }
                 }
                 let target = super::catalog::operator_name(operator, raw.iter().map(Value::kind));
-                catalog::CatalogBinding::operator(
-                    target,
-                    self.module.catalog.distribution.as_deref(),
-                )?
+                self.module
+                    .declared_operation(catalog::CatalogBinding::operator(
+                        target,
+                        self.module.catalog.distribution.as_deref(),
+                    )?)?
             } else {
                 operation.expect("catalog operation")
             };
-            if op.name() == "sequence/length"
+            if op.binding.name() == "sequence/length"
                 && labels.is_empty()
                 && let [value] = raw.as_slice()
                 && (matches!(value.kind, Kind::Set(_) | Kind::ExactSet(..))

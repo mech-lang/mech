@@ -237,6 +237,14 @@ pub(crate) fn exported_type(
     }
 }
 
+/// An expression or definition without a host can use the maintained
+/// declaration by its own spelling. This lookup never installs an export.
+pub(crate) fn isolated_declaration(
+    name: &str,
+) -> Option<(String, mech_core::FunctionTypeDeclaration)> {
+    exported_type(None, name).map(|declaration| (name.to_owned(), declaration))
+}
+
 pub(crate) fn exported_contract(
     catalog: Option<&mech_core::FunctionCatalog>,
     name: &str,
@@ -5010,21 +5018,20 @@ impl SemanticBuilder {
         name: &str,
         syntax: &SyntaxNode,
     ) -> Result<(String, mech_core::FunctionTypeDeclaration), SourceSemanticError> {
-        let canonical = if let Some(catalog) = self.function_catalog.as_ref() {
-            let Some(crate::FunctionBinding::CatalogOperation(operation)) = self
-                .function_environment
-                .as_ref()
-                .and_then(|environment| environment.resolve_name(name))
-            else {
-                return Err(Self::missing_export(name, syntax));
-            };
-            let entry = catalog
-                .specializer(operation)
-                .ok_or_else(|| Self::missing_export(name, syntax))?;
-            entry.operation.canonical_name.to_string()
-        } else {
-            name.to_owned()
+        let Some(catalog) = self.function_catalog.as_ref() else {
+            return isolated_declaration(name).ok_or_else(|| Self::missing_export(name, syntax));
         };
+        let Some(crate::FunctionBinding::CatalogOperation(operation)) = self
+            .function_environment
+            .as_ref()
+            .and_then(|environment| environment.resolve_name(name))
+        else {
+            return Err(Self::missing_export(name, syntax));
+        };
+        let entry = catalog
+            .specializer(operation)
+            .ok_or_else(|| Self::missing_export(name, syntax))?;
+        let canonical = entry.operation.canonical_name.to_string();
         let declaration = self.export_declaration(&canonical, syntax)?;
         Ok((canonical, declaration))
     }

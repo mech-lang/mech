@@ -22,6 +22,8 @@ pub(crate) enum CatalogBinding {
     InternalOperator(FunctionExport),
     Operator(&'static str),
     Standalone(&'static FunctionExport),
+    /// A single expression or definition has no enclosing module exports.
+    Isolated(String, crate::SourceSemanticAnchor),
 }
 
 impl CatalogBinding {
@@ -45,6 +47,7 @@ impl CatalogBinding {
             Self::Export(export) | Self::InternalOperator(export) => &export.canonical_name,
             Self::Operator(name) => name,
             Self::Standalone(export) => &export.canonical_name,
+            Self::Isolated(name, _) => name,
         }
     }
 
@@ -74,7 +77,7 @@ impl CatalogBinding {
                 Self::Export(selected) => !internal && selected == export,
                 Self::InternalOperator(selected) => internal && selected == export,
                 Self::Operator(name) => export.canonical_name == *name,
-                Self::Standalone(_) => false,
+                Self::Standalone(_) | Self::Isolated(..) => false,
             }
     }
 
@@ -90,7 +93,7 @@ impl CatalogBinding {
             Some(host) => self.resolve(host).is_some(),
             None => match self {
                 // The verifier checks the exact operator against the source token.
-                Self::Operator(_) | Self::Standalone(_) => true,
+                Self::Operator(_) | Self::Standalone(_) | Self::Isolated(..) => true,
                 Self::Export(export) => {
                     crate::source_semantics::CatalogScope::language_export(export)
                 }
@@ -476,7 +479,67 @@ fn projected_kind(expr: &KindExpr, storage: bool) -> Result<Kind> {
     }
 }
 
+/// The declaration used for argument context also owns overload selection.
+pub(super) struct DeclaredOperation {
+    pub binding: CatalogBinding,
+    pub declaration: mech_core::FunctionTypeDeclaration,
+}
+
 impl Module {
+    pub(super) fn isolated_root(&self) -> Option<crate::SourceSemanticAnchor> {
+        use mech_syntax::document::SyntaxKind;
+        (self.open_document
+            && self.catalog.distribution.is_none()
+            && self.builtins.is_empty()
+            && matches!(
+                self.source.kind(),
+                SyntaxKind::Expression | SyntaxKind::VariableDefine
+            ))
+        .then(|| crate::SourceSemanticAnchor::for_node(&self.source))
+    }
+
+    pub(super) fn catalog_operation(&self, name: &str) -> CheckResult<Option<DeclaredOperation>> {
+        if let Some(export) = self
+            .builtins
+            .get(name)
+            .or_else(|| self.catalog.prelude(name))
+        {
+            return self
+                .declared_operation(CatalogBinding::Export(export.clone()))
+                .map(Some);
+        }
+        if let Some(export) = self.catalog.standalone(name, &self.builtins) {
+            return self
+                .declared_operation(CatalogBinding::Standalone(export))
+                .map(Some);
+        }
+        if name.contains('/')
+            && let Some(root) = self.isolated_root()
+            && let Some((name, declaration)) = crate::source_semantics::isolated_declaration(name)
+        {
+            return Ok(Some(DeclaredOperation {
+                binding: CatalogBinding::Isolated(name, root),
+                declaration,
+            }));
+        }
+        Ok(None)
+    }
+
+    pub(super) fn declared_operation(
+        &self,
+        binding: CatalogBinding,
+    ) -> CheckResult<DeclaredOperation> {
+        let name = binding.name();
+        let host =
+            crate::source_semantics::operator_catalog(self.catalog.distribution.as_deref(), name);
+        let declaration = crate::source_semantics::exported_type(host, name)
+            .ok_or_else(|| format!("missing type declaration for {name}"))?;
+        Ok(DeclaredOperation {
+            binding,
+            declaration,
+        })
+    }
+
     pub(super) fn select_call(
         &self,
         binding: CatalogBinding,
@@ -485,7 +548,7 @@ impl Module {
         syntax: Option<&mech_syntax::document::SyntaxNode>,
     ) -> CheckResult<(Signature, Arc<CheckedCatalog>)> {
         self.select_catalog_call(
-            binding,
+            self.declared_operation(binding)?,
             args,
             projection,
             syntax,
@@ -498,7 +561,10 @@ impl Module {
 
     pub(super) fn select_catalog_call(
         &self,
-        binding: CatalogBinding,
+        DeclaredOperation {
+            binding,
+            declaration,
+        }: DeclaredOperation,
         args: &[Value],
         projection: Option<Selection>,
         syntax: Option<&mech_syntax::document::SyntaxNode>,
@@ -514,8 +580,6 @@ impl Module {
         let name = binding.name();
         let host =
             crate::source_semantics::operator_catalog(self.catalog.distribution.as_deref(), name);
-        let declaration = crate::source_semantics::exported_type(host, name)
-            .ok_or_else(|| format!("missing type declaration for {name}"))?;
         // Bind references for overload selection. The actual arguments remain
         // in evaluation order until their conversions have succeeded.
         let (mut order, parameters) =

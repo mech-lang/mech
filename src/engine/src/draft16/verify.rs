@@ -1089,19 +1089,29 @@ impl Verify<'_> {
                         ));
                     }
                 }
-                if let Dispatch::Catalog(selected) = &call.target
-                    && let catalog::CatalogBinding::Standalone(export) = &selected.binding
-                    && (name != &export.canonical_name
-                        || site.catalog_operator().is_some()
-                        || !self
-                            .linked
-                            .module(self.module)
-                            .is_some_and(|m| m.catalog.allows_standalone(export, &m.builtins)))
-                {
-                    return Err(Failure(
-                        site.source.clone(),
-                        "misbound standalone call".into(),
-                    ));
+                if let Dispatch::Catalog(selected) = &call.target {
+                    let module = self.linked.module(self.module);
+                    let standalone = |valid| {
+                        valid
+                            && name == selected.binding.name()
+                            && site.catalog_operator().is_none()
+                    };
+                    let valid = match &selected.binding {
+                        catalog::CatalogBinding::Standalone(export) => standalone(
+                            module
+                                .is_some_and(|m| m.catalog.allows_standalone(export, &m.builtins)),
+                        ),
+                        catalog::CatalogBinding::Isolated(_, root) => {
+                            standalone(module.and_then(Module::isolated_root) == Some(*root))
+                        }
+                        _ => true,
+                    };
+                    if !valid {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "misbound standalone call".into(),
+                        ));
+                    }
                 }
                 self.call(call, args.len(), site.catalog_operator())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
@@ -2598,6 +2608,60 @@ mod tests {
             "compare/seq(1u64,1u64)",
         ] {
             assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
+        }
+    }
+
+    #[test]
+    fn isolated_calls_keep_their_declaration_local_to_the_checked_root() {
+        use mech_syntax::document::{AstNode, SyntaxKind};
+
+        fn find(node: SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
+            if node.kind() == kind {
+                return Some(node);
+            }
+            node.children().find_map(|child| find(child, kind))
+        }
+
+        let document = syntax::parse_document("x := math/neg(11)").unwrap();
+        let argument = find(document.syntax().clone(), SyntaxKind::Expression).unwrap();
+        let definition = find(document.syntax().clone(), SyntaxKind::VariableDefine).unwrap();
+        let empty = Arc::new(mech_core::FunctionCatalog::empty());
+        for root in [&argument, &definition] {
+            let check = |source, catalog| {
+                let scope = crate::source_semantics::CatalogScope::new(catalog).unwrap();
+                let mut module = Module::empty("app", source, scope).unwrap();
+                module.open_document = true;
+                let expr = module.resolve_operand(&argument).unwrap();
+                Frame::new(&module, 0).receive(&expr, None, Destination::Operand)?;
+                Ok::<_, CheckError>(expr)
+            };
+            let expr = check(root, None).expect("maintained standalone declaration");
+            let Expr::Call(_, _, _, site) = &expr else {
+                panic!("expected a call")
+            };
+            let Dispatch::Catalog(selection) = &site.get().unwrap().target else {
+                panic!("expected a checked declaration")
+            };
+            assert_eq!(selection.binding.name(), "math/neg");
+            assert!(selection.binding.available(None));
+            assert!(!selection.binding.available(Some(&empty)));
+            assert!(check(root, Some(empty.clone())).is_err());
+            assert!(check(document.syntax(), None).is_err());
+
+            // A checked standalone occurrence cannot confer a grant when
+            // copied into a module that selected a different function.
+            let mut module = Module::compile("app", "+> math/abs\nx := 1", &[]).unwrap();
+            let Form::Define { value, .. } = &mut module.globals.last_mut().unwrap().form else {
+                panic!("expected definition")
+            };
+            *value = expr;
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let message = program
+                .verify_checked(|_, message| message.to_owned())
+                .err()
+                .unwrap();
+            assert_eq!(message, "misbound standalone call");
         }
     }
 
