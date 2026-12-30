@@ -469,8 +469,14 @@ mod tests {
                 .unwrap()
                 .body
         }
-        let source = "step(x<u64>) => <u64> := x + captured\ncaptured := delta<u64> + 0u64\nseed<u64> |19> step\n";
+        // The iteration block captures a live operand passed explicitly to
+        // the function. The function cannot capture the document input.
+        let source = "step(x<u64>, offset<u64>) => <u64> := x + offset\ncaptured := delta<u64> + 0u64\nseed<u64> |19> step(_, captured)\n";
         let original = compile_document(source);
+        let ExecutableNodeBody::Iteration(body) = iteration(&original) else {
+            unreachable!()
+        };
+        assert_eq!(body.captures.len(), 1);
         let shifted = compile_document(&format!("padding := 7u8\n{source}"));
         assert!(node_bodies_semantically_equal(
             &original,
@@ -488,7 +494,7 @@ mod tests {
         ));
         for changed in [
             source.replace("|19>", "|0>"),
-            source.replace("x + captured", "x * captured"),
+            source.replace("x + offset", "x * offset"),
         ] {
             let changed = compile_document(&changed);
             assert!(!node_bodies_semantically_equal(
