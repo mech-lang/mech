@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**92 of 188 original failures recovered (48.9%).** At `2708bb65bf` the
-isolated trial passed 1,480 tests and failed 96. No previously passing
+**97 of 188 original failures recovered (51.6%).** At `6bbcc65094` the
+isolated trial passed 1,491 tests and failed 91. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8208,17 +8208,21 @@ remains open.
 | `7c48253990` machine calls and suspension | 1,477 | 97 | 91 | 0 | 0 |
 | `9049640f1a` optional dimensions and caller checks | 1,477 | 97 | 91 | 0 | 0 |
 | `2708bb65bf` matrix block assembly | 1,480 | 96 | 92 | 0 | 0 |
+| `ed1d2eb59c` integer membership | 1,484 | 94 | 94 | 0 | 0 |
+| `a30a8eeed9` matrix ordering | 1,486 | 93 | 95 | 0 | 0 |
+| `a289af67e2` optional interval literals | 1,488 | 92 | 96 | 0 | 0 |
+| `6bbcc65094` scalar literal annotations | 1,491 | 91 | 97 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 16 tests
+the same test in the same suite to pass. The additional 22 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
 | Document state | 24 |
-| Source semantics | 58 |
+| Source semantics | 53 |
 | Engine library | 9 |
 | Source completion | 5 |
 
@@ -8244,6 +8248,107 @@ before use. The [release checklist](https://github.com/mech-lang/mech/issues/103
 separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
+
+#### Interval operations and literal annotations
+
+Five more original cases pass between `dbe514c1ba` and `6bbcc65094`.
+The final repeat used the original baseline and all 11 binaries.
+The new tests add six engine cases and one runtime case. The four
+new C-0603 rows name 15 controls. All 14 engine controls ran in
+production and in the trial. The runtime control exercised source,
+artifact and decoded bytecode with optimizations off and on.
+
+| Revision | Shared behavior | Production lines added / removed | Test lines added / removed |
+| --- | --- | ---: | ---: |
+| `ed1d2eb59c` | Reified integer interval membership | 218 / 45 | 154 / 0 |
+| `a30a8eeed9` | Matrix ordering and scalar broadcasts | 77 / 5 | 85 / 50 |
+| `a289af67e2` | Optional numeric payload and signed minimum | 78 / 24 | 43 / 3 |
+| `6bbcc65094` | Boolean and string literal annotations | 170 / 104 | 116 / 7 |
+
+Counts use each commit's parent and include inline verifier tests
+in the test column. Use `git diff --numstat dbe514c1ba 6bbcc65094`
+for the cumulative file changes. The retirement audit still exits
+1. The three files total 5,683 lines, up 25. The new common owners
+remove duplicate decisions, but the remaining adapters and separate
+production routing still need work.
+
+**Membership.** The checked call used to send the reified interval
+in `9999 ∈ ⟨u64:0..=9999⟩` to the set catalog. The shared operator
+decision now keeps the interval and polarity at the call. A literal
+without a representation can take the base width when it fits.
+An explicit width, a floating value or another interval keeps its
+own kind. The verifier checks inputs, result, polarity and domain.
+Emission uses the same comparisons and Boolean operations as an
+ordinary expression. The native standalone membership test passes.
+The separate set dispatch test still checks the selected export.
+
+**Ordering.** For interval matrices, a view of the scalar's base
+integer would discard evidence required by the comparison kernel.
+The checked operation now retains both edges when their exact
+domains agree, including row, column and scalar broadcasts. The
+two highest `u128` values compare correctly in both operand orders.
+Scalar comparisons still allow lossless promotion.
+
+**Optional intervals.** The checker and graph builder now share
+the literal conversion, including negation before conversion of a
+signed minimum. A value-only test passed even when the optional
+payload lost its interval. The new check compares the original
+expression's schema with both artifacts, including the open end
+in `2<u8:1..10?>`. Presence preserves a matching refinement.
+
+**Boolean and string aliases.** The document environment resolves
+the annotation once. Both paths consume its storage and optional
+wrapper. Verification rejects missing or changed literal evidence
+at the original occurrence. The public test checks the value,
+schema and diagnostic location for valid and incompatible aliases.
+The checked projections also run with `d<m> := 1`. A standalone
+ordinary document with that unrelated unit still reports an
+unsupported annotation. Runtime membership through a transitive
+typed import passes. Aliases in collection extents remain open.
+
+**Executor checks.** At `c476debcfd` the runtime and GPU harnesses
+share the same membership inputs and assertions. This test-only
+change adds 33 lines and removes 19. The test compares both operators
+through four turns, with source, artifact and decoded bytecode,
+optimizations off and on, and plain, unit and imported environments.
+The interpreter, resident CPU, native JIT and Apple M3 Metal
+configurations agree. Integer membership uses the resident comparison
+machinery. The floating-point counters record no kernels for its
+last decoded example.
+
+In `dependent_intervals_all_executors`, a valid index allowed a
+single floating-point multiplication. For each route and optimization
+setting, the interpreter used one host lane. Resident CPU, native JIT
+and Metal each dispatched one lane. Metal recorded one readback.
+Two invalid index retries stopped before dispatch and kept 60 as the
+published output. Switching to a valid index produced 20. The retained
+interval and successful integer domain controls passed too.
+
+The additional runs passed 615 syntax tests, 496 core library
+tests and 621 compiler-only engine tests with no tests ignored
+across these runs. Counts overlap with the other configurations.
+The two additional host checks for live floating-point edges, units
+and shapes also passed.
+
+**Local checks.** Production passed 1,582 engine tests and 1,792
+runtime tests with one manual profiler ignored. The 36 standard
+library caller tests, 22 focused core tests, six engine profiles,
+core `no_std`, both architecture checks and 85 Python tests passed.
+The native suite passed 62, [failed 12](https://github.com/mech-lang/mech/issues/1055)
+and ignored two. The standalone membership case went from failing
+to passing. The other 12 failures have identical locations and
+messages to the previous checkpoint. Eight stop at compilation,
+two at native lowering and two at assertions.
+
+Both saved private rehearsals gave identical trees by three-way
+application and independent merge. The 21 array example tests passed
+in both configurations with the same results as at `dbe514c1ba`.
+The earlier fixture correction remains local to the rehearsal.
+A direct comparison with #1031 at `84baae8fb8` still conflicts in
+`hosts/gpu/examples/polybench_qualification.rs`. The original
+#1000 and #1001 heads still conflict at five paths. Comparison with
+MachSuite at `4920bf4e27` is clean. The full PolyBench corpus,
+hosted CI and the live integration branch remain unqualified here.
 
 #### Matrix block assembly
 
@@ -8293,7 +8398,7 @@ checks and 85 Python tests passed. The native suite again passed
 61, failed 13 and ignored two. All 31 controls added since
 `e069378295` were checked by name.
 
-One remaining disagreement also affects native compilation. Both
+At this earlier checkpoint, one disagreement also affected native compilation. Both
 `fixed_integer_interval_membership_checks_constant_and_kind_identity`
 and `fixed_integer_interval_membership_checks_live_endpoints` pass
 in production. In the trial, `9999 ∈ ⟨u64:0..=9999⟩` and the live
