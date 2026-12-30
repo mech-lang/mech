@@ -806,7 +806,15 @@ impl Frame<'_> {
             kinds.push(k);
         }
         let kinds = order.bind(kinds);
-        let specialized = signature.specialize(&kinds, &sizes)?;
+        // Catalog selection already resolved each conversion and output.
+        // Re-inferring axes from the Platform spelling of [T] would compare
+        // its absent axis list with the catalog's two independent open axes.
+        // The argument stores below still check the actual producer shapes.
+        let specialized = if catalog.is_some() {
+            signature.clone()
+        } else {
+            signature.specialize(&kinds, &sizes)?
+        };
         if stores_context(&specialized.result)
             || signature
                 .inputs

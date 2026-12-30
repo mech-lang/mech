@@ -1720,6 +1720,35 @@ mod tests {
     }
 
     #[test]
+    fn catalog_length_keeps_the_open_matrix_conversion_for_unranked_inputs() {
+        for length in ["ids_length", "sequence/length(ids)"] {
+            let source =
+                format!("+> sequence\nmeasure(ids<[u64]>) => count<u64> :=\n  count := {length}.");
+            let module = Module::compile("rows", &source, &[]).unwrap();
+            let instance = module.instances.read().unwrap()["measure"].bodies[0].clone();
+            let Body::Block(stmts) = &instance.body.body else {
+                panic!()
+            };
+            let Form::Define {
+                value: Expr::Project(_, _, site) | Expr::Call(_, _, _, site),
+                ..
+            } = &stmts[0].form
+            else {
+                panic!()
+            };
+            let call = site.get().unwrap();
+            assert!(matches!(&call.target, Dispatch::Catalog(selected)
+                if selected.binding.name() == "sequence/length"));
+            assert!(matches!(&call.inputs[0], Kind::Matrix(_, axes) if axes.is_empty()));
+            assert!(
+                matches!(&call.signature.inputs[0].kind, Kind::Matrix(_, axes)
+                if axes.as_slice() == [Size::Any, Size::Any])
+            );
+            call.verify(1).unwrap();
+        }
+    }
+
+    #[test]
     fn catalog_call_requires_selected_conversion_and_overload() {
         let module = Module::compile("app", "+> math\nx := math/sqrt(4.0)", &[]).unwrap();
         let Form::Define {
