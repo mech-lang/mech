@@ -166,6 +166,9 @@ pub(crate) enum Body {
 pub(crate) struct Arm {
     pub bare_integer: bool,
     pub patterns: Vec<Option<Expr>>,
+    /// Explicit bindings of the corresponding formal, in argument order.
+    /// None means this arm also needs the enclosing argument scope.
+    pub parameters: Site<Vec<(usize, String)>>,
     pub guard: Option<Expr>,
     pub value: Expr,
 }
@@ -1180,16 +1183,13 @@ impl Module {
         })
     }
 
-    pub(super) fn lower_arm(&self, arm: syntax::Arm) -> Result<Arm> {
-        let operand = |e: Option<_>| e.map(|e| self.resolve_operand(&e)).transpose();
+    pub(super) fn lower_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
+        let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
-            patterns: arm
-                .patterns
-                .into_iter()
-                .map(operand)
-                .collect::<Result<_>>()?,
-            guard: operand(arm.guard)?,
+            parameters: Site::at(&arm.value),
+            patterns: arm.patterns.iter().map(operand).collect::<Result<_>>()?,
+            guard: operand(&arm.guard)?,
             value: self.resolve_operand(&arm.value)?,
         })
     }
@@ -1227,22 +1227,40 @@ impl Module {
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
                     .map(|arm| {
-                        let mut arm = self.lower_arm(arm)?;
-                        // Rebinding a parameter at its own position places no
-                        // constraint on that input. The body and guard already
-                        // share its checked binding. A different name or arity
-                        // still needs an explicit pattern binding.
-                        if arm.patterns.len() == signature.inputs.len() {
-                            for (pattern, param) in arm.patterns.iter_mut().zip(&signature.inputs) {
-                                if let Some(Expr::Name(name)) = pattern
-                                    && param.name.as_deref() == Some(name.as_str())
-                                    && !matches!(param.kind, Kind::Context(_) | Kind::Function(_))
-                                {
-                                    *pattern = None;
+                        let mut lowered = self.lower_arm(&arm)?;
+                        let mut parameters = self.is_recursive(&f.name).then(Vec::new);
+                        for (i, param) in signature.inputs.iter().enumerate() {
+                            let Some(name) = param.name.as_deref() else {
+                                continue;
+                            };
+                            if matches!(param.kind, Kind::Context(_) | Kind::Function(_)) {
+                                continue;
+                            }
+                            // A pattern that repeats the formal is irrefutable.
+                            // Keep its position so a recursive match can rebind
+                            // the current visit instead of capturing the seed.
+                            if lowered.patterns.len() == signature.inputs.len()
+                                && matches!(&lowered.patterns[i], Some(Expr::Name(n)) if n == name)
+                            {
+                                lowered.patterns[i] = None;
+                                if let Some(bound) = &mut parameters {
+                                    bound.push((i, name.to_owned()));
+                                }
+                            } else if parameters.is_some() {
+                                for node in arm.guard.iter().chain([&arm.value]) {
+                                    if crate::source_semantics::references_variable(node, name)
+                                        .map_err(|e| e.to_string())?
+                                    {
+                                        parameters = None;
+                                        break;
+                                    }
                                 }
                             }
                         }
-                        Ok(arm)
+                        if let Some(bound) = parameters {
+                            lowered.parameters.get_or_init(|| Box::new(bound));
+                        }
+                        Ok(lowered)
                     })
                     .collect::<Result<_>>()?,
             ),

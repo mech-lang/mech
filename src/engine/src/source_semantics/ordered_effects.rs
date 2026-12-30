@@ -115,7 +115,7 @@ impl SemanticBuilder {
             None,
             false,
             syntax,
-            |builder, i, _, payload, output| build(builder, i, payload, output),
+            |builder, i, _, payload, output| build(builder, i, payload.first().copied(), output),
         )
     }
 
@@ -130,7 +130,7 @@ impl SemanticBuilder {
             &mut Self,
             usize,
             bool,
-            Option<PendingValue>,
+            &[PendingValue],
             Option<&SchemaDraft>,
         ) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
@@ -144,21 +144,41 @@ impl SemanticBuilder {
             // block so the block resolves a parameter, not a capture.
             let start = self.nodes.len();
             let mut bindings = BTreeMap::new();
-            let binding = match &pattern {
-                crate::MatchPattern::Structural(crate::CollectionPattern::Enum {
-                    payload, ..
-                }) => payload.as_deref(),
-                crate::MatchPattern::Structural(pattern) => Some(pattern),
-                _ => None,
+            let mut values = Vec::new();
+            let mut bind = |item: &crate::CollectionPattern<
+                SchemaDraft,
+                crate::MatchPatternValue<usize>,
+            >|
+             -> Result<()> {
+                if let crate::CollectionPattern::Bind { local, schema } = item {
+                    if *local as usize != values.len() {
+                        return Err(internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "inconsistent match binding order".into(),
+                        ));
+                    }
+                    let node =
+                        self.collection_binding(schema.clone(), false, "match-binding", syntax)?;
+                    bindings.insert(node, *local);
+                    values.push(PendingValue::Node(node));
+                }
+                Ok(())
             };
-            let payload = if let Some(crate::CollectionPattern::Bind { local, schema }) = binding {
-                let node =
-                    self.collection_binding(schema.clone(), false, "match-binding", syntax)?;
-                bindings.insert(node, *local);
-                Some(PendingValue::Node(node))
-            } else {
-                None
-            };
+            if let crate::MatchPattern::Structural(pattern) = &pattern {
+                use crate::CollectionPattern;
+                match pattern {
+                    CollectionPattern::Enum {
+                        payload: Some(payload),
+                        ..
+                    } => bind(payload)?,
+                    CollectionPattern::Tuple(fields) => {
+                        for field in fields {
+                            bind(field)?;
+                        }
+                    }
+                    item => bind(item)?,
+                }
+            }
             let mut block = |guard| {
                 self.control_block_with(
                     syntax,
@@ -172,7 +192,7 @@ impl SemanticBuilder {
                             b,
                             i,
                             guard,
-                            payload,
+                            &values,
                             output.as_ref().map(|(draft, _)| draft),
                         )
                     },

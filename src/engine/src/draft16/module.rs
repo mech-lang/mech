@@ -317,14 +317,12 @@ impl Module {
             m.context(&key, &provider, &view, resolve)
                 .map_err(|e| format!("{name}:{line}: {e}"))?;
         }
-        for (f, line, node) in functions {
-            let targets = crate::source_semantics::function_calls(&node, |key| {
+        for (f, line, node) in &functions {
+            let targets = crate::source_semantics::function_calls(node, |key| {
                 m.machines.get(key).map(|(machine, _)| machine)
             })
             .map_err(|e| format!("{name}:{line}: {e}"))?;
             calls.insert(f.name.clone(), targets);
-            let f = m.lower_function(f, line, &node)?;
-            m.register_function(f, line)?;
         }
         // Plan potential cycles before fixing any occurrence's size witnesses.
         // Actual calls and authority still require a resolved declaration.
@@ -333,6 +331,10 @@ impl Module {
             .filter(|key| recursive(key, |name| calls.get(name)))
             .cloned()
             .collect();
+        for (f, line, node) in functions {
+            let f = m.lower_function(f, line, &node)?;
+            m.register_function(f, line)?;
+        }
         m.globals = globals
             .iter()
             .map(|node| m.lower_statement(syntax::retained::statement(node)?))

@@ -1429,6 +1429,27 @@ impl Verify<'_> {
             self.block(stmts, None, Some((m, grants)))?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
+            // A specialization may change the storage type, but never which
+            // arguments are rebound at a recursive arm. Compare the retained
+            // declaration without repeating capture analysis.
+            if m.is_recursive(&f.body.name)
+                && let Some(Body::Match(declared)) = m.functions.get(&f.body.name).map(|f| &f.body)
+            {
+                let Body::Match(arms) = &f.body.body else {
+                    return Err(Failure(None, "missing recursive match".into()));
+                };
+                if arms.len() != declared.len() {
+                    return Err(Failure(None, "missing recursive arm".into()));
+                }
+                for (arm, source) in arms.iter().zip(declared) {
+                    if arm.parameters != source.parameters {
+                        return Err(Failure(
+                            source.parameters.source.clone(),
+                            "inconsistent recursive arm bindings".into(),
+                        ));
+                    }
+                }
+            }
             self.function(&f.body, &f.summary)?;
         }
         Ok(())
@@ -3925,6 +3946,38 @@ out := pick(width,j)"#,
                 assert_eq!(range, node.range());
                 assert!(message.contains("negation"), "{message}");
             }
+        }
+    }
+
+    #[test]
+    fn recursive_arm_bindings_follow_the_declared_argument_order() {
+        let source = "down(n<f64>, step<f64>) => <f64>\n  | (0, *) => 0\n  | (n, step) => 1 + down(n - step, step).\ndown(2, 1)";
+        for missing in [true, false] {
+            let module = Module::compile("count", source, &[]).unwrap();
+            let site = {
+                let mut versions = module.instances.write().unwrap();
+                let body = &mut versions.get_mut("down").unwrap().bodies[0];
+                let Body::Match(arms) = &mut Arc::make_mut(body).body.body else {
+                    panic!("expected a pattern body")
+                };
+                let parameters = &mut arms[1].parameters;
+                let site = parameters.source.clone().unwrap();
+                let mut reversed = parameters.get().unwrap().clone();
+                *parameters = Site::at(&site);
+                if !missing {
+                    reversed.swap(0, 1);
+                    parameters.set(reversed).unwrap();
+                }
+                site.range()
+            };
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("a damaged binding must fail before graph emission");
+            assert_eq!(range, site);
+            assert_eq!(message, "inconsistent recursive arm bindings");
         }
     }
 

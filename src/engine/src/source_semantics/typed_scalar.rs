@@ -1273,7 +1273,15 @@ impl<'g> Scalars<'g> {
             _ => return Err(self.error("missing callable body")),
         };
         let invoke = |frame: &mut Scalars<'_>| {
-            frame.inline_body(home, body, inputs, frame.depth + 1, Some(plan), captures)
+            frame.inline_body(
+                home,
+                body,
+                inputs,
+                frame.depth + 1,
+                Some(plan),
+                captures,
+                None,
+            )
         };
         if summary.checks_before_return {
             self.ordered_value(invoke)
@@ -1374,6 +1382,45 @@ impl<'g> Scalars<'g> {
             message,
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
+        // A closed pattern subject already carries all explicit data
+        // arguments. Sampled reads and varying carriers need additional
+        // fields, as do arms which read a formal they did not bind.
+        if let Body::Match(arms) = &body.body
+            && arms.iter().all(|arm| arm.parameters.get().is_some())
+            && inputs.reads.is_empty()
+            && !fields
+                .iter()
+                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema))
+        {
+            let packed = arguments.len() != 1;
+            let subject = self.builder.pack_tuple(arguments, syntax)?;
+            return self.builder.with_pattern_frame(
+                id,
+                result,
+                subject,
+                packed,
+                Some(bindings),
+                |builder, partial| {
+                    Scalars {
+                        builder,
+                        program: self.program,
+                        syntax,
+                        depth: self.depth,
+                        scope: &Scope::new(),
+                        emission: self.emission,
+                    }
+                    .inline_body(
+                        home,
+                        body,
+                        inputs,
+                        self.depth + 1,
+                        None,
+                        None,
+                        Some((subject, partial)),
+                    )
+                },
+            );
+        }
         self.builder.inline_function_body_frame(
             id,
             syntax,
@@ -1429,6 +1476,7 @@ impl<'g> Scalars<'g> {
                     self.depth + 1,
                     None,
                     None,
+                    None,
                 )
             },
         )
@@ -1465,6 +1513,7 @@ impl<'g> Scalars<'g> {
         depth: usize,
         call: Option<&crate::draft16::CheckedCall>,
         captures: Option<Closure<'_>>,
+        pattern_frame: Option<(PendingValue, bool)>,
     ) -> Result<PendingValue> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
@@ -1556,6 +1605,7 @@ impl<'g> Scalars<'g> {
                     returns.storage(&f.signature.result),
                     arms,
                     call.is_some_and(|c| c.summary.writes != Bound::ZERO),
+                    pattern_frame,
                 )?;
                 self.check_arguments(returns, args, Some(result))?;
                 return Ok(result);
@@ -1617,6 +1667,7 @@ impl Scalars<'_> {
         result: &Kind,
         alternatives: &[crate::draft16::Arm],
         effectful: bool,
+        pattern_frame: Option<(PendingValue, bool)>,
     ) -> Result<PendingValue> {
         let mut arguments = Vec::new();
         let mut positions = Vec::new();
@@ -1642,8 +1693,13 @@ impl Scalars<'_> {
             positions.push((i, &param.kind));
             arguments.push(*edge);
         }
-        let subject = self.builder.pack_tuple(arguments, self.syntax)?;
-        let partial = self.builder.partial_function_match(subject)?;
+        let (subject, partial) = match pattern_frame {
+            Some(pair) => pair,
+            None => {
+                let subject = self.builder.pack_tuple(arguments, self.syntax)?;
+                (subject, self.builder.partial_function_match(subject)?)
+            }
+        };
         self.match_result(
             module,
             subject,
@@ -1709,7 +1765,24 @@ impl Scalars<'_> {
                 continue;
             }
             let mut items = Vec::new();
+            let mut bindings = arm
+                .parameters
+                .get()
+                .into_iter()
+                .flat_map(|p| p.iter())
+                .enumerate()
+                .peekable();
             for &(i, kind) in positions {
+                if let Some((local, (_, name))) = bindings.next_if(|(_, (index, _))| *index == i) {
+                    let Some(Operand::Value(edge, ..)) = self.scope.get(name.as_str()) else {
+                        return Err(self.error("missing checked arm input"));
+                    };
+                    items.push(CollectionPattern::Bind {
+                        local: local as u32,
+                        schema: self.builder.schema_draft_of(*edge)?.into_owned(),
+                    });
+                    continue;
+                }
                 let Some(literal) = arm.patterns.get(i).and_then(Option::as_ref) else {
                     items.push(CollectionPattern::Wildcard);
                     continue;
@@ -1721,7 +1794,13 @@ impl Scalars<'_> {
                 };
                 items.push(CollectionPattern::Equal(MatchPatternValue::Literal(index)));
             }
+            if bindings.next().is_some() {
+                return Err(self.error("unmatched parameter binding"));
+            }
             let pattern = match items.as_slice() {
+                [binding @ CollectionPattern::Bind { .. }] => {
+                    MatchPattern::Structural(binding.clone())
+                }
                 _ if items
                     .iter()
                     .all(|item| matches!(item, CollectionPattern::Wildcard)) =>
@@ -1742,7 +1821,7 @@ impl Scalars<'_> {
         let evaluate = |builder: &mut SemanticBuilder,
                         emission: &mut Emission,
                         arm: &crate::draft16::Arm,
-                        payload: Option<PendingValue>,
+                        payload: &[PendingValue],
                         expr: &Expr,
                         guard: bool| {
             let mut bound;
@@ -1757,7 +1836,7 @@ impl Scalars<'_> {
                 let edge = if effectful {
                     subject
                 } else {
-                    payload.ok_or_else(|| {
+                    payload.first().copied().ok_or_else(|| {
                         internal(
                             SourceSemanticAnchor::for_node(syntax),
                             "missing match arm binding".into(),
@@ -1769,6 +1848,24 @@ impl Scalars<'_> {
                     .and_then(|p| p.payload.as_ref())
                     .unwrap_or(*kind);
                 bound.insert(name, Operand::Value(edge, kind, None));
+                &bound
+            } else if let Some(parameters) = arm.parameters.get().filter(|p| !p.is_empty()) {
+                if payload.len() != parameters.len() {
+                    return Err(internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "missing arm parameters".into(),
+                    ));
+                }
+                bound = scope.clone();
+                for ((_, name), edge) in parameters.iter().zip(payload) {
+                    let Some(Operand::Value(_, kind, _)) = scope.get(name.as_str()) else {
+                        return Err(internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "missing arm input".into(),
+                        ));
+                    };
+                    bound.insert(name, Operand::Value(*edge, kind, None));
+                }
                 &bound
             } else {
                 scope
@@ -1812,7 +1909,7 @@ impl Scalars<'_> {
                 let mut guarded = |on, expr: &Expr, guard| {
                     self.emission.guard = Some(on);
                     self.builder.ordered_region(Region::Guard(on), syntax, |b| {
-                        evaluate(b, self.emission, arm, None, expr, guard)
+                        evaluate(b, self.emission, arm, &[], expr, guard)
                     })
                 };
                 let taken = if let Some(condition) = &arm.guard {
@@ -1835,7 +1932,7 @@ impl Scalars<'_> {
                 let value = self
                     .builder
                     .ordered_region(Region::Guard(taken), syntax, |b| {
-                        evaluate(b, self.emission, arm, None, &arm.value, false)
+                        evaluate(b, self.emission, arm, &[], &arm.value, false)
                     })?;
                 longest = longest.max(self.emission.writes);
                 self.emission.writes = prefix;

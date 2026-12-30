@@ -79,7 +79,7 @@ impl Module {
                 Expr::Match(
                     Box::new(expr(subject)?),
                     arms.iter()
-                        .map(|arm| self.lower_arm(syntax::retained::arm(arm)?))
+                        .map(|arm| self.lower_arm(&syntax::retained::arm(arm)?))
                         .collect::<Result<_>>()?,
                     Site::at(n),
                 )

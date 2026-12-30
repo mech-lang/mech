@@ -402,7 +402,10 @@ fn contains_invariant(
     Ok(false)
 }
 
-fn references_variable(node: &SyntaxNode, name: &str) -> Result<bool, SourceSemanticError> {
+pub(crate) fn references_variable(
+    node: &SyntaxNode,
+    name: &str,
+) -> Result<bool, SourceSemanticError> {
     references_free_variable(node, name, false)
 }
 
@@ -1471,6 +1474,24 @@ impl SemanticBuilder {
         ))
     }
 
+    /// The match itself owns the call target when its subject carries
+    /// the complete argument frame. Pop even if an arm fails to lower.
+    pub(in crate::source_semantics) fn with_pattern_frame(
+        &mut self,
+        name: &str,
+        output: SchemaDraft,
+        subject: PendingValue,
+        packed: bool,
+        bindings: Option<RecursiveBindings>,
+        emit: impl FnOnce(&mut Self, bool) -> Result<PendingValue, SourceSemanticError>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let partial = self.partial_function_match(subject)?;
+        self.enter_call_frame(name, output, subject, packed, bindings)?;
+        let result = emit(self, partial);
+        self.active_recursive_outputs.pop();
+        result
+    }
+
     fn inline_pattern_function_body(
         &mut self,
         name: &str,
@@ -1548,18 +1569,23 @@ impl SemanticBuilder {
                 }
             }
         }
-        let partial = self.partial_function_match(scrutinee)?;
-        self.enter_call_frame(
+        let result = self.with_pattern_frame(
             name,
             expected.clone(),
             scrutinee,
             arguments.len() != 1,
             recursive,
+            |builder, partial| {
+                builder.lower_match_expression(
+                    scrutinee,
+                    &arms,
+                    body,
+                    partial,
+                    Some(expected),
+                    false,
+                )
+            },
         )?;
-        let result =
-            self.lower_match_expression(scrutinee, &arms, body, partial, Some(expected), false);
-        self.active_recursive_outputs.pop();
-        let result = result?;
         self.conform_schema_draft(
             result,
             expected,
