@@ -1452,12 +1452,16 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         edges.state_keys.insert(id, identity);
                     }
                 }
+                // Do not turn capture-only observations into turn triggers by
+                // publishing unrequested intermediates. Keep state names and
+                // the lexical outputs of self-contained tick programs.
                 if !kind.has_nominal_payload()
                     && !kind.affine()
                     && (interactive
-                        || mutable
-                        || !module.handlers.is_empty()
-                        || published.contains(name))
+                        || published.contains(name)
+                        || (mutable && module.planning_reads.is_some())
+                        || (!module.handlers.is_empty()
+                            && (mutable || module.global_observations.is_empty())))
                 {
                     edges.bindings.push((name.as_str(), edge, key));
                 }

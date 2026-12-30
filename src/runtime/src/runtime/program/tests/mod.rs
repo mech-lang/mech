@@ -4957,8 +4957,16 @@ selected
 
 #[test]
 fn capture_only_update_is_retained_by_the_next_explicit_snapshot_step() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_capture_and_replay(prefix);
+    }
+}
+
+fn check_capture_and_replay(prefix: &str) {
     let (mut runtime, _) = independent_canonical_external_runtime_with_source(
-        r#"
+        &[
+            prefix,
+            r#"
 @slow := test://clock/slow{:read(delta-seconds)}
 observed := @slow/delta-seconds
 trigger := true
@@ -4966,6 +4974,8 @@ trigger := true
 ~> trigger { selected = observed }
 selected
 "#,
+        ]
+        .concat(),
     );
     runtime
         .ingress()
@@ -9361,6 +9371,8 @@ fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
     for (tail, observed) in [
         ("answer := 42.0", false),
         ("answer := sample(@clock/tick)", true),
+        ("tag<m> := 1\nanswer := 42.0", false),
+        ("tag<m> := 1\nanswer := sample(@clock/tick)", true),
     ] {
         let source = format!(
             "@clock := timer://clock/tick{{:read(tick)}}\nsample(value<f64>) = result<f64> :=\n  result := value.\n\n{tail}\n"

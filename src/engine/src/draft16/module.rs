@@ -476,13 +476,7 @@ impl Module {
                             // declared path has no reader. Frame::access
                             // still requires a concrete kind at every use.
                             let Some((context, schema)) = resolve(provider, &a.path)? else {
-                                if self.planning_reads.is_some() {
-                                    continue;
-                                }
-                                return Err(format!(
-                                    "provider {provider} has no schema for {}",
-                                    a.path
-                                ));
+                                continue;
                             };
                             let ty = mech_core::ResolvedType::from_schema_body(
                                 &schema.body,
