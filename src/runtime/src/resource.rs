@@ -185,6 +185,8 @@ pub enum RuntimeDeliveryStatus {
     NotDelivered,
 }
 
+use mech_core::type_system::temporal::ObservationBinding;
+
 pub trait RuntimeResourceProvider: std::fmt::Debug {
     fn scheme(&self) -> &str;
 
@@ -194,6 +196,13 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
 
     fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
         None
+    }
+
+    /// The complete observation bindings offered at registration. The
+    /// runtime verifies each protected port against versioned_event again
+    /// when linking an artifact. Registration never reads the provider.
+    fn activation_observations(&self) -> Vec<ObservationBinding> {
+        Vec::new()
     }
 
     /// Identify a packet-only producer by defining module and event. There
@@ -363,6 +372,8 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
 #[derive(Debug)]
 struct RuntimeResourceProviderEntry {
     scheme: String,
+    #[cfg(feature = "resident-external")]
+    observations: Rc<[ObservationBinding]>,
     bases: Vec<String>,
     #[cfg(any(test, feature = "runtime"))]
     equivalent_base_uri_groups: Vec<Vec<String>>,
@@ -374,6 +385,7 @@ struct RuntimeResourceProviderEntry {
 #[cfg(feature = "resident-external")]
 pub(crate) struct RuntimeResidentProviderBinding {
     scheme: String,
+    observations: Rc<[ObservationBinding]>,
     provider: Rc<dyn RuntimeResourceProvider>,
 }
 
@@ -428,6 +440,20 @@ impl RuntimeResidentProviderBinding {
                 _ => self.provider.semantic_write_contract(intent),
             },
         )
+    }
+
+    pub(crate) fn attests_activation(
+        &self,
+        request: &RuntimeResourceReadRequest,
+        activation: (&str, &str),
+        producer: (&str, &str),
+    ) -> bool {
+        self.observations.iter().any(|binding| {
+            binding.base_uri == request.base_uri
+                && binding.path == request.path
+                && (binding.activation.0.as_str(), binding.activation.1.as_str()) == activation
+                && (binding.producer.0.as_str(), binding.producer.1.as_str()) == producer
+        })
     }
 
     pub(crate) fn versioned_event(
@@ -549,13 +575,19 @@ impl RuntimeResourceRegistry {
             .flat_map(|entry| entry.bases.iter().map(String::as_str))
     }
 
+    #[cfg(feature = "resident-routing-source")]
+    pub(crate) fn activation_observations(&self) -> impl Iterator<Item = &ObservationBinding> {
+        self.providers.iter().flat_map(|p| p.observations.iter())
+    }
+
     pub fn register_provider(&mut self, provider: Box<dyn RuntimeResourceProvider>) -> MResult<()> {
-        let (scheme, bases, equivalent_groups) =
+        let (scheme, bases, equivalent_groups, observations) =
             catch_extension("resource provider", "registration metadata", || {
                 (
                     provider.scheme().to_string(),
                     provider.base_uris(),
                     provider.equivalent_base_uri_groups(),
+                    provider.activation_observations(),
                 )
             })
             .map_err(|panic| panic.into_error())?;
@@ -570,6 +602,25 @@ impl RuntimeResourceRegistry {
         }
 
         let bases = normalize_provider_bases(&scheme, bases)?;
+        let mut declared = std::collections::BTreeSet::new();
+        for obs in &observations {
+            if !bases.contains(&obs.base_uri)
+                || obs.path.is_empty()
+                || obs.activation.0.is_empty()
+                || obs.activation.1.is_empty()
+                || obs.producer.0.is_empty()
+                || obs.producer.1.is_empty()
+                || !declared.insert((&obs.activation, &obs.base_uri, &obs.path))
+            {
+                return Err(MechError::new(
+                    RuntimeResourceInvalidUri {
+                        uri: obs.base_uri.clone(),
+                        reason: "ambiguous or incomplete provider observation binding".to_owned(),
+                    },
+                    None,
+                ));
+            }
+        }
         #[cfg(any(test, feature = "runtime"))]
         let equivalent_base_uri_groups =
             normalize_provider_equivalence_groups(&scheme, &bases, equivalent_groups)?;
@@ -614,6 +665,8 @@ impl RuntimeResourceRegistry {
 
         self.providers.push(RuntimeResourceProviderEntry {
             scheme,
+            #[cfg(feature = "resident-external")]
+            observations: observations.into(),
             bases,
             #[cfg(any(test, feature = "runtime"))]
             equivalent_base_uri_groups,
@@ -705,6 +758,7 @@ impl RuntimeResourceRegistry {
         Ok(RuntimeResidentProviderBinding {
             scheme,
             provider: Rc::clone(&target.provider),
+            observations: Rc::clone(&target.observations),
         })
     }
 

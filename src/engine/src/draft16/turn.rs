@@ -2,6 +2,7 @@
 //! of their initial values. Its temporary bindings never escape the turn.
 use super::CheckResult as Result;
 use super::*;
+use mech_core::type_system::kind::Event;
 
 impl Module {
     /// Compare expressions before assigning fresh witnesses to their
@@ -47,13 +48,19 @@ impl Module {
     pub(super) fn resolve_schedule(&mut self, aliases: Vec<(usize, Vec<usize>)>) {
         for (alias, parts) in aliases {
             let mut seen = BTreeSet::new();
-            if parts.iter().all(|&index| {
-                let packet = &self.handler_contracts[index].observations;
-                !packet.is_empty() && packet.iter().all(|path| seen.insert(path))
-            }) && seen.into_iter().eq(self.handler_contracts[alias]
-                .observations
-                .iter()
-                .collect::<BTreeSet<_>>())
+            // Never elide a protected activation because a different set
+            // of handlers happens to execute similar statements.
+            if self.handler_contracts[alias].live_samples.is_empty()
+                && parts.iter().all(|&index| {
+                    let contract = &self.handler_contracts[index];
+                    contract.live_samples.is_empty()
+                        && !contract.observations.is_empty()
+                        && contract.observations.iter().all(|path| seen.insert(path))
+                })
+                && seen.into_iter().eq(self.handler_contracts[alias]
+                    .observations
+                    .iter()
+                    .collect::<BTreeSet<_>>())
             {
                 self.schedule.retain(|&index| index != alias);
             }
@@ -95,13 +102,76 @@ impl Module {
             })
     }
 
+    /// Use the exact checked context and path for this activation. A
+    /// trigger's name, its body, and other reads cannot establish origin.
+    pub(super) fn supplied_observation(&self, event: &Event, port: &str) -> Option<Event> {
+        let Event::Named { module, name } = event else {
+            return None;
+        };
+        let (context, path) = port.split_once('/')?;
+        let base = self.context_provider(context)?;
+        let mut found = self.observation_bindings.iter().filter(|b| {
+            b.activation.0 == *module
+                && b.activation.1 == *name
+                && b.base_uri == base
+                && b.path == path
+        });
+        let entry = found.next()?;
+        if found.next().is_some() {
+            return None;
+        }
+        Some(Event::Named {
+            module: entry.producer.0.clone(),
+            name: entry.producer.1.clone(),
+        })
+    }
+
+    pub(super) fn required_samples(
+        &self,
+        handler: &Handler,
+        reads: &[String],
+        required: &BTreeSet<Event>,
+    ) -> Result<BTreeMap<Event, String>> {
+        let mut ports = BTreeMap::new();
+        if required.is_empty() {
+            return Ok(ports);
+        }
+        let event = &handler.producer;
+        if required.contains(event)
+            && let Some(port) = self.sample_source(&handler.event, handler.position)
+        {
+            ports.insert(event.clone(), port.to_owned());
+        }
+        for path in reads {
+            if let Some(producer) = self.supplied_observation(event, path)
+                && required.contains(&producer)
+            {
+                if !handler.packet
+                    || ports
+                        .insert(producer, path.clone())
+                        .is_some_and(|p| p != *path)
+                {
+                    return Err("ambiguous protected observation".into());
+                }
+            }
+        }
+        if !ports.keys().eq(required) {
+            return Err(format!(
+                "handler {} lacks a required current observation",
+                handler.event
+            )
+            .into());
+        }
+        Ok(ports)
+    }
+
     pub(super) fn check_handlers(
         &self,
         requests: &mut Vec<(String, Signature)>,
         requirements: &mut Vec<ProviderAccess>,
     ) -> Result<Vec<HandlerContract>> {
         let mut contracts = Vec::with_capacity(self.handlers.len());
-        for Handler {
+        for handler @ Handler {
             producer,
             event,
             body,
@@ -110,6 +180,7 @@ impl Module {
         } in &self.handlers
         {
             let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
+            frame.activation = Some(producer.clone());
             let sample = self.sample_source(event, *position);
             if sample.is_some()
                 && let Some(binding) = frame.locals.bindings.get_mut(event)
@@ -151,20 +222,10 @@ impl Module {
                         .then(|| name.clone())
                 },
             );
-            let live_sample = if frame.flow.fresh_inputs.is_empty() {
-                None
-            } else {
-                if frame.flow.fresh_inputs.len() != 1 || !frame.flow.fresh_inputs.contains(producer)
-                {
-                    return Err(format!(
-                        "handler {event} cannot establish another producer's current sample"
-                    )
-                    .into());
-                }
-                Some(sample.ok_or("missing checked sample source")?.to_owned())
-            };
+            let live_samples =
+                self.required_samples(handler, &frame.flow.observations, &frame.flow.fresh_inputs)?;
             contracts.push(HandlerContract {
-                live_sample,
+                live_samples,
                 producer: producer.clone(),
                 entry,
                 observations: frame.flow.observations.clone(),

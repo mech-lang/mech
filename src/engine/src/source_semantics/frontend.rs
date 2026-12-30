@@ -196,7 +196,8 @@ pub struct CanonicalSourceProgram {
     output_keys: BTreeMap<u32, SemanticIdentity>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
-    sample_producers: BTreeMap<mech_core::ExecutionResourceRequest, (String, String)>,
+    sample_producers:
+        BTreeMap<mech_core::ExecutionResourceRequest, crate::artifact::SampleRequirement>,
 }
 
 /// Syntax may use a resident primitive without
@@ -746,7 +747,8 @@ impl CanonicalSourceProgram {
                     producers.insert(slot.slot, producer);
                 }
             }
-            if let Some((_, (_, name))) = pending.into_iter().next() {
+            if let Some((_, requirement)) = pending.into_iter().next() {
+                let name = requirement.producer.1;
                 return Err(ArtifactBuildError::InvalidInteractiveBinding { name });
             }
         }
@@ -1190,6 +1192,7 @@ impl<'a> DocumentCompiler<'a> {
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
     provider_bases: BTreeSet<String>,
+    observations: BTreeSet<mech_core::type_system::temporal::ObservationBinding>,
     ieee_intermediates: bool,
     interactive_bindings: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
@@ -1206,6 +1209,7 @@ pub struct CanonicalSourceFrontend {
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
     provider_bases: BTreeSet::new(),
     ieee_intermediates: false,
+    observations: BTreeSet::new(),
     interactive_bindings: false,
     retained_result_boundary: None,
     checked_contexts: None,
@@ -1275,6 +1279,16 @@ impl CanonicalSourceFrontend {
             imported_enum_qualifiers: qualifiers,
             ..self.clone()
         }
+    }
+
+    /// Install provider metadata for checking observation origins. This
+    /// grants no access and cannot establish a sample version by itself.
+    pub fn with_activation_observations(
+        mut self,
+        bindings: impl IntoIterator<Item = mech_core::type_system::temporal::ObservationBinding>,
+    ) -> Self {
+        self.observations = bindings.into_iter().collect();
+        self
     }
 
     /// Preserve the spelling of an explicitly registered resource URI.

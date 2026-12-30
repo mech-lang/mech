@@ -709,14 +709,35 @@ sample := @feed/row
 
 #[test]
 fn temporal_live_guard_is_separate_from_numeric_work() {
-    let ordinary = FRESH.replace(" ~ :fresh(gps)", "");
+    check_sample_work(FRESH, &FRESH.replace(" ~ :fresh(gps)", ""), false);
+}
+
+#[test]
+fn temporal_joint_versions_guard_the_same_numeric_work() {
+    let ordinary = JOINT
+        .replace(" ~ {:fresh(gps), :fresh(imu)}", "")
+        .replace(" ~ {:fresh(imu), :fresh(gps)}", "")
+        .replace(" ~ :on(both)", "");
+    check_sample_work(JOINT, &ordinary, true);
+}
+
+fn check_sample_work(qualified: &str, ordinary: &str, joint: bool) {
     crate::each_recovery_executor(|ex, opt| {
         let run = |source: &str, guarded: bool| {
             let traces = std::cell::RefCell::new(Vec::new());
             on_host(ex, opt, source, Default::default(), &[], Some(FEED), |rt| {
                 ex.reset_stats();
-                GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                if joint {
+                    FEED.submit_versions(
+                        rt,
+                        [("row", 10.), ("accel", 2.)],
+                        [("row", 1), ("accel", 9)],
+                    )
                     .unwrap();
+                } else {
+                    GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                        .unwrap();
+                }
                 rt.drain_host_inputs(1).unwrap();
                 let s = ex.stats();
                 let work = (
@@ -726,16 +747,20 @@ fn temporal_live_guard_is_separate_from_numeric_work() {
                     s.device_readbacks,
                 );
                 let checks = rt.resident_production_probe().live_sample_checks;
-                assert_eq!(checks, u64::from(guarded));
+                assert_eq!(checks, u64::from(guarded) * if joint { 2 } else { 1 });
                 assert!(s.host_lanes + s.dispatched_lanes > 0);
                 eprintln!(
-                    "gps {} optimized={} route={} guard={} work={work:?}",
+                    "{} {} optimized={} route={} guard={} work={work:?}",
+                    if joint { "both" } else { "gps" },
                     ex.name(),
                     opt.lanes,
                     ["source", "artifact", "bytecode"][traces.borrow().len()],
                     checks
                 );
                 traces.borrow_mut().push((work, output(rt)));
+                if joint {
+                    return;
+                }
                 one(IMU, rt, 1.).unwrap();
                 assert_eq!(rt.resident_production_probe().live_sample_checks, checks);
                 if guarded {
@@ -763,7 +788,7 @@ fn temporal_live_guard_is_separate_from_numeric_work() {
             });
             traces.into_inner()
         };
-        assert_eq!(run(&ordinary, false), run(FRESH, true));
+        assert_eq!(run(ordinary, false), run(qualified, true));
     });
 }
 
@@ -939,5 +964,158 @@ fn temporal_compound_contract_needs_both_the_change_bound_and_the_reading() {
                 "{bad}: {error:?}"
             );
         }
+    }
+}
+
+const JOINT: &str =
+    include_str!("../../../engine/tests/fixtures/temporal/15-joint-observations.mec");
+
+#[test]
+fn temporal_joint_event_requires_both_observations_on_the_same_attempt() {
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, JOINT, Default::default(), &[], Some(FEED), |rt| {
+            let f = |x| Data::F64(mech_core::snapshot::F64Bits::from_f64(x));
+            let send = |rt: &mut mech_runtime::MechRuntime, x, a, b| {
+                FEED.submit_versions(rt, [("row", x), ("accel", 2.)], [("row", a), ("accel", b)])
+                    .unwrap();
+                rt.drain_host_inputs(1)
+            };
+            send(rt, 10., 1, 9).unwrap();
+            assert_eq!(output(rt), f(12.));
+            for (a, b, origin) in [(2, 9, "imu"), (1, 10, "gps")] {
+                let err = send(rt, 11., a, b).unwrap_err();
+                assert!(
+                    err.kind_message().contains(&format!(":fresh({origin})")),
+                    "{err:?}"
+                );
+                assert_eq!(output(rt), f(12.));
+            }
+            GPS.submit_versioned(rt, [("row", 11.)], Some(("row", 2)))
+                .unwrap();
+            let error = rt.drain_host_inputs(1).unwrap_err();
+            assert!(error.kind_message().contains(":fresh(imu)"), "{error:?}");
+            assert_eq!(output(rt), f(12.));
+            send(rt, 11., 2, 10).unwrap();
+            assert_eq!(output(rt), f(13.));
+            eprintln!(
+                "joint {} optimized={} committed=(1,9)/12 refused=(2,9),(1,10),(2,absent) retained=12 retried=(2,10)/13",
+                ex.name(),
+                opt.lanes
+            );
+        });
+    });
+}
+
+#[test]
+fn temporal_joint_other_trigger_cannot_bypass_a_single_protected_read() {
+    let source = JOINT
+        .replace("{:fresh(gps), :fresh(imu)}", ":fresh(gps)")
+        .replace("{:fresh(imu), :fresh(gps)}", ":fresh(gps)");
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                FEED.submit_versions(rt, [("row", 1.), ("accel", 2.)], [("row", 1)])
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                let prior = output(rt);
+                IMU.submit(rt, [("accel", 3.)]).unwrap();
+                let error = rt.drain_host_inputs(1).unwrap_err();
+                assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                assert_eq!(output(rt), prior);
+            },
+        );
+    });
+}
+
+#[test]
+fn temporal_joint_event_does_not_supply_an_ignored_origin() {
+    for source in [
+        JOINT.replace("fix + delta", "fix"),
+        JOINT.replace("fix + delta", "delta"),
+        JOINT.replace("fix + delta", "0.0"),
+        JOINT.replace(":on(both)", ":on(gps)"),
+    ] {
+        let error = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .compile_source_artifact(&source)
+            .err()
+            .expect("both contributions required");
+        assert!(
+            error.kind_message().contains("temporal-contract"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn temporal_joint_graph_preserves_each_origin_and_requires_the_linked_activation() {
+    use mech_engine::{decode_program_artifact_sections, encode_program_artifact_sections};
+    use serde_json::{Value, from_slice, to_vec};
+    for opts in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opts);
+        let product = compiler.compile_source_artifact(JOINT).unwrap();
+        let artifact = product.artifact();
+        let mut sections = encode_program_artifact_sections(artifact).unwrap();
+        let nodes: Value = from_slice(&sections.nodes).unwrap();
+        assert_eq!(nodes["revision"], 21);
+        let decoded = decode_program_artifact_sections(&sections).unwrap();
+        let mut pairs = decoded
+            .slots()
+            .iter()
+            .filter_map(|slot| {
+                Some((
+                    decoded.sample_producer(slot.slot)?,
+                    decoded.sample_activation(slot.slot)?,
+                ))
+            })
+            .collect::<Vec<_>>();
+        pairs.sort();
+        assert_eq!(
+            pairs,
+            [
+                (("main", "gps"), ("main", "both")),
+                (("main", "imu"), ("main", "both"))
+            ]
+        );
+        let mut slots: Value = from_slice(&sections.slots).unwrap();
+        let entry = slots
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|s| !s["sample_activation"].is_null())
+            .unwrap();
+        entry.as_object_mut().unwrap().remove("sample_activation");
+        sections.slots = to_vec(&slots).unwrap();
+        assert!(decode_program_artifact_sections(&sections).is_err());
+
+        // Keep the individual event identities and the host driver. Remove
+        // just the declaration that the joint activation supplies both.
+        let mut rt = builder()
+            .input_driver(FEED)
+            .resource_provider(Box::new(GPS))
+            .build()
+            .unwrap();
+        FEED.grant(&mut rt);
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&decoded).unwrap();
+        let error = rt
+            .load_bytecode_program(&bytes, Retained)
+            .err()
+            .expect("unattested joint activation");
+        assert!(
+            error.kind_message().contains("provider does not attest"),
+            "{error:?}"
+        );
     }
 }

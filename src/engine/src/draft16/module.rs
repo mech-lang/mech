@@ -110,6 +110,7 @@ impl Module {
             resolved_writes: None,
             planning_reads: None,
             kinds: Kinds::new(name),
+            observation_bindings: BTreeSet::new(),
             types: Default::default(),
             machines: Default::default(),
             machine_values: Default::default(),
@@ -349,6 +350,24 @@ impl Module {
                     Event::Named {
                         module: name.clone(),
                         name: event.clone(),
+                    },
+                )?;
+            }
+        }
+        // An activation can supply several observations even if there
+        // is no separate handler for each of the supplied producers.
+        for binding in &m.observation_bindings {
+            if binding.activation.0 == name
+                && binding.producer.0 == name
+                && handlers
+                    .iter()
+                    .any(|(event, ..)| event == &binding.activation.1)
+            {
+                m.kinds.bind_event(
+                    &binding.producer.1,
+                    mech_core::type_system::kind::Event::Named {
+                        module: binding.producer.0.clone(),
+                        name: binding.producer.1.clone(),
                     },
                 )?;
             }

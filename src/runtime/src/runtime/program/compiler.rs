@@ -860,6 +860,7 @@ impl<'a> ProgramCompilerView<'a> {
             .canonical_frontend()
             .with_ieee_intermediates(self.ieee_for(document))
             .with_provider_bases(self.resources.registered_bases())
+            .with_activation_observations(self.resources.activation_observations().cloned())
     }
 
     fn admit_resolved_source(&self, resolved: ResolvedSource) -> MResult<ResolvedSource> {

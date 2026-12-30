@@ -45,7 +45,16 @@ impl SampleFeed {
         &self,
         rt: &MechRuntime,
         fields: impl IntoIterator<Item = (&'a str, f64)>,
-        version: Option<(&str, u64)>,
+        version: Option<(&'a str, u64)>,
+    ) -> MResult<()> {
+        self.submit_versions(rt, fields, version)
+    }
+
+    pub(crate) fn submit_versions<'a>(
+        &self,
+        rt: &MechRuntime,
+        fields: impl IntoIterator<Item = (&'a str, f64)>,
+        versions: impl IntoIterator<Item = (&'a str, u64)>,
     ) -> MResult<()> {
         let mut updates = Vec::with_capacity(self.fields.len());
         for (path, x) in fields {
@@ -66,7 +75,7 @@ impl SampleFeed {
         }
         // Generic packet validation also rejects duplicate fields.
         let mut packet = RuntimeHostInput::new(updates)?;
-        if let Some((path, version)) = version {
+        for (path, version) in versions {
             packet = packet
                 .with_sample_version(RuntimeHostInputSource::new(self.base, path)?, version)?;
         }
@@ -116,6 +125,26 @@ impl RuntimeResourceProvider for SampleFeed {
     fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
         Some(resource_observation_contract())
     }
+    fn activation_observations(&self) -> Vec<mech_core::type_system::temporal::ObservationBinding> {
+        if self.base != "sensor://flight/events"
+            || !self.fields.contains(&"row")
+            || !self.fields.contains(&"accel")
+        {
+            return Vec::new();
+        }
+        [("row", "gps"), ("accel", "imu")]
+            .into_iter()
+            .map(
+                |(path, producer)| mech_core::type_system::temporal::ObservationBinding {
+                    base_uri: self.base.to_owned(),
+                    path: path.to_owned(),
+                    activation: ("main".to_owned(), "both".to_owned()),
+                    producer: ("main".to_owned(), producer.to_owned()),
+                },
+            )
+            .collect()
+    }
+
     fn versioned_event(&self, req: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
         if self.base != "sensor://flight/events" || req.base_uri != self.base {
             return None;

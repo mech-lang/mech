@@ -355,8 +355,8 @@ impl Interface {
 
 #[derive(Clone, Debug)]
 pub(crate) struct HandlerContract {
-    /// The checked observation supplying a current-version argument.
-    pub live_sample: Option<String>,
+    /// Checked producer and exact port of each required current reading.
+    pub live_samples: BTreeMap<mech_core::type_system::kind::Event, String>,
     pub producer: mech_core::type_system::kind::Event,
     pub entry: usize,
     pub observations: Vec<String>,
@@ -501,6 +501,7 @@ pub struct Module {
     pub(crate) planning_reads: Option<BTreeMap<String, mech_core::ExecutionResourceRequest>>,
     name: String,
     pub(crate) kinds: Kinds,
+    pub(crate) observation_bindings: BTreeSet<mech_core::type_system::temporal::ObservationBinding>,
     pub(crate) types: crate::source_semantics::DocumentTypes,
     pub(crate) machine_values: MachineValues,
     pub(crate) machines: BTreeMap<String, (crate::source_semantics::DeclaredFsm, Signature)>,
@@ -1035,6 +1036,7 @@ struct Reads {
 }
 
 struct Frame<'a> {
+    activation: Option<mech_core::type_system::kind::Event>,
     formals: Vec<Signal>,
     captures: Captures,
     module: &'a Module,

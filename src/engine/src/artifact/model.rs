@@ -32,7 +32,14 @@ impl SemanticIdentity {
     }
 }
 
-pub(crate) type SampleProducers = BTreeMap<CellSlotId, (String, String)>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SampleRequirement {
+    pub producer: (String, String),
+    /// A provider activation contract can attest several producers.
+    /// None keeps the direct observation trigger's v20 representation.
+    pub activation: Option<(String, String)>,
+}
+pub(crate) type SampleProducers = BTreeMap<CellSlotId, SampleRequirement>;
 pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
 pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
@@ -842,6 +849,14 @@ impl ProgramArtifact {
     pub fn sample_producer(&self, slot: CellSlotId) -> Option<(&str, &str)> {
         self.sample_producers
             .get(&slot)
+            .map(|r| (r.producer.0.as_str(), r.producer.1.as_str()))
+    }
+
+    pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.sample_producers
+            .get(&slot)?
+            .activation
+            .as_ref()
             .map(|(module, event)| (module.as_str(), event.as_str()))
     }
 
@@ -857,8 +872,13 @@ impl ProgramArtifact {
             return Ok(self);
         }
         let mut events = BTreeSet::new();
-        for (&slot, producer) in &producers {
-            if producer.0.is_empty()
+        for (&slot, requirement) in &producers {
+            let producer = &requirement.producer;
+            if requirement
+                .activation
+                .as_ref()
+                .is_some_and(|(module, event)| module.is_empty() || event.is_empty())
+                || producer.0.is_empty()
                 || producer.1.is_empty()
                 || !events.insert(producer)
                 || self.observation_request(slot).is_none()

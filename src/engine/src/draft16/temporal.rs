@@ -436,7 +436,17 @@ impl Frame<'_> {
                 }
                 result
             }
-            Expr::Port(..) | Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
+            Expr::Port(path, site) => self
+                .activation
+                .as_ref()
+                .filter(|_| {
+                    site.get()
+                        .is_some_and(|read| read.action == ProviderAction::Sample)
+                })
+                .and_then(|event| self.module.supplied_observation(event, path))
+                .map(Signal::sample)
+                .unwrap_or_default(),
+            Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
         }
     }
 }

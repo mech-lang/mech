@@ -684,6 +684,7 @@ impl CanonicalSourceFrontend {
             units,
             mut exports,
         } = selection;
+        module.observation_bindings.clone_from(&self.observations);
         module.declaration_preparation = exports.is_empty() && has_declarations(&units);
         // Value imports have already been selected and authorized by the
         // source resolver. The module checker still owns catalog calls and

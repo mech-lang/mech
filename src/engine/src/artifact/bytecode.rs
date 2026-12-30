@@ -42,6 +42,8 @@ const OUTPUT_KIND_REVISION: u32 = 18;
 const OPAQUE_OUTPUT_REVISION: u32 = 19;
 // A graph requiring evidence of a new attempt must fail on older loaders.
 const LIVE_SAMPLE_REVISION: u32 = 20;
+// A named provider activation is a non-erasable grouping obligation.
+const OBSERVATION_ACTIVATION_REVISION: u32 = 21;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -184,10 +186,14 @@ struct WireSlot {
     callback: Option<super::CallbackSelector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sample_producer: Option<(String, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sample_activation: Option<(String, String)>,
 }
 
 fn wire_graph_revision(slots: &[WireSlot], opaque: bool) -> u32 {
-    if slots.iter().any(|s| s.sample_producer.is_some()) {
+    if slots.iter().any(|s| s.sample_activation.is_some()) {
+        OBSERVATION_ACTIVATION_REVISION
+    } else if slots.iter().any(|s| s.sample_producer.is_some()) {
         LIVE_SAMPLE_REVISION
     } else if opaque || slots.iter().any(|s| s.opaque_state.is_some()) {
         OPAQUE_OUTPUT_REVISION
@@ -604,7 +610,14 @@ pub fn encode_program_artifact_sections(
                 _ => None,
             },
             callback: artifact.callback_selectors().get(&slot.slot).cloned(),
-            sample_producer: artifact.sample_producers().get(&slot.slot).cloned(),
+            sample_producer: artifact
+                .sample_producers()
+                .get(&slot.slot)
+                .map(|r| r.producer.clone()),
+            sample_activation: artifact
+                .sample_producers()
+                .get(&slot.slot)
+                .and_then(|r| r.activation.clone()),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
                 .filter(|_| matches!(slot.role, SlotRole::Derived | SlotRole::Output)),
@@ -869,12 +882,27 @@ fn decode_program_artifact_sections_owned(
             slot_units.insert(CellSlotId(slot.slot), super::SemanticIdentity::Opaque(key));
         }
     }
+    if slots
+        .iter()
+        .any(|s| s.sample_activation.is_some() && s.sample_producer.is_none())
+    {
+        return Err(ArtifactBytecodeError::InvalidWireTag {
+            section: "observation activation without producer",
+            tag: 0,
+        });
+    }
     let sample_producers = slots
         .iter()
         .filter_map(|s| {
-            s.sample_producer
-                .clone()
-                .map(|event| (CellSlotId(s.slot), event))
+            s.sample_producer.clone().map(|producer| {
+                (
+                    CellSlotId(s.slot),
+                    super::SampleRequirement {
+                        producer,
+                        activation: s.sample_activation.clone(),
+                    },
+                )
+            })
         })
         .collect();
     let selectors = slots

@@ -1294,11 +1294,11 @@ impl ResidentExternalCoordinator {
     fn checked_samples(
         &mut self,
         turn: TurnId,
-        facts: impl Iterator<Item = (CellSlotId, bool, Option<core::num::NonZeroU64>)>,
+        facts: impl Iterator<Item = (CellSlotId, bool, Option<core::num::NonZeroU64>)> + Clone,
     ) -> MResult<Vec<(CellSlotId, u64)>> {
         let mut updates = Vec::new();
         if !self.committed_samples.is_empty() {
-            for (slot, triggered, version) in facts {
+            for (slot, triggered, version) in facts.clone() {
                 if !triggered {
                     continue;
                 }
@@ -1319,6 +1319,50 @@ impl ResidentExternalCoordinator {
                     )));
                 };
                 updates.push((slot, version.get()));
+            }
+        }
+        // Verify all joint obligations against the same admitted batch.
+        // A held snapshot cannot stand in for an absent member. Nothing
+        // advances the committed versions until the transaction publishes.
+        if !self
+            .committed_samples
+            .keys()
+            .any(|slot| self.artifact.sample_activation(*slot).is_some())
+        {
+            return Ok(updates);
+        }
+        let triggers = facts
+            .filter_map(|(id, active, _)| active.then_some(id))
+            .collect::<std::collections::BTreeSet<_>>();
+        let active = self
+            .instance()
+            .plan
+            .activation_input_groups()
+            .filter(|group| group.iter().any(|id| triggers.contains(id)))
+            .flat_map(|group| {
+                group
+                    .iter()
+                    .filter_map(|id| self.artifact.sample_activation(*id))
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        if !active.is_empty() {
+            updates.sort_unstable_by_key(|(slot, _)| *slot);
+            for &slot in self.committed_samples.keys() {
+                if let Some(activation) = self.artifact.sample_activation(slot)
+                    && active.contains(&activation)
+                    && updates.binary_search_by_key(&slot, |(id, _)| *id).is_err()
+                {
+                    let (_, origin) = self
+                        .artifact
+                        .sample_producer(slot)
+                        .expect("checked producer");
+                    return Err(invalid_value(format!(
+                        "attempt {} requires :fresh({origin}) on {}/{}",
+                        turn.get(),
+                        activation.0,
+                        activation.1,
+                    )));
+                }
             }
         }
         Ok(updates)

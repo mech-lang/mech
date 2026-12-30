@@ -1981,15 +1981,11 @@ impl Verify<'_> {
             }
             self.fresh_inputs.clear();
             self.block(&handler.body, None, Some((m, &contract.required)))?;
-            let valid = match &contract.live_sample {
-                None => self.fresh_inputs.is_empty(),
-                Some(path) => {
-                    self.fresh_inputs.len() == 1
-                        && self.fresh_inputs.contains(&handler.producer)
-                        && m.sample_source(&handler.event, handler.position) == Some(path.as_str())
-                }
-            };
-            if !valid {
+            if m.required_samples(handler, &contract.observations, &self.fresh_inputs)
+                .as_ref()
+                .ok()
+                != Some(&contract.live_samples)
+            {
                 return Err(Failure(
                     Some(handler.syntax.clone()),
                     "missing or inconsistent live sample obligation".into(),
@@ -2609,12 +2605,76 @@ fix"#
         for changed in [None, Some("@other/row".to_string())] {
             let mut module = Module::compile("flight", source, &[]).unwrap();
             let contract = &mut module.handler_contracts[0];
-            assert_eq!(contract.live_sample.as_deref(), Some("@feed/row"));
-            contract.live_sample = changed;
+            assert_eq!(
+                contract
+                    .live_samples
+                    .get(&contract.producer)
+                    .map(String::as_str),
+                Some("@feed/row")
+            );
+            contract.live_samples.clear();
+            if let Some(port) = changed {
+                contract
+                    .live_samples
+                    .insert(contract.producer.clone(), port);
+            }
             let mut program = Program::default();
             program.link(module).unwrap();
             let why = program.verify_checked(|_, why| why).err().unwrap();
             assert!(why.contains("live sample obligation"), "{why}");
+        }
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_joint_obligations_require_the_exact_ports_and_activation() {
+        use mech_core::type_system::temporal::ObservationBinding;
+        let source = include_str!("../../tests/fixtures/temporal/15-joint-observations.mec");
+        let document = syntax::parse_document(source).unwrap();
+        let observations =
+            [("row", "gps"), ("accel", "imu")].map(|(path, producer)| ObservationBinding {
+                base_uri: "sensor://flight/events".into(),
+                path: path.into(),
+                activation: ("main".into(), "both".into()),
+                producer: ("main".into(), producer.into()),
+            });
+        let check = |bindings| {
+            crate::CanonicalSourceFrontend
+                .with_activation_observations(bindings)
+                .check_module(&document, "main", &[], None)
+        };
+        for mutation in 0..3 {
+            let mut changed = observations.clone();
+            match mutation {
+                0 => changed[0].activation.1 = "other".into(),
+                1 => changed[0].producer.0 = "other".into(),
+                _ => changed[0].path = "other".into(),
+            }
+            assert!(check(changed).is_err());
+        }
+        let original = check(observations.clone()).unwrap();
+        for mutation in 0..4 {
+            let mut module = original.clone();
+            let contract = &mut module.handler_contracts[0];
+            assert_eq!(contract.live_samples.len(), 2);
+            match mutation {
+                0 => {
+                    contract.live_samples.pop_first();
+                }
+                1 => {
+                    *contract.live_samples.values_mut().next().unwrap() = "@feed/accel".into();
+                }
+                2 => {
+                    module.observation_bindings.remove(&observations[1]);
+                }
+                _ => {
+                    contract.observations.clear();
+                }
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let error = program.verify_checked(|_, why| why).err().unwrap();
+            assert!(error.contains("live sample obligation"), "{error}");
         }
     }
 

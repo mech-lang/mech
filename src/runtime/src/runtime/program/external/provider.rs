@@ -145,6 +145,18 @@ pub fn bind_external_requirements(
                 "provider does not attest the required fresh event",
             );
         }
+        if let Some(activation) = artifact.sample_activation(slot)
+            && (!offered
+                .is_some_and(|id| provider_binding.attests_activation(&read, activation, id))
+                || !plan
+                    .activation_input_groups()
+                    .any(|group| group.contains(&slot)))
+        {
+            return invalid_binding(
+                observation.node,
+                "provider does not attest the required sample activation",
+            );
+        }
         observation.provider_binding = Some(provider_binding);
     }
     for effect in &mut bound.effects {

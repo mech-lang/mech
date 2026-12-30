@@ -125,6 +125,7 @@ impl<'a> Frame<'a> {
             line: 0,
             facts: guards::Facts::default(),
             captures: Captures::new(),
+            activation: None,
             formals: Vec::new(),
             specializations: vec![],
             active: BTreeMap::new(),

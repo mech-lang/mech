@@ -704,6 +704,14 @@ impl ActivatedPlan {
         self.isolated_trigger_inputs.contains(&slot)
     }
 
+    /// Existing activation roots for checking live obligations against the
+    /// same input set used by resident scheduling. Captures are not roots.
+    pub fn activation_input_groups(&self) -> impl Iterator<Item = &[CellSlotId]> {
+        self.activation_turn_inputs
+            .iter()
+            .map(|(_, roots, _, _)| roots.as_ref())
+    }
+
     pub fn has_input_free_activation_roots(&self) -> bool {
         self.activation_turn_inputs
             .iter()

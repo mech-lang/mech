@@ -770,10 +770,18 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     if !draft.sample_producers.is_empty() {
         writer.bytes(b"observation-producers-v1");
         writer.u64(draft.sample_producers.len() as u64);
-        for (slot, (module, event)) in draft.sample_producers {
+        for (slot, requirement) in draft.sample_producers {
             writer.u32(slot.get());
-            writer.string(module);
-            writer.string(event);
+            writer.string(&requirement.producer.0);
+            writer.string(&requirement.producer.1);
+        }
+        for (slot, requirement) in draft.sample_producers {
+            if let Some((module, activation)) = &requirement.activation {
+                writer.bytes(b"observation-activation-v1");
+                writer.u32(slot.get());
+                writer.string(module);
+                writer.string(activation);
+            }
         }
     }
 

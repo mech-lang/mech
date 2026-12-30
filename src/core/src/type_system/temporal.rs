@@ -1,7 +1,17 @@
 //! Temporal clauses constrain uses independently of the payload schema.
 
 #[cfg(all(feature = "no_std", not(feature = "std")))]
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
+
+/// Provider contract for one observation on an activation. Both identities
+/// are qualified by the declaring module. A binding does not grant a read.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ObservationBinding {
+    pub base_uri: String,
+    pub path: String,
+    pub activation: (String, String),
+    pub producer: (String, String),
+}
 
 /// Source order is significant for diagnostics and formatting. Binding the
 /// event names in the declaring scope normalizes them to producer identities.
