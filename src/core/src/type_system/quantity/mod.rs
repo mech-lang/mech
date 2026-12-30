@@ -88,7 +88,7 @@ impl<'de> serde::Deserialize<'de> for Number {
             (Form::Literal { unit, default }, Some(v))
                 if (matches!(default, Repr::F64 | Repr::I64 | Repr::R64)
                     && v.im == Real::default())
-                    || (*default == Repr::C64 && v.re == Real::default()) =>
+                    || *default == Repr::C64 =>
             {
                 if *default == Repr::I64 && !v.re.exact.is_integer() {
                     return Err(D::Error::custom("fractional integer spelling"));
@@ -114,12 +114,19 @@ impl<'de> serde::Deserialize<'de> for Number {
 
 impl Number {
     pub fn literal(text: &str, unit: Option<Unit>) -> Result<Self, String> {
-        let imaginary = text.strip_suffix(['i', 'j']);
-        let part = Real::parse(imaginary.unwrap_or(text))?;
+        let components = crate::type_system::conversion::complex_literal_parts(text);
+        let magnitude = if let Some((real, imaginary)) = components {
+            Magnitude {
+                re: Real::parse(real)?,
+                im: Real::parse(imaginary)?,
+            }
+        } else {
+            Magnitude::real(Real::parse(text)?)
+        };
         if let Some(unit) = &unit {
             NumericKind::new(Repr::F64, unit.clone())?;
         }
-        let default = if imaginary.is_some() {
+        let default = if components.is_some() {
             Repr::C64
         } else if unit.is_some() {
             Repr::F64
@@ -137,14 +144,7 @@ impl Number {
         };
         Ok(Self {
             form: Form::Literal { unit, default },
-            value: Some(if imaginary.is_some() {
-                Magnitude {
-                    re: Real::default(),
-                    im: part,
-                }
-            } else {
-                Magnitude::real(part)
-            }),
+            value: Some(magnitude),
         })
     }
 

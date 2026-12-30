@@ -647,6 +647,30 @@ fn decoded_magnitudes_and_units_are_revalidated() {
 #[test]
 fn open_complex_literals_resolve_in_the_destination() {
     let q = kind(Cr64, "1");
+    for (text, real, imag) in [
+        ("1+2i", "1", "2"),
+        ("0xFE-0xEj", "254", "-14"),
+        ("1e-2+3e-4i", "1/100", "3/10000"),
+        ("1/2-3/4i", "1/2", "-3/4"),
+    ] {
+        let n = lit(text);
+        assert!(n.is_open());
+        let z = n.resolve(Some(&q)).unwrap();
+        assert_eq!(z.real().unwrap(), typed(real, R64, "1"));
+        assert_eq!(z.imag().unwrap(), typed(imag, R64, "1"));
+        assert_eq!(
+            n.negate().unwrap().resolve(Some(&q)).unwrap(),
+            z.negate().unwrap()
+        );
+    }
+    // No intermediate binary64 rounding of either component.
+    let edge = "1.000000059604644775390626";
+    let z = typed(&format!("{edge}+{edge}i"), C32, "1");
+    assert_eq!(
+        z.real().unwrap().as_f64(),
+        Some(f32::from_bits(0x3f800001) as f64)
+    );
+    assert_eq!(z.real().unwrap(), z.imag().unwrap());
     let z = lit("3").binary("+", &lit("4i"), Some(&q)).unwrap();
     assert_eq!(z.abs2().unwrap(), typed("25", R64, "1"));
     assert_eq!(

@@ -12256,25 +12256,9 @@ fn decode_number(
     let source = source.replace('_', "");
     let option = annotation.filter(|schema| option_payload_schema(*schema).is_some());
     let annotation = annotation.map(|schema| option_payload_schema(schema).unwrap_or(schema));
-    if let Some(complex) = source.strip_suffix(['i', 'j']) {
-        let mut split = None;
-        let mut component_start = 0;
-        for (index, character) in complex.char_indices().skip(1) {
-            if !matches!(character, '+' | '-') {
-                continue;
-            }
-            let component = &complex[component_start..index];
-            let magnitude = component.trim_start_matches(['+', '-']);
-            let based = ["0d", "0x", "0o", "0b"]
-                .iter()
-                .any(|prefix| magnitude.starts_with(prefix));
-            if !based && component.ends_with(['e', 'E']) {
-                continue;
-            }
-            split = Some(index);
-            component_start = index + 1;
-        }
-        let (real, imaginary) = split.map_or(("0", complex), |index| complex.split_at(index));
+    if let Some((real, imaginary)) =
+        mech_core::type_system::conversion::complex_literal_parts(&source)
+    {
         let schema = annotation
             .filter(|schema| *schema != BuiltinSchema::Dynamic)
             .unwrap_or(BuiltinSchema::C64);

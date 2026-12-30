@@ -42,6 +42,31 @@ use alloc::{boxed::Box, string::ToString, vec::Vec};
 #[cfg(not(feature = "no_std"))]
 use std::{boxed::Box, string::ToString, vec::Vec};
 
+/// Shared by native literal decoding and exact, context-sensitive quantities.
+/// A sign following a decimal exponent belongs to that component. E is a
+/// digit in hexadecimal literals. Keep both original spellings for rounding.
+pub fn complex_literal_parts(source: &str) -> Option<(&str, &str)> {
+    let complex = source.strip_suffix(['i', 'j'])?;
+    let mut split = None;
+    let mut component_start = 0;
+    for (index, character) in complex.char_indices().skip(1) {
+        if !matches!(character, '+' | '-') {
+            continue;
+        }
+        let component = &complex[component_start..index];
+        let magnitude = component.trim_start_matches(['+', '-']);
+        let based = ["0d", "0x", "0o", "0b"]
+            .iter()
+            .any(|prefix| magnitude.starts_with(prefix));
+        if !based && component.ends_with(['e', 'E']) {
+            continue;
+        }
+        split = Some(index);
+        component_start = index + 1;
+    }
+    Some(split.map_or(("0", complex), |index| complex.split_at(index)))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TypeRelation {
     ExactEquality,

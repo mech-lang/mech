@@ -229,7 +229,12 @@ impl Number {
             Form::Literal {
                 default: Repr::C64, ..
             } => Magnitude {
-                re: Real::default(),
+                // An imaginary-only spelling still has an implicit +0.
+                re: if v.re == Real::default() {
+                    Real::default()
+                } else {
+                    v.re.negate()
+                },
                 im: v.im.negate(),
             },
             Form::Literal { .. } => Magnitude::real(v.re.negate()),
