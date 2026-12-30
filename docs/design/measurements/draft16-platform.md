@@ -6826,6 +6826,253 @@ hit a path limit. A
 [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52642690193/job/162908512171)
 exceeded two minutes. These results predate this set of changes.
 
+### Graph search and checked collection order
+
+The two remaining differences in the earlier linked-root experiment
+also occur without changing the runtime. Start with the programs in
+`standard_graph_search_uses_unique_neighbors_and_reachable_distances`
+and `resident_weighted_search_preserves_imported_row_widths`. Place
+`tag<m> := 1` immediately after the import in the requesting root.
+Leave the standard library modules unchanged. The original programs
+return true. The added declaration selects the other checker and
+does not participate in the computation.
+
+The following controls extend [#1034](https://github.com/mech-lang/mech/issues/1034)
+on [#1030](https://github.com/mech-lang/mech/pull/1030). The changes
+are measured from `d57fce6d7f`. They leave the group C-0603 open.
+
+#### Reading sets and selecting an arm
+
+At `d57fce6d7f` the first rejected constructs in the graph examples
+included a guarded result at `edge-index.mec` line 55 and a filtered
+set at `graph/search/a-star.mec` line 65. Smaller paired sources
+isolated the operator, expression, pattern and source decisions.
+A set used as a generator failed the matrix-only source check.
+A filtered set result stopped during operand construction.
+
+* `7aa3de4b83` replaces the row-only calls to `row_generator` and
+  `resolved_row` with `resolved_generator` and `resolved_collection`.
+  `SemanticBuilder::generator_element` and `set_yield_schema` now serve
+  ordinary and checked loops. Both use `finish_collection`. The
+  checked result distinguishes a set from a row. The resident loop
+  orders keys and removes duplicates. A source with keys 2 and 1
+  yields the row [1 2]. Filtering can leave one key or none.
+  Changing the recorded set result to a row fails verification.
+* `30fc161f4d` replaces `set_operator` with `catalog_operator` and
+  factors `logic_operator` out of `emit_catalog_operator`. The
+  operand builder sends negation and logical expressions through
+  `Expr::Call`. `Frame::call_with_receiver` evaluates each input once.
+  A word peer supplies the representation for a bare integer.
+  Boolean, word and mixed operands have distinct outcomes.
+* `230293135f` replaces the inline arm conversion in
+  `Module::lower_function` with `lower_arm`. Function and expression
+  matches share `Frame::match_arms`, `Verify::arms` and the graph
+  builder's `match_result`. Only the first successful arm supplies
+  the result. The comparison of adjacent entries is unreachable
+  at either endpoint. The ordered-root regression previously
+  failed at `Expression` with the extra declaration.
+* `455555d499` removes the synthetic export from
+  `CatalogScope::operator`. A standalone symbolic operation can
+  defer its binding. A configured source keeps the chosen export.
+  `CatalogBinding::resolve` checks the installed operation before
+  `emit_resolved_catalog_call`. Substituting a deferred operation
+  for a named export fails verification.
+* `d4c487b4e8` preserves inferred host slots across arm restoration.
+  The initial negative controls caught a changed result that
+  passed verification and a lost input. `ArmExit` records each
+  result, destination, guard and write bound. `Flow::sequence`
+  separates a branch from the preceding effects. A bare integer
+  can still take its peer's representation in either arm order.
+  The maximum u64 survives and a decimal paired with u64 fails.
+  A single open result admits widths 2 and 3 on different calls.
+
+The first and last graph positions and both interior positions
+produce true, false, true and true in order. With a live input
+the sequence 0, 1, 1, 0 succeeds, fails twice at index 5 and
+succeeds again. The output stays true on both failures.
+The original and decoded artifacts agree with and without the tag.
+
+#### Interleaved qualifiers and recursion
+
+* `0e71d13c26` replaces the single-name binding in
+  `resolved_generator` with the ordinary `collection_pattern` and
+  `collection_tuple_pattern`. `GeneratorPattern` preserves field
+  order. The catalog projects tuple kinds in both directions and
+  `checked_payload_schema` uses `function_argument_shape::tuple`.
+  `set_data` leaves keyable tuples for resident ordering. A batch
+  of repeated priorities yields 3 and 4 once each. The tagged
+  graph programs then reach a local definition at line 129 and
+  a filter before another generator at line 71.
+* `3a89109a09` replaces the list of generators and single trailing
+  guard with `Clause` entries. `comprehension_order::qualifier_order`
+  owns the dependency ordering for both paths. Definitions use
+  `Frame::statement`, `Verify::block` and `Scalars::lexical_statement`.
+  The checked order feeds `resolved_collection`. Both a forward
+  dependency and a source-order loop skip a lookup at position 3
+  and yield [3 2] or the set {2,3}. A cycle fails before emission.
+  The next failures were the empty sets on lines 139 and 86.
+* `3712e9affc` replaces inline ordinary empty-set construction with
+  `empty_set_schema` and `SemanticBuilder::empty_set`. An empty
+  `Expr::Set` takes its key from the receiver. `Verify::keys` checks
+  the domain and exact zero cardinality before construction.
+  A node width stays open. A missing key, a changed schema or
+  a nonzero cardinality is rejected.
+* `4be8e378ee` moves the two recursive binding comparisons in
+  `document_functions` to `RecursiveBindings::require_same` on
+  `CallFrame`. The old `argument_edges` attempted to build a
+  function payload. `recursive_arguments` carries data and
+  observations while keeping named callbacks and context grants
+  at their original formal positions. Forwarding two callbacks
+  returns 10 in ordinary and checked execution, before and after
+  decoding. Reversing callbacks of identical type or changing the
+  provider, name or position fails.
+* `fca4fd5694` removes the second `Signature::specialize` for
+  resolved catalog calls. At `contains-at` line 90 it compared an
+  absent axis list with two open axes. Both `ids_length` and
+  `sequence/length(ids)` now retain the selected input conversion.
+  Source functions still specialize and argument stores still
+  check the producer.
+* `c2cc3ac740` closes a hole in the order proof. A permutation
+  could keep the guards in order and move a lookup ahead of its
+  guard. `QualifierOrder::valid` checks the original sequence or
+  uses `ready_order` with the resolved dependency edges. No name
+  lookup is repeated. The enclosing result, line and facts survive
+  the local definitions. The previously accepted swap now fails
+  at the comprehension.
+* `84b7b0379d` replaces `Site::logical` and `logical_name` with
+  `Site::catalog_operator` and `catalog::operator_name`.
+  `goal ∈ ready` at line 67 had been treated as a named call to
+  an unavailable function. The symbols ∈, ∉, ⊃ and Δ can select
+  their installed internal operations. A named call cannot use
+  those internal bindings. Ordinary and checked graphs agree
+  on the operation, and a missing operator fails before execution.
+* `f9f09cbdc2` replaces the unsigned-only path in
+  `Frame::ordinal` and removes the scalar-only `Frame::index`
+  wrapper. The first failure after the length fix was an overflow
+  converting `ids[-1]` to u64 in `locate` at line 81. A
+  `CheckedSelection` now preserves the integer representation.
+  Known extents use `relative_positional_index` and live extents
+  use the resident selector. Both optimization settings return
+  24 for 9 + 8 + 7 before and after decoding. Zero, out-of-range
+  values, dimensions, floats and missing proofs are rejected.
+* `eec53912d7` corrects an earlier regression in
+  `Frame::aggregate`. Moving the leading generator to a symbolic
+  frame had erased the actual range at execution. The full
+  engine suite at `f9f09cbdc2` failed
+  `fresh_filter_witnesses_do_not_follow_the_input_capacity`.
+  The caller now evaluates a leading source once. The body
+  checks its effects and retains its own bindings. A preceding
+  guard or definition stays in the ordered prefix. The three
+  filtered widths are 2, 0 and 3 and the wrong fixed width is
+  rejected. The collection and empty-set tests use
+  `compile_checked_roots` in place of `compile_checked_graph`.
+
+#### Remaining graph differences
+
+At `f9f09cbdc2`, 18 paired small sources agree on acceptance.
+Both paths reject the one deliberate decimal mismatch. Both
+original graph programs still return true. With the tag, both
+now stop at the missing export `search/a-star`, in the graph
+module for the first program and the main module for the second.
+
+To isolate that failure, qualify the first client's calls with
+`edge-index` and import it directly. The client returns true
+in both modes. For the second client expose the same
+`graph/search` source under the single name `weighted` and
+import `weighted/*`. The untagged client returns true. The
+tagged one fails in `seen ∪ {key(4)}` during overload resolution
+because a fixed width of 2 meets an open row width. These probes
+only change the in-memory resolver and client. The shipped
+modules, runtime routing and the original checks are unchanged.
+
+The checked importer still needs the resolved nested selection.
+Set operands still need the ordinary fixed-to-open key conversion.
+The callback comparison covers fixed named targets. It leaves
+selected and inline callbacks across a back edge open. Scalar,
+aggregate and call emission remain separate. At the pinned
+`7e6bf7f6fa`, seven parallel files had 4,754 lines. The retirement
+audit at `eec53912d7` exits 1 with three files totaling 4,891 lines.
+Its seven hits cover the environment predicate and two callers,
+the checked call wrapper and handoff, the checked graph entry
+and a compatibility test.
+
+#### Counts and verification at eec53912d7
+
+The counts use `git diff --numstat BASE HEAD -- src scripts`.
+Test paths and inline test hunks in `verify.rs`, `comprehension.rs`
+and `document_functions.rs` count as tests. The final line compares
+the endpoints directly.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `d57fce6d7f` | `7aa3de4b83` | +155/−97 | +109/−2 |
+| `7aa3de4b83` | `30fc161f4d` | +121/−22 | +43/−0 |
+| `30fc161f4d` | `230293135f` | +351/−98 | +115/−0 |
+| `230293135f` | `455555d499` | +100/−77 | +67/−4 |
+| `455555d499` | `d4c487b4e8` | +92/−18 | +61/−9 |
+| `d4c487b4e8` | `0e71d13c26` | +172/−41 | +128/−35 |
+| `0e71d13c26` | `3a89109a09` | +319/−180 | +104/−0 |
+| `3a89109a09` | `3712e9affc` | +108/−23 | +110/−0 |
+| `3712e9affc` | `4be8e378ee` | +158/−46 | +103/−0 |
+| `4be8e378ee` | `fca4fd5694` | +9/−1 | +29/−0 |
+| `fca4fd5694` | `c2cc3ac740` | +70/−33 | +5/−4 |
+| `c2cc3ac740` | `84b7b0379d` | +47/−23 | +82/−2 |
+| `84b7b0379d` | `f9f09cbdc2` | +103/−42 | +103/−0 |
+| `f9f09cbdc2` | `eec53912d7` | +23/−3 | +12/−2 |
+| `d57fce6d7f` | `eec53912d7` | +1,686/−562 | +1,016/−3 |
+
+The syntax suite passed 614 tests after its last source change at
+`230293135f`. At `eec53912d7` the full engine rerun passed 1,370
+tests, the runtime passed 1,709 with one ignored manual profiler
+and the CLI passed 216. The runtime count includes all 390 graph
+tests in 122.34 seconds. This includes the orbit and Kalman filter
+comparisons. The CLI checks cover the configured choice of
+floating intermediates for source builds and the mode retained in
+bytecode. Both architecture scripts, 78 contract tests and seven
+feature profiles passed. The reference audit checked 577 completed
+rows across 88 revisions. Separately, all 20 controls on the ten
+new partial rows were present at their cited revisions and ran
+successfully.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+The [preceding run at d57fce6d7f](https://github.com/mech-lang/mech/actions/runs/52646901317)
+recorded 63 passes, ten failures and two ignored tests in the
+[same-binary job](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922612671)
+([#1055](https://github.com/mech-lang/mech/issues/1055)). The
+[public native CLI check](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922612620)
+expected three tests and selected exactly the 101 names from
+the parent rehearsal at `63d62d9512`. The
+[static checks](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922612280)
+stopped at formatting and the
+[native codegen check](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922518913)
+reported fixture and process changes. The
+[Windows checkout](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922612360)
+hit a path limit. A
+[hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52646901317/job/162922612748)
+exceeded two minutes. These results predate this set of changes.
+
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
