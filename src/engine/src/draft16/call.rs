@@ -218,7 +218,7 @@ impl Frame<'_> {
             }
             Body::Match(arms) => {
                 let kinds = sig.inputs.iter().map(|p| &p.kind).collect::<Vec<_>>();
-                self.match_arms(
+                let mut results = self.match_arms(
                     arms,
                     &kinds,
                     |frame, i| {
@@ -227,9 +227,15 @@ impl Frame<'_> {
                     |frame, arm| frame.returned(&arm.value, sig, None),
                     Some(&sig.result),
                     &f.name,
-                )?
-                .pop()
-                .ok_or("missing match result".into())
+                )?;
+                if self.recording
+                    && self.checking()
+                    && !self.selecting
+                    && let [kind @ Kind::Enum { .. }] = kinds.as_slice()
+                {
+                    Arm::check_coverage(arms, std::slice::from_ref(*kind))?;
+                }
+                results.pop().ok_or("missing match result".into())
             }
         }
     }
@@ -349,7 +355,47 @@ impl Frame<'_> {
                 .ok_or_else(|| "unresolved match selector".into())
         };
         for arm in arms {
-            if arm.patterns.len() != kinds.len() && !matches!(arm.patterns.as_slice(), [None]) {
+            let mut locals = Vec::new();
+            if let instruction::ArmPattern::Structural(site) = &arm.pattern {
+                let [subject] = kinds else {
+                    return Err(CheckError::new(
+                        "source-semantics/incompatible-match-pattern",
+                        "a structural pattern requires one subject",
+                    ));
+                };
+                // A symbolic selector has no ordinal or materialized fields.
+                if self.selecting {
+                    return symbolic();
+                }
+                let syntax = site.source.as_ref().ok_or("missing structural pattern")?;
+                let resolved;
+                let plan = if let Some(plan) = site.get() {
+                    if !plan.belongs_to(syntax, subject) {
+                        return Err(CheckError::from("inconsistent structural pattern").at(syntax));
+                    }
+                    plan.as_ref()
+                } else {
+                    resolved = crate::source_semantics::CheckedPattern::resolve(
+                        self.module,
+                        syntax,
+                        subject,
+                    )?;
+                    if self.recording && self.checking() {
+                        site.get_or_init(|| Box::new(resolved)).as_ref()
+                    } else {
+                        &resolved
+                    }
+                };
+                for (name, kind) in plan.bindings() {
+                    if !Arm::can_bind(kind) {
+                        return Err(
+                            CheckError::from("a pattern needs a copyable payload").at(syntax)
+                        );
+                    }
+                    self.bind(name, Value::unknown(kind), false, false)?;
+                    locals.push(name.clone());
+                }
+            } else if arm.fields().len() != kinds.len() && !matches!(arm.fields(), [None]) {
                 return Err(CheckError::new(
                     "source-semantics/incompatible-match-pattern",
                     "match all inputs together in a tuple",
@@ -357,50 +403,8 @@ impl Frame<'_> {
             }
             let binding = arm.binding();
             let mut matched = true;
-            for (i, pattern) in arm.patterns.iter().enumerate() {
+            for (i, pattern) in arm.fields().iter().enumerate() {
                 let Some(expr) = pattern else { continue };
-                if let Expr::Tag {
-                    name,
-                    annotation,
-                    value,
-                    checked,
-                } = expr
-                {
-                    let subject = kinds[i];
-                    if kinds.len() != 1 || !matches!(subject, Kind::Enum { .. }) {
-                        return Err("a variant pattern needs one enum subject".into());
-                    }
-                    if annotation.is_some() || value.is_some() != binding.is_some() {
-                        return Err("expected a bare enum variant or a payload binding".into());
-                    }
-                    // Symbolic enum values have no ordinal. Only a resident
-                    // structural match can select their payload.
-                    if self.selecting {
-                        return symbolic();
-                    }
-                    let syntax = checked.source.as_ref().ok_or("missing variant pattern")?;
-                    let tag = self.module.types.resolve_tag(
-                        &self.module.imported_enum_qualifiers,
-                        name,
-                        subject.tag_schema().as_ref(),
-                        syntax,
-                        binding.is_some(),
-                    )?;
-                    if tag.kind() != *subject {
-                        return Err("variant does not belong to the matched enum".into());
-                    }
-                    let payload = tag.payload().map(instruction::payload_kind).transpose()?;
-                    if let (Some(name), Some(kind)) = (binding, payload.as_ref()) {
-                        if !Arm::can_bind(kind) {
-                            return Err("a pattern needs a copyable payload".into());
-                        }
-                        self.bind(name, Value::unknown(kind), false, false)?;
-                    }
-                    if self.recording && self.checking() {
-                        checked.get_or_init(|| Box::new(instruction::CheckedTag { tag, payload }));
-                    }
-                    continue;
-                }
                 if let Some(name) = binding {
                     if !Arm::can_bind(kinds[i]) {
                         return Err("a pattern needs a copyable subject".into());
@@ -447,6 +451,7 @@ impl Frame<'_> {
                 binding
                     .into_iter()
                     .chain(arm.tuple_names().map(|(_, name)| name))
+                    .chain(locals.iter().map(String::as_str))
             };
             if let Some(guard) = &arm.guard {
                 let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;

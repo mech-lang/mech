@@ -1439,7 +1439,7 @@ impl<'a> Frame<'a> {
                 let payload = match (value, tag.payload()) {
                     (None, None) => None,
                     (Some(x), Some(body)) => {
-                        let kind = instruction::payload_kind(body)?;
+                        let kind = payload_kind(body, &[])?;
                         self.member(x, Some(&kind), Destination::Initializer)?;
                         Some(kind)
                     }

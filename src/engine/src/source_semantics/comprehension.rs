@@ -2148,6 +2148,18 @@ impl SemanticBuilder {
                     pattern
                 }
             } else {
+                // Optional enum patterns inspect the present variant. Compare
+                // a bare tag in the same nominal schema as a payload tag.
+                let payload = match &expected.body {
+                    SchemaBody::Option(body)
+                        if matches!(body.as_ref(), SchemaBody::Enum { .. })
+                            && is_tag_pattern(expression) =>
+                    {
+                        Some(canonical_component_schema_draft(expected, body, syntax)?)
+                    }
+                    _ => None,
+                };
+                let expected = payload.as_ref().unwrap_or(expected);
                 let value = if matches!(expected.body, SchemaBody::Enum { .. }) {
                     self.expression_with_expected(
                         expression,

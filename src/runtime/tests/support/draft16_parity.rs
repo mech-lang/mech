@@ -695,6 +695,16 @@ fn on_declared(
     source: &str,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
+    on_declared_modules(ex, opt, source, &[], check);
+}
+
+fn on_declared_modules(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    source: &str,
+    modules: &[(&str, &str)],
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
     let doc = mech_runtime::SourceDocument::parse_resolved(
         "memory:signals.mec",
         mech_syntax::document::Revision(0),
@@ -708,7 +718,7 @@ fn on_declared(
         opt,
         source,
         Default::default(),
-        builder,
+        || module_builder(modules),
         None,
         Some(&doc),
         check,

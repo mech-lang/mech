@@ -771,6 +771,38 @@ fn ordered_quantities_share_values_only_in_source_order() {
     }
 }
 
+#[test]
+fn structural_match_keeps_live_payloads_across_routes() {
+    cpu(structural_match)
+}
+
+pub fn structural_match(ex: &GraphNumericBackend, opt: Optimizations) {
+    let deps = [
+        ("length", "scale(x<m>) => <m> := x.\n<+ scale"),
+        ("lib", "+> length/scale\n<+ scale"),
+    ];
+    for prefix in ["", "d<m> := 1\n", "+> lib/scale\n"] {
+        for sibling in ["", "idle := 0u64\n~> idle { local := 3u64 }\n"] {
+            let source = format!(
+                "{prefix}<event> := :pair<(bool,bool)>\n\
+                 ~n<u64> := 0\n~> tick {{ n += 1u64 }}\n{sibling}\
+                 current<event> := :pair((n == 1u64, n == 2u64))\n\
+                 result := current?\n\
+                   | :pair((true,*)) => 10u64\n\
+                   | :pair((false,second)), second => 20u64\n\
+                   | :pair((false,*)) => 30u64.\nresult"
+            );
+            on_declared_modules(ex, opt, &source, &deps, |rt| {
+                assert_eq!(output(rt), Data::U64(30), "{source}");
+                for expected in [10, 20, 30] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U64(expected), "{source}");
+                }
+            });
+        }
+    }
+}
+
 pub fn constructors(ex: &GraphNumericBackend, opt: Optimizations) {
     use mech_core::snapshot::EnumDraft;
     let data = |n| {

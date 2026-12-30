@@ -126,21 +126,6 @@ impl Module {
                 )
             }
             (K::Literal, _) => return self.resolve_literal(n),
-            (K::AtomStructPattern | K::TupleStructPattern, [name, value]) => {
-                let binding = binding_pattern(value, None)?;
-                let [local] = binding.names.as_slice() else {
-                    return Err(unsupported(n).into());
-                };
-                if !matches!(binding.layout, crate::CollectionPattern::Bind { .. }) {
-                    return Err(unsupported(n).into());
-                }
-                Expr::Tag {
-                    name: text(name)?,
-                    annotation: None,
-                    value: Some(Box::new(Expr::Name(local.clone()))),
-                    checked: Site::at(n),
-                }
-            }
             (K::TupleStruct, _) => {
                 let tag = d::TupleStructSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
                 let name = tag.name().ok_or_else(|| unsupported(n))?;
@@ -612,7 +597,7 @@ impl Module {
             });
         }
         if let Some(literal) = self.types.scalar_literal(&lit)? {
-            let kind = instruction::payload_kind(&literal.schema())?;
+            let kind = payload_kind(&literal.schema(), &[])?;
             let site = Site::at(n);
             site.get_or_init(|| Box::new(kind));
             return Ok(Expr::Literal(literal, site));

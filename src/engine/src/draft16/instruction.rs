@@ -164,9 +164,15 @@ pub(crate) enum Body {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ArmPattern {
+    Fields(Vec<Option<Expr>>),
+    Structural(Site<crate::source_semantics::CheckedPattern>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Arm {
     pub bare_integer: bool,
-    pub patterns: Vec<Option<Expr>>,
+    pub pattern: ArmPattern,
     /// Bindings in subject order. A recursive function can also need the
     /// enclosing scope when the match does not bind all used formals.
     pub parameters: Site<Vec<(usize, String)>>,
@@ -175,38 +181,35 @@ pub(crate) struct Arm {
 }
 
 impl Arm {
-    /// The subject is evaluated before the guard. A single name binds that
-    /// value inside its own guard and result without evaluating it again.
+    pub(crate) fn fields(&self) -> &[Option<Expr>] {
+        match &self.pattern {
+            ArmPattern::Fields(fields) => fields,
+            ArmPattern::Structural(_) => &[],
+        }
+    }
+
+    pub(crate) fn structural(&self) -> Option<&crate::source_semantics::CheckedPattern> {
+        match &self.pattern {
+            ArmPattern::Structural(site) => site.get().map(Box::as_ref),
+            ArmPattern::Fields(_) => None,
+        }
+    }
+
     pub(crate) fn binding(&self) -> Option<&str> {
-        match self.patterns.as_slice() {
-            [Some(Expr::Name(name))] => Some(name.as_str()),
-            [
-                Some(Expr::Tag {
-                    value: Some(value), ..
-                }),
-            ] => match value.as_ref() {
-                Expr::Name(name) => Some(name.as_str()),
-                _ => None,
-            },
+        match self.fields() {
+            [Some(Expr::Name(name))] => Some(name),
             _ => None,
         }
     }
 
     pub(super) fn tuple_names(&self) -> impl Iterator<Item = (usize, &str)> {
-        self.patterns
+        self.fields()
             .iter()
             .enumerate()
             .filter_map(|(i, field)| match field {
-                Some(Expr::Name(name)) if self.patterns.len() > 1 => Some((i, name.as_str())),
+                Some(Expr::Name(name)) if self.fields().len() > 1 => Some((i, name.as_str())),
                 _ => None,
             })
-    }
-
-    pub(crate) fn variant(&self) -> Option<&CheckedTag> {
-        let [Some(Expr::Tag { checked, .. })] = self.patterns.as_slice() else {
-            return None;
-        };
-        checked.get().map(Box::as_ref)
     }
 
     pub(super) fn can_bind(kind: &Kind) -> bool {
@@ -1024,12 +1027,16 @@ pub(crate) struct CheckedTag {
     pub payload: Option<Kind>,
 }
 
-/// A literal or enum payload already has a closed physical schema.
-pub(super) fn payload_kind(body: &mech_core::SchemaBody) -> Result<Kind> {
+/// Preserve the nominal declaration and any turn axes of a bound rest.
+pub(crate) fn payload_kind(
+    body: &mech_core::SchemaBody,
+    dimensions: &[mech_core::DimensionParameterDeclaration],
+) -> Result<Kind> {
     if let Some(k) = Kind::tag_kind(body) {
         return Ok(k);
     }
-    let ty = mech_core::ResolvedType::from_schema_body(body, &[]).map_err(|e| e.to_string())?;
+    let ty =
+        mech_core::ResolvedType::from_schema_body(body, dimensions).map_err(|e| e.to_string())?;
     catalog::platform_kind(ty.kind())
 }
 
@@ -1452,14 +1459,34 @@ impl Module {
 
     fn lower_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
+        use mech_syntax::document::{AstNode, PatternSyntax, PatternValueSyntax as P};
+        let field = |p: &PatternSyntax| -> CheckResult<_> {
+            match p.value() {
+                Some(P::Wildcard(_)) => Ok(None),
+                Some(P::Expression(e)) => self.resolve_operand(e.syntax()).map(Some),
+                _ => Err(syntax::retained::unsupported(p.syntax()).into()),
+            }
+        };
+        // Preserve the complete pattern, including its source occurrence,
+        // until the subject's schema is known in this specialization.
+        let pattern = match arm.pattern.value() {
+            Some(P::Tuple(tuple)) => ArmPattern::Fields(
+                tuple
+                    .items()
+                    .iter()
+                    .map(field)
+                    .collect::<CheckResult<_>>()?,
+            ),
+            Some(P::Wildcard(_)) => ArmPattern::Fields(vec![None]),
+            Some(P::Expression(e)) if !crate::source_semantics::is_tag_pattern(&e) => {
+                ArmPattern::Fields(vec![field(&arm.pattern)?])
+            }
+            _ => ArmPattern::Structural(Site::at(arm.pattern.syntax())),
+        };
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
             parameters: Site::at(&arm.value),
-            patterns: arm
-                .patterns
-                .iter()
-                .map(operand)
-                .collect::<CheckResult<_>>()?,
+            pattern,
             guard: operand(&arm.guard)?,
             value: self.resolve_operand(&arm.value)?,
         })
@@ -1510,10 +1537,11 @@ impl Module {
                             // A pattern that repeats the formal is irrefutable.
                             // Keep its position so a recursive match can rebind
                             // the current visit instead of capturing the seed.
-                            if lowered.patterns.len() == signature.inputs.len()
-                                && matches!(&lowered.patterns[i], Some(Expr::Name(n)) if n == name)
+                            if let ArmPattern::Fields(fields) = &mut lowered.pattern
+                                && fields.len() == signature.inputs.len()
+                                && matches!(&fields[i], Some(Expr::Name(n)) if n == name)
                             {
-                                lowered.patterns[i] = None;
+                                fields[i] = None;
                                 if let Some(bound) = &mut parameters {
                                     bound.push((i, name.to_owned()));
                                 }

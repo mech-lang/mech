@@ -62,6 +62,12 @@ mod lexical_invariants;
 mod comprehension;
 use comprehension::{PendingComprehension, resolve_comprehension};
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[path = "match_pattern.rs"]
+mod match_pattern;
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) use match_pattern::CheckedPattern;
+
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
@@ -1947,6 +1953,11 @@ fn standalone_literal(expression: &ExpressionSyntax) -> Option<LiteralSyntax> {
         node.children().find_map(|child| find(&child, range))
     }
     find(expression.syntax(), expression.syntax().range())
+}
+
+pub(crate) fn is_tag_pattern(expression: &ExpressionSyntax) -> bool {
+    standalone_literal(expression)
+        .is_some_and(|literal| matches!(literal.value(), Some(LiteralValueSyntax::Atom(_))))
 }
 
 fn is_absence_pattern(expression: &ExpressionSyntax) -> bool {
@@ -4439,14 +4450,6 @@ impl ResolvedTag {
         match self {
             Self::Atom(key) => Kind::Atom(*key),
             Self::Variant(v) => Kind::tag_kind(&v.schema.body).expect("resolved enum variant"),
-        }
-    }
-
-    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-    pub(crate) fn ordinal(&self) -> Option<u32> {
-        match self {
-            Self::Atom(_) => None,
-            Self::Variant(variant) => Some(variant.ordinal),
         }
     }
 
@@ -13292,13 +13295,9 @@ impl SemanticBuilder {
             message: "structural match patterns require constants and lexical bindings".to_owned(),
             anchor: self.anchor,
         };
-        Ok(match pattern {
-            crate::CollectionPattern::Wildcard => crate::CollectionPattern::Wildcard,
-            crate::CollectionPattern::Bind { local, schema } => crate::CollectionPattern::Bind {
-                local: *local,
-                schema: self.schema_draft_of(*schema)?.into(),
-            },
-            crate::CollectionPattern::Equal(value) => {
+        pattern.try_map(
+            &mut |schema| Ok(self.schema_draft_of(*schema)?.into()),
+            &mut |value| {
                 let value = match value {
                     PendingValue::Constant(index) => crate::MatchPatternValue::Literal(*index),
                     PendingValue::Node(index)
@@ -13331,82 +13330,40 @@ impl SemanticBuilder {
                     }
                     _ => return Err(invalid()),
                 };
-                crate::CollectionPattern::Equal(value)
-            }
-            crate::CollectionPattern::Enum { ordinal, payload } => crate::CollectionPattern::Enum {
-                ordinal: *ordinal,
-                payload: payload
-                    .as_deref()
-                    .map(|payload| {
-                        self.resolve_structural_match_pattern(
-                            payload,
-                            binding_start,
-                            activation,
-                            inputs,
-                            captures,
-                        )
-                        .map(Box::new)
-                    })
-                    .transpose()?,
+                Ok(value)
             },
-            crate::CollectionPattern::Tuple(items) => crate::CollectionPattern::Tuple(
-                items
-                    .iter()
-                    .map(|item| {
-                        self.resolve_structural_match_pattern(
-                            item,
-                            binding_start,
-                            activation,
-                            inputs,
-                            captures,
-                        )
-                    })
-                    .collect::<Result<_, _>>()?,
-            ),
-            crate::CollectionPattern::Array {
-                prefix,
-                rest,
-                suffix,
-            } => crate::CollectionPattern::Array {
-                prefix: prefix
-                    .iter()
-                    .map(|item| {
-                        self.resolve_structural_match_pattern(
-                            item,
-                            binding_start,
-                            activation,
-                            inputs,
-                            captures,
-                        )
-                    })
-                    .collect::<Result<_, _>>()?,
-                rest: rest
-                    .as_deref()
-                    .map(|item| {
-                        self.resolve_structural_match_pattern(
-                            item,
-                            binding_start,
-                            activation,
-                            inputs,
-                            captures,
-                        )
-                        .map(Box::new)
-                    })
-                    .transpose()?,
-                suffix: suffix
-                    .iter()
-                    .map(|item| {
-                        self.resolve_structural_match_pattern(
-                            item,
-                            binding_start,
-                            activation,
-                            inputs,
-                            captures,
-                        )
-                    })
-                    .collect::<Result<_, _>>()?,
-            },
-        })
+        )
+    }
+
+    // Allocate lexical slots once. A repeated name refers to the original
+    // slot. Only activation arms may add sampled edges to their input list.
+    fn lexical_match_pattern(
+        &mut self,
+        syntax: &PatternSyntax,
+        expected: &SchemaDraft,
+        names: &mut BTreeMap<String, PendingValue>,
+        activation: bool,
+        inputs: &mut Vec<PendingValue>,
+        captures: &mut Vec<(u16, PendingSchema, bool)>,
+    ) -> Result<
+        crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>>,
+        SourceSemanticError,
+    > {
+        let start = self.nodes.len();
+        let pattern = self.collection_pattern(syntax, expected, start, names)?;
+        if !activation
+            && self.nodes[start..]
+                .iter()
+                .any(|node| !matches!(node.body, PendingNodeBody::CollectionBinding))
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unsupported-match",
+                message: "computed structural patterns belong to the computed-pattern owner"
+                    .to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax.syntax()),
+            });
+        }
+        self.resolve_structural_match_pattern(&pattern, start, activation, inputs, captures)
     }
 
     fn match_expression(
@@ -13659,35 +13616,18 @@ impl SemanticBuilder {
                         }
                         _ => {
                             let mut names = BTreeMap::new();
-                            let source = self.collection_pattern(
-                                &pattern_syntax,
+                            let pattern = self.lexical_match_pattern(
+                                pattern_syntax,
                                 &scrutinee_schema,
-                                binding_start,
                                 &mut names,
-                            )?;
-                            if !activation
-                                && self.nodes[binding_start..].iter().any(|node| {
-                                    !matches!(node.body, PendingNodeBody::CollectionBinding)
-                                })
-                            {
-                                return Err(error(
-                                    "computed structural patterns belong to the computed-pattern owner",
-                                    pattern_syntax.syntax(),
-                                ));
-                            }
-                            source.bindings(&mut |local, schema| {
-                                let PendingValue::Node(index) = schema else {
-                                    unreachable!("source pattern binding is a lexical node")
-                                };
-                                pattern_bindings.insert(*index, local);
-                            });
-                            crate::MatchPattern::Structural(self.resolve_structural_match_pattern(
-                                &source,
-                                binding_start,
                                 activation,
                                 &mut inputs,
                                 &mut captures,
-                            )?)
+                            )?;
+                            pattern.bindings(&mut |local, _| {
+                                pattern_bindings.insert(binding_start as u32 + local, local);
+                            });
+                            crate::MatchPattern::Structural(pattern)
                         }
                     },
                 };

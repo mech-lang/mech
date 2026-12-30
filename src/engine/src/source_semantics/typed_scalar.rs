@@ -1730,7 +1730,7 @@ impl Scalars<'_> {
             if matches!(param.kind, Kind::Context(_) | Kind::Function(_)) {
                 if alternatives
                     .iter()
-                    .any(|a| a.patterns.get(i).is_some_and(Option::is_some))
+                    .any(|a| a.fields().get(i).is_some_and(Option::is_some))
                 {
                     return Err(self.error("expected a wildcard in a non-value position"));
                 }
@@ -1777,26 +1777,11 @@ impl Scalars<'_> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
-            if let Some(plan) = arm.variant() {
-                let ordinal = plan
-                    .tag
-                    .ordinal()
-                    .ok_or_else(|| self.error("missing variant ordinal"))?;
-                let payload = if let Some(kind) = &plan.payload {
-                    if effectful {
-                        return Err(self.error("provider effects cannot capture a variant payload"));
-                    }
-                    Some(Box::new(CollectionPattern::Bind {
-                        local: 0,
-                        schema: SemanticBuilder::checked_payload_schema(kind, self.syntax)?,
-                    }))
-                } else {
-                    None
-                };
-                patterns.push(MatchPattern::Structural(CollectionPattern::Enum {
-                    ordinal,
-                    payload,
-                }));
+            if let Some(plan) = arm.structural() {
+                if effectful && !plan.bindings().is_empty() {
+                    return Err(self.error("provider effects cannot capture structural bindings"));
+                }
+                patterns.push(self.builder.emit_checked_pattern(plan, subject)?);
                 continue;
             }
             if arm.binding().is_some() {
@@ -1823,7 +1808,7 @@ impl Scalars<'_> {
                 .peekable();
             for &(i, kind) in positions {
                 if let Some((local, (_, name))) = bindings.next_if(|(_, (index, _))| *index == i) {
-                    let schema = if matches!(arm.patterns[i], Some(Expr::Name(_))) {
+                    let schema = if matches!(arm.fields()[i], Some(Expr::Name(_))) {
                         let schema = self.builder.schema_draft_of(subject)?;
                         let SchemaBody::Tuple(fields) = &schema.body else {
                             return Err(self.error("missing tuple match subject"));
@@ -1844,7 +1829,7 @@ impl Scalars<'_> {
                     });
                     continue;
                 }
-                let Some(literal) = arm.patterns.get(i).and_then(Option::as_ref) else {
+                let Some(literal) = arm.fields().get(i).and_then(Option::as_ref) else {
                     items.push(CollectionPattern::Wildcard);
                     continue;
                 };
@@ -1886,7 +1871,19 @@ impl Scalars<'_> {
                         expr: &Expr,
                         guard: bool| {
             let mut bound;
-            let scope = if let Some(name) = arm.binding() {
+            let scope = if let Some(pattern) = arm.structural() {
+                if payload.len() != pattern.bindings().len() {
+                    return Err(internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "missing structural match bindings".into(),
+                    ));
+                }
+                bound = scope.clone();
+                for ((name, kind), edge) in pattern.bindings().iter().zip(payload) {
+                    bound.insert(name, Operand::Value(*edge, kind, None));
+                }
+                &bound
+            } else if let Some(name) = arm.binding() {
                 let [(_, kind)] = positions else {
                     return Err(internal(
                         SourceSemanticAnchor::for_node(syntax),
@@ -1904,10 +1901,6 @@ impl Scalars<'_> {
                         )
                     })?
                 };
-                let kind = arm
-                    .variant()
-                    .and_then(|p| p.payload.as_ref())
-                    .unwrap_or(*kind);
                 bound.insert(name, Operand::Value(edge, kind, None));
                 &bound
             } else if let Some(parameters) = arm.parameters.get().filter(|p| !p.is_empty()) {

@@ -7443,6 +7443,7 @@ fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &Schema
         let doc = document(&source);
         for options in [Optimizations::NONE, Optimizations::ALL] {
             let (graph, _) = CanonicalSourceFrontend
+                .with_nominal_origin(nominal_origin())
                 .compile_document_projection_with_grants(
                     "app",
                     &doc,
@@ -7491,6 +7492,94 @@ fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &Schema
                     .unwrap();
                 assert_eq!(actual, expected, "{source}");
             }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn structural_match_preserves_correlations_and_local_order() {
+    for (payload, arms, expected) in [
+        (
+            "(true,false)",
+            ":pair((true,true)) => false | :pair((true,false)) => true | :pair((false,*)) => false",
+            true,
+        ),
+        (
+            "(false,true)",
+            ":pair((true,*)) => true | :pair((left,right)), right => left | * => true",
+            false,
+        ),
+        (
+            "(true,false)",
+            ":pair((same,same)) => false | :pair((first,last)) => first",
+            true,
+        ),
+        (
+            "(false,false)",
+            ":pair((same,same)) => true | * => false",
+            true,
+        ),
+    ] {
+        let source = format!(
+            "<event> := :pair<(bool,bool)>\nvalue<event> := :pair({payload})\nresult := value? | {arms}.\nresult\n"
+        );
+        check_typed_expression(&source, ValueDataDraft::Bool(expected), &SchemaBody::Bool);
+    }
+    check_typed_expression(
+        "<event> := :pair<[bool]:1,3>\n\
+         value<event> := :pair([false true false])\n\
+         result := value? | :pair([true, ...]) => false | :pair([false | [second, third]]) => second.\n\
+         result\n",
+        ValueDataDraft::Bool(true),
+        &SchemaBody::Bool,
+    );
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn structural_match_requires_distinct_unguarded_cases() {
+    for cases in [
+        ":wrap(true) => true",
+        ":wrap(false) => true | :wrap(false) => false",
+        ":wrap(true) => true | :wrap(false), true => false",
+    ] {
+        let source = format!(
+            "<event> := :wrap<bool>\nvalue<event> := :wrap(true)\nresult := value? | {cases}.\nresult\n"
+        );
+        for prefix in ["", "d<m> := 1\n"] {
+            let doc = document(&format!("{prefix}{source}"));
+            let error = CanonicalSourceFrontend
+                .with_nominal_origin(nominal_origin())
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    Default::default(),
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .err()
+                .expect("a missing unguarded alternative must be rejected");
+            assert_eq!(
+                error.code, "source-semantics/non-exhaustive-match",
+                "{error:?}"
+            );
+            assert_eq!(error.anchor.document, doc.syntax().source().document());
+            assert_eq!(error.anchor.revision, doc.syntax().source().revision());
+            assert_eq!(
+                error.anchor.range.start.0 as usize,
+                prefix.len() + source.find("value?").unwrap()
+            );
         }
     }
 }

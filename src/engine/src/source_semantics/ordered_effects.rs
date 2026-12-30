@@ -145,38 +145,19 @@ impl SemanticBuilder {
             let start = self.nodes.len();
             let mut bindings = BTreeMap::new();
             let mut values = Vec::new();
-            let mut bind = |item: &crate::CollectionPattern<
-                SchemaDraft,
-                crate::MatchPatternValue<usize>,
-            >|
-             -> Result<()> {
-                if let crate::CollectionPattern::Bind { local, schema } = item {
-                    if *local as usize != values.len() {
+            if let crate::MatchPattern::Structural(pattern) = &pattern {
+                let mut slots = Vec::new();
+                pattern.bindings(&mut |local, schema| slots.push((local, schema.clone())));
+                for (local, schema) in slots {
+                    if local as usize != values.len() {
                         return Err(internal(
                             SourceSemanticAnchor::for_node(syntax),
                             "inconsistent match binding order".into(),
                         ));
                     }
-                    let node =
-                        self.collection_binding(schema.clone(), false, "match-binding", syntax)?;
-                    bindings.insert(node, *local);
+                    let node = self.collection_binding(schema, false, "match-binding", syntax)?;
+                    bindings.insert(node, local);
                     values.push(PendingValue::Node(node));
-                }
-                Ok(())
-            };
-            if let crate::MatchPattern::Structural(pattern) = &pattern {
-                use crate::CollectionPattern;
-                match pattern {
-                    CollectionPattern::Enum {
-                        payload: Some(payload),
-                        ..
-                    } => bind(payload)?,
-                    CollectionPattern::Tuple(fields) => {
-                        for field in fields {
-                            bind(field)?;
-                        }
-                    }
-                    item => bind(item)?,
                 }
             }
             let mut block = |guard| {

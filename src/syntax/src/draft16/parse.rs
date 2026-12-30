@@ -345,26 +345,14 @@ pub fn arm(n: &Node) -> Result<Arm> {
     let [pattern, guards @ .., rhs] = parts.as_slice() else {
         return Err(unsupported(n));
     };
-    let pattern = only(pattern)?;
-    let items = if pattern.kind() == K::TuplePattern {
-        pattern
-            .children()
-            .map(|p| only(&p))
-            .collect::<Result<Vec<_>>>()?
-    } else {
-        vec![pattern]
-    };
-    let patterns = items
-        .into_iter()
-        .map(|p| (p.kind() != K::WildcardPattern).then_some(p))
-        .collect();
+    let pattern = d::PatternSyntax::cast(pattern.clone()).ok_or_else(|| unsupported(pattern))?;
     let guard = match guards {
         [] => None,
         [g] => Some(g.clone()),
         _ => return Err(unsupported(n)),
     };
     Ok(Arm {
-        patterns,
+        pattern,
         guard,
         value: rhs.clone(),
     })

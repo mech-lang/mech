@@ -206,30 +206,13 @@ impl CheckedCall {
 }
 
 impl instruction::CheckedMatch {
-    pub(super) fn validate(&self, arms: &[Arm]) -> Result<()> {
-        use crate::structural_coverage::{
-            StructuralCoveragePattern as Pattern, StructuralCoverageSpace as Space,
-            StructuralPatternCoverage,
-        };
+    pub(super) fn validate(&self, arms: &[Arm]) -> CheckResult<()> {
         if arms.len() != self.exits.len()
             || matches!(self.result, Kind::Any)
             || self.effectful != self.exits.iter().any(|exit| exit.writes)
         {
             return Err("inconsistent match result".into());
         }
-        let inputs = self.inputs();
-        let mut coverage = StructuralPatternCoverage::new(Space::Tuple(
-            inputs
-                .iter()
-                .map(|kind| match kind {
-                    Kind::Bool => Space::Bool,
-                    Kind::Enum { .. } => crate::source_semantics::structural_coverage_space(
-                        &kind.tag_schema().expect("enum schema"),
-                    ),
-                    _ => Space::Opaque,
-                })
-                .collect(),
-        ));
         for (arm, exit) in arms.iter().zip(&self.exits) {
             let guarded = exit.guarded;
             if arm.guard.is_some() != guarded
@@ -249,39 +232,68 @@ impl instruction::CheckedMatch {
             {
                 return Err("inconsistent tuple match bindings".into());
             }
-            if matches!(arm.patterns.as_slice(), [None]) {
+            if self.effectful && arm.structural().is_some_and(|p| !p.bindings().is_empty()) {
+                return Err("provider effects cannot capture structural bindings".into());
+            }
+        }
+        Arm::check_coverage(arms, self.inputs())
+    }
+}
+
+impl Arm {
+    pub(super) fn check_coverage(arms: &[Arm], inputs: &[Kind]) -> CheckResult<()> {
+        use crate::structural_coverage::{
+            StructuralCoveragePattern as Pattern, StructuralCoverageSpace as Space,
+            StructuralPatternCoverage,
+        };
+        let mut coverage = StructuralPatternCoverage::new(Space::Tuple(
+            inputs
+                .iter()
+                .map(|kind| match kind {
+                    Kind::Bool => Space::Bool,
+                    Kind::Enum { .. } => crate::source_semantics::structural_coverage_space(
+                        &kind.tag_schema().expect("enum schema"),
+                    ),
+                    _ if inputs.len() == 1 => arms
+                        .iter()
+                        .find_map(Arm::structural)
+                        .map_or(Space::Opaque, |pattern| pattern.space()),
+                    _ => Space::Opaque,
+                })
+                .collect(),
+        ));
+        for arm in arms {
+            let guarded = arm.guard.is_some();
+            if let instruction::ArmPattern::Structural(site) = &arm.pattern {
+                let [subject] = inputs else {
+                    return Err("inconsistent structural match subject".into());
+                };
+                let node = site.source.as_ref().ok_or("missing pattern occurrence")?;
+                let plan = arm.structural().ok_or("missing checked match pattern")?;
+                if !plan.belongs_to(node, subject)
+                    || plan.bindings().iter().any(|(_, kind)| !Arm::can_bind(kind))
+                {
+                    return Err(CheckError::from("inconsistent structural match pattern").at(node));
+                }
+                if !guarded {
+                    coverage.cover(Pattern::Tuple(Box::new([plan.coverage()])));
+                }
+                continue;
+            }
+            if matches!(arm.fields(), [None]) {
                 if !guarded {
                     coverage.cover_all();
                 }
                 continue;
             }
-            if arm.patterns.len() != inputs.len() {
+            if arm.fields().len() != inputs.len() {
                 return Err("inconsistent match pattern arity".into());
             }
             let mut fields = Vec::with_capacity(inputs.len());
-            for (p, k) in arm.patterns.iter().zip(inputs) {
+            for (p, k) in arm.fields().iter().zip(inputs) {
                 fields.push(match (p, k) {
                     (None, _) => Pattern::Wildcard,
                     (Some(Expr::Name(_)), k) if Arm::can_bind(k) => Pattern::Wildcard,
-                    (Some(Expr::Tag { .. }), Kind::Enum { .. }) => {
-                        let plan = arm.variant().ok_or("missing enum pattern")?;
-                        let payload = plan
-                            .tag
-                            .payload()
-                            .map(instruction::payload_kind)
-                            .transpose()?;
-                        if plan.tag.kind() != *k
-                            || plan.payload != payload
-                            || arm.binding().is_some() != payload.is_some()
-                            || payload.as_ref().is_some_and(|kind| !Arm::can_bind(kind))
-                        {
-                            return Err("inconsistent enum pattern".into());
-                        }
-                        Pattern::Enum {
-                            ordinal: plan.tag.ordinal().ok_or("missing variant ordinal")?,
-                            payload: payload.map(|_| Box::new(Pattern::Wildcard)),
-                        }
-                    }
                     (Some(Expr::Literal(literal, site)), k)
                         if site.get().is_some_and(|kind| kind.as_ref() == k) =>
                     {
@@ -301,7 +313,10 @@ impl instruction::CheckedMatch {
             }
         }
         if !coverage.is_complete() {
-            return Err("source-semantics/non-exhaustive-match: missing unguarded cases".into());
+            return Err(CheckError::new(
+                "source-semantics/non-exhaustive-match",
+                "missing unguarded cases",
+            ));
         }
         Ok(())
     }
@@ -905,9 +920,19 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn arms(&mut self, arms: &[Arm]) -> Check {
+    fn arms(&mut self, arms: &[Arm], inputs: &[&Kind]) -> Check {
         for arm in arms {
-            for literal in arm.patterns.iter().flatten() {
+            if let instruction::ArmPattern::Structural(site) = &arm.pattern {
+                let plan = self.record(site, "structural match pattern")?;
+                if !matches!(inputs, [subject] if site.source.as_ref().is_some_and(|node| plan.belongs_to(node, subject)))
+                {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent structural match pattern".into(),
+                    ));
+                }
+            }
+            for literal in arm.fields().iter().flatten() {
                 self.expr(literal)?;
             }
             if let Some(guard) = &arm.guard {
@@ -1153,9 +1178,9 @@ impl Verify<'_> {
             Expr::Match(subject, arms, site) => {
                 self.expr(subject)?;
                 let plan = self.record(site, "match")?;
+                self.arms(arms, &plan.inputs().iter().collect::<Vec<_>>())?;
                 plan.validate(arms)
-                    .map_err(|message| Failure(site.source.clone(), message))?;
-                self.arms(arms)?;
+                    .map_err(|message| Failure(site.source.clone(), message.to_string()))?;
             }
             Expr::Range(bounds, terminal, site) => {
                 use mech_syntax::document::CanonicalOperator::{RangeExclusive, RangeInclusive};
@@ -1526,7 +1551,7 @@ impl Verify<'_> {
             }
             Expr::Literal(literal, site) => {
                 let kind = self.record(site, "scalar literal")?;
-                if instruction::payload_kind(&literal.schema()).as_ref() != Ok(kind) {
+                if payload_kind(&literal.schema(), &[]).as_ref() != Ok(kind) {
                     return Err(Failure(
                         site.source.clone(),
                         "inconsistent scalar literal storage".into(),
@@ -1577,7 +1602,23 @@ impl Verify<'_> {
                     _ => return Err(Failure(source(), "inconsistent named result tuple".into())),
                 }
             }
-            Body::Match(arms) => self.arms(arms)?,
+            Body::Match(arms) => {
+                let inputs = f
+                    .signature
+                    .inputs
+                    .iter()
+                    .map(|param| &param.kind)
+                    .collect::<Vec<_>>();
+                self.arms(arms, &inputs)?;
+                if let [kind @ Kind::Enum { .. }] = inputs.as_slice() {
+                    Arm::check_coverage(arms, std::slice::from_ref(*kind)).map_err(|message| {
+                        Failure(
+                            arms.first().and_then(|a| a.parameters.source.clone()),
+                            message.to_string(),
+                        )
+                    })?;
+                }
+            }
         }
         self.checks_before_return = outer;
         Ok(())
@@ -1857,6 +1898,44 @@ impl Program {
 mod tests {
     use super::*;
     #[test]
+    fn structural_match_keeps_its_own_payload_decisions() {
+        let source = "<event> := :wrap<bool>\nvalue<event> := :wrap(true)\nresult := value? | :wrap(true) => 1 | :wrap(false) => 2 | * => 3.\nresult";
+        let document = syntax::parse_document(source).unwrap();
+        for replace in [false, true] {
+            let mut module = crate::CanonicalSourceFrontend
+                .with_nominal_origin(
+                    mech_core::CanonicalNominalPath::new(vec!["source".to_owned()]).unwrap(),
+                )
+                .check_module(&document, "codes", &[], None)
+                .unwrap();
+            let Form::Define {
+                value: Expr::Match(_, arms, _),
+                ..
+            } = &mut module.globals[1].form
+            else {
+                panic!("missing structural match")
+            };
+            let other = arms[0].structural().unwrap().clone();
+            let instruction::ArmPattern::Structural(site) = &mut arms[1].pattern else {
+                panic!("missing payload pattern")
+            };
+            let node = site.source.clone().unwrap();
+            *site = Site::at(&node);
+            if replace {
+                site.set(Box::new(other)).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                .err()
+                .expect("a wildcard cannot cover missing or displaced evidence");
+            assert_eq!(range, node.range());
+            assert!(message.contains("structural match pattern"), "{message}");
+        }
+    }
+
+    #[test]
     fn expression_match_requires_complete_unguarded_evidence() {
         for source in [
             "flag := true\nx := (flag)? | true => true.\nx",
@@ -1877,8 +1956,8 @@ mod tests {
             let node = site.source.clone().unwrap();
             match change {
                 0 => *site = Site::at(&node),
-                1 => arms[1].guard = arms[0].patterns[0].clone(),
-                2 => arms[1].patterns[0] = arms[0].patterns[0].clone(),
+                1 => arms[1].guard = arms[0].fields()[0].clone(),
+                2 => arms[1].pattern = arms[0].pattern.clone(),
                 index => {
                     let mut plan = site.get().unwrap().clone();
                     match index {

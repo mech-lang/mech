@@ -1036,32 +1036,44 @@ impl<S, V> CollectionPattern<S, V> {
         schema: &impl Fn(&S) -> T,
         value: &impl Fn(&V) -> W,
     ) -> CollectionPattern<T, W> {
-        match self {
+        self.try_map(
+            &mut |s| Ok::<_, std::convert::Infallible>(schema(s)),
+            &mut |v| Ok(value(v)),
+        )
+        .unwrap_or_else(|never| match never {})
+    }
+
+    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    pub(crate) fn try_map<T, W, E>(
+        &self,
+        schema: &mut impl FnMut(&S) -> Result<T, E>,
+        value: &mut impl FnMut(&V) -> Result<W, E>,
+    ) -> Result<CollectionPattern<T, W>, E> {
+        let mut part = |item: &Self| item.try_map(schema, value);
+        Ok(match self {
             Self::Wildcard => CollectionPattern::Wildcard,
             Self::Bind { local, schema: s } => CollectionPattern::Bind {
                 local: *local,
-                schema: schema(s),
+                schema: schema(s)?,
             },
-            Self::Equal(v) => CollectionPattern::Equal(value(v)),
+            Self::Equal(v) => CollectionPattern::Equal(value(v)?),
             Self::Enum { ordinal, payload } => CollectionPattern::Enum {
                 ordinal: *ordinal,
-                payload: payload
-                    .as_ref()
-                    .map(|payload| Box::new(payload.map(schema, value))),
+                payload: payload.as_deref().map(&mut part).transpose()?.map(Box::new),
             },
             Self::Tuple(items) => {
-                CollectionPattern::Tuple(items.iter().map(|item| item.map(schema, value)).collect())
+                CollectionPattern::Tuple(items.iter().map(part).collect::<Result<_, _>>()?)
             }
             Self::Array {
                 prefix,
                 rest,
                 suffix,
             } => CollectionPattern::Array {
-                prefix: prefix.iter().map(|item| item.map(schema, value)).collect(),
-                rest: rest.as_ref().map(|item| Box::new(item.map(schema, value))),
-                suffix: suffix.iter().map(|item| item.map(schema, value)).collect(),
+                prefix: prefix.iter().map(&mut part).collect::<Result<_, _>>()?,
+                rest: rest.as_deref().map(&mut part).transpose()?.map(Box::new),
+                suffix: suffix.iter().map(part).collect::<Result<_, _>>()?,
             },
-        }
+        })
     }
 
     #[cfg(any(feature = "source", feature = "resident-artifact"))]
