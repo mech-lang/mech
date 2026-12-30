@@ -8179,12 +8179,14 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**74 of 188 original failures recovered (39.4%).** The four ordinary
-document entry points still use `compile_document_with_options`. In
-an isolated checkout the trial redirects those callers through
-`collect_checked_module`, `Program::link` and `emit_checked_graph`.
-It leaves every assertion in place. The production branch has no
-trial switch or fallback. [#1034](https://github.com/mech-lang/mech/issues/1034)
+**91 of 188 original failures recovered (48.4%).** At `9049640f1a` the
+isolated trial passed 1,477 tests and failed 97. No previously passing
+test failed and no tests went missing or were ignored. Production
+still uses `compile_document_with_options` for four document entry
+points. The trial changes those calls in a separate checkout to use
+`compile_document_projection_with_grants`, which collects the checked
+module, links it and emits the graph. Production has no trial switch
+or fallback. [#1034](https://github.com/mech-lang/mech/issues/1034)
 remains open.
 
 | Trial checkpoint | Passed | Failed | Recovered | New failures | Missing or ignored |
@@ -8200,47 +8202,161 @@ remains open.
 | `cebaaf0a38` fields and parent addresses | 1,442 | 128 | 60 | 0 | 0 |
 | Standalone name and import checks during development | 1,453 | 118 | 70 | 0 | 0 |
 | `4815b7231d` live catalog dimensions | 1,458 | 114 | 74 | 0 | 0 |
+| Declaration diagnostics during development | 1,463 | 109 | 79 | 0 | 0 |
+| `09280ad658` expression and assignment diagnostics | 1,471 | 102 | 86 | 0 | 0 |
+| `8ecc519893` catalog argument context | 1,475 | 99 | 89 | 0 | 0 |
+| `7c48253990` machine calls and suspension | 1,477 | 97 | 91 | 0 | 0 |
+| `9049640f1a` optional dimensions and caller checks | 1,477 | 97 | 91 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. Twelve new passing tests
-contribute to the total passed, with no effect on the recovery count.
-The script rejects incomplete, filtered and duplicate results. Use
-`--json` for individual names. The separate language ledger still has
-282 of 283 groups complete. C-0603 remains partial for conversions,
-witnesses, ownership and provider authorization before use.
+the same test in the same suite to pass. The additional 14 tests
+pass and contribute only to the total passed. The script rejects
+incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 27 |
-| Source semantics | 66 |
+| Document state | 25 |
+| Source semantics | 58 |
 | Engine library | 9 |
-| Call literal context | 5 |
 | Source completion | 5 |
-| Source review | 2 |
 
-The remaining failures include unsupported payload patterns,
-coordinate-pair updates, wildcard schemas, unresolved imports
-and different diagnostic locations. The trial reports some collection
-errors at the document root. Those failures still count until the
-source diagnostic and range agree. The five library and 19 integration
-failures in the EKF group all pass, including the complete trace,
-nonfinite rejection, retry and bytecode round trip.
+The call literal context and source review suites now pass in full.
+All five library and 19 integration failures in the EKF group remain
+recovered. Open cases include enum payload patterns and exhaustiveness,
+wildcard schemas, coordinate-pair updates, recursive calls, imports,
+diagnostic locations and the point at which failing updates abort.
 
 #### Reading the three counts
 
-At 188 of 188, every original failure would pass with the four document
-entry points redirected. The trial must also have zero new failures,
-missing tests and ignores. Removing the production split requires
-checking the real callers, diagnostics, imports, publication order and
-artifact behavior after the cutover. In particular, adding an unrelated
-import must leave the result and failure order unchanged.
+At 188 of 188, the trial would pass every original failure with the
+four entry points redirected. It must also preserve all other tests.
+Before removing separate production routing, check real callers,
+imports, diagnostics, publication order and artifact behavior after
+the cutover. An unrelated import must leave results and failure
+order unchanged.
 
-The [language ledger](draft16-platform.csv) counts groups with evidence
-across revisions. All 283 need evidence, including C-0603. The
-[release checklist](https://github.com/mech-lang/mech/issues/1032)
-tracks 38 required issues separately. Landing still requires a verified
-integration tree and normal review.
+The [language ledger](draft16-platform.csv) credits 282 of 283 groups
+(99.6%) across revisions. C-0603 still needs broader evidence for
+conversions, size witnesses, ownership and provider authorization
+before use. The [release checklist](https://github.com/mech-lang/mech/issues/1032)
+separately has 19 of 38 required issues closed. Completing these
+counts leaves review, the ordered landing of the stack and verification
+on `integration/v0.4` as distinct steps.
+
+#### Diagnostics, arguments and optional results
+
+Since `e069378295`, 17 more original cases pass. The ledger adds 28
+controls across seven rows to C-0603. The group remains partial.
+
+* **Collection and linking** (`f61c539fa6`, five recoveries).
+  `SourceSemanticError` carries the code, message and source anchor
+  through collection, linking, graph compilation and the runtime.
+  A duplicate name points to the second occurrence at revision 29
+  on both compilation and loading. A failed load publishes no program.
+* **Expressions and updates** (`09280ad658`, seven recoveries).
+  The checker preserves the closest failing expression while adding
+  surrounding context. An undeclared assignment points at its target.
+  Invalid subscripts, values and uses of `ans` retain distinct ranges.
+  A missing or nonoptional destination for `_` fails verification.
+  An intermediate run lost a diagnostic code at the text boundary.
+  The public module diagnostic now includes the code and cause.
+  A second run caught a verifier test that substituted an empty
+  literal without its own destination. The test now supplies a valid
+  option and still rejects the invalid iteration carrier.
+* **Call arguments** (`8ecc519893`, three recoveries). Both routes
+  map written arguments to formal parameters before supplying a
+  numeric context. The declarations of the same arity must agree.
+  Exact integer extrema survive without passing through `f64`.
+  Explicitly typed values keep their types and generic or ambiguous
+  arguments follow the ordinary default.
+* **Machine calls** (`7c48253990`, two recoveries).
+  `DeclaredFsm::admit_call` checks the calling context, machine and
+  suspension before argument lowering. A bad named argument retains
+  its written position after reordering. The routes agree on the
+  complete source anchor. Nested synchronous publications still
+  reach the inner machine.
+* **Caller checks** (`9049640f1a`). The first wider run exposed
+  a caller expecting a string and three runtime failures. Standard
+  library tests now check exact codes for member and table failures.
+  Table rows keep the underlying diagnostic and column. A binary
+  diagnostic retains the expression range and points to the operator
+  at byte 22 or 25 as whitespace changes. A missing optional payload
+  cannot supply a size. Its sibling can supply width two. Only size
+  substitutions may change the receiving kind. The original runtime
+  assertions pass unchanged.
+
+| Revision | Production added / deleted | Tests added / deleted |
+| --- | ---: | ---: |
+| `f61c539fa6` | 301 / 165 | 55 / 14 |
+| `09280ad658` | 481 / 314 | 54 / 7 |
+| `8ecc519893` | 64 / 38 | 49 / 0 |
+| `7c48253990` | 149 / 59 | 36 / 0 |
+| `9049640f1a` | 63 / 21 | 47 / 7 |
+| Sum of commits | 1,058 / 597 | 241 / 28 |
+
+The count includes inline tests in the tests column. The five
+commits add a net 461 production lines. The end-to-end diff counts
+each changed line once.
+
+```text
+git diff --numstat e069378295 9049640f1a
+23  0  src/core/src/type_system/kind/specialize.rs
+20  0  src/core/src/type_system/kind/tests.rs
+75  34  src/engine/src/draft16/aggregate.rs
+5  2  src/engine/src/draft16/backend.rs
+76  47  src/engine/src/draft16/call.rs
+22  9  src/engine/src/draft16/catalog.rs
+110  0  src/engine/src/draft16/diagnostic.rs
+147  110  src/engine/src/draft16/eval.rs
+71  19  src/engine/src/draft16/instruction.rs
+19  2  src/engine/src/draft16/machine.rs
+27  17  src/engine/src/draft16/mod.rs
+91  77  src/engine/src/draft16/module.rs
+54  43  src/engine/src/draft16/operands.rs
+8  8  src/engine/src/draft16/table.rs
+5  3  src/engine/src/draft16/turn.rs
+58  14  src/engine/src/draft16/verify.rs
+1  5  src/engine/src/source_semantics/document_assignment.rs
+67  53  src/engine/src/source_semantics/document_fsms.rs
+104  72  src/engine/src/source_semantics/document_lowering.rs
+10  7  src/engine/src/source_semantics/document_types.rs
+49  30  src/engine/src/source_semantics/frontend.rs
+26  20  src/engine/src/source_semantics/typed_calls.rs
+12  2  src/engine/src/source_semantics/typed_scalar.rs
+50  1  src/engine/tests/canonical_call_literal_context.rs
+9  0  src/engine/tests/canonical_document_state.rs
+12  0  src/engine/tests/canonical_source_review.rs
+38  2  src/engine/tests/canonical_source_semantics.rs
+8  4  src/engine/tests/draft16/oracle.rs
+4  3  src/engine/tests/draft16/replacement.rs
+15  3  src/runtime/src/runtime/program/compiler.rs
+4  4  src/runtime/src/runtime/program/compiler_execution.rs
+2  2  src/runtime/src/runtime/program/mod.rs
+25  0  src/runtime/src/runtime/program/tests/graph_loading.rs
+27  7  src/stdlib/tests/sequence_sort.rs
+```
+
+The retirement audit still exits 1. Its symbol list has no matches.
+Three files remain with 5,643 lines in total, up 16 since `e069378295`.
+They are `typed_aggregates.rs` (1,593), `typed_calls.rs` (2,021) and
+`typed_scalar.rs` (2,029). Independent document routing and parts of
+call resolution, expression emission and control flow remain open.
+
+At `9049640f1a` the local production runs passed 1,574 engine tests,
+1,791 runtime tests with one manual profiler ignored, 36 caller tests
+and all 22 selected core kind tests. Six engine profiles, core
+`no_std`, both architecture checks and 85 Python tests passed.
+The reference audit checks 577 credited rows. The partial group
+controls were verified separately against the test logs.
+
+The native suite passed 61, failed 13 and ignored two. Comparing
+all 76 names with the previous run, only
+`thin::standalone_emits_standard_text_transformations` changed.
+It now passes after the `number/format-radix` call received the
+declared unsigned argument kind.
+[#1055](https://github.com/mech-lang/mech/issues/1055) remains open.
+Hosted CI is deferred. These runs do not qualify the integration tree.
 
 #### Nested updates, fields and live dimensions
 
