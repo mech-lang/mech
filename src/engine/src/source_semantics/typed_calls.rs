@@ -515,27 +515,42 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        self.compile_document_projection_with_grants(
+            entry,
+            document,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            reads,
+            None,
+            value_modules,
+            resolve,
+        )
+    }
+
+    /// A live input projection can retain a deferred write in the artifact.
+    /// A detached snapshot has no write grants, even for an inactive arm.
+    pub fn compile_document_projection_with_grants(
+        &self,
+        entry: &str,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        writes: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        value_modules: Option<&BTreeSet<String>>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
         let mut module = Module::empty(
             entry,
             document.syntax(),
             CatalogScope::new(Some(catalog.clone()))?,
         )?;
-        for (name, schema) in schemas {
-            let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
-                .map_err(|e| e.to_string())?;
-            let kind = crate::draft16::platform_kind(ty.kind())?;
-            if aggregates::storage_key(&kind).is_some()
-                || !schema.dimension_parameters.is_empty()
-                || SemanticBuilder::checked_payload_schema(&kind, document.syntax())
-                    .map_err(|e| e.to_string())?
-                    != *schema
-            {
-                return Err(format!(
-                    "host input {name} needs an exact closed representation"
-                ));
-            }
-            module.host_inputs.push((name.clone(), kind));
-        }
         module.external_definitions.clone_from(external);
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
@@ -543,17 +558,26 @@ impl CanonicalSourceFrontend {
             document,
             Default::default(),
             module,
+            Some(schemas),
             value_modules,
             (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
             resolve,
         )?;
-        if reads.is_some()
-            && module
-                .requirements()
-                .iter()
-                .any(|r| r.protocol != ProviderAction::Sample)
-        {
-            return Err("explicit host projections cannot detach an effect".into());
+        if reads.is_some() {
+            for action in module.requirements() {
+                if action.protocol == ProviderAction::Sample {
+                    continue;
+                }
+                let context = module
+                    .context_for_provider(&action.provider)
+                    .ok_or("missing provider context")?;
+                let request = action.request(context)?;
+                if action.protocol == ProviderAction::Take
+                    || !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request))
+                {
+                    return Err("explicit host projections cannot detach an effect".into());
+                }
+            }
         }
         let mut program = Program::default();
         program.link(module)?;

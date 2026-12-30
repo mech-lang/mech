@@ -88,24 +88,24 @@ impl RetainedMember {
 /// Walk executable root units in written order, including participating
 /// fences. A named or disabled fence owns a different scope.
 fn root_nodes(
-    units: Vec<DocumentUnit>,
+    units: &[DocumentUnit],
     mut fence: impl FnMut(SyntaxNode, bool),
     mut include: impl FnMut(&DocumentUnit) -> bool,
 ) -> impl Iterator<Item = RetainedMember> {
-    let mut pending: Vec<_> = units.into_iter().rev().collect();
+    let mut pending: Vec<_> = units.iter().rev().collect();
     std::iter::from_fn(move || {
         loop {
             let node = match pending.pop()? {
                 DocumentUnit::Fence(block, presentation, children) => {
                     fence(block.syntax().clone(), presentation.show_output);
-                    pending.extend(children.into_iter().rev());
+                    pending.extend(children.iter().rev());
                     continue;
                 }
-                unit if !include(&unit) => continue,
+                unit if !include(unit) => continue,
                 DocumentUnit::Import(n) => n.syntax().clone(),
                 DocumentUnit::Kind(n) => n.syntax().clone(),
-                DocumentUnit::Function(n) | DocumentUnit::ResolverDeclaration(n) => n,
-                DocumentUnit::Statement(n) => return Some(RetainedMember::Executable(n)),
+                DocumentUnit::Function(n) | DocumentUnit::ResolverDeclaration(n) => n.clone(),
+                DocumentUnit::Statement(n) => return Some(RetainedMember::Executable(n.clone())),
                 DocumentUnit::ResourceSend(n) => {
                     return Some(RetainedMember::Executable(n.syntax().clone()));
                 }
@@ -289,7 +289,7 @@ impl CanonicalSourceFrontend {
         if let crate::draft16::ModuleScope::Ordered(previous) = scope {
             module.ordered_root(previous)?;
         }
-        self.collect_checked_module(document, imports, module, None, None, resolve)
+        self.collect_checked_module(document, imports, module, None, None, None, resolve)
     }
 
     pub(super) fn collect_checked_module(
@@ -297,6 +297,7 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
         imports: crate::draft16::LinkedModuleImports<'_>,
         mut module: crate::draft16::Module,
+        schemas: Option<&BTreeMap<String, SchemaDraft>>,
         resolved: Option<&BTreeSet<String>>,
         snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,
         mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
@@ -311,7 +312,8 @@ impl CanonicalSourceFrontend {
         // Explicit host ports cannot detach handlers. A dependency instead
         // retains the complete checked graph for its initial turn, where
         // input-free handlers stay dormant.
-        let explicit_host = module.planning_reads.is_some() && snapshot.is_none();
+        let snapshot_only = snapshot.is_some();
+        let explicit_host = module.planning_reads.is_some() && !snapshot_only;
         if let Some(output) = snapshot {
             *output = std::mem::take(&mut exports);
         }
@@ -327,7 +329,7 @@ impl CanonicalSourceFrontend {
         let mut machines = Vec::new();
         let mut inlines = BTreeMap::new();
         let record = |site, visible| module.fences.push((site, visible));
-        let mut members = root_nodes(units, record, |unit| match unit {
+        let mut members = root_nodes(&units, record, |unit| match unit {
             DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => {
                 inlines.insert(
                     n.syntax().range().start,
@@ -410,10 +412,66 @@ impl CanonicalSourceFrontend {
                     let signature = machine.signature()?;
                     module.machines.insert(name, (machine, signature));
                 }
+                // The scope walk needs the checked aliases and FSM bindings,
+                // but must run before any operand is resolved.
+                if let Some(supplied) = schemas {
+                    declare_checked_inputs(module, &units, supplied, snapshot_only, explicit_host)?;
+                }
                 Ok(())
             },
         )
     }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+fn declare_checked_inputs(
+    module: &mut crate::draft16::Module,
+    units: &[DocumentUnit],
+    supplied: &BTreeMap<String, SchemaDraft>,
+    snapshot_only: bool,
+    explicit_host: bool,
+) -> Result<(), String> {
+    let mut declarations = BTreeMap::new();
+    if !snapshot_only {
+        let mut inputs = SemanticBuilder::new(SourceSemanticAnchor::for_node(&module.source));
+        inputs.types.clone_from(&module.types);
+        inputs.install_machines(module);
+        inputs.input_declarations.clone_from(supplied);
+        inputs.input_annotation_sites = Some(Default::default());
+        // Snapshot imports are existing lexical values. A supplied host
+        // sample, in contrast, can specialize an annotated input port.
+        let mut bindings = if explicit_host {
+            BTreeSet::new()
+        } else {
+            supplied.keys().cloned().collect()
+        };
+        declare_document_inputs(&mut inputs, units, &mut bindings)
+            .and_then(|_| declare_document_inline_inputs(&mut inputs, units, &bindings))
+            .map_err(|e| e.to_string())?;
+        module.host_input_sites = inputs.input_annotation_sites.unwrap_or_default();
+        declarations = inputs.input_declarations;
+        declarations.retain(|name, _| !supplied.contains_key(name));
+    }
+    for (name, schema) in supplied.iter().chain(&declarations) {
+        let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
+            .map_err(|e| e.to_string())?;
+        let kind = crate::draft16::platform_kind(ty.kind())?;
+        // Preserve open axes on declared ports. A supplied value must
+        // still have an exact closed schema, with no erased semantic key.
+        if typed_calls::aggregates::storage_key(&kind).is_some()
+            || (supplied.contains_key(name) && !schema.dimension_parameters.is_empty())
+            || SemanticBuilder::checked_payload_schema(&kind, &module.source)
+                .map_err(|e| e.to_string())?
+                != *schema
+        {
+            return Err(format!("host input {name} needs an exact schema"));
+        }
+        if declarations.contains_key(name) {
+            module.declared_inputs.insert(name.clone(), kind.clone());
+        }
+        module.host_inputs.push((name.clone(), kind));
+    }
+    Ok(())
 }
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -521,7 +579,7 @@ pub(super) fn root_statement_nodes(
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
     Ok(root_nodes(
-        units,
+        &units,
         |_, _| {},
         |unit| matches!(unit, DocumentUnit::Statement(_)),
     )

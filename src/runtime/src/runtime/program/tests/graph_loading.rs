@@ -21,6 +21,62 @@ fn value(runtime: &MechRuntime, name: &str) -> f64 {
 }
 
 #[test]
+fn declared_document_inputs_keep_live_and_specialized_matrix_axes() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (body, open) in [
+            ("x := signal<[bool]>\nx", true),
+            ("x := signal<[bool]>\nsignal<[bool]:1,3>", false),
+            ("x := signal<[bool]:1,3>\nsignal<[bool]>", false),
+        ] {
+            let document = super::canonical_planning_test_document(&format!("{prefix}{body}"));
+            let product = compiler
+                .compile_document(&document)
+                .unwrap_or_else(|error| panic!("{body}: {error:?}"));
+            let decoded =
+                mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                assert_eq!(artifact.inputs().len(), 1);
+                let port = &artifact.inputs()[0];
+                assert_eq!(port.name, mech_engine::encode_source_input_name("signal"));
+                let schema = artifact.schemas().get(port.schema).unwrap();
+                let mech_core::SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+                    panic!("expected a matrix for {body}");
+                };
+                assert_eq!(!schema.dimension_parameters().is_empty(), open);
+                if !open {
+                    assert_eq!(
+                        dimensions.as_ref(),
+                        &[
+                            mech_core::DimensionExpr::Constant(1),
+                            mech_core::DimensionExpr::Constant(3)
+                        ]
+                    );
+                }
+            }
+        }
+        for body in [
+            "x := signal<[bool]:1,3>\nsignal<[bool]:3,1>",
+            "x := signal<[bool]>\nsignal<[f64]:1,3>",
+            "<ticket!> ::= <u64>\nvalue := signal<ticket>\nvalue",
+        ] {
+            let document = super::canonical_planning_test_document(&format!("{prefix}{body}"));
+            assert!(
+                compiler.compile_document(&document).is_err(),
+                "{prefix}{body}"
+            );
+        }
+    }
+    // With no supplied value, annotation or inferred kind the checked
+    // frontend cannot manufacture a live port for a bare name.
+    let untyped = super::canonical_planning_test_document("tag<m> := 1\nvalue := unknown\nvalue");
+    assert!(compiler.compile_document(&untyped).is_err());
+}
+
+#[test]
 fn graph_loaders_share_diagnostics_and_rounded_outputs() {
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let mut runtime = RuntimeBuilder::new()
@@ -1584,6 +1640,26 @@ fn checked_explicit_inputs_refuse_effects_before_inferred_observations() {
         );
         assert_eq!(sensor.planned.load(SeqCst), 0, "{body}");
         assert_eq!(sensor.reads.load(SeqCst), 0, "{body}");
+    }
+}
+
+#[test]
+fn unused_machine_input_declarations_do_not_publish_ports() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let machine = "#Reads() => <u8>\n  | :Start\n  | :Later.\n#Reads() -> :Start\n  :Start\n    => signal\n    ~> :Later\n  :Later => signal<u8>.";
+    for (tail, used) in [("1", false), ("#Reads()", true)] {
+        let document = super::canonical_planning_test_document(&format!("{machine}\n{tail}\n"));
+        let product = compiler.compile_document(&document).unwrap();
+        assert_eq!(product.artifact().inputs().len(), usize::from(used));
+        if used {
+            assert_eq!(
+                product.artifact().inputs()[0].name,
+                mech_engine::encode_source_input_name("signal")
+            );
+        }
     }
 }
 

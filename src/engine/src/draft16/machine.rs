@@ -10,6 +10,7 @@ pub(crate) type MachineValues = std::collections::HashMap<SourceSemanticAnchor, 
 #[derive(Clone, Debug)]
 pub(crate) struct MachineValue {
     pub bindings: Arc<BTreeMap<String, Kind>>,
+    pub inputs: BTreeSet<String>,
     pub statement: Statement,
 }
 
@@ -27,6 +28,13 @@ impl<'m, 'a> MachineArm<'m, 'a> {
     ) -> Result<Self> {
         let mut frame = Frame::new(module, 1);
         frame.recording = true;
+        for (name, kind) in &module.declared_inputs {
+            // Local machine parameters, payloads and statements take priority.
+            frame
+                .captures
+                .insert(name.clone(), Some(Value::unknown(kind)));
+        }
+        frame.reads = Some(Default::default());
         for (name, kind) in &bindings {
             frame.bind(name, Value::unknown(kind), false, true)?;
         }
@@ -94,6 +102,13 @@ impl<'m, 'a> MachineArm<'m, 'a> {
     fn record(&mut self, node: &SyntaxNode, statement: Statement) -> Result<()> {
         let value = MachineValue {
             bindings: self.bindings.clone(),
+            inputs: self
+                .frame
+                .reads
+                .replace(Default::default())
+                .unwrap()
+                .into_inner()
+                .captures,
             statement,
         };
         if self

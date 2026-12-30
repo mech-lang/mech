@@ -4083,6 +4083,7 @@ impl KindPaths {
             Kind::Any => KindExpr::Wildcard,
             Kind::String => BuiltinScalarKind::String.kind_expr(),
             Kind::Bool => BuiltinScalarKind::Bool.kind_expr(),
+            Kind::Index => KindExpr::Index,
             Kind::Numeric(k) if k.unit.is_scalar() && k.repr.builtin().is_some() => {
                 let scalar = k.repr.builtin().ok_or_else(invalid)?;
                 match &k.interval {
@@ -4447,6 +4448,8 @@ struct SemanticBuilder {
     inputs: Vec<PendingInput>,
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    input_annotation_sites: Option<BTreeSet<mech_syntax::document::NodeId>>,
     types: DocumentTypes,
     declaration_schemas: Vec<PendingNominalDeclaration>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
@@ -4540,6 +4543,8 @@ impl SemanticBuilder {
             inputs: Vec::new(),
             input_by_name: BTreeMap::new(),
             input_declarations: BTreeMap::new(),
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            input_annotation_sites: None,
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
             imported_enum_qualifiers: BTreeMap::new(),
@@ -4734,6 +4739,10 @@ impl SemanticBuilder {
                         }
                     }
                 }
+                #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+                if let Some(sites) = &mut self.input_annotation_sites {
+                    sites.insert(node.id());
+                }
                 if !is_dynamic_schema_draft(&schema) || !self.input_declarations.contains_key(&name)
                 {
                     self.input_declarations.insert(name, schema);
@@ -4753,6 +4762,12 @@ impl SemanticBuilder {
         if node.kind() == SyntaxKind::Expression {
             let expression =
                 ExpressionSyntax::cast(node.clone()).expect("kind-checked expression cast");
+            // Like a named function, an inline function owns a separate
+            // lexical frame. Its parameters, local conversions and captures
+            // are checked there. None can declare a document input.
+            if expression.lambda().is_some() {
+                return Ok(());
+            }
             let body =
                 self.required(expression.body(), expression.syntax(), "an expression body")?;
             self.declare_input_annotations(body.syntax(), bindings)?;

@@ -325,6 +325,11 @@ pub struct Module {
     // Retain first-use order for inferred ports. Explicit ports arrive
     // in the schema order chosen by the host.
     pub(crate) host_inputs: Vec<(String, Kind)>,
+    // Only source-declared live signals are in scope in a machine body.
+    // Imported snapshots and unannotated host samples carry no such grant.
+    pub(crate) declared_inputs: BTreeMap<String, Kind>,
+    // Only these free, annotated occurrences were validated as host inputs.
+    pub(crate) host_input_sites: BTreeSet<mech_syntax::document::NodeId>,
     // Lexical name to (defining module, public export).
     pub(crate) value_imports: BTreeMap<String, (String, String)>,
     pub(crate) external_definitions: BTreeSet<String>,

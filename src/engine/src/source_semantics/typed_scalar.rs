@@ -761,6 +761,15 @@ impl<'g> Scalars<'g> {
                             internal(anchor, "missing checked machine operand".into())
                         })?;
                         let mut scope = Scope::new();
+                        for name in &checked.inputs {
+                            let kind = caller.declared_inputs.get(name).ok_or_else(|| {
+                                internal(anchor, format!("missing declared machine port {name}"))
+                            })?;
+                            let schema = SemanticBuilder::checked_payload_schema(kind, node)?;
+                            builder.input_schema_overrides.insert(name.clone(), schema);
+                            let input = builder.input_for_name(name.clone(), node)?;
+                            scope.insert(name.as_str(), Operand::Value(input, kind, None));
+                        }
                         for (name, kind) in checked.bindings.iter() {
                             let Some(PendingBinding::Value(edge)) = builder.bindings.get(name)
                             else {

@@ -91,6 +91,11 @@ impl Module {
                 }
             }
             (K::Variable, [id]) => return expr(id),
+            (K::Variable, [id, _])
+                if id.kind() == K::Identifier && self.host_input_sites.contains(&n.id()) =>
+            {
+                return expr(id);
+            }
             (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?), Site::at(n)),
             (K::NotFactor, _) => {
                 let factor = d::NotFactorSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;

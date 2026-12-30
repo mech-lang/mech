@@ -35,6 +35,30 @@ fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
 }
 
 #[test]
+fn lambda_annotations_do_not_become_document_inputs() {
+    for source in [
+        "apply(x => x<f32>, sample<f64>)",
+        "apply((x<f64>) => x<f32>, sample<f64>)",
+        "apply(x => apply(y => y<f32>, x), sample<f64>)",
+    ] {
+        let expression: ExpressionSyntax = parse(source);
+        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
+        builder
+            .declare_input_annotations(expression.syntax(), &BTreeSet::new())
+            .unwrap();
+        assert_eq!(
+            builder
+                .input_declarations
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["sample"],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn relative_subscript_ranges_keep_directed_selection_geometry() {
     for (source, operation, rows, columns) in [
         ("a[-1..=-3]", "access/selector-range-inclusive", 3, 1),

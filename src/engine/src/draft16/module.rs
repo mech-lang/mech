@@ -33,6 +33,8 @@ impl Module {
             inlines: BTreeMap::new(),
             ieee_intermediates: false,
             host_inputs: Vec::new(),
+            declared_inputs: BTreeMap::new(),
+            host_input_sites: BTreeSet::new(),
             value_imports: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
             planning_reads: None,
@@ -1021,6 +1023,7 @@ impl Module {
                 frame.locals.bindings.get_mut(name).unwrap().new_version();
             }
         }
+        let mut direct = BTreeSet::new();
         if let Some(used) = frame.reads.take() {
             let used = used.into_inner();
             for (input, _) in &self.host_inputs {
@@ -1028,12 +1031,22 @@ impl Module {
                     return Err(format!("requested live input {input} is not used"));
                 }
             }
+            direct = used.locals;
         }
         let writes = frame.flow.writes();
         let mut requirements = frame.flow.actions.clone();
         let observations = std::mem::take(&mut frame.flow.observations);
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
+        // A machine body is checked even if it is never activated. Materialize
+        // its ports only at a call unless the document itself needs them.
+        if self.handlers.is_empty() && !self.machines.is_empty() {
+            self.host_inputs.retain(|(name, _)| {
+                !self.declared_inputs.contains_key(name)
+                    || direct.contains(name)
+                    || self.selections.contains(name)
+            });
+        }
         // An inner operand can settle a type before the outer input.
         // Allocate each slot at its first occurrence in the source.
         let mut seen = BTreeSet::new();
