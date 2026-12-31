@@ -13,7 +13,7 @@ mod optimize;
 #[cfg(feature = "canonical-native-program-host")]
 mod hosted_text_jit;
 #[cfg(feature = "canonical-native-program-host")]
-pub use hosted_text_jit::{HostedTextInterpreter, HostedTextJit};
+pub use hosted_text_jit::HostedTextJit;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ThinByteEntry {

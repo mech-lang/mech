@@ -205,7 +205,7 @@ impl<'a> WordProgram<'a> {
         })
     }
 
-    pub(in crate::native_artifact::program::thin) fn emit(
+    fn emit(
         &self,
         module: &mut dyn Module,
         ctx: &mut cranelift_codegen::Context,

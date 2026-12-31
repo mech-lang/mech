@@ -282,7 +282,7 @@
     "hosts/gpu/src/native_artifact/program/thin/hosted_text_jit.rs": {
       "statement": "include!(concat!(env!(\"OUT_DIR\"), \"/thin_host/mod.rs\"));",
       "generator": "hosts/gpu/build.rs",
-      "sha256": "0ef5d69a5b6170e0281a87a6ac811dadb3d25045481f172f0158593a605a2abe"
+      "sha256": "ab658376bd8b95223f05435e37843071f77d0562808b961523f9b9f36ea761d6"
     }
   },
   "generated_include_sources": [

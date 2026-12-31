@@ -89,13 +89,6 @@ pub(in crate::native_artifact) fn object_with_isa(
     Ok((module, isa))
 }
 
-#[cfg(feature = "canonical-native-program-host")]
-pub(in crate::native_artifact) fn host_control_isa(
-    options: &[(&str, &str)],
-) -> Result<cranelift_codegen::isa::OwnedTargetIsa, NativeCompileError> {
-    native_isa(shared_flags(options)?, &CompilationInputs::legacy())
-}
-
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn baseline_object(
     name: &str,

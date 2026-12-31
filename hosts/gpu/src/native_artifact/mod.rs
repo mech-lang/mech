@@ -104,7 +104,7 @@ pub use crate::native_artifact::program::thin::{
     ThinByteEntry, ThinProgramObject, emit_thin_program_object_with_limits,
 };
 #[cfg(feature = "canonical-native-program-host")]
-pub use crate::native_artifact::program::thin::{HostedTextInterpreter, HostedTextJit};
+pub use crate::native_artifact::program::thin::HostedTextJit;
 
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;

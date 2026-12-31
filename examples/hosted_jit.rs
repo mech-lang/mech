@@ -1,4 +1,4 @@
-//! Benchmark a hosted source program with a fresh JIT or text interpreter.
+//! Benchmark a hosted source program with a fresh Cranelift JIT.
 //! The launch config supplies resource grants and execution limits. Compilation
 //! uses the benchmark compiler allowance.
 //! The hosted executable uses the same allocator as the native Mech compiler.
@@ -9,14 +9,15 @@ mod compiler_allocator;
 use mech_core::{MResult, ManagedMemoryBudget, MechError, MechSourceCode, TargetMemoryProfile};
 use mech_gpu::native_artifact::launch::hosted_cli_factory;
 use mech_gpu::native_artifact::{
-    HostedTextInterpreter, HostedTextJit, JitProgramArtifact, NativeJitStrategy,
-    NativeProgramExecutionLimits, NativeProgramLimitMode,
+    HostedTextJit, JitProgramArtifact, NativeJitStrategy, NativeProgramExecutionLimits,
+    NativeProgramLimitMode,
 };
 use mech_runtime::{
     CanonicalNativeResourceCompletion, CanonicalNativeResourceLimits, ConfigProfileOptions,
-    ConfigValue, FileSourceResolver, HostInstanceConfig, InMemorySourceResolver, ModuleBuildOptions,
-    ResolvedSource, ResourceBudgetExceededError, RuntimeBuilder, RuntimeConfig, RuntimeLimits,
-    SourceDocument, SourceKind, SourceRequest, SourceResolver, parse_config_document,
+    ConfigValue, FileSourceResolver, HostInstanceConfig, InMemorySourceResolver,
+    ModuleBuildOptions, ResolvedSource, ResourceBudgetExceededError, RuntimeBuilder, RuntimeConfig,
+    RuntimeLimits, SourceDocument, SourceKind, SourceRequest, SourceResolver,
+    parse_config_document,
 };
 use mech_syntax::document::{ParseConfig, Revision};
 use std::{env, fs, time::Instant};
@@ -66,7 +67,6 @@ impl SourceResolver for HostedSources {
 fn execute() -> Result<(), String> {
     let mut args = env::args_os().skip(1).peekable();
     let timings = args.next_if(|arg| arg == "--timings").is_some();
-    let interpreted = args.next_if(|arg| arg == "--interpret").is_some();
     let generic = args.next_if(|arg| arg == "--generic").is_some();
     let strategy = if args.next_if(|arg| arg == "--throughput").is_some() {
         NativeJitStrategy::Throughput
@@ -82,7 +82,7 @@ fn execute() -> Result<(), String> {
         }
     };
     let [source, config]: [_; 2] = args.collect::<Vec<_>>().try_into().map_err(
-        |_| "usage: hosted_jit [--timings] [--interpret | --generic] [--throughput] SOURCE.mec RUN.mcfg",
+        |_| "usage: hosted_jit [--timings] [--generic] [--throughput] SOURCE.mec RUN.mcfg",
     )?;
     let source = fs::read_to_string(source).map_err(|e| e.to_string())?;
     let config = fs::read_to_string(config).map_err(|e| e.to_string())?;
@@ -176,27 +176,6 @@ fn execute() -> Result<(), String> {
         .map_err(|e| format!("{e:?}"))?;
     let artifact = compiled.artifact();
     phase("Compile Mech source");
-    if interpreted {
-        if generic {
-            return Err("--interpret and --generic are mutually exclusive".into());
-        }
-        if !HostedTextJit::supports_limits(&settings.limits) {
-            return Err("the hosted text interpreter requires unlimited execution limits".into());
-        }
-        let interpreter = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .map_err(|e| e.to_string())?
-            .ok_or("the hosted text interpreter does not support this program")?;
-        phase("Lower and prepare the text interpreter");
-        let mut runtime = builder()
-            .and_then(RuntimeBuilder::build)
-            .map_err(|e| format!("{e:?}"))?;
-        phase("Create hosted runtime");
-        interpreter
-            .run(&mut runtime, artifact, limits)
-            .map_err(|e| e.to_string())?;
-        phase("Read stdin, execute and publish");
-        return Ok(());
-    }
     let mode = NativeProgramLimitMode::NoLimits;
     if !generic && HostedTextJit::supports_limits(&settings.limits) {
         if let Some(jit) = HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
@@ -294,9 +273,125 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mech_core::{
+        FunctionCatalog, ReactiveInstanceId, ResidentKernelError, ValueData, ValueDataDraft,
+        ValueDraft, snapshot::SnapshotValidationContext,
+    };
+    use mech_engine::{
+        ProgramArtifact,
+        resident::{
+            ActivationFacts, CapturedValueInput, ReactiveInstance, ResidentActivationOptions,
+            ResidentExecutionError, ResidentExternalAdmission, activate_with_options,
+        },
+    };
+
+    const STRATEGIES: [NativeJitStrategy; 2] =
+        [NativeJitStrategy::LowLatency, NativeJitStrategy::Throughput];
+
+    struct TextChecks<'a> {
+        artifact: &'a ProgramArtifact,
+        resident: ReactiveInstance,
+        jits: [HostedTextJit; 2],
+    }
+
+    impl<'a> TextChecks<'a> {
+        fn new(artifact: &'a ProgramArtifact, catalog: &FunctionCatalog) -> Self {
+            let resident = activate_with_options(
+                ReactiveInstanceId::new(1, 0),
+                artifact,
+                catalog,
+                &ActivationFacts::default(),
+                ResidentActivationOptions {
+                    external: ResidentExternalAdmission::StructuralOnly,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(resident.plan.inputs.len(), 1);
+            let jits = STRATEGIES.map(|strategy| {
+                HostedTextJit::compile_if_supported(artifact, catalog, strategy)
+                    .unwrap()
+                    .expect("expected a hosted text entry")
+            });
+            Self {
+                artifact,
+                resident,
+                jits,
+            }
+        }
+
+        fn check(&mut self, text: &str, expected: Option<&str>) {
+            // Inspect the independent resident plan's prepared turn without
+            // publishing its CLI effects or sharing the native lowering.
+            let input = &self.resident.plan.inputs[0];
+            let value = ValueDraft {
+                schema: input.schema,
+                shape_values: Box::new([]),
+                data: ValueDataDraft::String(text.to_owned()),
+            }
+            .finalize(&SnapshotValidationContext::new(self.artifact.schemas()))
+            .unwrap();
+            let captured = CapturedValueInput {
+                slot: input.slot,
+                value: &value,
+            };
+            let actual = match self.resident.prepare_initial_turn_values(&[captured]) {
+                Ok(turn) => {
+                    let string = |value: mech_core::Value| match value.data() {
+                        ValueData::String(text) => text.to_string(),
+                        other => panic!("expected text, got {other:?}"),
+                    };
+                    let result = if self.artifact.requirements().is_empty() {
+                        string(turn.copied_output(0).unwrap())
+                    } else {
+                        turn.effect_intents()
+                            .map(|intent| {
+                                string(turn.materialize_effect_payload(intent.ordinal).unwrap())
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    };
+                    turn.abort();
+                    Some(result)
+                }
+                Err(ResidentExecutionError::Kernel {
+                    error: ResidentKernelError::Arithmetic,
+                    ..
+                }) => None,
+                Err(error) => panic!("resident input {text:?} failed: {error:?}"),
+            };
+            assert_eq!(actual.as_deref(), expected, "resident input {text:?}");
+            for (strategy, jit) in STRATEGIES.into_iter().zip(&self.jits) {
+                let result = jit.evaluate(text);
+                assert_eq!(
+                    result.as_deref().ok(),
+                    expected,
+                    "{strategy:?} input {text:?}: {result:?}"
+                );
+            }
+        }
+    }
 
     #[test]
-    fn shared_text_control_interprets_reversed_graphemes() {
+    fn hosted_text_entry_rejects_a_non_string_output() {
+        let catalog = mech_stdlib::execution_source_catalog();
+        let compiled = RuntimeBuilder::new()
+            .function_catalog(catalog.clone())
+            .build_compiler()
+            .unwrap()
+            .compile_source_artifact("source := input<string>\nsource_length\n")
+            .unwrap();
+        for strategy in STRATEGIES {
+            assert!(
+                HostedTextJit::compile_if_supported(compiled.artifact(), &catalog, strategy)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn shared_text_control_checks_reversed_graphemes() {
         let catalog = mech_stdlib::execution_source_catalog();
         let mut compiler = RuntimeBuilder::new()
             .function_catalog(catalog.clone())
@@ -314,14 +409,7 @@ mod tests {
             ))
             .unwrap();
         let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
-            .unwrap();
-        let jit =
-            HostedTextJit::compile_if_supported(artifact, &catalog, NativeJitStrategy::LowLatency)
-                .unwrap()
-                .unwrap();
-
+        let mut checks = TextChecks::new(artifact, &catalog);
         for (input, expected) in [
             ("", ""),
             ("a", "a"),
@@ -329,8 +417,7 @@ mod tests {
             ("a🧑‍🚀é", "é🧑‍🚀a"),
             ("a\r\nb", "b\r\na"),
         ] {
-            assert_eq!(interpreted.evaluate(input).unwrap(), expected);
-            assert_eq!(jit.evaluate(input).unwrap(), expected);
+            checks.check(input, Some(expected));
         }
     }
 
@@ -343,7 +430,10 @@ mod tests {
             .unwrap();
         for (root_query, conditional) in [
             ("source_length", false),
-            (r#"(source == "x")? | true => source_length | * => 0u64."#, true),
+            (
+                r#"(source == "x")? | true => source_length | * => 0u64."#,
+                true,
+            ),
         ] {
             let program = format!(
                 "source := input<string>\n\
@@ -354,16 +444,7 @@ mod tests {
             );
             let compiled = compiler.compile_source_artifact(&program).unwrap();
             let artifact = compiled.artifact();
-            let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-                .unwrap()
-                .unwrap();
-            let native = [NativeJitStrategy::LowLatency, NativeJitStrategy::Throughput]
-                .map(|strategy| {
-                    HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
-                        .unwrap()
-                        .unwrap()
-                });
-
+            let mut checks = TextChecks::new(artifact, &catalog);
             for (text, graphemes) in [
                 ("", 0u64),
                 ("x", 1),
@@ -372,24 +453,27 @@ mod tests {
                 ("a🧑‍🚀é", 3),
                 ("abcdef", 6),
             ] {
-                let checked = if conditional && text != "x" { 0 } else { graphemes };
+                let checked = if conditional && text != "x" {
+                    0
+                } else {
+                    graphemes
+                };
                 let expected = (checked + graphemes.min(4)).to_string();
-                assert_eq!(interpreted.evaluate(text).unwrap(), expected);
-                for jit in &native {
-                    assert_eq!(jit.evaluate(text).unwrap(), expected);
-                }
+                checks.check(text, Some(&expected));
             }
         }
     }
 
     #[test]
-    fn shared_text_control_interprets_checked_signed_arithmetic() {
+    fn shared_text_control_checks_signed_arithmetic() {
         let catalog = mech_stdlib::execution_source_catalog();
         let mut compiler = RuntimeBuilder::new()
             .function_catalog(catalog.clone())
             .build_compiler()
             .unwrap();
-        let compiled = compiler.compile_source_artifact(r#"+> text/*
+        let compiled = compiler
+            .compile_source_artifact(
+                r#"+> text/*
 source := input<string>
 fields := split(source)
 left<i64?> := fields[1]
@@ -398,19 +482,14 @@ a := left? | value<i64> => value | _ => 0i64.
 b := right? | value<i64> => value | _ => 0i64.
 result := (a * b + a / b - a % b)<string>
 result
-"#).unwrap();
-        let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
+"#,
+            )
             .unwrap();
-        let jit = HostedTextJit::compile_if_supported(
-            artifact, &catalog, NativeJitStrategy::LowLatency,
-        ).unwrap().unwrap();
-        assert_eq!(interpreted.evaluate("-7 3").unwrap(), "-22");
-        assert_eq!(jit.evaluate("-7 3").unwrap(), "-22");
+        let artifact = compiled.artifact();
+        let mut checks = TextChecks::new(artifact, &catalog);
+        checks.check("-7 3", Some("-22"));
         for input in ["7 0", "-9223372036854775808 -1", "9223372036854775807 2"] {
-            assert!(interpreted.evaluate(input).is_err(), "{input}");
-            assert!(jit.evaluate(input).is_err(), "{input}");
+            checks.check(input, None);
         }
     }
 
@@ -427,16 +506,7 @@ result
             );
             let compiled = compiler.compile_source_artifact(&program).unwrap();
             let artifact = compiled.artifact();
-            let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-                .unwrap()
-                .unwrap();
-            assert_eq!(interpreted.evaluate("éx\r\ny\n").unwrap(), expected);
-            for strategy in [NativeJitStrategy::LowLatency, NativeJitStrategy::Throughput] {
-                let jit = HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
-                    .unwrap()
-                    .unwrap();
-                assert_eq!(jit.evaluate("éx\r\ny\n").unwrap(), expected);
-            }
+            TextChecks::new(artifact, &catalog).check("éx\r\ny\n", Some(expected));
         }
     }
 
@@ -447,26 +517,20 @@ result
             .function_catalog(catalog.clone())
             .build_compiler()
             .unwrap();
-        let compiled = compiler.compile_source_artifact(concat!(
-            "+> text/*\n",
-            "source := input<string>\n",
-            "palette := {\"r\": 0u64, \"o\": 1u64, \"v\": 5u64}\n",
-            "colors := [palette{color} | color <- source]\n",
-            "answer := (colors[1] + colors[-1])<string>\n",
-            "answer\n",
-        )).unwrap();
-        let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
+        let compiled = compiler
+            .compile_source_artifact(concat!(
+                "+> text/*\n",
+                "source := input<string>\n",
+                "palette := {\"r\": 0u64, \"o\": 1u64, \"v\": 5u64}\n",
+                "colors := [palette{color} | color <- source]\n",
+                "answer := (colors[1] + colors[-1])<string>\n",
+                "answer\n",
+            ))
             .unwrap();
-        for strategy in [NativeJitStrategy::LowLatency, NativeJitStrategy::Throughput] {
-            let jit = HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
-                .unwrap()
-                .unwrap();
-            for (program, expected) in [("orv", "6"), ("ror", "0"), ("v", "10")] {
-                assert_eq!(interpreted.evaluate(program).unwrap(), expected);
-                assert_eq!(jit.evaluate(program).unwrap(), expected);
-            }
+        let artifact = compiled.artifact();
+        let mut checks = TextChecks::new(artifact, &catalog);
+        for (program, expected) in [("orv", "6"), ("ror", "0"), ("v", "10")] {
+            checks.check(program, Some(expected));
         }
     }
 
@@ -512,17 +576,9 @@ result
         assert_eq!(artifact.outputs().len(), 1);
         assert_eq!(artifact.requirements().len(), 2);
 
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
-            .unwrap();
-        let jit =
-            HostedTextJit::compile_if_supported(artifact, &catalog, NativeJitStrategy::LowLatency)
-                .unwrap()
-                .unwrap();
-        assert_eq!(interpreted.evaluate("abc").unwrap(), "abc\n3");
-        assert_eq!(jit.evaluate("abc").unwrap(), "abc\n3");
-        assert!(interpreted.evaluate("").is_err());
-        assert!(jit.evaluate("").is_err());
+        let mut checks = TextChecks::new(artifact, &catalog);
+        checks.check("abc", Some("abc\n3"));
+        checks.check("", None);
     }
 
     #[test]
@@ -564,14 +620,7 @@ result
             )
             .unwrap();
         let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
-            .unwrap();
-        let jits = [NativeJitStrategy::LowLatency, NativeJitStrategy::Throughput].map(|strategy| {
-            HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
-                .unwrap()
-                .unwrap()
-        });
+        let mut checks = TextChecks::new(artifact, &catalog);
         for (input, expected) in [
             ("", "0"),
             ("vrvbvg\n", "33"),
@@ -579,10 +628,7 @@ result
             ("o\n\u{301}y", "8"),
             ("🧑‍🚀\r\ny", "8"),
         ] {
-            assert_eq!(interpreted.evaluate(input).unwrap(), expected);
-            for jit in &jits {
-                assert_eq!(jit.evaluate(input).unwrap(), expected);
-            }
+            checks.check(input, Some(expected));
         }
     }
 
@@ -604,15 +650,7 @@ result
             ))
             .unwrap();
         let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
-            .unwrap();
-        let jit =
-            HostedTextJit::compile_if_supported(artifact, &catalog, NativeJitStrategy::LowLatency)
-                .unwrap()
-                .unwrap();
-        assert_eq!(interpreted.evaluate("7\nbad\n18").unwrap(), "two");
-        assert_eq!(jit.evaluate("7\nbad\n18").unwrap(), "two");
+        TextChecks::new(artifact, &catalog).check("7\nbad\n18", Some("two"));
     }
 
     #[test]
@@ -633,20 +671,11 @@ result
             ))
             .unwrap();
         let artifact = compiled.artifact();
-        let interpreted = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
-            .unwrap()
-            .unwrap();
-        let jit = HostedTextJit::compile_if_supported(
-            artifact, &catalog, NativeJitStrategy::LowLatency,
-        )
-        .unwrap()
-        .unwrap();
+        let mut checks = TextChecks::new(artifact, &catalog);
         for (input, expected) in [("a", "6300"), ("abcde", "1203"), ("aé", "3101")] {
-            assert_eq!(interpreted.evaluate(input).unwrap(), expected);
-            assert_eq!(jit.evaluate(input).unwrap(), expected);
+            checks.check(input, Some(expected));
         }
-        assert!(interpreted.evaluate("").is_err());
-        assert!(jit.evaluate("").is_err());
+        checks.check("", None);
     }
 
     #[test]
