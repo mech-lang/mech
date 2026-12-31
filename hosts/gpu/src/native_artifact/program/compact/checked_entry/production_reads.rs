@@ -644,15 +644,18 @@ fn verify(
     // The operand is the initialized length captured with this data
     // pointer, never the capacity or the extent of another allocation.
     if let Some((_, high)) = unsigned_ordinal_range(f, control, load_block, &zero_based) {
-        let initialized = match length {
+        let exact = match length {
             Operand::Constant(length) => Some(length as u64),
-            _ => selected.and(access.source.fixed_initialized).or_else(|| {
-                unsigned_ordinal_range(f, control, load_block, &length).map(|(low, _)| low)
-            }),
+            _ => selected.and(access.source.fixed_initialized),
         };
-        if initialized.is_some_and(|length| {
-            high < length && length.checked_mul(u64::from(width)).is_some()
-        }) {
+        let initialized = exact
+            .map(|n| (n, n))
+            .or_else(|| unsigned_ordinal_range(f, control, load_block, &length));
+        // The smallest row must contain the element. Even the largest
+        // row must have a representable byte extent.
+        if initialized
+            .is_some_and(|(min, max)| high < min && max.checked_mul(u64::from(width)).is_some())
+        {
             return Ok((address, None, selector));
         }
     }
@@ -1382,7 +1385,13 @@ mod tests {
                 let long = b
                     .ins()
                     .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum);
-                b.ins().brif(long, admitted, &[], bad, &[]);
+                let fits_bytes = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    length,
+                    (u64::MAX / 4) as i64,
+                );
+                let admissible = b.ins().band(long, fits_bytes);
+                b.ins().brif(admissible, admitted, &[], bad, &[]);
                 b.switch_to_block(admitted);
                 let offset = b.ins().iadd_imm(other_length, -3);
                 let fits = b
