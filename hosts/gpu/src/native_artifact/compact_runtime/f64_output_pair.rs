@@ -27,129 +27,6 @@ impl InlineStorage {
     }
 }
 
-/// A secondary slot can borrow the second descriptor in an output pair.
-/// Additional owners expand into the ordinary registry without moving it.
-/// An untagged pointer owns a boxed registry. Slot one remains slot one
-/// through both representations.
-#[derive(Default)]
-#[repr(transparent)]
-pub(super) struct SecondaryOwners(pub(super) Option<NonNull<()>>);
-#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
-impl SecondaryOwners {
-    const INLINE: usize = 1;
-
-    pub(super) fn is_none(&self) -> bool {
-        self.0.is_none()
-    }
-
-    fn boxed(&self) -> Option<NonNull<OwnerRegistry>> {
-        self.0
-            .filter(|pointer| pointer.addr().get() & Self::INLINE == 0)
-            .map(NonNull::cast)
-    }
-
-    pub(super) fn inline_owner(&self) -> Option<*mut Owner> {
-        let tagged = self.0.filter(|pointer| pointer.addr().get() & Self::INLINE != 0)?;
-        Some(
-            tagged
-                .map_addr(|address| NonZeroUsize::new(address.get() & !Self::INLINE).unwrap())
-                .cast::<Owner>()
-                .as_ptr(),
-        )
-    }
-
-    fn set_inline(&mut self, owner: NonNull<Owner>) {
-        const { assert!(align_of::<Owner>() > 1 && align_of::<OwnerRegistry>() > 1) };
-        debug_assert!(self.is_none());
-        self.0 = Some(owner.cast().map_addr(|address| address | Self::INLINE));
-    }
-
-    pub(super) fn remove_inline(&mut self) -> bool {
-        if self.inline_owner().is_none() {
-            return false;
-        }
-        self.0 = None;
-        true
-    }
-
-    pub(super) fn slots(&self) -> usize {
-        if self.inline_owner().is_some() {
-            return 1;
-        }
-        self.as_ref().map_or(0, OwnerRegistry::slots)
-    }
-
-    pub(super) fn next_slot(&self) -> usize {
-        if self.inline_owner().is_some() {
-            return 2;
-        }
-        self.as_ref().map_or(1, OwnerRegistry::next_slot)
-    }
-
-    pub(super) fn iter(&self) -> impl Iterator<Item = &Self> {
-        std::iter::once(self)
-    }
-
-    pub(super) fn owners(&self) -> impl Iterator<Item = *mut Owner> + '_ {
-        self.inline_owner().into_iter()
-            .chain(self.as_ref().into_iter().flat_map(OwnerRegistry::owners))
-    }
-
-    pub(super) fn as_ref(&self) -> Option<&OwnerRegistry> {
-        // SAFETY: an untagged pointer is owned by this slot until it is dropped.
-        self.boxed().map(|pointer| unsafe { pointer.as_ref() })
-    }
-
-    pub(super) fn as_mut(&mut self) -> Option<&mut OwnerRegistry> {
-        // SAFETY: the exclusive slot borrow also covers the live registry.
-        self.boxed().map(|mut pointer| unsafe { pointer.as_mut() })
-    }
-
-    pub(super) fn get_or_insert_with(
-        &mut self,
-        create: impl FnOnce() -> Box<OwnerRegistry>,
-    ) -> &mut OwnerRegistry {
-        if self.boxed().is_none() {
-            let mut registry = create();
-            if let Some(owner) = self.inline_owner() {
-                assert_eq!(registry.insert(owner), 1);
-            }
-            self.0 = NonNull::new(Box::into_raw(registry)).map(NonNull::cast);
-        }
-        self.as_mut().expect("registered secondary table")
-    }
-}
-#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
-impl Drop for SecondaryOwners {
-    fn drop(&mut self) {
-        if let Some(table) = self.boxed() {
-            // SAFETY: this is the unique owner of an untagged boxed registry.
-            unsafe { drop(Box::from_raw(table.as_ptr())) };
-        }
-    }
-}
-#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
-impl Heap<'_> {
-    pub(super) fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
-        if let Some(registry) = self.workspace() {
-            return registry.get(slot);
-        }
-        match slot {
-            0 => Some(self.first_owner),
-            1 => self.registry.inline_owner().or_else(|| self.registry.as_ref()?.get(slot)),
-            _ => self.registry.as_ref()?.get(slot),
-        }
-    }
-
-    pub(super) fn remove_slot(&mut self, slot: usize) {
-        if slot == 0 {
-            self.first_owner = ptr::null_mut();
-        } else if slot != 1 || !self.registry.remove_inline() {
-            self.registry.as_mut().expect("registered secondary slot").remove(slot);
-        }
-    }
-}
-
 #[repr(C, align(16))]
 pub(super) struct OutputPair {
     owners: [Owner; 2],
@@ -443,7 +320,7 @@ mod tests {
                 }
             }
             assert!(heap.registry.as_ref().is_none());
-            assert_eq!(heap.registry.inline_owner(), Some(views[1][5] as *mut Owner));
+            assert_eq!(heap.registry.at_inline_slot(1), Some(views[1][5] as *mut Owner));
             assert_eq!(heap.counters.payload_requests, 2);
             assert_eq!(heap.counters.live_payload_bytes, 80);
             let owner = views[released][5] as *mut Owner;
@@ -481,7 +358,7 @@ mod tests {
         let additional = additional[5] as *mut Owner;
         assert_eq!(heap.owner_at(1), Some(second));
         assert_eq!(heap.owner_at(2), Some(additional));
-        assert!(heap.registry.inline_owner().is_none());
+        assert!(heap.registry.at_inline_slot(1).is_none());
         assert_eq!(heap.counters.live_payload_bytes, 112);
         unsafe { heap.release(second).unwrap() };
         assert_eq!(heap.counters.live_payload_bytes, 56);
@@ -643,9 +520,6 @@ mod tests {
         assert_eq!(heap.counters.payload_requests, 4);
     }
 }
-
-#[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs")))]
-use {super::OwnerRegistry, std::num::NonZeroUsize};
 
 /// Reserve one fully overwritten final F64 result with its sole reference.
 /// An automatic heap can use its exclusive inline payload when it is empty.

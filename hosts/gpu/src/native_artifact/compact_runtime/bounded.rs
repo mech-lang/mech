@@ -208,7 +208,7 @@ impl<'storage> Heap<'storage> {
         });
         let registry = try_box(registry)?;
         let mut heap = Self::with_owner_storage(storage);
-        heap.registry.get_or_insert_with(|| registry);
+        heap.registry = registry.into();
         Ok(heap)
     }
 

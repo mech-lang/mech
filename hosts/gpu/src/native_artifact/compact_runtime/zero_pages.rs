@@ -373,7 +373,7 @@ mod scratch_tests {
         let mut worker = Heap::new();
         let view = worker.allocate(n, 8, 8, false).unwrap();
         assert_eq!(worker.counters.mapped_payload_requests, 0);
-        heap.adopt(&mut worker);
+        heap.adopt(&mut worker).expect("worker transfers its mapped payload");
         drop(worker);
         retire(&mut heap, view);
         assert_eq!(heap.counters.live_payload_bytes, 0);

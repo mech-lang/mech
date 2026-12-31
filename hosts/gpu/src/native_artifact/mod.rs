@@ -154,6 +154,7 @@ pub fn compact_numeric_runtime_sources() -> &'static [(&'static str, &'static st
         "f64_output_pair.rs",
         "fixed_transform.rs",
         "gap_kernel.rs",
+        "grid.rs",
         "mod.rs",
         "owner_registry.rs",
         "owner_storage.rs",

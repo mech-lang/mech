@@ -31,17 +31,20 @@ impl CompactByteContext {
         storage: &'a mut OwnerStorage,
         private_numeric_scratch: bool,
     ) -> Result<Heap<'a>, u64> {
-        let raw = self.idle.swap(ptr::null_mut(), Ordering::Acquire);
-        if raw.is_null() {
+        let Some(mut registry) = self.take_idle() else {
             return Heap::try_with_private_scratch(storage, &self.budget, private_numeric_scratch);
-        }
-        // SAFETY: only recycle publishes pointers, each from Box::into_raw.
-        // The exchange takes exclusive ownership after all cleanup writes.
-        let mut registry = unsafe { Box::from_raw(raw) };
+        };
         registry.private_numeric_scratch = private_numeric_scratch;
         let mut heap = Heap::with_owner_storage(storage);
-        heap.registry.get_or_insert_with(|| registry);
+        heap.registry = registry.into();
         Ok(heap)
+    }
+
+    fn take_idle(&self) -> Option<Box<OwnerRegistry>> {
+        let raw = self.idle.swap(ptr::null_mut(), Ordering::Acquire);
+        // SAFETY: only recycle publishes pointers, each from Box::into_raw.
+        // The exchange takes exclusive ownership after all cleanup writes.
+        (!raw.is_null()).then(|| unsafe { Box::from_raw(raw) })
     }
 
     pub(in crate::native_artifact) fn recycle(&self, mut heap: Heap<'_>) {
@@ -56,19 +59,17 @@ impl CompactByteContext {
             .is_err()
         {
             // SAFETY: failed publication leaves this the sole owner.
-            heap.registry.get_or_insert_with(|| unsafe { Box::from_raw(raw) });
+            heap.registry = unsafe { Box::from_raw(raw) }.into();
         }
     }
 }
 
 impl Drop for CompactByteContext {
     fn drop(&mut self) {
-        let raw = *self.idle.get_mut();
-        if !raw.is_null() {
-            // SAFETY: exclusive access prevents any concurrent checkout.
+        if let Some(registry) = self.take_idle() {
             // Heap drops the backing before its infrastructure reservation.
             let mut heap = Heap::new();
-            heap.registry.get_or_insert_with(|| unsafe { Box::from_raw(raw) });
+            heap.registry = registry.into();
         }
     }
 }
@@ -99,7 +100,7 @@ mod tests {
         let address = context.idle.load(Ordering::Acquire);
         let heap = context.checkout(&mut storage, false).unwrap();
         assert_eq!(
-            heap.registry.as_ref().unwrap() as *const _,
+            ptr::from_ref(heap.registry.as_ref().unwrap()),
             address.cast_const()
         );
         assert!(!heap.registry.as_ref().unwrap().private_numeric_scratch);

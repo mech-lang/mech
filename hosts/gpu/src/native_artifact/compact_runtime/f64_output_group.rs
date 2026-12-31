@@ -1,9 +1,8 @@
 //! Three independently released result views over a single shared allocation.
-use super::{ALLOCATION, Heap, INVALID, Owner, OwnerRegistry, f64_output_pair::SecondaryOwners};
+use super::{ALLOCATION, Heap, INVALID, Owner};
 use std::{
     alloc::{Layout, alloc, dealloc},
     mem::{align_of, size_of},
-    num::NonZeroUsize,
     ptr::{self, NonNull},
     sync::atomic::{AtomicU8, Ordering, fence},
 };
@@ -144,167 +143,6 @@ pub unsafe extern "C" fn mech_compact_allocate_f64_output_group(
             0
         }
         Err(status) => status,
-    }
-}
-
-impl SecondaryOwners {
-    const INLINE_SLOTS: usize = 2;
-    const INLINE_MASK: usize = (1 << Self::INLINE_SLOTS) - 1;
-
-    pub(super) fn is_none(&self) -> bool {
-        self.0.is_none()
-    }
-
-    fn occupied(&self) -> usize {
-        self.0
-            .map_or(0, |pointer| pointer.addr().get() & Self::INLINE_MASK)
-    }
-
-    fn boxed(&self) -> Option<NonNull<OwnerRegistry>> {
-        self.0
-            .filter(|pointer| pointer.addr().get() & Self::INLINE_MASK == 0)
-            .map(NonNull::cast)
-    }
-
-    fn at_inline_slot(&self, slot: usize) -> Option<*mut Owner> {
-        let offset = slot.checked_sub(1)?;
-        if offset >= Self::INLINE_SLOTS || self.occupied() & (1 << offset) == 0 {
-            return None;
-        }
-        let tagged = self.0.expect("occupied secondary owner lane");
-        let base = tagged
-            .map_addr(|address| NonZeroUsize::new(address.get() & !Self::INLINE_MASK).unwrap())
-            .cast::<Owner>();
-        // SAFETY: The inline tag was installed with live consecutive owners.
-        // The shared allocation remains live as long as any lane is occupied.
-        Some(unsafe { base.as_ptr().add(offset) })
-    }
-
-    pub(super) fn inline_owner(&self) -> Option<*mut Owner> {
-        self.at_inline_slot(1)
-    }
-
-    pub(super) fn set_inline(&mut self, owner: NonNull<Owner>) {
-        self.set_inline_slots(owner, 1);
-    }
-
-    pub(super) fn set_inline_slots(&mut self, owner: NonNull<Owner>, occupied: usize) {
-        const {
-            assert!(align_of::<Owner>() > Self::INLINE_MASK);
-            assert!(align_of::<OwnerRegistry>() > Self::INLINE_MASK);
-        }
-        assert!(occupied != 0 && occupied <= Self::INLINE_MASK);
-        debug_assert!(self.is_none());
-        self.0 = Some(owner.cast().map_addr(|address| address | occupied));
-    }
-
-    fn remove_inline(&mut self, slot: usize) -> bool {
-        if self.at_inline_slot(slot).is_none() {
-            return false;
-        }
-        let occupied = self.occupied() & !(1 << (slot - 1));
-        self.0 = self.0.filter(|_| occupied != 0).map(|pointer| {
-            pointer.map_addr(|address| {
-                NonZeroUsize::new((address.get() & !Self::INLINE_MASK) | occupied).unwrap()
-            })
-        });
-        true
-    }
-
-    pub(super) fn slots(&self) -> usize {
-        let occupied = self.occupied();
-        if occupied != 0 {
-            return usize::BITS as usize - occupied.leading_zeros() as usize;
-        }
-        self.as_ref().map_or(0, OwnerRegistry::slots)
-    }
-
-    pub(super) fn next_slot(&self) -> usize {
-        let occupied = self.occupied();
-        if occupied != 0 {
-            return occupied.trailing_ones() as usize + 1;
-        }
-        self.as_ref().map_or(1, OwnerRegistry::next_slot)
-    }
-
-    pub(super) fn iter(&self) -> impl Iterator<Item = &Self> {
-        std::iter::once(self)
-    }
-
-    pub(super) fn owners(&self) -> impl Iterator<Item = *mut Owner> + '_ {
-        (1..=Self::INLINE_SLOTS)
-            .filter_map(|slot| self.at_inline_slot(slot))
-            .chain(self.as_ref().into_iter().flat_map(OwnerRegistry::owners))
-    }
-
-    pub(super) fn as_ref(&self) -> Option<&OwnerRegistry> {
-        // SAFETY: an untagged pointer is owned by this slot until it is dropped.
-        self.boxed().map(|pointer| unsafe { pointer.as_ref() })
-    }
-
-    pub(super) fn as_mut(&mut self) -> Option<&mut OwnerRegistry> {
-        // SAFETY: the exclusive slot borrow also covers the live registry.
-        self.boxed().map(|mut pointer| unsafe { pointer.as_mut() })
-    }
-
-    pub(super) fn take_registry(&mut self) -> Option<Box<OwnerRegistry>> {
-        let table = self.boxed()?;
-        self.0 = None;
-        // SAFETY: the tag was checked and this slot has relinquished
-        // exclusive ownership of the registry allocation.
-        Some(unsafe { Box::from_raw(table.as_ptr()) })
-    }
-
-    pub(super) fn get_or_insert_with(
-        &mut self,
-        create: impl FnOnce() -> Box<OwnerRegistry>,
-    ) -> &mut OwnerRegistry {
-        if self.boxed().is_none() {
-            let mut registry = create();
-            for slot in 1..=Self::INLINE_SLOTS {
-                if let Some(owner) = self.at_inline_slot(slot) {
-                    registry.insert_inline(slot, owner);
-                }
-            }
-            self.0 = NonNull::new(Box::into_raw(registry)).map(NonNull::cast);
-        }
-        self.as_mut().expect("registered secondary table")
-    }
-}
-
-impl Drop for SecondaryOwners {
-    fn drop(&mut self) {
-        drop(self.take_registry());
-    }
-}
-
-impl Heap<'_> {
-    pub(super) fn owner_at(&self, slot: usize) -> Option<*mut Owner> {
-        if let Some(registry) = self.workspace() {
-            return registry.get(slot);
-        }
-        match slot {
-            0 => Some(self.first_owner),
-            1 => self
-                .registry
-                .inline_owner()
-                .or_else(|| self.registry.as_ref()?.get(slot)),
-            _ => self
-                .registry
-                .at_inline_slot(slot)
-                .or_else(|| self.registry.as_ref()?.get(slot)),
-        }
-    }
-
-    pub(super) fn remove_slot(&mut self, slot: usize) {
-        if slot == 0 {
-            self.first_owner = ptr::null_mut();
-        } else if !self.registry.remove_inline(slot) {
-            self.registry
-                .as_mut()
-                .expect("registered secondary slot")
-                .remove(slot);
-        }
     }
 }
 
@@ -514,7 +352,7 @@ pub(super) fn discard_complete_group(heap: &mut Heap<'_>) -> bool {
         return false;
     };
     let second = first.as_ptr().wrapping_add(1);
-    if tagged.addr().get() != (second.addr() | SecondaryOwners::INLINE_MASK) {
+    if tagged.addr().get() != (second.addr() | super::SecondaryOwners::INLINE_MASK) {
         return false;
     }
     let group = first.cast::<OutputGroup>();
