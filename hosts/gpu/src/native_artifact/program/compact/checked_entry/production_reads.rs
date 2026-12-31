@@ -1082,6 +1082,11 @@ impl Operands<'_> {
         }
         match (left, right) {
             (Operand::Constant(1), value) | (value, Operand::Constant(1)) => Some(value),
+            // Selection can move an additive bias to the literal side.
+            // On i64 words, x == c iff x + (1 - c) == 1 modulo 2^64.
+            (Operand::Constant(c), value) | (value, Operand::Constant(c)) => {
+                Some(Operand::add(value, Operand::Constant(1i64.wrapping_sub(c))))
+            }
             _ => None,
         }
     }
@@ -1222,6 +1227,7 @@ mod tests {
         MatrixColumns,
         MatrixSplit,
         UnitRows,
+        ShiftedColumnCheck(i64),
         Static(i64, i64),
         Reused,
         Nonempty(u64),
@@ -1299,6 +1305,12 @@ mod tests {
             b.ins().iconst(types::I64, 1)
         } else {
             rows
+        };
+        let (columns, length) = if matches!(change, Change::ShiftedColumnCheck(_)) {
+            let extent = b.ins().iadd_imm(columns, 2);
+            (extent, extent)
+        } else {
+            (columns, length)
         };
         let (selector, length) = match change {
             Change::Static(ordinal, initialized) => (
@@ -1418,7 +1430,12 @@ mod tests {
             } else {
                 columns
             };
-            let one_column = b.ins().icmp_imm(IntCC::Equal, column_test, 1);
+            let one_column = if let Change::ShiftedColumnCheck(literal) = change {
+                let unshifted = b.block_params(entry)[7];
+                b.ins().icmp_imm(IntCC::Equal, unshifted, literal)
+            } else {
+                b.ins().icmp_imm(IntCC::Equal, column_test, 1)
+            };
             let contiguous = b.ins().bor(one_row, one_column);
             b.ins()
                 .brif(contiguous, selected, &[address_index.into()], general, &[]);
@@ -1566,6 +1583,23 @@ mod tests {
             assert!(witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none());
         }
     }
+    #[test]
+    fn shifted_column_check_requires_the_exact_unit_comparison() {
+        for (literal, valid) in [(-1, true), (0, false), (-2, false)] {
+            let (context, anchor, _) = fixture(
+                false,
+                8,
+                Change::ShiftedColumnCheck(literal),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                valid,
+                "unshifted value {literal}"
+            );
+        }
+    }
+
     #[test]
     fn runtime_unit_rows_accept_the_emitter_matrix_split() {
         let (context, anchor, _) = fixture(
