@@ -6796,11 +6796,18 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
+        // A row whose cells already have the requested optional schema is
+        // an ordinary homogeneous row. A runtime None is still a typed cell.
+        // Only missing cells or payloads needing injection require assembly
+        // with an expected option kind.
         if values.iter().flatten().any(Option::is_none)
-            || (element
-                .as_ref()
-                .is_some_and(|schema| matches!(schema.body, SchemaBody::Option(_)))
-                && !has_matrix_blocks)
+            || (!has_matrix_blocks
+                && element.is_some_and(|expected| {
+                    matches!(expected.body, SchemaBody::Option(_))
+                        && values.iter().flatten().flatten().any(|&value| {
+                            !self.schema_draft(value).is_ok_and(|actual| actual == expected)
+                        })
+                }))
         {
             return self.optional_matrix(values, syntax, element);
         }

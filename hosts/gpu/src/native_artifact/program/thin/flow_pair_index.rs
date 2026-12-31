@@ -30,7 +30,11 @@ pub(super) struct Indices {
 }
 
 impl Indices {
-    pub(super) fn derive(facts: &NativeProgramFacts<'_>, builder: &mut FunctionBuilder<'_>) -> Self {
+    pub(super) fn derive(
+        facts: &NativeProgramFacts<'_>,
+        invariants: &[Vec<usize>],
+        builder: &mut FunctionBuilder<'_>,
+    ) -> Self {
         let plan = facts.plan();
         let values = plan.values().len();
         let mut queries = vec![None; plan.iterations().len()];
@@ -41,7 +45,7 @@ impl Indices {
             let &[iteration] = item.generators() else {
                 continue;
             };
-            if let Some(query) = query(plan, facts, id as u32, iteration) {
+            if let Some(query) = query(plan, facts, invariants, id as u32, iteration) {
                 let row = query.row.get() as usize;
                 repeated[row] |= plan.iterations()[iteration as usize].as_ref().parent().is_some();
                 projections.push((iteration, item.output(), query));
@@ -295,7 +299,13 @@ pub(super) fn packed_indexes(
     packed
 }
 
-fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -> Option<Query> {
+fn query(
+    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
+    invariants: &[Vec<usize>],
+    id: u32,
+    iteration: u32,
+) -> Option<Query> {
     let collection = &plan.collections()[id as usize];
     let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
         return None;
@@ -321,8 +331,10 @@ fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -
     {
         return None;
     }
+    let row = super::carriers::invariant_seed_row(facts, invariants, *row, generator.parent())
+        .unwrap_or(*row);
     let producer = plan.collections().iter().find(|candidate| {
-        candidate.output() == *row
+        candidate.output() == row
             && candidate.parent().is_none()
             && candidate.parent_collection().is_none()
             && matches!(candidate.result(), NativeCollectionResult::Materialized)
@@ -419,7 +431,7 @@ fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -
         return None;
     }
     Some(Query {
-        row: *row,
+        row,
         probe,
         column,
     })

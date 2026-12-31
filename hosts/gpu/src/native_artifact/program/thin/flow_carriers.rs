@@ -355,21 +355,47 @@ fn invariant_word_source(
             Action::LibraryCall { template, operands, .. }
                 if matches!(template.primitive(), P::CompositePack(_)) =>
             {
-                let mut selected = None;
-                for &operand in operands {
-                    let size = width(plan.values()[operand.get() as usize].definition().body()).ok()?;
-                    if lane < size {
-                        selected = Some(operand);
-                        break;
-                    }
-                    lane -= size;
-                }
-                value = selected?;
+                (value, lane) = packed_operand(facts, operands, lane)?;
             }
             _ => return None,
         }
     }
     None
+}
+
+fn packed_operand(facts: &NativeProgramFacts<'_>, operands: &[Id], mut lane: usize) -> Option<(Id, usize)> {
+    for &operand in operands {
+        let size = width(facts.plan().values()[operand.get() as usize].definition().body()).ok()?;
+        if lane < size {
+            return Some((operand, lane));
+        }
+        lane -= size;
+    }
+    None
+}
+
+/// Recover the initial row of an explicit tail parameter. A carrier is
+/// interchangeable with its seed only inside the loop, and only when every
+/// backedge forwards the exact same field. The seed operand must be the
+/// complete row, never a word inside a wider composite.
+pub(super) fn invariant_seed_row(
+    facts: &NativeProgramFacts<'_>,
+    invariants: &[Vec<usize>],
+    row: Id,
+    scope: Option<u32>,
+) -> Option<Id> {
+    let plan = facts.plan();
+    let (owner, lane) = invariant_word_source(facts, invariants, row)?;
+    let Loop::Tail(tail) = &plan.iterations()[owner] else { return None };
+    if !facts.lexical_ancestor(Some(owner as u32), scope) {
+        return None;
+    }
+    let schema = |id: Id| plan.values()[id.get() as usize].definition().body();
+    let S::Tuple(fields) = schema(tail.carrier()) else { return None };
+    let seed = super::layer_search::seed_operands(facts, tail, fields.len())?;
+    let (input, offset) = packed_operand(facts, seed, lane)?;
+    (offset == 0 && schema(input) == schema(row) && width(schema(row)).ok()? == 1)
+        .then_some(input)
 }
 
 /// A vector fold or tail call can return a freshly concatenated row

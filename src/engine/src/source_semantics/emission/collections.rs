@@ -73,7 +73,15 @@ impl Emitter<'_> {
         };
         // Open inner matrix axes accept the producer's actual extents.
         // Keep its entire schema and its turn-local witnesses together.
-        if a == b || (matches!(**b, Kind::Matrix(..)) && b.accepts(a)) {
+        // Tuple fields can lose a proved interval at a wider receiving
+        // boundary. Both semantic substitution and identical cell storage
+        // are required to keep the original row.
+        if a == b
+            || (matches!(**b, Kind::Matrix(..)) && b.accepts(a))
+            || (matches!(**b, Kind::Tuple(..))
+                && b.accepts(a)
+                && self.cell_schema(a)? == self.cell_schema(b)?)
+        {
             return Ok(edge);
         }
         if matches!(b.as_ref(), Kind::Option(payload) if payload == a) {
