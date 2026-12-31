@@ -227,7 +227,7 @@ fn compile_maps(source: &str, mut check: impl FnMut(Entry, &serde_json::Value)) 
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )

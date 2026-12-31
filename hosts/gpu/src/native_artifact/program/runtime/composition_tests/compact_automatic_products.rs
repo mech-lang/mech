@@ -797,7 +797,10 @@ fn finite_matrix_validates_before_publication_and_transfers_one_owner() {
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
         let meta = crate::native_artifact::program::compact::define(
-            &mut module, &prepared, false, false,
+            &mut module,
+            &prepared,
+            false,
+            crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
             &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
             None,
         ).unwrap();
