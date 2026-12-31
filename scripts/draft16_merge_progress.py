@@ -94,7 +94,7 @@ def checkpoint(report):
 
 def source_status(revision):
     """Compare the checkout to the tested code, including untracked source files."""
-    paths = ["src", "hosts", "tests", "Cargo.toml", "Cargo.lock", "build.rs",
+    paths = ["src", "hosts", "libraries", "tests", "Cargo.toml", "Cargo.lock", "build.rs",
              ".cargo", "vendor", "include", "proptest-regressions", "rust-toolchain.toml"]
     try:
         tracked = subprocess.run(

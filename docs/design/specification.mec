@@ -4115,10 +4115,24 @@ temporal clauses and FSM transitions unchanged.
 
 The root payload is the subject of the ordinary exhaustive arm match.
 Bindings are arm-local. Guards sample captures in order only on a firing.
+A repeated name compares the projected values using ordinary typed equality.
+For example, 1 m equals 100 cm. Comparing a length with an acceleration is
+a dimension error even when both occupy an f64 lane. This applies inside
+variants, tuples and array patterns. A selected arm is a statement block.
+It can update several targets in sequence. Untouched state keeps its value.
+A failed guard or statement aborts all candidate writes and staged deliveries
+and preserves the pending values from before the turn.
 A simultaneous alternative needs coverage, possibly by a wildcard. For
 `~> c, (a || b)`, separate arrivals a(2), b(3), c(10) emit `(10, :b(3))`.
 A single batch containing a(2) and b(3) followed by c(10) instead emits
 `(10, :both((2, 3)))`. A subsequent c alone waits for another right child.
+
+Live replacement matches pending children by the mapped handler state,
+ordered producers, grouping, observable labels, resolved provider contracts
+and semantic payloads, including dimensions and unit scales. Source offsets
+only locate diagnostics. A formatting edit preserves compatible arrivals.
+Strict preservation rejects an incompatible replacement before publication.
+Reset discards the incompatible arrivals and waits for new occurrences.
 
 A temporal clause on a Kirby qualifies a use of a value. A single clause
 or a braced set can require a compile-time constant, activation stability,
