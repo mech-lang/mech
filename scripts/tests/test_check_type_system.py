@@ -454,6 +454,19 @@ class TypeSystemCheckerTests(unittest.TestCase):
                     target.write_text(mutated)
                     self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
+    def test_repeated_binding_conditions_reach_both_checked_joins(self):
+        for name in ("a", "arm"):
+            with self.subTest(name=name):
+                root = self.fixture()
+                target = root / "src/engine/src/source_semantics/emission/invocation.rs"
+                source = target.read_text()
+                pattern = rf"(\|{name}\|\s*{name}\.)condition\(\)(\.is_some\(\))"
+                changed, count = re.subn(pattern, r"\1guard\2", source)
+                self.assertEqual(count, 1)
+                self.assertNotEqual(source, changed)
+                target.write_text(changed)
+                self.assert_failure(root, "match arms do not require one exact semantic result schema")
+
     def test_a_declared_match_axis_must_accept_and_convert_each_arm(self):
         for check in [
             "selected_matrix_result::admits(expected, target)",

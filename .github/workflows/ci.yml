@@ -477,6 +477,9 @@ jobs:
       SCCACHE_GHA_VERSION: mech-standard-windows-v1
       SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     steps:
+      - name: Enable long paths for the qualification fixtures
+        shell: pwsh
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v7.0.1
         id: checkout
         with:

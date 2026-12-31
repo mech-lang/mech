@@ -187,7 +187,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         id: checkout
-        timeout-minutes: 2
+        timeout-minutes: 8
         with:
           ref: ${{ inputs.validation_ref }}
           # Reuse GitHub's advertised branch pack; shallow merge-SHA fetches
