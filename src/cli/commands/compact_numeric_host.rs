@@ -48,7 +48,14 @@ fn read_inputs(text: &str) -> Result<Vec<Vec<u64>>, String> {
                 return Err(invalid());
             }
             let word = match kind {
-                Kind::Matrix | Kind::F64 => field.parse::<f64>().map_err(|_| invalid())?.to_bits(),
+                Kind::Matrix | Kind::F64 => {
+                    // IEEE intermediates do not relax the public input contract.
+                    let value = field.parse::<f64>().map_err(|_| invalid())?;
+                    if !value.is_finite() {
+                        return Err(invalid());
+                    }
+                    value.to_bits()
+                }
                 Kind::I64 => field.parse::<i64>().map_err(|_| invalid())? as u64,
                 Kind::U64 => field.parse::<u64>().map_err(|_| invalid())?,
             };
