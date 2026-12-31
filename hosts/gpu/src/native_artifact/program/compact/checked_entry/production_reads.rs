@@ -272,7 +272,7 @@ impl CompactedRead {
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
         let f = &context.func;
         let VerifiedRead { address, guard, selector, .. } =
-            verify(f, control, self.access, ReadOperands::from_words(words), None)
+            verify(context, control, self.access, ReadOperands::from_words(words), None)
                 .map_err(|reason| {
                     eprintln!(
                         "compact-stage: lowered read at {} does not bind {words:?}: {} with {} ({reason})",
@@ -413,7 +413,7 @@ impl CapturedRead {
             leaves.insert(key, context.observe_scoped_value(access.load, local));
         }
         let index = IndexFormula { expression: self.selector.clone(), words: leaves };
-        let VerifiedRead { address, guard, .. } = verify(&context.func, control, access, words, Some((context, &index)))
+        let VerifiedRead { address, guard, .. } = verify(context, control, access, words, Some(&index))
             .map_err(|reason| {
                 eprintln!("compact-stage: outlined indexed read at source site {}: {reason}", access.source.site);
                 invalid("outlined read changed its current row, width or bound")
@@ -454,7 +454,14 @@ impl ObservedRead {
 
     pub fn guard_extent(&self, context: &Context) -> Option<ReadExtent> {
         let source = self.access.source;
-        if source.width == 1 || source.fixed_initialized.is_some() || source.initialized_selector.is_some() {
+        // A bound on this particular selector justifies its byte offset
+        // only. Other loads behind the same comparison still contribute
+        // their own whole-row requirements to the guard optimizer.
+        let representable = |elements: u64| elements.checked_mul(u64::from(source.width)).is_some();
+        if source.width == 1
+            || source.fixed_initialized.is_some_and(representable)
+            || source.initialized_selector.is_some_and(|proof| representable(proof.maximum))
+        {
             return None;
         }
         let [_, _, length, ..] = self.operands;
@@ -523,7 +530,7 @@ impl ObservedRead {
             return None;
         };
         let words = ReadOperands { data, selector, length, rows, columns, physical };
-        let VerifiedRead { address, guard, division, .. } = match verify(f, control, self.access, words, Some((context, &self.index))) {
+        let VerifiedRead { address, guard, division, .. } = match verify(context, control, self.access, words, Some(&self.index)) {
             Ok(proof) => proof,
             Err(reason) => {
                 if context.want_disasm {
@@ -566,12 +573,14 @@ struct VerifiedRead {
 }
 
 fn verify(
-    f: &ir::Function,
+    context: &Context,
     control: &ReadControl,
     access: Access,
     words: ReadOperands,
-    selected: Option<(&Context, &IndexFormula)>,
+    index: Option<&IndexFormula>,
 ) -> Result<VerifiedRead, &'static str> {
+    let f = &context.func;
+    let selected = index.map(|index| (context, index));
     let load_block = f.layout.inst_block(access.load).ok_or("lost its selected load")?;
     if !control.dom.is_reachable(load_block) || f.srcloc(access.load) != access.marker {
         return Err("lost its selected load or marker");
@@ -637,6 +646,22 @@ fn verify(
         // translation has disappeared from the selected body.
         (zero_based.clone(), None)
     } else {
+        if context.want_disasm {
+            let phase = if selected.is_some() { "selected" } else { "lowered" };
+            eprintln!(
+                "compact-stage: {phase} matrix read {:?}, data {data:?}, initialized {length:?}, selector {selector:?}, ordinal {zero_based:?}, rows {rows:?}, columns {columns:?}, physical {}, load {} width {width} offset {offset}",
+                access.source, words.physical, f.dfg.display_inst(access.load),
+            );
+            let mut block = load_block;
+            while let Some(parent) = control.dom.idom(block) {
+                if let Some(inst) = f.layout.last_inst(parent)
+                    && let Some((condition, _)) = branch(f, inst)
+                {
+                    eprintln!("compact-stage: dominating {} via {:?}", f.dfg.display_inst(inst), operands.compare(condition));
+                }
+                block = parent;
+            }
+        }
         verify_matrix_index(
             &mut operands,
             cfg,
@@ -645,7 +670,8 @@ fn verify(
             zero_based.clone(),
             rows,
             columns,
-        ).ok_or("changed its selected matrix translation")?
+            context.want_disasm,
+        )?
     };
     let bytes = Operand::product(physical, stride);
     let expected = linear_address(Operand::add(data, bytes));
@@ -1211,59 +1237,75 @@ fn verify_matrix_index(
     zero_based: Operand,
     rows: Operand,
     columns: Operand,
-) -> Option<(Operand, Option<ir::Inst>)> {
+    trace: bool,
+) -> Result<(Operand, Option<ir::Inst>), &'static str> {
     let f = operands.f;
-    let physical = f.dfg.try_resolve_aliases(physical)?;
+    let failed = |predicate| {
+        if trace {
+            eprintln!("compact-stage: matrix index {physical} failed: {predicate}");
+        }
+        predicate
+    };
+    let physical = f.dfg.try_resolve_aliases(physical).ok_or_else(|| failed("unresolved physical index"))?;
     let ValueDef::Param(join, lane) = f.dfg.value_def(physical) else {
-        return None;
+        return Err(failed("physical matrix index is not a join parameter"));
     };
     let incoming = incoming_block_arguments(f, cfg, join, lane).collect::<Vec<_>>();
+    if trace {
+        eprintln!("compact-stage: matrix join {join} lane {lane} arguments {incoming:?}");
+    }
     let [(first, first_arg), (second, second_arg)] = incoming.as_slice() else {
-        return None;
+        return Err(failed("matrix index requires exactly two predecessors"));
     };
-    let [first_arg, second_arg] = [(*first_arg)?, (*second_arg)?];
+    let [first_arg, second_arg] = [
+        first_arg.ok_or_else(|| failed("first matrix predecessor lost its index"))?,
+        second_arg.ok_or_else(|| failed("second matrix predecessor lost its index"))?,
+    ];
     let current_index = |value| operands.selected(value).is_some_and(|word| equivalent(&word, &zero_based));
     let (fast, slow, translated) = match (current_index(first_arg), current_index(second_arg)) {
         (true, false) => (first, second, second_arg),
         (false, true) => (second, first, first_arg),
-        _ => return None,
+        _ => return Err(failed("matrix shortcut must carry the current ordinal on exactly one edge")),
     };
-    let fast_tail = f.layout.last_inst(*fast)?;
-    let slow_tail = f.layout.last_inst(*slow)?;
-    let (condition, [unit, general]) = branch(f, fast_tail)?;
+    let fast_tail = f.layout.last_inst(*fast).ok_or_else(|| failed("missing shortcut terminator"))?;
+    let slow_tail = f.layout.last_inst(*slow).ok_or_else(|| failed("missing general terminator"))?;
+    let (condition, [unit, general]) = branch(f, fast_tail).ok_or_else(|| failed("missing matrix shortcut branch"))?;
     if unit != join
         || general != *slow
         || unit == general
         || !only_predecessor(cfg, general, fast_tail)
         || f.dfg.insts[slow_tail].opcode() != Opcode::Jump
     {
-        return None;
+        return Err(failed("matrix shortcut does not control the general path"));
     }
     let InstructionData::Binary {
         opcode: Opcode::Bor,
         args: [left, right],
-    } = f.dfg.insts[producer(f, condition)?]
+    } = f.dfg.insts[producer(f, condition).ok_or_else(|| failed("missing unit test"))?]
     else {
-        return None;
+        return Err(failed("matrix shortcut needs either unit dimension"));
     };
-    let pair = [operands.unit(left)?, operands.unit(right)?];
+    let pair = [
+        operands.unit(left).ok_or_else(|| failed("left dimension lacks a unit test"))?,
+        operands.unit(right).ok_or_else(|| failed("right dimension lacks a unit test"))?,
+    ];
     if pair != [rows.clone(), columns.clone()] && pair != [columns.clone(), rows.clone()] {
-        return None;
+        return Err(failed("matrix shortcut tests different dimensions"));
     }
 
     // The general edge computes column + (ordinal - column * rows) * columns.
     let InstructionData::Binary {
         opcode: Opcode::Iadd,
         args,
-    } = f.dfg.insts[producer(f, translated)?]
+    } = f.dfg.insts[producer(f, translated).ok_or_else(|| failed("missing matrix translation"))?]
     else {
-        return None;
+        return Err(failed("matrix translation has no sum"));
     };
     let (column, ordinal) = args.into_iter().find_map(|value| {
         let InstructionData::Binary { opcode: Opcode::Udiv, args: [n, d] } =
             f.dfg.insts[producer(f, value)?] else { return None };
         (current_index(n) && operands.selected(d) == Some(rows.clone())).then_some((value, n))
-    })?;
+    }).ok_or_else(|| failed("matrix quotient changed its ordinal or divisor"))?;
     // An in-bounds ordinal implies a nonempty matrix and hence nonzero
     // rows. Only the exact quotient on the edge into this load shares
     // that proof. Hoisted divisions need an independent nonzero guard.
@@ -1271,14 +1313,18 @@ fn verify_matrix_index(
         join == load_block && f.layout.inst_block(inst) == Some(general)
             && rows != Operand::Constant(0)
     });
-    let ordinal = operands.selected(ordinal)?;
-    let column = operands.root(column)?;
+    let ordinal = operands.selected(ordinal).ok_or_else(|| failed("unknown matrix ordinal"))?;
+    let column = operands.root(column).ok_or_else(|| failed("unknown matrix quotient"))?;
     let row = Operand::difference(ordinal, Operand::product(column.clone(), rows));
-    let expected = Operand::add(column, Operand::product(row, columns));
-    if !equivalent(&operands.selected(translated)?, &expected) {
-        return None;
+    let expected = Operand::add(column.clone(), Operand::product(row.clone(), columns));
+    let actual = operands.selected(translated).ok_or_else(|| failed("unknown physical matrix index"))?;
+    if trace {
+        eprintln!("compact-stage: matrix quotient {column:?}, remainder {row:?}, expected {expected:?}, actual {actual:?}, guarded division {division:?}");
     }
-    Some((operands.root(physical)?, division))
+    if !equivalent(&actual, &expected) {
+        return Err(failed("matrix remainder or row stride changed"));
+    }
+    Ok((operands.root(physical).ok_or_else(|| failed("unknown matrix join"))?, division))
 }
 
 fn producer(f: &ir::Function, value: ir::Value) -> Option<ir::Inst> {
@@ -1328,6 +1374,7 @@ mod tests {
         LostBound,
         MatrixColumns,
         MatrixSplit,
+        Rectangular,
         UnitRows,
         ShiftedColumnCheck(i64),
         NegatedRow(i64),
@@ -1409,6 +1456,18 @@ mod tests {
             rows,
             columns,
         ] = b.block_params(entry).try_into().unwrap();
+        // One-based ordinal 6 on three rows and five columns has quotient
+        // one, remainder two and physical element 11, not 5.
+        let (rows, columns, length, selector) = if matches!(change, Change::Rectangular) {
+            (
+                b.ins().iconst(types::I64, 3),
+                b.ins().iconst(types::I64, 5),
+                b.ins().iconst(types::I64, 15),
+                b.ins().iconst(types::I64, 6),
+            )
+        } else {
+            (rows, columns, length, selector)
+        };
         let rows = if matches!(change, Change::UnitRows) {
             b.ins().iconst(types::I64, 1)
         } else {
@@ -1434,7 +1493,7 @@ mod tests {
                 let minimum = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, 547);
                 let admit = if bounded {
                     let fits = b.ins().icmp_imm(
-                        IntCC::UnsignedLessThanOrEqual, length, (u64::MAX / 4) as i64,
+                        IntCC::UnsignedLessThanOrEqual, length, (u64::MAX / u64::from(width)) as i64,
                     );
                     b.ins().band(minimum, fits)
                 } else {
@@ -2037,6 +2096,76 @@ mod tests {
     }
 
     #[test]
+    fn a_safe_offset_cannot_discharge_a_shared_dynamic_row_guard() {
+        use crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges;
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+        for width in [4, 8] {
+            for bounded in [false, true] {
+                for share in [false, true] {
+                    let (mut context, mut narrow, _) = fixture(
+                        true, width, Change::GuardedExtent(bounded),
+                        cranelift_codegen::isa::CallConv::SystemV,
+                    );
+                    narrow.access.source.initialized_selector = InitializedSelector::prove(1, 259, 547);
+                    let mut accesses = Vec::new();
+                    if share {
+                        // A second physical load consumes the same guard and current
+                        // length. Only the first has an independent selector proof.
+                        let load = narrow.access.load;
+                        let address = context.func.dfg.inst_args(load)[0];
+                        let mut cursor = FuncCursor::new(&mut context.func).at_inst(load);
+                        let other = if width == 4 {
+                            cursor.ins().uload32(MemFlags::new(), address, 0)
+                        } else {
+                            cursor.ins().load(types::I64, MemFlags::new(), address, 0)
+                        };
+                        let ValueDef::Result(inst, 0) = context.func.dfg.value_def(other) else {
+                            unreachable!()
+                        };
+                        let marker = ir::SourceLoc::new(0xc040_0028);
+                        context.func.set_srcloc(inst, marker);
+                        let mut source = narrow.access.source;
+                        source.initialized_selector = None;
+                        source.site = 1;
+                        source.output = value(13);
+                        accesses.push(ReadAnchor::capture(
+                            source, marker, inst, narrow.access.guard, narrow.operands,
+                        ));
+                    }
+                    accesses.push(narrow);
+                    let compacted: Vec<_> = accesses.into_iter()
+                        .map(|read| read.before_compaction(&context.func).unwrap()).collect();
+                    context.func.dfg.compact_values();
+                    let control = ReadControl::new(&context.func);
+                    let reads: Vec<_> = compacted.into_iter()
+                        .map(|read| read.observe(&mut context, &control).unwrap()).collect();
+                    let bound = |context: &Context| {
+                        let control = ReadControl::new(&context.func);
+                        reads.iter().all(|r| r.bind(context, &control, r.selected_load()).is_some())
+                    };
+                    assert!(bound(&context));
+                    let extents: Vec<_> = reads.iter()
+                        .filter_map(|read| read.guard_extent(&context)).collect();
+                    assert_eq!(extents.len(), usize::from(share));
+                    let removed = optimize_with_ranges(&mut context, &[], true, true, &extents);
+                    assert_eq!(removed, usize::from(!share || bounded), "width {width}, bounded {bounded}, share {share}");
+                    assert!(bound(&context));
+                    if share && !bounded {
+                        // Counterfactual: lose the whole-row consumer's requirement.
+                        // The narrow access still verifies, but its peer must fail.
+                        assert_eq!(optimize_with_ranges(&mut context, &[], true, true, &[]), 1);
+                        let control = ReadControl::new(&context.func);
+                        for (index, read) in reads.iter().enumerate() {
+                            assert_eq!(read.bind(&context, &control, read.selected_load()).is_some(), index == 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn offset_bounds_and_row_minimum_must_both_dominate_the_load() {
         // (limit - 3) <= 255 and i < (limit - 2) give i + 3 <= 258.
         for (minimum, bypass, safe) in [(259, false, true), (258, false, false), (547, true, false)]
@@ -2305,6 +2434,31 @@ mod tests {
         for changed in [false, true] {
             let (context, anchor, _) = fixture(true, 4, Change::Masked(changed), cc);
             assert_eq!(observe(context, anchor).is_ok(), !changed);
+        }
+    }
+
+    #[test]
+    fn rectangular_read_covers_the_current_row_and_exact_byte_offset() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for width in [4, 8] {
+            let (mut context, anchor, entry) = fixture(false, width, Change::Rectangular, cc);
+            context.want_disasm = true;
+            let (mut context, read) = observe(context, anchor).unwrap();
+            let load = read.selected_load();
+            let bind = |context: &Context| read.bind(context, &ReadControl::new(&context.func), load);
+            let (_, Some(division)) = bind(&context).expect("verified non-square read") else {
+                panic!("missing division on the general edge")
+            };
+            let original = context.func.dfg.inst_args(division)[0];
+            let stale = context.func.dfg.block_params(entry)[3];
+            context.func.dfg.inst_args_mut(division)[0] = stale;
+            assert!(bind(&context).is_none());
+            context.func.dfg.inst_args_mut(division)[0] = original;
+            let InstructionData::Load { offset, .. } = &mut context.func.dfg.insts[load] else {
+                unreachable!()
+            };
+            *offset = i32::from(width).into();
+            assert!(bind(&context).is_none());
         }
     }
 
