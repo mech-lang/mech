@@ -168,13 +168,17 @@ impl CheckedPattern {
                 && !path.is_empty()
                 && let Some(field) = path
                     .into_iter()
-                    .try_fold(subject, |kind, index| match kind {
-                        Kind::Tuple(items) => items.get(index),
-                        Kind::Enum { key, .. } => {
-                            module.types.enum_fields.get(key)?.get(index)?.as_ref()
+                    .try_fold(subject, |mut kind, index| {
+                        // Presence is transparent in the pattern layout.
+                        // A tuple field or enum ordinal consumes a path step.
+                        while let Kind::Option(inner) = kind {
+                            kind = inner.as_ref();
                         }
-                        Kind::Option(payload) => Some(payload.as_ref()),
-                        _ => None,
+                        match kind {
+                            Kind::Tuple(items) => items.get(index),
+                            Kind::Enum { key, .. } => module.types.enum_fields.get(key)?.get(index)?.as_ref(),
+                            _ => None,
+                        }
                     })
                 // A typed pattern can narrow a dynamic payload. Its checked
                 // projection is stronger than the declared wildcard.

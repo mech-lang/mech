@@ -1518,7 +1518,11 @@ impl ReactiveInstance {
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         self.prepare_turn_with_replies(
             inputs,
-            ResidentTurnRoots::Triggers(trigger_inputs),
+            if trigger_inputs.is_empty() {
+                ResidentTurnRoots::ExplicitStep
+            } else {
+                ResidentTurnRoots::Triggers(trigger_inputs)
+            },
             &mut |_| None,
         )
     }
