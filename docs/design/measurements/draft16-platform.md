@@ -4,18 +4,59 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `6d6bbadf67` · December 30, 2026
+**Tested compiler** · `9ecf8eb4c7` · December 30, 2026 · core and syntax only
 
-**Now** · The [published combined candidate](#published-combined-candidate)
-includes all six layers. This revision passed 1,886 resident engine tests,
-1,001 runtime library tests, 470 graph tests and 69 source acceptance tests.
-The Apple M3 development harness passed 64 selected tests. Two tests
-were ignored across the engine and runtime suites. Checked sampling and
-both compressor paths remain open on this revision.
+**Now** · All six layers are together on `codex/v0.4-compiler-integration`.
+Three local tests are failing during work on checked execution (#1073).
+These results come from an experimental build based on `6d6bbadf67`.
 
-**Next** · Verify charged execution and both compressors. Repeat the
-full platform, standalone, hardware, recovery and distribution gates on
-one revision. Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
+- The block scan passes five initial cases from source and decoded code.
+  Reusing the cache requests 1,051,689 units of comparison work against
+  the 1,000,000 limit. Trace the repeated work before changing the compiler.
+- The native checker cannot prove the nested Huffman loop makes progress.
+- The Level 6 compressor stops where two branches return records with
+  different matrix shapes. Preserve the checked shape of every field.
+
+**Next** · Run both compressors through the public compiler, check the
+decoded programs against the same inputs and verify that exhausting a
+budget leaves the previous output intact.
+
+### Remaining work
+
+1. **Checked native execution and compression** · #1073. Prove the exported
+   entry checks, budget refusal, repeated charged calls, prepared history
+   reuse and independent compressor results. Check the seven divergent
+   compact branches for capabilities still missing from the shared path.
+2. **Native backend and CI** · #1055. Resolve the nine failures recorded on
+   #1030. Run all 76 cases on the combined build. Check native code
+   generation policy, formatting, checkout and distribution in hosted CI.
+3. **Core type system** · #1034. Finish C-0603 by checking conversions,
+   witnesses, ownership and provider access together before use. Verify
+   the same decisions through the public clients.
+4. **Temporal inference and activations** · #1032 and #1076. Complete
+   T01–T22 and A01–A12 with the array layer included. Compare producer
+   identity, pending state, deliveries and check counts across failure,
+   retry, suspension, replacement and recovery.
+5. **Full platform tests** · #1072 and #1074. Freeze one revision. Compare
+   source, compiled artifacts, decoded bytecode and standalone execution
+   with optimizations off and on. Record actual CPU and device work for
+   GPS/IMU, EKF, array N-body, PolyBench, MachSuite and DEFLATE. Identify
+   unavailable routes and rerun affected tests after fixes.
+6. **Review and landing** · Publish the tested revision, component trees,
+   remaining exceptions and evidence. Reconcile the earlier branches.
+   Keep #1030 in draft until the required checks and review pass, then
+   land the combined compiler on `integration/v0.4`.
+
+### Evidence by milestone
+
+At `9ecf8eb4c7`, 506 core tests and 619 syntax tests passed. The core
+build without the standard library passed. This focused run covers the
+matrix parser change. Full platform results are still tied to the earlier revision.
+
+At `6d6bbadf67`, 1,886 engine tests, 1,001 runtime library tests, 470
+graph tests, 69 source acceptance tests and 64 selected M3 development
+tests passed. Two tests were ignored across the engine and runtime suites.
+The original 283 groups measure the language requirements in item 3 only.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
@@ -8305,10 +8346,24 @@ commits are in the ancestry of the published candidate.
 | Unified output ownership | `e74bd34108` | `766f482343321d9e88f40897a5cf522ed34d2853` |
 | Initial public checkpoint | `6dcd7a1260` | `52e416dd7892263e8bb1157b5f020022d639de72` |
 | Activation follow-up | [`40f5da1f29`](https://github.com/mech-lang/mech/tree/40f5da1f29c418e2af3c5f586e22760cd13c2e90) | `9e5fdbae4a9de6815e797ab6dfbe83700d0bcbde` |
-
 | Shared schemas and publication | `d0c757cd1b` | `2867f8141acde3bc3c90dde93cc23a69d8180d75` |
 | Common activation root selection | `5c8cfbe4cd` | `4d174c58a93fa86b21ab6c413f4e8b5214218aaa` |
 | Snapshot replay and owner checks | [`6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e) | `de6f32adbbfe471dd1ae0b1e70918c0d0b0926f1` |
+| Matrix axes in tuple and function types | `9ecf8eb4c7` | `48e858216c6bf412db6678ae66135e69f05e2d9c` |
+
+##### Matrix axes in value positions
+
+Draft #1030 at `403f5ebfc9` and the combined tree at `9ecf8eb4c7`
+passed the same focused checks. The core parser keeps a pair of matrix
+axes in one field and leaves the next field, result and temporal clause
+intact. The two new tests are `matrix_axes_end_before_the_next_tuple_member`
+and `matrix_axis_commas_are_local_to_their_value_position`.
+
+```sh
+cargo test --offline --locked -p mech-core --features full,semantic-compiler,serde --lib
+cargo check --offline --locked -p mech-core --no-default-features --features no_std
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+```
 
 ##### Rechecking the combined compiler
 

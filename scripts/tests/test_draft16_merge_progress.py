@@ -41,6 +41,10 @@ class MergeProgress(unittest.TestCase):
             added.return_value = files
             with self.subTest(code=code, files=files):
                 self.assertIn(expected, tracker.source_status(revision))
+        # The combined compiler includes Mech source libraries. Check both
+        # edits to a tracked compressor and newly added library sources.
+        self.assertIn("libraries", diff.call_args.args[0])
+        self.assertIn("libraries", added.call_args.args[0])
         diff.side_effect = FileNotFoundError()
         self.assertIn("Unable", tracker.source_status(revision))
 

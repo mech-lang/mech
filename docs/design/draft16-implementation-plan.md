@@ -2,6 +2,12 @@
 
 ## Work list for PR #1030
 
+The [six remaining areas of work](measurements/draft16-platform.md#remaining-work)
+cover the combined release. Run `python3 -B scripts/draft16_merge_progress.py --status`
+to see the current task and the last tested revision. The original language
+score excludes native integration, temporal and activation cases, platform
+tests and release review.
+
 <!-- draft16-progress -->
 **99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
 
@@ -23,7 +29,10 @@ the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
 
-**Published review candidate** · [`6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e)
+**Published review candidate** · [`9ecf8eb4c7`](https://github.com/mech-lang/mech/tree/9ecf8eb4c70ea51eae7a34a6ed7498e4afd94a31)
+adds the matrix parser repair from #1030 at `403f5ebfc9`. The focused
+core and syntax checks are tracked separately from the earlier engine,
+runtime and M3 results. The [combined baseline at `6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e)
 starts at `b195551e26` and includes all six compiler layers. Its type-system
 changes correspond to draft #1030 through `20f80a7bfc`. The follow-up
 work in [#1076](https://github.com/mech-lang/mech/issues/1076) covers
