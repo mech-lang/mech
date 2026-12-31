@@ -104,7 +104,7 @@ fn derive_root_from(
     prefix: Option<&super::numeric_phase::post_write::PostWrite>,
 ) -> Result<RootBound, &'static str> {
     let plan = facts.plan();
-    let forest = Forest::derive(plan, tail)?;
+    let forest = Forest::derive(facts, tail)?;
     let loop_ = forest
         .loops
         .first()

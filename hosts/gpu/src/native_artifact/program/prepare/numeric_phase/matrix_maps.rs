@@ -95,7 +95,7 @@ fn range(
 
 pub(in crate::native_artifact) const SCRATCH_LIMIT: u64 = 65_536;
 
-fn candidate(plan: &Plan, region: Region, guarded: bool) -> Option<MatrixMap> {
+pub(super) fn candidate(plan: &Plan, region: Region, guarded: bool) -> Option<MatrixMap> {
     inspect(plan, region, guarded, |_, _| {})
 }
 
@@ -265,14 +265,10 @@ fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl Fn
 }
 
 pub(in crate::native_artifact) fn inventory(plan: &Plan) -> Result<Vec<MatrixMap>, &'static str> {
-    inventory_with_shapes(plan, false)
-}
-
-pub(super) fn inventory_with_shapes(plan: &Plan, guarded: bool) -> Result<Vec<MatrixMap>, &'static str> {
     Ok(Layout::derive(plan)?
         .regions
         .into_iter()
-        .filter_map(|r| candidate(plan, r, guarded))
+        .filter_map(|r| candidate(plan, r, false))
         .collect())
 }
 

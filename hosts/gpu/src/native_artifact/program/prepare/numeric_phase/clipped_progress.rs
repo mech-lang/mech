@@ -273,7 +273,7 @@ impl ClippedProgress {
             ));
         };
         let header = tail.header() as usize;
-        let forest = Forest::derive(plan, tail).map_err(|why| (header, why))?;
+        let forest = Forest::derive(facts, tail).map_err(|why| (header, why))?;
         let [l] = forest.loops.as_slice() else {
             return Err((header, "bounded iteration excludes nested Tail loops"));
         };

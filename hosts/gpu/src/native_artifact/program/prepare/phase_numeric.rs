@@ -406,17 +406,17 @@ fn derive_inventory(
     }
     let forest = if let Some(stops) = stops {
         if mode == Coverage::Complete {
-            super::numeric_phase::Forest::terminal_constructors(plan, tail, stops)?
+            super::numeric_phase::Forest::terminal_constructors(facts, tail, stops)?
         } else {
-            super::numeric_phase::Forest::guarded_intervals(plan, tail, stops)?
+            super::numeric_phase::Forest::guarded_intervals(facts, tail, stops)?
         }
     } else {
         match mode {
-            Coverage::Complete => super::numeric_phase::Forest::derive(plan, tail)?,
-            Coverage::ScalarCold => super::numeric_phase::Forest::with_cold_children(plan, tail)?,
-            Coverage::Intervals => super::numeric_phase::Forest::intervals(plan, tail)?,
-            Coverage::Fueled => super::numeric_phase::Forest::fueled(plan, tail)?,
-            Coverage::Hybrid => super::numeric_phase::Forest::hybrid(plan, tail)?,
+            Coverage::Complete => super::numeric_phase::Forest::derive(facts, tail)?,
+            Coverage::ScalarCold => super::numeric_phase::Forest::with_cold_children(facts, tail)?,
+            Coverage::Intervals => super::numeric_phase::Forest::intervals(facts, tail)?,
+            Coverage::Fueled => super::numeric_phase::Forest::fueled(facts, tail)?,
+            Coverage::Hybrid => super::numeric_phase::Forest::hybrid(facts, tail)?,
         }
     };
     if mode == Coverage::Fueled && forest.loops.len() < 2 {

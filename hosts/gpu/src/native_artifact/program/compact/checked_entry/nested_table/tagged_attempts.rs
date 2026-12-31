@@ -164,7 +164,7 @@ impl Search<'_, '_> {
         {
             return None;
         }
-        let forest = Forest::derive(shape.plan(), body).ok()?;
+        let forest = Forest::derive(shape.facts, body).ok()?;
         let flow = Flow {
             plan: shape.plan(),
             facts: shape.facts,

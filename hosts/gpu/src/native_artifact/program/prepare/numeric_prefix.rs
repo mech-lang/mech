@@ -61,7 +61,7 @@ fn tag_flow(
 ) -> Result<u64, &'static str> {
     let plan = facts.plan();
     let root = plan.values()[tail.carrier().get() as usize].schema();
-    let forest = super::numeric_phase::Forest::guarded_intervals(plan, tail, BTreeSet::new())?;
+    let forest = super::numeric_phase::Forest::guarded_intervals(facts, tail, BTreeSet::new())?;
     if forest.loops.len() != 1 || !forest.stops.is_empty() {
         return Err("prefix phase is not one complete Tail");
     }

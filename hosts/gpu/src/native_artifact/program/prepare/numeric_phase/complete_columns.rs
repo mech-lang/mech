@@ -68,7 +68,7 @@ impl CompleteColumns {
             return None;
         }
 
-        let forest = Forest::derive(plan, tail).ok()?;
+        let forest = Forest::derive(facts, tail).ok()?;
         let [loop_] = forest.loops.as_slice() else { return None };
         let source = Source { facts, frames, tail, iteration: loop_.iteration };
         let flow = Flow { plan, facts, frames, aggregates, forest: &forest, loop_ };

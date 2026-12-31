@@ -21,7 +21,7 @@ pub(in crate::native_artifact) fn unit_append_countdown(
     ) {
         return None;
     }
-    let forest = Forest::derive(plan, tail).ok()?;
+    let forest = Forest::derive(facts, tail).ok()?;
     let root = forest
         .loops
         .iter()

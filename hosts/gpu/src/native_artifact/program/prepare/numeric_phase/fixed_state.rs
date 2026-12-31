@@ -284,7 +284,7 @@ fn prove_traversal(
     write: Option<VectorWrite>,
 ) -> Result<StateTrips, &'static str> {
     let plan = facts.plan();
-    let forest = Forest::derive(plan, tail)?;
+    let forest = Forest::derive(facts, tail)?;
     if forest.loops.len() != 1
         || !forest.reductions.is_empty()
         || !forest.maps.is_empty()

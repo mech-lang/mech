@@ -29,7 +29,7 @@ pub(in crate::native_artifact) fn derive(
     if reads.len() < 2 {
         return None;
     }
-    let forest = Forest::derive(plan, tail).ok()?;
+    let forest = Forest::derive(facts, tail).ok()?;
     let root = forest.loops.first()?;
     let resolver = Resolver {
         plan,

@@ -51,7 +51,7 @@ impl PostWrite {
         map_cutoff: u32,
     ) -> Option<Continuation> {
         let plan = facts.plan();
-        let forest = Forest::derive(plan, tail).ok()?;
+        let forest = Forest::derive(facts, tail).ok()?;
         let root = forest.loops.first()?;
         let [definition] = facts.definition_sites(cutoff).ok()? else {
             return None;
@@ -167,7 +167,7 @@ impl PostWrite {
         if phase.checked_children || phase.loops.len() != 1 || !proof.map_banks.is_empty() {
             return None;
         }
-        let forest = Forest::derive(facts.plan(), tail).ok()?;
+        let forest = Forest::derive(facts, tail).ok()?;
         let root = forest.loops.first()?;
         let flow = Flow {
             plan: facts.plan(),

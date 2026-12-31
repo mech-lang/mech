@@ -292,7 +292,7 @@ impl<'p> EnumCycle<'p> {
         {
             return None;
         }
-        let forest = Forest::derive(shape.plan(), tail).ok()?;
+        let forest = Forest::derive(shape.facts, tail).ok()?;
         let flow = Flow {
             plan: shape.plan(),
             facts: shape.facts,

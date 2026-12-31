@@ -1,6 +1,6 @@
 //! Exact synchronous scalar range-map/sum/extraction children. Summaries retain
 //! their original source path and a cold edge before the original range prepare.
-use super::super::numeric_maps::{Layout, Region};
+use super::super::numeric_maps::Region;
 use super::*;
 use mech_core::{DimensionExpr as D, Schema, SchemaBody};
 use mech_engine::native_artifact::{
@@ -201,13 +201,6 @@ fn candidate(plan: &Plan, region: Region) -> Option<Reduction> {
         prefix,
         region,
     })
-}
-pub(super) fn inventory(plan: &Plan) -> Result<Vec<Reduction>, &'static str> {
-    Ok(Layout::derive(plan)?
-        .regions
-        .into_iter()
-        .filter_map(|r| candidate(plan, r))
-        .collect())
 }
 impl Reduction {
     pub(in crate::native_artifact) fn from_region(plan: &Plan, region: Region) -> Option<Self> {

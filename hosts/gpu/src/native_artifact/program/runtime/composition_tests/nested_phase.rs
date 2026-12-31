@@ -188,7 +188,7 @@ fn qualify_nested_inventory(jit: &JitProgramArtifact) {
     let NativeControlLoop::Tail(root) = &plan.iterations()[0] else {
         panic!("nested phase must have a Tail root")
     };
-    let forest = Forest::derive(plan, root).unwrap();
+    let forest = Forest::derive(&plan.facts(), root).unwrap();
     let regions = jit
         .descriptor()
         .metadata()
