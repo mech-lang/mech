@@ -7,40 +7,35 @@
 **Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
 
 **Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
-The [recovery merge](#recovered-checked-execution) preserves the published
-tracking updates. The full encoder has source proofs for 83 loops, 653
-effects and 1,817 row transfers. All 62 focused native tests passed.
-Eight of ten linked and inventory tests passed.
+The [development runs](#native-read-and-hosted-policy-rechecks) passed
+63 focused native tests and restored all nine failing hosted cases.
+Both forms of the assembled encoder now reach the admission inventory.
+These runs include changes from the working tree. The last fixed
+baseline is the [recovered revision](#recovered-checked-execution).
 
-**Current blockers** · The library probe passed the old check at site
-5163 and stopped at read 3424. The nested collection test reported
-1,432 bytes against 1,464 expected. The assembled encoder failed
-native lowering with `WitnessTypeMismatch` on both artifact forms.
+**Current blockers** · The library encoder passed read 3424, then stopped
+at read 2025 during selected matrix address verification. The assembled
+encoder has a separate refusal at site 162 for private row ownership.
+The linked child allocation check and both compressor runs are in progress.
 
-**Next** · Verify the selected ordinal and row extent at read 3424,
-check the child owner allocation at the point of refusal, and resolve
-the assembled encoder's type witness. Repeat the linked tests and
-both compressors from source and decoded bytecode.
+**Next** · Recheck each matrix address against its current ordinal, row
+count and stride after instruction selection. Verify exported calls,
+budget refusal and reuse on both compressor levels.
 
-**Where** · All six layers are together on
-`codex/v0.4-compiler-integration`. The active code is in
-`hosts/gpu/src/native_artifact/program/compact/checked_entry/` and
-`hosts/gpu/src/native_artifact/codegen/common/unsigned_guard_facts/`.
-Shared language fixes enter through `codex/type-system-draft16`.
-The earlier combined engine run at `65acc3e996` passed 2,061 tests.
-The separate native policy run at `6a51dfeee0` passed 65 cases with
-nine failures and two ignored.
+**Where** · All six layers are on
+`codex/v0.4-compiler-integration`. See the [branch comparison](#scope-of-the-compact-compiler-comparison)
+and [component map](#recovered-checked-execution). Keep #1030 in draft.
 
 ### Remaining work
 
 1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
    Verify exported calls, refusal on budget exhaustion, repeated
-   charges and history reuse with both compressors. Account for the
-   seven divergent compact branches.
-2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures.
-   Resolve the nine failures in the 76-case suite and repeat it on
-   the combined build. Check native code generation, hosted CI,
-   packaging, checkout and formatting. Keep all 20 map fixes passing.
+   charges and history reuse with both compressors. The seven divergent
+   compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
+2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
+   Run both extended k-nucleotide cases and repeat all 76 cases on a
+   fixed build. Finish the CI, packaging and formatting checks. Keep
+   all 20 map fixes passing.
 3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
    Close C-0603. Verify conversions, type evidence, ownership and
    provider access together before use across the public clients.
@@ -62,7 +57,7 @@ The original language percentage covers only item 3.
 
 ### Evidence by milestone
 
-See [recovered checked execution](#recovered-checked-execution) and the [earlier native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
+See the [development results](#native-read-and-hosted-policy-rechecks), [recovered checked execution](#recovered-checked-execution) and the [earlier native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
 
 [Combined compiler `65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
 passed the same 1,608 engine library tests and 453 integration tests.
@@ -119,8 +114,8 @@ The original 283 groups measure the language requirements in item 3 only.
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
-| Native engine library | 1,607 passed | 1,608 passed, 0 failed | Repeat on the final combined build |
-| Native backend | 11 failures | 65 passed, 9 failed, 2 ignored | Resolve failures, run the two extended cases and repeat on the final build |
+| Native engine library | 1,608 passed | 1,610 passed in development | Repeat on the final combined build |
+| Native backend | 65 passed, 9 failed, 2 ignored | 74 passed, 0 failed, 2 ignored in development | Run both extended cases and repeat on the final build |
 | Integration | Draft | Published for review, draft | Qualify the combined tree and complete review |
 
 **Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
@@ -147,6 +142,24 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Native read and hosted policy rechecks
+
+December 31 development runs used the combined working tree. The links
+identify the changes tested. The runs below do not qualify a single tree.
+
+| Change | Observation |
+| --- | --- |
+| [Checked byte extents](https://github.com/mech-lang/mech/commit/482e15b71c) | 63 focused passes. A lower bound on the initialized count can establish an ordinal while leaving byte overflow unresolved. The optimizer now retains the comparison in that case. The library probe reached machine code and refused the selected matrix translation at read 2025. |
+| [Record row conversion](https://github.com/mech-lang/mech/commit/eff756a30f) | All 10 template checks and 1,610 engine library tests passed. A fixed row requires identical record cells and independent open axes. |
+| Assembled Level 12 encoder | Both forms lowered 44,935 blocks and 24,277 values. The inventory test passed with 125 local cursor proofs, 108 proved entry extents and 341 uncertified nested regions. It requires refusal of the unsupported plan. It does not exercise the library consumer. |
+| [Native backend](https://github.com/mech-lang/mech/commit/7fff3103e1) | All 24 thin cases passed. The full hosted run retained all 76 names, all 65 prior passes and the same two ignored extended cases. The nine recovered cases cover option rows, tuple unpacking, pair indexes, recursive sets, aliases and dynamic ranges. |
+| [CI contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | The code generation scan passed. The local workflow checks cover the pinned checkout, 13 shape witnesses, exact CLI selection and the new conformance test jobs. Hosted execution is pending. |
+| [Trigger grammar](https://github.com/mech-lang/mech/commit/d5616025b4) and [shared observers](https://github.com/mech-lang/mech/commit/46e095328a) | 22 syntax tests passed. The CPU graph test checked equal arrivals in both orders and both observers firing together. Full executor and recovery qualification remains open. |
+
+The hosted executable had SHA-256
+`5a20eaf4edd7a58337a5721fe7d77ccf242aaaf2b643b7807ee57903fbe300cc`.
+It ran with one test thread and the canonical native benchmark policy.
 
 ### Recovered checked execution
 
@@ -506,6 +519,16 @@ before closing or retiring a branch.
 | [#1019](https://github.com/mech-lang/mech/pull/1019) | [`8fd7ad1082`](https://github.com/mech-lang/mech/commit/8fd7ad10821c53fbeeff4a95fa2f641edbd94b5f) | Prove checked countdown Tails around private collections | 0 | 0 |
 | [#1022](https://github.com/mech-lang/mech/pull/1022) | [`d1ada136d3`](https://github.com/mech-lang/mech/commit/d1ada136d378cb15ce6e28ee577600a1653211da) | Prove compact table, history and writer bounds from the input program | 0 | 0 |
 | [#1023](https://github.com/mech-lang/mech/pull/1023) | [`5b4f0adeab`](https://github.com/mech-lang/mech/commit/5b4f0adeab2fb21efc732fdc3358d3a4d708bc37) | Compile byte-call work formulas and reuse one charged registry per context | 0 | 0 |
+
+All seven divergent heads are ancestors of or equal to #1013.
+Of its 24 commits outside #1024, 17 have matching patches and four
+are merges. The other three changes are accounted for as follows.
+
+| Commit | Disposition in the combined compiler |
+| --- | --- |
+| `fe844d6aa0` | [Updated both lockfiles](https://github.com/mech-lang/mech/commit/43f644b965) to pin-project-lite 0.2.19. The locked offline dependency tree resolves. |
+| `4b1de1d321` | [Restored the shallow checkout](https://github.com/mech-lang/mech/commit/3ce3f55229) for the static mutation job. |
+| `22813a3056` | The shared host driver supplies invocation origins through `write_driver_with_constants`. The compiler already includes the corresponding preparation change. |
 
 The counts overlap across PRs. An identical patch establishes a source
 match only. Track checked export, budget refusal, charged repetition,
