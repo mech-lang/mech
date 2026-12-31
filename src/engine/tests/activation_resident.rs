@@ -569,6 +569,77 @@ fn compile_activation(source: &str) -> mech_engine::ProgramArtifact {
 }
 
 #[test]
+fn callback_selector_exchange_changes_the_contract_before_state_transfer() {
+    use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy as Policy};
+    use mech_engine::resident::ResidentActivationError;
+    use mech_engine::{decode_program_artifact_sections, encode_program_artifact_sections};
+    use serde_json::Value;
+
+    let definitions = r#"up(x<f64>) => <f64> := x + 11.0.
+down(x<f64>) => <f64> := 22.0 / x.
+<+ up
+<+ down
+~left<f64 => f64> := up
+~right<f64 => f64> := down
+"#;
+    for (revision, body) in [
+        (17, "answer := left(2.0) + right(4.0)\nanswer"),
+        (18, "answer<m> := (left(2.0) + right(4.0)) * 1<m>\nanswer"),
+    ] {
+        let source = compile_activation(&format!("{definitions}{body}"));
+        let mut wire = encode_program_artifact_sections(&source).unwrap();
+        let original = decode_program_artifact_sections(&wire).unwrap();
+        assert_eq!(source.revision(), original.revision());
+        let graph: Value = serde_json::from_slice(&wire.nodes).unwrap();
+        assert_eq!(graph["revision"], revision);
+        // These sections describe a graph without committing a prior revision.
+        // A different well-formed inventory is a new program, whose existing
+        // selectors can never silently inherit the original live state.
+        let mut slots: Vec<Value> = serde_json::from_slice(&wire.slots).unwrap();
+        let mut selectors = slots
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, s)| s["callback"].is_object());
+        let (i, a) = selectors.next().unwrap();
+        let (j, b) = selectors.next().unwrap();
+        assert!(selectors.next().is_none());
+        assert_eq!(a["schema"], b["schema"]);
+        std::mem::swap(&mut a["callback"], &mut b["callback"]);
+        wire.slots = serde_json::to_vec(&slots).unwrap();
+        let changed = decode_program_artifact_sections(&wire).unwrap();
+        assert_ne!(changed.revision(), original.revision());
+        let mapping = [i, j].map(|i| StateMigrationMapping {
+            source: original.slots()[i].slot,
+            target: changed.slots()[i].slot,
+        });
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = catalog.build().unwrap();
+        let facts = ActivationFacts::for_resource_values();
+        let mut instance = activate(
+            ReactiveInstanceId::new(0xC8, 0),
+            &original,
+            &catalog,
+            &facts,
+        )
+        .unwrap();
+        let prior = instance.published_state_hash();
+        let result = instance.reactivate_with_state_map(
+            &changed,
+            &catalog,
+            &facts,
+            Policy::PreserveCompatibleRejectIncompatible,
+            &mapping,
+        );
+        assert!(
+            matches!(result, Err(ResidentActivationError::IncompatibleState { slot }) if slot == mapping[0].target),
+            "{result:?}"
+        );
+        assert_eq!(instance.published_state_hash(), prior);
+    }
+}
+
+#[test]
 fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
     let source = "@feed := sensor://flight/events{:read(a<cm>), :read(b<m>)}\na := @feed/a\nb := @feed/b\n~total<m> := 0\n~> a, b\n  | (x,y) => { total = x + y }\ntotal";
     for edit in [

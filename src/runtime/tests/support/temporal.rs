@@ -1479,6 +1479,94 @@ fn temporal_public_finalization_requires_the_protected_observation() {
 }
 
 #[test]
+fn temporal_corrupt_sample_or_selector_is_refused_before_use() {
+    use mech_engine::{
+        ArtifactBuildError, ArtifactBytecodeError as Error, decode_program_artifact_sections,
+        encode_program_artifact_sections,
+    };
+    use serde_json::{Value, from_slice, to_vec};
+    let source = format!(
+        r#"up(x<f64>) => <f64> := x + 11.0.
+down(x<f64>) => <f64> := 22.0 / x.
+<+ up
+<+ down
+~left<f64 => f64> := up
+~right<f64 => f64> := down
+{}"#,
+        guarded_fix().replace(
+            "(fix, calls, velocity)",
+            "(fix, calls, velocity, left(2.0), right(4.0))"
+        )
+    );
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options);
+        let product = compiler.compile_source_artifact(&source).unwrap();
+        let mut wire = encode_program_artifact_sections(product.artifact()).unwrap();
+        let original = decode_program_artifact_sections(&wire).unwrap();
+        assert_eq!(original.revision(), product.artifact().revision());
+        let mut nodes: Value = from_slice(&wire.nodes).unwrap();
+        assert_eq!(nodes["revision"], 22);
+        nodes["revision"] = Value::from(20);
+        let intact = std::mem::replace(&mut wire.nodes, to_vec(&nodes).unwrap());
+        assert!(matches!(
+            decode_program_artifact_sections(&wire),
+            Err(Error::InvalidWireTag {
+                section: "graph revision",
+                tag: 20
+            })
+        ));
+        wire.nodes = intact;
+        let slots: Vec<Value> = from_slice(&wire.slots).unwrap();
+        let gps = slots
+            .iter()
+            .position(|s| s["sample_at_use"] == true)
+            .unwrap();
+        assert_eq!(slots[gps]["sample_producer"][1], "gps");
+        let mut missing = slots.clone();
+        missing[gps]
+            .as_object_mut()
+            .unwrap()
+            .remove("sample_producer");
+        wire.slots = to_vec(&missing).unwrap();
+        assert!(matches!(
+            decode_program_artifact_sections(&wire),
+            Err(Error::InvalidWireTag {
+                section: "observation activation without producer",
+                ..
+            })
+        ));
+        let mut redirected = slots.clone();
+        redirected[gps]["sample_producer"][1] = Value::from("imu");
+        wire.slots = to_vec(&redirected).unwrap();
+        let error = decode_program_artifact_sections(&wire).unwrap_err();
+        assert!(
+            matches!(error, Error::Artifact(ArtifactBuildError::InvalidSlotRole{slot}) if slot == original.slots()[gps].slot),
+            "{error:?}"
+        );
+        let mut exchanged = slots;
+        let mut selectors = exchanged.iter_mut().filter(|s| s["callback"].is_object());
+        let a = selectors.next().unwrap();
+        let b = selectors.next().unwrap();
+        assert_eq!(a["schema"], b["schema"]);
+        assert_ne!(a["callback"], b["callback"]);
+        std::mem::swap(&mut a["callback"], &mut b["callback"]);
+        wire.slots = to_vec(&exchanged).unwrap();
+        // The existing graph revision commits the exact callback table.
+        assert!(matches!(
+            decode_program_artifact_sections(&wire),
+            Err(Error::InvalidWireTag {
+                section: "opaque revision",
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
 fn temporal_guarded_obligation_requires_its_linked_slot_and_wire_revision() {
     use mech_engine::{decode_program_artifact_sections, encode_program_artifact_sections};
     use serde_json::{Value, from_slice, to_vec};
