@@ -432,7 +432,7 @@ jobs:
         run: |
           cargo +nightly-2026-03-03 test --locked -p mech-core --all-features --lib -- \
             type_system::resolved_value:: --list | tee canonical-shape-witness-tests.txt
-          test "$(rg -c ': test$' canonical-shape-witness-tests.txt)" -eq 12
+          test "$(rg -c ': test$' canonical-shape-witness-tests.txt)" -eq 13
           cargo +nightly-2026-03-03 test --locked -p mech-core --all-features --lib -- \
             type_system::resolved_value:: --test-threads=1
       - name: Execute the retained release-mode memory safety boundary
@@ -640,7 +640,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [source, native, composition, program, cli]
+        suite: [source, native, composition, program, cli, conformance]
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-03-03
       CARGO_INCREMENTAL: 0
@@ -684,6 +684,9 @@ jobs:
           cargo +nightly-2026-03-03 test --locked --offline -p mech-stdlib \
             --no-default-features --features full_compiler \
             --test applications --test tail_control -- --test-threads=1
+          cargo +nightly-2026-03-03 test --locked --offline -p mech-engine \
+            --no-default-features --features full_compiler,resident-artifact,mech-core/full \
+            --test activation_resident --test tuple_set_comprehension -- --test-threads=1
       - name: Execute canonical collection and text source contracts
         if: ${{ matrix.suite == 'source' }}
         run: >-
@@ -803,6 +806,27 @@ jobs:
           cargo +nightly-2026-03-03 test --release --locked --offline -p mech-gpu
           --no-default-features --features canonical-native-program
           --test canonical_artifact_program -- --test-threads=1
+      - name: Execute native matrix and workspace contracts
+        if: ${{ matrix.suite == 'program' }}
+        run: >-
+          cargo +nightly-2026-03-03 test --release --locked --offline -p mech-gpu
+          --no-default-features --features canonical-native-program
+          --test canonical_artifact_matrix --test canonical_artifact_polybench
+          --test compact_workspace -- --test-threads=1
+      - name: Execute native sequence control contracts
+        if: ${{ matrix.suite == 'conformance' }}
+        run: >-
+          cargo +nightly-2026-03-03 test --locked --offline -p mech-gpu
+          --no-default-features --features sequence-cli
+          --test control_counter_loops --test control_record_batches
+          --test control_scan_blocks -- --test-threads=1
+      - name: Execute Draft 16 backend conformance and recovery
+        if: ${{ matrix.suite == 'conformance' }}
+        run: >-
+          cargo +nightly-2026-03-03 test --locked --offline -p mech-gpu -p mech-stdlib
+          --no-default-features
+          --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery
+          --test draft16_conformance -- --test-threads=1 --nocapture
       - name: Inventory and execute projection budget contracts
         if: ${{ matrix.suite == 'native' }}
         shell: bash

@@ -221,7 +221,7 @@ jobs:
         id: checkout
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Record selected checkout identity
         env:
           VALIDATION_KIND: ${{ github.event_name == 'pull_request' && 'integration-merge' || 'exact-ref' }}
@@ -476,10 +476,11 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       SCCACHE_GHA_VERSION: mech-standard-windows-v1
       SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+      # Enable long qualification fixture paths from the first checkout.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
     steps:
-      - name: Enable long paths for the qualification fixtures
-        shell: pwsh
-        run: git config --global core.longpaths true
       - uses: actions/checkout@v7.0.1
         id: checkout
         with:

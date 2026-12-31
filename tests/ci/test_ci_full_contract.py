@@ -180,13 +180,16 @@ class FullWorkflowContractTests(unittest.TestCase):
     def test_canonical_application_suites_keep_all_commands_in_required_parallel_shards(self):
         block = job_block(FULL, "canonical-applications")
         self.assertIn("fail-fast: false", block)
-        self.assertIn("suite: [source, native, composition, program, cli]", block)
+        self.assertIn("suite: [source, native, composition, program, cli, conformance]", block)
         expected = {
             "Execute canonical resident applications and retained tail controls": "source",
             "Execute canonical collection and text source contracts": "source",
             "Execute source assignment and fixed-shape specialization contracts": "source",
             "Execute canonical native lowering and selected implementation witnesses": "native",
             "Execute canonical native program integration contracts": "program",
+            "Execute native matrix and workspace contracts": "program",
+            "Execute native sequence control contracts": "conformance",
+            "Execute Draft 16 backend conformance and recovery": "conformance",
             "Execute secured canonical reference bytecode admission": "cli",
             "Execute canonical CLI byte and resource contracts": "cli",
         }
@@ -202,7 +205,13 @@ class FullWorkflowContractTests(unittest.TestCase):
                 self.assertIn("--locked --offline", matching[0])
                 if suite == "program":
                     self.assertIn("test --release", matching[0])
+                    self.assertIn("--features canonical-native-program", matching[0])
+                if name == "Execute canonical native program integration contracts":
                     self.assertIn("--test canonical_artifact_program -- --test-threads=1", matching[0])
+                if name == "Execute Draft 16 backend conformance and recovery":
+                    for feature in ("draft16-native", "draft16-gpu", "resident-recovery"):
+                        self.assertIn("mech-gpu/" + feature, matching[0])
+                    self.assertIn("--test draft16_conformance -- --test-threads=1", matching[0])
         composition = next(step for step in job_steps(FULL, "canonical-applications")
                            if "Inventory and execute native composition contracts" in step)
         self.assertIn("if: ${{ matrix.suite == 'composition' }}", composition)
@@ -1364,10 +1373,12 @@ class FullWorkflowContractTests(unittest.TestCase):
             self.assertIn("--test-executable-file target/native-plan-logs/canonical-cli-public-executable", step)
         self.assertIn("--list cli::commands::build::cranelift::tests::", unit_selection)
         self.assertIn("check_canonical_cli_ci.py unit-selection", unit_selection)
-        self.assertIn("--list --ignored", public_selection)
+        for step in (public_selection, qualify):
+            self.assertIn("filters=$(python3 scripts/check_canonical_cli_ci.py public-filters)", step)
+            self.assertIn('read -r -a cases <<< "$filters"', step)
+        self.assertIn('--list --ignored --exact "${cases[@]}"', public_selection)
         self.assertIn("check_canonical_cli_ci.py public-selection", public_selection)
-        self.assertIn("--ignored --test-threads=1 --nocapture", qualify)
-        self.assertNotIn("--exact", qualify)
+        self.assertIn('--ignored --exact --test-threads=1 --nocapture "${cases[@]}"', qualify)
         for step in (unit_selection, units, public_selection, qualify):
             self.assertNotIn("cargo +", step)
             self.assertNotRegex(step, r"(?m)^        if:")
@@ -2309,6 +2320,12 @@ class FullWorkflowContractTests(unittest.TestCase):
             "rich_browser_smoke_in_caller: ${{ needs.impact.outputs.browser_canary_required == 'true' }}",
             block,
         )
+
+    def test_windows_long_paths_are_enabled_during_checkout(self):
+        settings = job_block(CI, "standard-windows").split("    steps:", 1)[0]
+        self.assertIn('GIT_CONFIG_COUNT: "1"', settings)
+        self.assertIn("GIT_CONFIG_KEY_0: core.longpaths", settings)
+        self.assertIn('GIT_CONFIG_VALUE_0: "true"', settings)
 
     def test_windows_cache_never_skips_the_current_product_or_source_smoke(self):
         steps = job_steps(CI, "standard-windows")
