@@ -100,7 +100,7 @@ fn string_map_projection_rejects_same_pointer_and_foreign_factories_before_bindi
         .map(|prepared| {
             NativeProgramDescriptor::from_prepared(
                 prepared,
-                crate::native_artifact::program::image::NativeCodeFootprint {
+                crate::native_artifact::program::NativeCodeFootprint {
                     stack_bytes: descriptor.stack_bytes(),
                     code_bytes: descriptor.code_bytes(),
                 },
@@ -188,7 +188,7 @@ fn string_map_projection_rejects_same_pointer_and_foreign_factories_before_bindi
                 )
                 .map(|prepared| NativeProgramDescriptor::from_prepared(
                     prepared,
-                    crate::native_artifact::program::image::NativeCodeFootprint {
+                    crate::native_artifact::program::NativeCodeFootprint {
                         stack_bytes: descriptor.stack_bytes(),
                         code_bytes: descriptor.code_bytes()
                     }

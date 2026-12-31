@@ -1,4 +1,5 @@
 //! The original total scalar CFG, outlined inside one counted buffer traversal.
+use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::codegen::common::{
     ssa_words::Words, terminators::emit_source_terminator,
 };
@@ -9,7 +10,7 @@ use crate::native_artifact::{NativeCompileError, abi::STATUS_OK};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{Linkage, Module};
 use mech_engine::native_artifact::{NativeIterationAction as Action, NativeMatchAction as Scalar};
 use std::collections::{BTreeMap, BTreeSet};
 mod saturating;
@@ -20,7 +21,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
     code: CodePlan<'_>,
     region: &Region,
     options: crate::native_artifact::codegen::options::OptimizationOptions,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<CompiledBody, NativeCompileError> {
     define_with_captures(module, code, region, false, options)
 }
 
@@ -30,7 +31,7 @@ pub(in crate::native_artifact) fn define_compact<M: Module>(
     module: &mut M,
     code: CodePlan<'_>,
     region: &Region,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<CompiledBody, NativeCompileError> {
     define_with_captures(module, code, region, true, Default::default())
 }
 
@@ -40,7 +41,7 @@ fn define_with_captures<M: Module>(
     region: &Region,
     dense: bool,
     options: crate::native_artifact::codegen::options::OptimizationOptions,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<CompiledBody, NativeCompileError> {
     let mut signature = module.make_signature();
     // Immutable scalar homes, immutable source, private sink, count.
     signature.params = vec![AbiParam::new(types::I64); 4];
@@ -196,14 +197,7 @@ fn define_with_captures<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("word collection code missing"))?;
-    let stack = crate::native_artifact::compiler::compiled_stack_bytes(&compiled.buffer)?;
-    Ok((function, stack, compiled.code_info().total_size as u64))
+    CompiledBody::compile(module, function, &mut context)
 }
 /// Reuse the same total-CFG proof for a checked group inside a scalar traversal.
 pub(in crate::native_artifact::program) fn constant_halfword_subtract(

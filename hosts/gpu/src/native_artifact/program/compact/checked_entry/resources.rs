@@ -1388,10 +1388,10 @@ impl SelectedCalls {
         &self,
         sizes: &BTreeMap<FuncId, u64>,
         frame: impl Fn(FuncId) -> u64,
-    ) -> Result<crate::native_artifact::program::image::NativeCodeFootprint, Error> {
+    ) -> Result<crate::native_artifact::program::NativeCodeFootprint, Error> {
         use crate::native_artifact::program::{
             footprint::{Activation, MachineBodies},
-            image::NativeCodeFootprint,
+            NativeCodeFootprint,
         };
         let mut bodies = MachineBodies::default();
         for (&id, calls) in &self.bodies {

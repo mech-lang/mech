@@ -267,7 +267,7 @@ fn define_with_pool<M: ResourceModule>(
                 true,
                 true,
             )?
-            .0,
+            .id,
         )
     };
     let matrix_word = (!observe

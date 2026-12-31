@@ -196,7 +196,7 @@ impl Workload {
         self.definitions.get_mut(&id).unwrap().as_mut().unwrap()
     }
 
-    fn usage(&self, result: &SelectedWork) -> crate::native_artifact::program::image::NativeCodeFootprint {
+    fn usage(&self, result: &SelectedWork) -> crate::native_artifact::program::NativeCodeFootprint {
         result.calls.with_test_frames(&self.sizes, |id| self.definitions[&id].as_ref().unwrap().frame).unwrap()
     }
 

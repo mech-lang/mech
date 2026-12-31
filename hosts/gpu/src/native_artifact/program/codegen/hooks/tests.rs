@@ -66,6 +66,7 @@ fn preserving_calls_hoist_only_exact_bindings_and_keep_changed_helpers_contexts_
         crate::native_artifact::codegen::options::OptimizationOptions::default(),
     );
     let shim = crate::native_artifact::program::codegen::bound_shim::define(
+        &mut Default::default(),
         &controls,
         &mut module,
         "binding_test",

@@ -9,7 +9,7 @@ use crate::native_artifact::codegen::backend as codegen_backend;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::compiler::{backend, host_supported};
-use crate::native_artifact::program::image::NativeCodeFootprint;
+use super::footprint::Measured;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
 use crate::native_artifact::program::protocol::abi::{ENTRY, Entry, VERSION};
 use crate::native_artifact::{
@@ -171,7 +171,7 @@ impl JitProgramArtifact {
         let mut module = codegen_backend::jit_with_inputs(&flags, inputs)?;
         preflight(lowered.plan(), &module, limits)?;
         let prepared = lowered.prepare()?;
-        let (function, stack, code, _codegen) =
+        let (function, measured, _codegen) =
             crate::native_artifact::codegen::control::define_cfg(
                 CodePlan::Program(&prepared),
                 ENTRY,
@@ -183,10 +183,7 @@ impl JitProgramArtifact {
             )?;
         let descriptor = NativeProgramDescriptor::from_prepared(
             prepared,
-            NativeCodeFootprint {
-                stack_bytes: stack,
-                code_bytes: code,
-            },
+            measured.footprint,
         );
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: define_cfg emits this module's current private entry signature, and
@@ -494,7 +491,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
     preflight(lowered.plan(), &module, limits)?;
     let prepared = lowered.prepare()?;
-    let (entry, stack, code, codegen) = crate::native_artifact::codegen::control::define_cfg(
+    let (entry, measured, codegen) = crate::native_artifact::codegen::control::define_cfg(
         CodePlan::Program(&prepared),
         ENTRY,
         VERSION,
@@ -515,10 +512,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         module,
         prepared,
         entry,
-        NativeCodeFootprint {
-            stack_bytes: stack,
-            code_bytes: code,
-        },
+        measured,
         codegen,
         configuration,
     )
@@ -528,11 +522,11 @@ fn finish_program_object(
     mut module: cranelift_object::ObjectModule,
     prepared: PreparedNativeProgram,
     entry: cranelift_module::FuncId,
-    footprint: NativeCodeFootprint,
+    measured: Measured,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
     compilation_configuration: serde_json::Value,
 ) -> Result<NativeProgramObject, NativeCompileError> {
-    let descriptor = NativeProgramDescriptor::from_prepared(prepared, footprint);
+    let descriptor = NativeProgramDescriptor::from_prepared(prepared, measured.footprint);
     let identity = NativeProgramObjectIdentity::from_descriptor(&descriptor).map_err(backend)?;
     let identity_id = module
         .declare_data(identity.symbol(), Linkage::Export, false, false)
@@ -594,8 +588,10 @@ fn finish_program_object(
         native_ids[1],
         entry,
     )?;
+    let product = module.finish();
+    measured.text.verify(&product)?;
     Ok(NativeProgramObject {
-        bytes: module.finish().emit().map_err(backend)?,
+        bytes: product.emit().map_err(backend)?,
         descriptor,
         identity,
         image_binding,

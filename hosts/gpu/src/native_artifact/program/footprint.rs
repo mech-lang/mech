@@ -1,6 +1,6 @@
 //! Physical resources of retained machine definitions. The source work
 //! formula, runtime heap and caller-owned storage have separate contracts.
-use super::image::NativeCodeFootprint;
+use super::NativeCodeFootprint;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, compiler::limit};
 use cranelift_module::{FuncId, Module, ModuleReloc, ModuleRelocTarget};
 use cranelift_object::ObjectProduct;
@@ -146,6 +146,24 @@ impl MachineBodies {
         activation: Activation,
     ) -> Result<NativeCodeFootprint> {
         self.retain(CompiledBody::compile(module, id, context)?, activation)
+    }
+
+    /// An ordinary exported entry closes the scalar or managed graph.
+    /// Compact and thin hosts can retain several roots and select a plan
+    /// only after all those entries have been laid out.
+    pub fn finish_entry(
+        mut self,
+        module: &mut dyn Module,
+        id: FuncId,
+        context: &mut cranelift_codegen::Context,
+        limits: NativeCompileLimits,
+        stack: &'static str,
+        code: &'static str,
+    ) -> Result<Measured> {
+        self.compile(module, id, context, Activation::Ordinary)?;
+        let measured = self.measure()?;
+        measured.footprint.admit(limits, stack, code)?;
+        Ok(measured)
     }
 
     pub fn retain(&mut self, body: CompiledBody, activation: Activation) -> Result<NativeCodeFootprint> {

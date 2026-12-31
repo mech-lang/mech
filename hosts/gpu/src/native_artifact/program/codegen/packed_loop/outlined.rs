@@ -4,7 +4,7 @@
 use crate::native_artifact::NativeCompileLimits;
 use crate::native_artifact::codegen::control::OutlinedLoop;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::compiler::{compiled_stack_bytes, limit};
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::codegen::packed_loop::*;
 use cranelift_codegen::ir::AbiParam;
 use cranelift_frontend::FunctionBuilderContext;
@@ -18,6 +18,7 @@ pub(in crate::native_artifact::program::codegen::packed_loop) const CALLER_TEMPL
 const MAX_FUNCTIONS: usize = 256;
 
 pub(in crate::native_artifact) fn define_functions<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     entry_symbol: &str,
@@ -27,18 +28,12 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
     aggregates: &NativeScalarAggregates,
     limits: NativeCompileLimits,
     report: &mut CodegenReport,
-) -> Result<
-    (
-        Vec<(usize, FuncId, u64, u64)>,
-        Option<crate::native_artifact::program::codegen::bound_shim::Definition>,
-    ),
-    NativeCompileError,
-> {
+) -> Result<Vec<(usize, FuncId)>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::LoopOutlining) {
-        return Ok((Vec::new(), None));
+        return Ok(Vec::new());
     }
     let Some(owner) = owner else {
-        return Ok((Vec::new(), None));
+        return Ok(Vec::new());
     };
     let mut functions = Vec::new();
     let mut shim = None;
@@ -55,6 +50,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         if preserve_calls && !attempted_shim {
             attempted_shim = true;
             shim = crate::native_artifact::program::codegen::bound_shim::define(
+                bodies,
                 controls,
                 module,
                 entry_symbol,
@@ -65,6 +61,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         let site = region.tail.header() as usize;
         let symbol = format!("{entry_symbol}_packed_loop_{site}");
         let steady = crate::native_artifact::program::codegen::packed_loop::steady::define(
+            bodies,
             controls, module, &symbol, code, closed, id, owner, aggregates, &slots, limits, report,
         )?;
         let mut signature = module.make_signature();
@@ -158,16 +155,10 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             &mut context,
             module.isa(),
         )?;
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        let compiled = context
-            .compiled_code()
-            .ok_or_else(|| backend("outlined loop has no compiled code"))?;
-        let stack = compiled_stack_bytes(&compiled.buffer)?;
-        let bytes = u64::from(compiled.code_info().total_size);
-        limit("Outlined packed loop stack", stack, limits.max_stack_bytes)?;
-        limit("Outlined packed loop code", bytes, limits.max_code_bytes)?;
+        let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
+        let stack = usage.stack_bytes;
+        let bytes = usage.code_bytes;
+        usage.admit(limits, "Outlined packed loop stack", "Outlined packed loop code")?;
         report.outlined_loops.push(OutlinedLoop {
             header: site,
             symbol,
@@ -184,20 +175,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             emitted_hash_constant_loads: constant_loads.0,
             emitted_endpoint_loads: constant_loads.1,
         });
-        let nested_stack = stack
-            .checked_add(
-                (if preserve_calls {
-                    shim.map_or(0, |v| v.stack)
-                } else {
-                    0
-                })
-                .max(steady.as_ref().map_or(0, |function| function.stack)),
-            )
-            .ok_or_else(|| backend("outlined nested stack overflow"))?;
-        let total_bytes = bytes
-            .checked_add(steady.as_ref().map_or(0, |function| function.code))
-            .ok_or_else(|| backend("outlined nested code overflow"))?;
-        functions.push((site, function, nested_stack, total_bytes));
+        functions.push((site, function));
     }
-    Ok((functions, shim))
+    Ok(functions)
 }

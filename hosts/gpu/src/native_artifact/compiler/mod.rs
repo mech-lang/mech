@@ -3,6 +3,7 @@ use crate::native_artifact::abi::{
     RawEntry, STATUS_ABI, STATUS_ADMISSION, STATUS_ARITHMETIC, STATUS_OK,
 };
 use crate::native_artifact::codegen::backend as codegen_backend;
+use crate::native_artifact::program::footprint::{MachineBodies, ObjectText};
 use crate::native_artifact::runtime::{
     NativeExecutionError, NativeExecutionLimits, NativeExecutionReport,
 };
@@ -129,7 +130,7 @@ impl JitArtifact {
     ) -> Result<Self, NativeCompileError> {
         host_supported()?;
         let mut module = codegen_backend::jit(codegen_backend::SCALAR_FLAGS)?;
-        let (function, descriptor) = define(plan, &mut module, limits)?;
+        let (function, descriptor, _) = define(plan, &mut module, limits)?;
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: define emits this one private repr(C) ABI; module owns its
         // code and remains alive through every safe wrapper invocation.
@@ -220,7 +221,7 @@ pub fn emit_object_with_limits(
     host_supported()?;
     let mut module =
         codegen_backend::object("mech_canonical_scalar", codegen_backend::SCALAR_FLAGS)?;
-    let (_, descriptor) = define(plan, &mut module, limits)?;
+    let (_, descriptor, text) = define(plan, &mut module, limits)?;
     let identity =
         crate::native_artifact::identity::NativeObjectIdentity::from_descriptor(&descriptor)
             .ok_or(NativeCompileError::UnsupportedHost)?;
@@ -231,7 +232,9 @@ pub fn emit_object_with_limits(
     description.define(identity.bytes().to_vec().into_boxed_slice());
     description.set_align(8);
     module.define_data(data, &description).map_err(backend)?;
-    let bytes = module.finish().emit().map_err(backend)?;
+    let product = module.finish();
+    text.verify(&product)?;
+    let bytes = product.emit().map_err(backend)?;
     Ok(NativeObject {
         bytes,
         descriptor,
@@ -807,7 +810,7 @@ fn define<M: Module>(
     plan: &NativeArtifactPlan,
     module: &mut M,
     limits: NativeCompileLimits,
-) -> Result<(FuncId, NativeAbiDescriptor), NativeCompileError> {
+) -> Result<(FuncId, NativeAbiDescriptor, ObjectText), NativeCompileError> {
     host_supported()?;
     if module.target_config().pointer_type() != types::I64 {
         return Err(NativeCompileError::UnsupportedHost);
@@ -1016,24 +1019,17 @@ fn define<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(entry_id, &mut ctx)
-        .map_err(backend)?;
-    let compiled = ctx
-        .compiled_code()
-        .ok_or(NativeCompileError::StackMetadata {
-            reason: "compiled code missing",
-        })?;
-    let stack_bytes = compiled_stack_bytes(&compiled.buffer)?;
-    let code_bytes = u64::from(compiled.code_info().total_size);
-    limit(
+    let measured = MachineBodies::default().finish_entry(
+        module,
+        entry_id,
+        &mut ctx,
+        limits,
         "compiled entry stack bytes",
-        stack_bytes,
-        limits.max_stack_bytes,
+        "code bytes",
     )?;
-    limit("code bytes", code_bytes, limits.max_code_bytes)?;
-    let descriptor = NativeAbiDescriptor::from_compiled(plan, stack_bytes, code_bytes);
-    Ok((entry_id, descriptor))
+    let usage = measured.footprint;
+    let descriptor = NativeAbiDescriptor::from_compiled(plan, usage.stack_bytes, usage.code_bytes);
+    Ok((entry_id, descriptor, measured.text))
 }
 
 pub(in crate::native_artifact) fn compiled_stack_bytes(

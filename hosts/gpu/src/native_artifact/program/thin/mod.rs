@@ -1,6 +1,6 @@
 //! Unmetered native computation with statically selected stdin and stdout.
 use super::footprint::{Activation, MachineBodies};
-use super::image::NativeCodeFootprint;
+use super::NativeCodeFootprint;
 use crate::native_artifact::codegen::backend::object;
 use crate::native_artifact::compiler::{backend, host_supported};
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits};

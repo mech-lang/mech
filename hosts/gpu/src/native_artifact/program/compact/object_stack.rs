@@ -7,7 +7,7 @@ use crate::native_artifact::{
     compiler::backend,
     program::{
         footprint::{Activation, Calls, MachineBodies},
-        image::NativeCodeFootprint,
+        NativeCodeFootprint,
     },
 };
 use cranelift_codegen::binemit::Reloc;

@@ -198,7 +198,7 @@ pub(in crate::native_artifact) fn prepare_descriptor(
     .map_err(|_| NativeLinkError::new("program Object selection could not be prepared"))?;
     let descriptor = NativeProgramDescriptor::from_prepared(
         prepared,
-        crate::native_artifact::program::image::NativeCodeFootprint {
+        crate::native_artifact::program::NativeCodeFootprint {
             stack_bytes: stack,
             code_bytes: code,
         },

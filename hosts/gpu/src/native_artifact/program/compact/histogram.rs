@@ -43,7 +43,7 @@ pub(super) fn define<M: Module>(
     // Exactly the managed kernel's native hash and SIMD equality instructions.
     // The compact contract supplies no work account, so it grants no prepaid
     // managed authority and cannot enter any managed admission/finish path.
-    let (id, _, _) = utf8_histogram::define(
+    let body = utf8_histogram::define(
         module,
         "mech_compact_utf8_histogram",
         true,
@@ -51,7 +51,7 @@ pub(super) fn define<M: Module>(
         true,
         false,
     )?;
-    Ok(Some(id))
+    Ok(Some(body.id))
 }
 
 fn address(b: &mut FunctionBuilder<'_>, base: Value, index: Value, stride: usize) -> Value {

@@ -584,7 +584,7 @@ impl PendingContract {
     pub fn bind(
         mut self,
         product: &mut cranelift_object::ObjectProduct,
-        usage: super::super::image::NativeCodeFootprint,
+        usage: super::super::NativeCodeFootprint,
         observation: Option<&mut serde_json::Value>,
     ) -> Result<Vec<u8>, NativeCompileError> {
         self.bytes[self.stack..self.stack + 8].copy_from_slice(&usage.stack_bytes.to_le_bytes());
