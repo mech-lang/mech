@@ -269,6 +269,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             let first = &tables["first_outstanding"];
             let scan = &tables["scanned_cursors"]["14"];
             if case == "frozen" {
+                assert!(result.is_ok(), "{form} failed: {:?}", result.err());
                 assert_eq!(tables["whole_entry"]["source_certificate"], "closed_row_scan");
             } else {
                 assert!(result.is_err(), "{case}/{form} emitted a checked object");
