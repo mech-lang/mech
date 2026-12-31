@@ -5853,107 +5853,23 @@ impl SemanticBuilder {
         )
     }
 
+    /// Compiler-generated operations have physical inputs but no source
+    /// overload. Require concrete schemas here. Only the source checker
+    /// can infer an undeclared input from a peer or a destination.
     fn resolve_maintained_call(
         &mut self,
         name: &str,
-        inputs: Vec<PendingValue>,
+        mut inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<Option<(Vec<PendingValue>, SchemaDraft)>, SourceSemanticError> {
         let Ok(declaration) = self.source_type_declaration(name) else {
             return Ok(None);
         };
-        self.resolve_declared_call(name, inputs, syntax, declaration)
-            .map(Some)
-    }
-
-    fn resolve_declared_call(
-        &mut self,
-        name: &str,
-        inputs: Vec<PendingValue>,
-        syntax: &SyntaxNode,
-        declaration: mech_core::FunctionTypeDeclaration,
-    ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
-        self.resolve_declared_call_with_destination(name, inputs, syntax, declaration, None)
-    }
-
-    // Addressed arithmetic resolves the selected destination's type without
-    // emitting a gather or converting a value that the RMW kernel reads itself.
-    fn resolve_declared_call_with_destination(
-        &mut self,
-        name: &str,
-        inputs: Vec<PendingValue>,
-        syntax: &SyntaxNode,
-        declaration: mech_core::FunctionTypeDeclaration,
-        destination: Option<SchemaDraft>,
-    ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
-        self.resolve_declared_call_context(name, inputs, syntax, &declaration, destination, None)
-    }
-
-    fn resolve_declared_call_context(
-        &mut self,
-        name: &str,
-        mut inputs: Vec<PendingValue>,
-        syntax: &SyntaxNode,
-        declaration: &mech_core::FunctionTypeDeclaration,
-        destination: Option<SchemaDraft>,
-        expected_output: Option<SchemaDraft>,
-    ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
-        // Both operator and call syntax enter this inference boundary. These
-        // peer operations infer an undeclared input from the other operand;
-        // the maintained schemes still validate exact kinds and conversions.
-        let peer_inputs = infers_peer_input(name);
-        // A row literal and a runtime-width row can be keys of the same set.
-        // Reify the fixed width in the peer's schema before overload lookup.
-        if peer_inputs
-            && name.starts_with("set/")
-            && inputs.len() == 2
-            && let Some((fixed, open)) =
-                row_set_peer([self.schema_draft(inputs[0])?, self.schema_draft(inputs[1])?])
-        {
-            let expected = self.schema_draft(inputs[open])?.clone();
-            inputs[fixed] = self.conform_schema_draft(
-                inputs[fixed],
-                &expected,
-                syntax,
-                "source-semantics/incompatible-call-kind",
-                "set keys do not share a row kind",
-            )?;
-        }
-        if peer_inputs && inputs.len() == 2 {
-            match (
-                self.is_genuinely_dynamic(inputs[0])?,
-                self.is_genuinely_dynamic(inputs[1])?,
-            ) {
-                (true, false) => {
-                    inputs[0] = self.conform_dynamic_to_schema(
-                        inputs[0],
-                        self.schema_draft_of(inputs[1])?.as_ref(),
-                        syntax,
-                    )?;
-                }
-                (false, true) => {
-                    let expected = match &destination {
-                        Some(selected) => selected.clone(),
-                        None => self.schema_draft_of(inputs[0])?.into(),
-                    };
-                    inputs[1] = self.conform_dynamic_to_schema(inputs[1], &expected, syntax)?;
-                }
-                _ => {}
-            }
-        }
-        let refinements = if destination.is_none() {
-            self.arithmetic_inputs(name, &mut inputs, syntax)?
-        } else {
-            None
-        };
+        let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let input_types = inputs
             .iter()
-            .enumerate()
-            .map(|(index, input)| {
-                let schema = match (index, destination.as_ref()) {
-                    (0, Some(schema)) => schema,
-                    _ => self.schema_draft(*input)?,
-                };
+            .map(|input| {
+                let schema = self.schema_draft(*input)?;
                 if matches!(schema.body, SchemaBody::Dynamic) {
                     return Err(SourceSemanticError {
                         code: "source-semantics/unresolved-call-kind",
@@ -5973,50 +5889,30 @@ impl SemanticBuilder {
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let expected_outputs = expected_output
-            .as_ref()
-            .map(|schema| {
-                ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
-                    .map(|output| vec![output])
-                    .map_err(|error| {
-                        internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            format!("invalid maintained call result schema: {error}"),
-                        )
-                    })
-            })
-            .transpose()?;
-        let (resolved, rule) = crate::function::resolve_value_call(
-            name,
-            declaration,
-            &input_types,
-            expected_outputs.as_deref(),
-        )
-        .map_err(|error| SourceSemanticError {
-            code: error.code(),
-            message: error.message(name),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        })?;
-        for (index, ((input, actual), conversion)) in inputs
+        let (resolved, rule) =
+            crate::function::resolve_value_call(name, &declaration, &input_types, None).map_err(
+                |error| SourceSemanticError {
+                    code: error.code(),
+                    message: error.message(name),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                },
+            )?;
+        for ((input, actual), conversion) in inputs
             .iter_mut()
             .zip(&input_types)
             .zip(resolved.conversions.iter())
-            .enumerate()
         {
-            if (index == 0 && destination.is_some()) || actual == &conversion.target {
-                continue;
+            if actual != &conversion.target {
+                *input = self.apply_resolved_conversion(*input, conversion, None, syntax)?;
             }
-            *input =
-                self.apply_resolved_conversion(*input, conversion, None, syntax)?;
         }
-        let output =
-            self.checked_call_schema(name, &inputs, &resolved, &rule, destination, syntax)?;
+        let output = self.checked_call_schema(name, &inputs, &resolved, &rule, syntax)?;
         let output = if let Some(bounds) = refinements {
             bounds.result(output, syntax)?
         } else {
             output
         };
-        Ok((inputs, output))
+        Ok(Some((inputs, output)))
     }
 
     /// A unary projection and a linked call both arrive with the overload
@@ -6043,7 +5939,7 @@ impl SemanticBuilder {
         }
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
         let catalog = operator_catalog(self.function_catalog.as_deref(), name);
-        let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
+        let output = self.checked_call_schema(name, &inputs, resolved, rule, syntax)?;
         let output = if let Some(bounds) = refinements {
             bounds.result(output, syntax)?
         } else {
@@ -6074,7 +5970,6 @@ impl SemanticBuilder {
         inputs: &[PendingValue],
         resolved: &mech_core::ResolvedOverload,
         rule: &ResolvedOutputSchemaRule,
-        destination: Option<SchemaDraft>,
         syntax: &SyntaxNode,
     ) -> Result<SchemaDraft, SourceSemanticError> {
         let [output] = resolved.outputs.as_ref() else {
@@ -6084,13 +5979,10 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         };
-        let mut input_schemas = inputs
+        let input_schemas = inputs
             .iter()
             .map(|input| self.schema_draft_of(*input))
             .collect::<Result<Vec<_>, _>>()?;
-        if let Some(destination) = destination {
-            input_schemas[0] = destination.into();
-        }
         materialize_source_output_draft(
             output,
             rule,
