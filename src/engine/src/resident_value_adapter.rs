@@ -408,20 +408,20 @@ pub(crate) fn write_value(
     // Admission can reuse the old slot's same-account import. Hold that
     // owner until finish has attached the replacement to its reservation.
     let mut prior = None;
-    let result = write_value_unchecked(arena, region, value, &mut prior);
+    let result = write_value_lanes(arena.write(region), region, value, &mut prior);
     arena
         .finish_payload_write(region, scope)
         .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
     result
 }
 
-fn write_value_unchecked(
-    arena: &mut TypedResidentArena,
+pub(crate) fn write_value_lanes(
+    lanes: ResidentValueMut<'_>,
     region: ResidentRegion,
     value: &Value,
     prior: &mut Option<Value>,
 ) -> Result<(), ResidentActivationError> {
-    match (arena.write(region), value.data()) {
+    match (lanes, value.data()) {
         (ResidentValueMut::Bool(target), ValueData::Bool(value)) if target.len() == 1 => {
             target[0] = u8::from(*value);
         }

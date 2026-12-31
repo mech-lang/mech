@@ -292,6 +292,8 @@ pub struct ActivatedMatchNode {
     pub locals: Box<[ResidentRegion]>,
     pub continuation: bool,
     pub capture_sources: Box<[ResidentReadLocation]>,
+    #[cfg(feature = "resident-recovery")]
+    capture_schemas: Box<[SchemaId]>,
 }
 
 impl ActivatedMatchNode {
@@ -25110,6 +25112,12 @@ fn prepare_match_node(
             })
             .collect(),
         continuation,
+        #[cfg(feature = "resident-recovery")]
+        capture_schemas: if continuation {
+            control.captures.iter().map(|capture| capture.schema).collect()
+        } else {
+            Box::default()
+        },
         capture_sources: control
             .captures
             .iter()

@@ -618,53 +618,172 @@ fn activation_tree_only_selected_data_supplies_current_origin() {
 }
 
 #[cfg(all(feature = "resident-recovery", unix))]
+fn activation_restarts(label: &str, run: impl Fn(Optimizations, &std::path::Path, usize)) {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let path = std::env::temp_dir().join(format!(
+            "mech-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        run(opt, &path, 4 * 1024 * 1024);
+        std::fs::remove_dir_all(path).unwrap();
+    }
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[test]
+fn activation_tree_restores_each_committed_yield_without_replaying_the_joint_sample() {
+    use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
+    // The result is a frozen lexical argument. Only the machine state and
+    // that value can survive a yield, never the observation's authority.
+    let carry = r#"#Pending(value<f64>) => <f64>
+  | :Start
+  | :Saved
+  | :Done.
+#Pending(value) -> :Start
+  :Start ~> :Saved
+  :Saved ~> :Done
+  :Done => value.
+"#;
+    let source = format!(
+        "{carry}{}#Pending(answer)",
+        DUAL.strip_suffix("answer").unwrap()
+    );
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let document = declared_document(&source);
+    let joint = |v| [("row", 10., Some(v)), ("accel", 2., Some(v))];
+    activation_restarts("continuation", |opt, path, limit| {
+        let open = |max_steps| {
+            let mut config = mech_runtime::RuntimeConfig::default();
+            config.limits.max_steps_per_turn = max_steps;
+            let mut rt = feed.install(builder()).config(config).build().unwrap();
+            rt.set_graph_optimizations(opt);
+            feed.grant(&mut rt);
+            rt
+        };
+        let product = feed
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_document_artifact(&document)
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        let mut first = open(Some(1));
+        first.create_resident_journal(path, limit).unwrap();
+        first
+            .load_compiled_program(product.artifact().clone(), SynchronousDurable)
+            .unwrap();
+        let error = versioned(&mut first, &joint(1)).unwrap_err();
+        assert!(
+            format!("{error:?}").contains("continuation wakeup limit exhausted"),
+            "{error:?}"
+        );
+        assert_eq!(first.resident_production_probe().activation_firings, 1);
+        assert_eq!(first.resident_production_probe().live_sample_checks, 2);
+        drop(first);
+
+        // The same shape and declaration names do not authorize another
+        // body to consume a frame saved by this program.
+        let changed = declared_document(&source.replace(":Done => value.", ":Done => value + 1."));
+        let mut stale = open(None);
+        stale.resume_resident_journal(path, limit).unwrap();
+        let denied = stale
+            .load_document_program(&changed, SynchronousDurable)
+            .unwrap_err();
+        assert!(
+            denied.kind_message().contains("another program revision"),
+            "{denied:?}"
+        );
+        assert_eq!(stale.resident_production_probe().resident_turns, 0);
+        drop(stale);
+
+        // Loading the committed continuation finishes the final transition.
+        // A second reopen has no pending work. Both must retain the latest
+        // accepted versions, independently of the equal payloads below.
+        let expected = Data::F64(mech_core::snapshot::F64Bits::from_f64(12.));
+        for resumed in [true, false] {
+            let mut rt = open(None);
+            rt.resume_resident_journal(path, limit).unwrap();
+            if resumed {
+                rt.load_bytecode_program(&bytes, SynchronousDurable)
+                    .unwrap();
+            } else {
+                rt.load_document_program(&document, SynchronousDurable)
+                    .unwrap();
+            }
+            assert_eq!(output(&rt), expected);
+            let probe = rt.resident_production_probe();
+            assert_eq!(probe.activation_firings, 0);
+            assert_eq!(probe.live_sample_checks, 0);
+            assert_eq!(probe.resident_turns, u64::from(resumed));
+            assert!(versioned(&mut rt, &joint(1)).is_err());
+            assert_eq!(output(&rt), expected);
+            if !resumed {
+                versioned(&mut rt, &joint(2)).unwrap();
+                assert_eq!(rt.resident_production_probe().activation_firings, 1);
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 2);
+                assert_eq!(output(&rt), expected);
+            }
+        }
+    });
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
 #[test]
 fn activation_tree_restart_keeps_last_complete_tag() {
     use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
-    let path = std::env::temp_dir().join(format!(
-        "mech-pending-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
     let feed = SampleFeed {
         base: INTS,
         fields: &["a", "b", "c"],
     };
-    let limit = 4 * 1024 * 1024;
-    let open = || {
-        let mut rt = feed.install(builder()).build().unwrap();
-        feed.grant(&mut rt);
-        rt
-    };
-    let product = feed
-        .install(builder())
-        .build_compiler()
-        .unwrap()
-        .compile_source_artifact(C)
-        .unwrap();
-    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-    let mut first = open();
-    first.create_resident_journal(&path, limit).unwrap();
-    first.load_source_program(C, SynchronousDurable).unwrap();
-    numbered(&mut first, "a", 2, 1).unwrap();
-    numbered(&mut first, "b", 3, 1).unwrap();
-    drop(first);
-    for (consumed, prior) in [(false, 0), (true, 30)] {
-        let mut rt = open();
-        rt.resume_resident_journal(&path, limit).unwrap();
-        rt.load_bytecode_program(&bytes, SynchronousDurable)
+    activation_restarts("pending", |opt, path, limit| {
+        let open = || {
+            let mut rt = feed.install(builder()).build().unwrap();
+            rt.set_graph_optimizations(opt);
+            feed.grant(&mut rt);
+            rt
+        };
+        let product = feed
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(C)
             .unwrap();
-        assert_eq!(output(&rt), Data::U64(prior));
-        if consumed {
-            assert!(numbered(&mut rt, "b", 3, 1).is_err());
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        let mut first = open();
+        first.create_resident_journal(path, limit).unwrap();
+        first.load_source_program(C, SynchronousDurable).unwrap();
+        numbered(&mut first, "a", 2, 1).unwrap();
+        numbered(&mut first, "b", 3, 1).unwrap();
+        drop(first);
+        for (consumed, prior) in [(false, 0), (true, 30)] {
+            let mut rt = open();
+            rt.resume_resident_journal(path, limit).unwrap();
+            rt.load_bytecode_program(&bytes, SynchronousDurable)
+                .unwrap();
+            assert_eq!(output(&rt), Data::U64(prior));
+            if consumed {
+                assert!(numbered(&mut rt, "b", 3, 1).is_err());
+                numbered(&mut rt, "c", 11, 2).unwrap();
+                assert_eq!(rt.resident_production_probe().activation_firings, 0);
+                assert_eq!(output(&rt), Data::U64(30));
+                numbered(&mut rt, "a", 2, 2).unwrap();
+                assert_eq!(output(&rt), Data::U64(13));
+            } else {
+                numbered(&mut rt, "c", 10, 1).unwrap();
+                assert_eq!(output(&rt), Data::U64(30));
+            }
+            assert_eq!(rt.resident_production_probe().activation_firings, 1);
         }
-        numbered(&mut rt, "c", 10, if consumed { 2 } else { 1 }).unwrap();
-        assert_eq!(output(&rt), Data::U64(30));
-    }
-    std::fs::remove_dir_all(path).unwrap();
+    });
 }
 
 #[test]

@@ -9,6 +9,9 @@ use mech_core::{
 };
 use std::sync::atomic::Ordering;
 
+#[path = "recovery/continuations.rs"]
+mod continuations;
+
 /// A checkpoint can contain private state. Only the coordinator holding
 /// publication authority can take or install it.
 #[doc(hidden)]
@@ -21,6 +24,8 @@ pub struct ResidentCheckpoint {
     slots: Vec<(CellSlotId, Option<ValueDraft>)>,
     #[serde(default)]
     arrivals: Vec<Option<ValueDraft>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    continuations: Vec<continuations::Root>,
     outputs: Box<[bool]>,
     hash: u64,
 }
@@ -44,11 +49,6 @@ impl PreparedResidentTurn<'_> {
         // No fallible publication check may remain after the durable decision.
         self.check_external_publication().map_err(invalid)?;
         let instance = self.instance.as_deref().expect("unpublished turn");
-        if self.will_have_ready_continuation() {
-            return Err(invalid(
-                "suspended continuations require a durable capture frame",
-            ));
-        }
         instance.checkpoint_at(
             self.working_epoch,
             &instance.workspace.candidate_output_ready,
@@ -66,11 +66,6 @@ impl ReactiveInstance {
     }
 
     fn checkpoint_at(&self, epoch: InstanceEpoch, outputs: &[bool]) -> MResult<ResidentCheckpoint> {
-        if self.has_suspended_continuation() {
-            return Err(invalid(
-                "a suspended continuation must not lose its captures",
-            ));
-        }
         let mut slots = Vec::with_capacity(self.plan.state_slots.len());
         for &id in &self.plan.state_slots {
             let slot = &self.plan.slots[id.get() as usize];
@@ -111,6 +106,7 @@ impl ReactiveInstance {
             })
             .collect::<MResult<_>>()?;
         Ok(ResidentCheckpoint {
+            continuations: self.checkpoint_roots(epoch)?,
             arrivals,
             revision: self.plan.program_revision,
             epoch,
@@ -193,6 +189,7 @@ impl ReactiveInstance {
                 self.pending_arrivals[index] = Some(value);
             }
         }
+        self.restore_roots(image.epoch, image.continuations)?;
         if state_hash(self, image.epoch) != image.hash {
             return Err(invalid("restored state hash mismatch"));
         }

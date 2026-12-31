@@ -7590,7 +7590,7 @@ mod tests {
     }
 
     #[cfg(feature = "semantic-compiler")]
-    fn source_document_instance(source: &str) -> ReactiveInstance {
+    pub(super) fn source_document_instance(source: &str) -> ReactiveInstance {
         use mech_syntax::document::{
             AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
         };
