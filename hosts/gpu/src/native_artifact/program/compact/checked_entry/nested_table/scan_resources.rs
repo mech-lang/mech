@@ -896,7 +896,7 @@ impl Bounds {
         let plan = shape.plan();
         let ty = plan.values()[output.get() as usize].definition();
         let kind = admission::LayoutDomain::UnsignedRows.row(ty.body())?;
-        let (row, ordinal) = shape.frame_projection(output)?;
+        let (row, ordinal) = shape.data_projection(output)?;
         let resolver = Resolver::new(shape);
         let mut pending = vec![Place::field(row, ordinal, site)];
         let mut seen = BTreeSet::new();
@@ -1052,7 +1052,7 @@ impl Bounds {
         ) {
             return None;
         }
-        let (frame, ordinal) = shape.frame_projection(output)?;
+        let (frame, ordinal) = shape.data_projection(output)?;
         let proof = self.row_transport(
             shape,
             RowVersion {
@@ -2955,11 +2955,15 @@ pub(super) fn derive_inventory(
     let ownership = scan_ownership::derive(&shape, &effects, bounds.as_mut());
     for effect in &mut effects {
         if effect.bound.is_none()
-            && matches!(effect.action, ActionRef::Library { operation: Primitive::RecordFieldAccess, .. })
-            && let Action::LibraryCall { output, .. } = shape.action(effect.site)
+            && let Action::LibraryCall { template, output, .. } = shape.action(effect.site)
         {
-            effect.bound = ownership.frames.projection(&shape, effect.site, *output)
-                .map(Effect::FrameProjection);
+            effect.bound = match template.primitive() {
+                Primitive::RecordFieldAccess => ownership.frames.projection(&shape, effect.site, *output)
+                    .map(Effect::FrameProjection),
+                Primitive::MatrixConversion => ownership.frames.row_view(&shape, effect.site)
+                    .map(|(source, result)| Effect::RowView { source, result }),
+                _ => None,
+            };
         }
     }
     let (graph, extents) = bounds

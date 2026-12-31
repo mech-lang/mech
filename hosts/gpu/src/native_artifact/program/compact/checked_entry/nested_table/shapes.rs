@@ -637,29 +637,31 @@ impl<'a, 'p> Shape<'a, 'p> {
     ) -> Option<(Value, Site)> {
         Some(match self.site(seed) {
             Some(site)
-                if let Action::LibraryCall {
-                    template,
-                    operands,
-                    output,
-                } = self.action(site)
+                if let Action::LibraryCall { template, .. } = self.action(site)
                     && template.primitive() == Primitive::MatrixConversion =>
             {
-                let [input] = operands.as_ref() else {
-                    return None;
-                };
-                let from = self.plan().values()[input.get() as usize].definition();
-                let to = self.plan().values()[seed.get() as usize].definition();
-                if *output != seed
-                    || !crate::native_artifact::program::opens_row(template, from, to)
-                    || self.scope(site) != scope
-                    || !self.current_precedes(&[site], at, scope)
-                {
+                if self.scope(site) != scope || !self.current_precedes(&[site], at, scope) {
                     return None;
                 }
-                (*input, site)
+                (self.row_view(seed, site)?, site)
             }
             _ => (seed, at),
         })
+    }
+
+    /// A checked view changes only the shape witness. Each consumer
+    /// separately proves that this definition reaches the current use.
+    pub(super) fn row_view(&self, value: Value, site: Site) -> Option<Value> {
+        let Action::LibraryCall { template, operands, output } = self.action(site) else {
+            return None;
+        };
+        let [input] = operands.as_ref() else { return None };
+        let from = self.plan().values()[input.get() as usize].definition();
+        let to = self.plan().values()[value.get() as usize].definition();
+        (*output == value
+            && self.site(value) == Some(site)
+            && crate::native_artifact::program::opens_row(template, from, to))
+            .then_some(*input)
     }
 
     pub(super) fn zero_initializer(

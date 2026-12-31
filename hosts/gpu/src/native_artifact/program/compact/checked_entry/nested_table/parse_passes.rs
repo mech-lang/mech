@@ -43,7 +43,7 @@ impl Proof {
         for ((arm, at), flag) in arms.into_iter().zip([0, 1]) {
             let selected = *shape.pack(arm, at)?.first()?;
             let &[nodes, _, _, use_items, _] = shape.pack(selected, at)? else { return None };
-            if shape.frame_projection(nodes) != Some((self.rows.path_frame, self.rows.path_field))
+            if shape.data_projection(nodes) != Some((self.rows.path_frame, self.rows.path_field))
                 || shape.u64(use_items) != Some(flag)
             {
                 return None;
@@ -54,7 +54,7 @@ impl Proof {
 
     pub(super) fn codebook_source(&self, shape: &Shape<'_, '_>) -> Option<Place> {
         let row = self.rows.tallied;
-        let (frame, field) = shape.frame_projection(row)?;
+        let (frame, field) = shape.data_projection(row)?;
         let (_, [_, (built, at)]) = choose(shape, frame, shape.site(row)?)?;
         Some(Place { value: built, at, fields: vec![field, 1] })
     }
@@ -66,14 +66,14 @@ impl Proof {
         field: usize,
     ) -> Option<Place> {
         let precode = self.rows.precode;
-        let (frame, ordinal) = shape.frame_projection(precode)?;
+        let (frame, ordinal) = shape.data_projection(precode)?;
         let (_, [(retained, retained_at), (rebuilt, rebuilt_at)]) =
             choose(shape, frame, shape.site(precode)?)?;
         let retained = *shape.pack(retained, retained_at)?.get(ordinal)?;
         let previous = *shape.pack(retained, retained_at)?.get(field)?;
         let lane = shape.lane(tail.carrier(), previous)? as usize;
         let next = *shape.pack(tail.next(), tail.latch())?.get(lane)?;
-        if shape.frame_projection(next) != Some((precode, field)) {
+        if shape.data_projection(next) != Some((precode, field)) {
             return None;
         }
         // The pass proof checks that the seed always builds a new header.
@@ -337,7 +337,9 @@ fn choose(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Value, [Arm;
 pub(super) struct Rows {
     invariants: Vec<u32>,
     nodes: u32,
-    initialized_nodes: Site,
+    pub(super) initialized_nodes: Site,
+    #[serde(skip)]
+    pub(super) prefix: NodePrefix,
     path_scope: u32,
     model: u32,
     saved: u32,
@@ -369,6 +371,15 @@ pub(super) struct Rows {
     keeps_path: Value,
 }
 
+/// The parser path starts from the exact row certified by its
+/// enclosing pass. The shape view cannot replace the initialized row.
+pub(super) struct NodePrefix {
+    pub(super) row: Value,
+    pub(super) clear: Site,
+    pub(super) before_clear: Value,
+    pub(super) elements: u64,
+}
+
 fn rows(
     shape: &Shape<'_, '_>,
     id: u32,
@@ -392,7 +403,7 @@ fn rows(
     };
 
     let (nodes, next_nodes) = row_lanes(CompactPortKind::U64Row).next()?;
-    let (path, ord) = shape.frame_projection(next_nodes)?;
+    let (path, ord) = shape.data_projection(next_nodes)?;
     let (path_kept, [(unchanged, keep_at), (solved, solve_at)]) =
         choose(shape, path, shape.site(next_nodes)?)?;
     let [initial, restored] = binary(shape, path_kept, Op::BoolOr, latch)?;
@@ -410,20 +421,18 @@ fn rows(
     let [initialized, ..] = shape.pack(path_scan.seed(), path_scan.initialize())? else {
         return None;
     };
-    let (initialized_nodes, [cleared, prefix, first, count]) = call(
-        shape,
-        *initialized,
-        Primitive::SequenceAppendSublist,
-        path_scan.initialize(),
-    )?;
-    let (_, [before]) = call(shape, cleared, Primitive::SequenceClear, initialized_nodes)?;
-    if before != old_nodes
+    let (row, at) = shape.row_source(*initialized, path_scan)?;
+    let (initialized_nodes, [cleared, prefix, first, count]) =
+        call(shape, row, Primitive::SequenceAppendSublist, at)?;
+    let (clear, [before_clear]) = call(shape, cleared, Primitive::SequenceClear, initialized_nodes)?;
+    let elements = shape.u64(count)?;
+    if before_clear != old_nodes
         || !returns_current(shape, path_scan, 0)
         || shape.u64(first) != Some(0)
         // The path-length proof checks every accepted length against this
         // initialized prefix. The append must cover exactly that row.
-        || shape.u64(count)? == 0
-        || usize::try_from(shape.u64(count)?).ok()?
+        || elements == 0
+        || usize::try_from(elements).ok()?
             != const_row_len(shape, prefix, CompactPortKind::U64Row)?
     {
         return None;
@@ -453,8 +462,9 @@ fn rows(
     })?;
     let (fixed, [(reserved, reserve_at), (model_costs, _)]) = choose(shape, current_model, latch)?;
     let [price, replay_fixed_stage] = binary(shape, fixed, Op::BoolOr, latch)?;
+    let (source, at) = shape.row_input(reserved, reserve_at, Some(id))?;
     let (fixed_model, [table, extra]) =
-        call(shape, reserved, Primitive::SequenceReserve, reserve_at)?;
+        call(shape, source, Primitive::SequenceReserve, at)?;
     let price_elements = u64::try_from(const_row_len(shape, table, CompactPortKind::U32Row)?).ok()?;
     if !old_model(model_costs)
         || price != control.pricing
@@ -504,7 +514,7 @@ fn rows(
         let &[result_nodes, result_costs, tallied, ..] = shape.pack(selected, arm.at)? else {
             return None;
         };
-        if shape.frame_projection(result_nodes) != Some((path, ord))
+        if shape.data_projection(result_nodes) != Some((path, ord))
             || result_costs != next_costs
             || saved != saved_row
             || current_codes.is_some_and(|pair| pair != (tallied, precode))
@@ -514,8 +524,8 @@ fn rows(
         current_codes = Some((tallied, precode));
     }
     let (tallied, precode) = current_codes?;
-    let (frame, tallied_ordinal) = shape.frame_projection(tallied)?;
-    let (same_frame, precode_ordinal) = shape.frame_projection(precode)?;
+    let (frame, tallied_ordinal) = shape.data_projection(tallied)?;
+    let (same_frame, precode_ordinal) = shape.data_projection(precode)?;
     if frame != same_frame || tallied_ordinal == precode_ordinal {
         return None;
     }
@@ -566,7 +576,7 @@ fn rows(
     let source_nodes = *shape
         .pack(path_tally.seed(), path_tally.initialize())?
         .first()?;
-    if shape.frame_projection(source_nodes) != Some((path, ord))
+    if shape.data_projection(source_nodes) != Some((path, ord))
         || !returns_current(shape, path_tally, 4)
     {
         return None;
@@ -615,7 +625,7 @@ fn rows(
 
     let member = |frame, field| {
         row_lanes(CompactPortKind::U32Row).find_map(|(lane, update)| {
-            (shape.frame_projection(update) == Some((frame, field))).then_some(lane)
+            (shape.data_projection(update) == Some((frame, field))).then_some(lane)
         })
     };
     let counted = member(tallied, 0)?;
@@ -670,6 +680,7 @@ fn rows(
         invariants,
         nodes,
         initialized_nodes,
+        prefix: NodePrefix { row, clear, before_clear, elements },
         path_scope,
         model,
         saved,

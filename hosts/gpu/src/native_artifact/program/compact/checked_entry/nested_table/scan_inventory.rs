@@ -75,7 +75,7 @@ impl ActionRef {
                 Primitive::MatrixScalarAccess | Primitive::MatrixIndexedReplace => {
                     Obligation::SelectorAndInitializedRow
                 }
-                Primitive::RecordFieldAccess => Obligation::CurrentRowProjection,
+                Primitive::RecordFieldAccess | Primitive::MatrixConversion => Obligation::CurrentRowProjection,
                 Primitive::SequenceLength => Obligation::CurrentRowLength,
                 Primitive::SequenceReserve | Primitive::SequenceWithCapacity => {
                     Obligation::BackingRequest

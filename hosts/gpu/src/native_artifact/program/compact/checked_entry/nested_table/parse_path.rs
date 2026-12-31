@@ -87,7 +87,7 @@ pub(super) fn derive(
     shape.tail_geometry(id, tail)?;
     let init = tail.initialize();
     let latch = tail.latch();
-    let &[prefix, rank_seed, pointer_seed, cache_seed, costs, slots] =
+    let &[_, rank_seed, pointer_seed, cache_seed, costs, slots] =
         shape.pack(tail.seed(), init)?
     else {
         return None;
@@ -97,9 +97,9 @@ pub(super) fn derive(
     };
     let [node_lane, remaining_lane, pointer_lane, cache_lane] = [0, 1, 2, 3];
     let carrier = tail.carrier();
-    let (step_frame, node_field) = shape.frame_projection(next_nodes)?;
-    let (rank_frame, rank_field) = shape.frame_projection(next_rank)?;
-    let (pointer_frame, pointer_field) = shape.frame_projection(next_pointer)?;
+    let (step_frame, node_field) = shape.data_projection(next_nodes)?;
+    let (rank_frame, rank_field) = shape.data_projection(next_rank)?;
+    let (pointer_frame, pointer_field) = shape.data_projection(next_pointer)?;
     if rank_frame != step_frame
         || pointer_frame != step_frame
         || [node_field, rank_field, pointer_field] != [0, 1, 2]
@@ -160,23 +160,17 @@ pub(super) fn derive(
     {
         return None;
     }
-    let (prefix_at, [cleared, _, _, count]) =
-        parse_passes::call(shape, prefix, Primitive::SequenceAppendSublist, init)?;
-    let (clear, [before_clear]) =
-        parse_passes::call(shape, cleared, Primitive::SequenceClear, prefix_at)?;
-    let prefix_elements = shape.u64(count)?;
+    let prefix = &pass.rows.prefix;
+    let prefix_elements = prefix.elements;
     block_cap.checked_add(prefix_elements)?;
-    if shape.lane(parent.carrier(), before_clear) != Some(pass.node_lane()) {
-        return None;
-    }
     // The seed has P initialized nodes and L remaining bytes. The backedge
     // extends the row once and decrements the rank, giving initialized
     // length P + (L - remaining) and a terminal row of P + L.
     let capacity = node_capacity(
         shape,
-        before_clear,
-        clear,
-        prefix,
+        prefix.before_clear,
+        prefix.clear,
+        prefix.row,
         appended,
         caller.public_input,
         block_cap,
@@ -211,8 +205,8 @@ pub(super) fn derive(
         cache,
         nodes: Nodes {
             capacity,
-            clear,
-            prefix: prefix_at,
+            clear: prefix.clear,
+            prefix: pass.rows.initialized_nodes,
             append,
             prefix_elements,
             returned: tail.exit(),
@@ -242,7 +236,8 @@ fn outer_nodes(
         .get(pass.node_lane() as usize)?;
     let lane = shape.lane(outer.carrier(), input)?;
     let seed = *shape.pack(outer.seed(), outer.initialize())?.get(lane as usize)?;
-    let initial = shape.packed_source(seed, outer.initialize());
+    let (source, at) = shape.row_source(seed, outer)?;
+    let initial = shape.packed_source(source, at);
     if shape.site(initial) != Some(capacity) {
         return None;
     }

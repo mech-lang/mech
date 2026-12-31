@@ -134,6 +134,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Effect {
         trace: Option<scan_rows::Proof>,
     },
     FrameProjection(scan_frame_owners::Projection),
+    RowView { source: RowVersion, result: RowFact },
     Buffer(BufferChange),
     Collection(Lifecycle),
     CollectionRead {
@@ -201,6 +202,11 @@ impl Effect {
             }),
             Self::FrameProjection(proof) => json!({
                 "access":"frame-projection", "proof":proof, "copied_extent":0,
+            }),
+            Self::RowView { source, result } => json!({
+                "access":"row-view", "source":source, "result_fact":result,
+                "maximum_initialized_extent":result.extent.upper,
+                "element_bytes":result.kind.element_bytes(), "copied_extent":0,
             }),
             Self::Buffer(bound) => bound.report(),
             Self::Collection(effect) => {

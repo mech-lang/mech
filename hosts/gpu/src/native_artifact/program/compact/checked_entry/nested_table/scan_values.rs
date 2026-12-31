@@ -118,14 +118,11 @@ impl<'a, 'p> Transport<'a, 'p> {
         if let Some(source) = shape.facts.unique_identity_copy(place.value) {
             return Some(place.copy_from(source, site));
         }
-        let projection = shape.frame_projection(place.value)
-            .or_else(|| shape.scalar_record_field(place.value))
-            .or_else(|| {
-                let Action::Structural { source, .. } = shape.action(site) else {
-                    return None;
-                };
-                Some((*source, shape.lane(*source, place.value)? as usize))
-            });
+        if place.fields.is_empty() && let Some(source) = shape.row_view(place.value, site) {
+            return Some(Place::value(source, site));
+        }
+        let projection = shape.data_projection(place.value)
+            .or_else(|| shape.scalar_record_field(place.value));
         if let Some((frame, field)) = projection {
             let mut source = place.copy_from(frame, site);
             source.fields.insert(0, field);

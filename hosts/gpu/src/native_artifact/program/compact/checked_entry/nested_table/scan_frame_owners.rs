@@ -19,6 +19,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Transfer {
     Pack,
     Copy,
     Projection,
+    RowView,
     Seed,
     Backedge,
     Return,
@@ -185,8 +186,15 @@ pub(super) fn derive(
             }
             Action::LibraryCall {
                 template, output, ..
+            } if template.primitive() == Primitive::MatrixConversion => {
+                if let Some(input) = shape.row_view(*output, site) {
+                    collector.copy(site, Transfer::RowView, input, *output, &[], None);
+                }
+            }
+            Action::LibraryCall {
+                template, output, ..
             } if template.primitive() == Primitive::RecordFieldAccess => {
-                if let Some((frame, ordinal)) = shape.frame_projection(*output) {
+                if let Some((frame, ordinal)) = shape.data_projection(*output) {
                     collector.copy(site, Transfer::Projection, frame, *output, &[ordinal], None);
                 } else {
                     for (field, kind) in fields(shape, *output) {
@@ -274,13 +282,33 @@ pub(super) fn derive(
 }
 
 impl Ledger {
+    pub(super) fn row_view(&self, shape: &Shape<'_, '_>, site: Site) -> Option<(RowVersion, RowFact)> {
+        let transfer = self.transfers.iter().find(|entry| {
+            entry.site == site && matches!(entry.role, Transfer::RowView)
+        })?;
+        let source = transfer.requested_source.as_ref()?;
+        let target = &transfer.destination;
+        if !source.path.is_empty() || !target.path.is_empty()
+            || source.element_bytes != target.element_bytes
+            || transfer.unresolved.is_some()
+        {
+            return None;
+        }
+        let proof = transfer.from.as_ref()?;
+        Some((source.current, RowFact {
+            row: target.current,
+            kind: scan_rows::kind(shape, target.current.value)?,
+            extent: proof.extent,
+        }))
+    }
+
     pub(super) fn projection(
         &self,
         shape: &Shape<'_, '_>,
         site: Site,
         output: Value,
     ) -> Option<Projection> {
-        let (frame, ordinal) = shape.frame_projection(output)?;
+        let (frame, ordinal) = shape.data_projection(output)?;
         let source = RowVersion { value: frame, at: site };
         let result = RowVersion { value: output, at: site };
         let rows = if scan_rows::kind(shape, output).is_some() {
