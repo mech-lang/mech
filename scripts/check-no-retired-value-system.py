@@ -48,16 +48,24 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
     """Return the closed source set, following literal ``include!`` targets."""
     root = root.resolve()
     pending = list(rust_sources(root))
+    # The thin host is assembled from Rust templates by hosts/gpu/build.rs.
+    # Scan those inputs alongside ordinary modules and literal includes.
+    pending.extend((root / "src/cli/commands/templates").glob("thin*.rs.in"))
     found: list[Path] = []
     seen: set[Path] = set()
     failures: list[str] = []
     # Pinned third-party compiler sources generate Rust at build time. Still
     # scan their checked-in code for retired symbols; only their exact reviewed
     # source bytes may omit the static include closure required of Mech code.
+    surface = retired_surface(root)
     generated = {
         entry["path"]: entry["sha256"]
-        for entry in retired_surface(root).get("generated_include_sources", [])
+        for entry in surface.get("generated_include_sources", [])
     }
+    # Standalone adapters receive generated packets or a program layout
+    # beside a copied source template. Bind one exact include statement to
+    # its reviewed generator. Never exempt the containing file from scanning.
+    adapters = surface.get("generated_adapter_inputs", {})
     while pending:
         path = pending.pop()
         resolved = path.resolve()
@@ -71,6 +79,17 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
         for include in INCLUDE.finditer(masked):
             argument = STATIC_INCLUDE_ARGUMENT.match(source, include.end())
             line = source.count("\n", 0, include.start()) + 1
+            adapter = adapters.get(relative)
+            if adapter and source.startswith(adapter["statement"], include.start()):
+                generator = root / adapter["generator"]
+                if not generator.is_file() or (
+                    hashlib.sha256(generator.read_bytes()).hexdigest() != adapter["sha256"]
+                ):
+                    failures.append(f"{relative}:{line}: generated input producer changed or missing")
+                # Scan any checked-in literal target too, even if production
+                # materializes it only in the build directory.
+                if argument is None or not (path.parent / argument.group("path")).exists():
+                    continue
             if argument is None:
                 if (
                     relative.startswith("vendor/cranelift-codegen/")
@@ -99,6 +118,20 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
                 continue
             pending.append(included)
     return found, failures
+
+
+def declaration_digest(source: str, match: re.Match) -> str | None:
+    """Identify one reviewed declaration, independent of Rust comments and layout."""
+    end = match.end()
+    if match.group().endswith("{"):
+        depth = 1
+        while depth and end < len(source):
+            depth += (source[end] == "{") - (source[end] == "}")
+            end += 1
+        if depth:
+            return None
+    declaration = re.sub(r"\s+", "", source[match.start():end])
+    return hashlib.sha256(declaration.encode()).hexdigest()
 
 
 def failures(root: Path) -> list[str]:
@@ -152,18 +185,26 @@ def failures(root: Path) -> list[str]:
             rust_code(path.read_text(encoding="utf-8"))
         )
         relative = path.relative_to(root).as_posix()
-        for pattern, label in (
-            (symbols, "retired symbol"),
-            (conversions, "retired conversion"),
-            (retired_module, "retired module declaration"),
+        # Draft 16's resolved kinds and numeric layout tags have names in
+        # common with the retired universal value model. Admit exactly one
+        # reviewed declaration per defining file, never its other contents.
+        canonical = surface.get("canonical_kind_declarations", {}).get(relative)
+        for pattern, label, allowed_paths in (
+            (symbols, "retired symbol", ()),
+            (conversions, "retired conversion", ()),
+            (retired_module, "retired module declaration", ()),
+            *declarations,
         ):
-            for match in pattern.finditer(source):
-                line = source.count("\n", 0, match.start()) + 1
-                failures.append(f"{relative}:{line}: {label}: {match.group(0)}")
-        for pattern, label, allowed_paths in declarations:
             if relative in allowed_paths:
                 continue
             for match in pattern.finditer(source):
+                if (
+                    canonical
+                    and pattern not in (symbols, conversions)
+                    and declaration_digest(source, match) == canonical["sha256"]
+                ):
+                    canonical = None
+                    continue
                 line = source.count("\n", 0, match.start()) + 1
                 failures.append(f"{relative}:{line}: {label}: {match.group(0)}")
     return failures

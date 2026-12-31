@@ -122,6 +122,56 @@ class RetiredValueSystemAbsenceTests(unittest.TestCase):
         surface.write_text(json.dumps(inventory), encoding="utf-8")
         return root, path
 
+    def test_reviewed_adapter_binds_statement_to_its_generator(self):
+        root = self.fixture()
+        inputs = CHECKER.retired_surface(root)["generated_adapter_inputs"]
+        for relative, entry in inputs.items():
+            with self.subTest(path=relative):
+                adapter = root / relative
+                generator = root / entry["generator"]
+                adapter.parent.mkdir(parents=True, exist_ok=True)
+                generator.parent.mkdir(parents=True, exist_ok=True)
+                adapter.write_text(entry["statement"])
+                self.assertTrue(CHECKER.failures(root))
+                generator.write_bytes((CHECKER.ROOT / entry["generator"]).read_bytes())
+                self.assertEqual(CHECKER.failures(root), [])
+                generator.write_text("// altered generator")
+                self.assertTrue(CHECKER.failures(root))
+                generator.write_bytes((CHECKER.ROOT / entry["generator"]).read_bytes())
+                adapter.write_text(entry["statement"] + '\ninclude!("unreviewed.rs");')
+                self.assertTrue(CHECKER.failures(root))
+                adapter.write_text(entry["statement"] + "\npub struct LegacyValue;")
+                self.assertTrue(CHECKER.failures(root))
+                adapter.unlink()
+                generator.unlink()
+
+    def test_generated_host_templates_are_scanned_as_executable_rust(self):
+        root = self.fixture()
+        template = root / "src/cli/commands/templates/thin_main.rs.in"
+        template.parent.mkdir(parents=True)
+        template.write_text("pub enum Kind { Any }")
+        self.assertTrue(CHECKER.failures(root))
+
+    def test_canonical_kind_admission_is_declaration_and_path_specific(self):
+        root = self.fixture()
+        generator = Path("src/cli/commands/build_compact.rs")
+        (root / generator).parent.mkdir(parents=True)
+        (root / generator).write_bytes((CHECKER.ROOT / generator).read_bytes())
+        for relative in CHECKER.retired_surface(root)["canonical_kind_declarations"]:
+            with self.subTest(path=relative):
+                original = (CHECKER.ROOT / relative).read_text()
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(original)
+                self.assertEqual(CHECKER.failures(root), [])
+                path.write_text(original + "\npub enum Kind { Any }")
+                self.assertTrue(CHECKER.failures(root))
+                path.write_text(original + "\nmod kind;")
+                self.assertTrue(CHECKER.failures(root))
+                path.write_text("mod kind {}")
+                self.assertTrue(CHECKER.failures(root))
+                path.unlink()
+
     def test_pinned_upstream_generated_include_passes(self):
         root, _ = self.pinned_generated_fixture(
             'include!(concat!(env!("OUT_DIR"), "/generated.rs"));\n'

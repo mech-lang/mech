@@ -221,6 +221,53 @@
       ]
     }
   ],
+  "canonical_kind_declarations": {
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": {
+      "purpose": "Selected numeric operation tags",
+      "sha256": "2d901121fa02d824bed3d8abdf410f8ce4846a881292f5e0d567f031206e57cb"
+    },
+    "src/cli/commands/compact_numeric_host.rs": {
+      "purpose": "Standalone numeric port representations",
+      "sha256": "f7030beeb82e5fe5b9fe0ba08984e177112ec46fd0efab0950510c0d88f60855"
+    }
+  },
+  "generated_adapter_inputs": {
+    "scripts/polybench_compact/deriche.rs": {
+      "statement": "include!(\"deriche_oracle.rs\");",
+      "generator": "scripts/qualify-polybench-automatic-storage.py",
+      "sha256": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4"
+    },
+    "scripts/polybench_compact/deriche_edges.rs": {
+      "statement": "include!(\"deriche_feedback.rs\");",
+      "generator": "scripts/qualify-polybench-automatic-storage.py",
+      "sha256": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4"
+    },
+    "scripts/polybench_compact/durbin.rs": {
+      "statement": "include!(\"durbin_oracle.rs\");",
+      "generator": "scripts/qualify-polybench-automatic-storage.py",
+      "sha256": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4"
+    },
+    "scripts/polybench_compact/gramschmidt.rs": {
+      "statement": "include!(\"gram_oracle.rs\");",
+      "generator": "scripts/qualify-polybench-automatic-storage.py",
+      "sha256": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4"
+    },
+    "scripts/polybench_compact/workspace.rs": {
+      "statement": "include!(\"allocation_graph.rs\");",
+      "generator": "scripts/qualify-polybench-workspace.py",
+      "sha256": "92e72c51b4b17b45655ad2d1596170322c7bef51e685bd6978ba05e25cb8f7ac"
+    },
+    "scripts/polybench_compact/worker.rs": {
+      "statement": "include!(\"packets.rs\");",
+      "generator": "scripts/qualify-polybench-compact-call.py",
+      "sha256": "fcf5dc5dbf64228f98516cb35c1c83534734a4c468ef09faf1fd04d4e6e05057"
+    },
+    "src/cli/commands/compact_numeric_host.rs": {
+      "statement": "include!(\"layout.rs\");",
+      "generator": "src/cli/commands/build_compact.rs",
+      "sha256": "c8c3f8e84b31ae422354b33550b42086d9c6817817511be36507475e1e23bf13"
+    }
+  },
   "generated_include_sources": [
     {
       "path": "vendor/cranelift-codegen/src/ir/builder.rs",
@@ -228,7 +275,7 @@
     },
     {
       "path": "vendor/cranelift-codegen/src/ir/instructions.rs",
-      "sha256": "72124bf15a03fb95fff26f28eb1848bd069e5d15c459db58337d807d34a809a5"
+      "sha256": "209125916282721f05c39a2919036f724d1a939783e09b9d9d8629cf7f0e68e9"
     },
     {
       "path": "vendor/cranelift-codegen/src/ir/types.rs",
@@ -284,7 +331,7 @@
     },
     {
       "path": "vendor/cranelift-codegen/src/lib.rs",
-      "sha256": "8dd0f4ab473433741a4b7043e77c7d8ad0679fa51ed3e6c6da0806b856d6142f"
+      "sha256": "91e0284f6701284fbd32ddbb90403c3ae0d6edbdc7c9f7b002a7639fe971c4fb"
     },
     {
       "path": "vendor/cranelift-codegen/src/opts/generated_code.rs",
