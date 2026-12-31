@@ -1443,7 +1443,7 @@ fn validate_trigger(
         .schemas
         .get(output)
         .and_then(|schema| check(draft, &mut ops, &mut schemas, schema.body(), 0))
-        != Some(None)
+        .is_none()
         || ops.next().is_some()
         || schemas.next().is_some()
     {

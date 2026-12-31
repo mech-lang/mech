@@ -1584,7 +1584,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         inputs: Vec<PendingValue>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let syntax = &handler.syntax;
-        let Some(event) = handler.trigger.single() else {
+        if let Some(kind) = &contract.payload {
             use crate::TriggerOp as Op;
             use mech_core::type_system::kind::Event;
             use mech_syntax::document::ActivationTriggerSyntax as T;
@@ -1644,10 +1644,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
             let mut ops = Vec::new();
             let mut edges = Vec::new();
             lower(&handler.trigger, env, contract, &mut ops, &mut edges)?;
-            let kind = contract
-                .payload
-                .as_ref()
-                .ok_or_else(|| self.unsupported("missing checked trigger payload"))?;
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
             let index = self.builder.nodes.len() as u32;
             self.builder.nodes.push(PendingNode {
@@ -1665,15 +1661,13 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 },
             });
             return Ok(PendingValue::Node(index));
-        };
-        let producer = &contract.producers[event];
-        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event) {
-            return Ok(trigger);
         }
+        // A provider packet is triggered by its declared observations.
+        let event = handler
+            .trigger
+            .single()
+            .ok_or_else(|| self.unsupported("missing checked trigger payload"))?;
         match inputs.as_slice() {
-            [] if matches!(producer, mech_core::type_system::kind::Event::Tick) => Ok(self
-                .builder
-                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))),
             [] => Err(SourceSemanticError {
                 code: "source-semantics/invalid-activation-trigger",
                 message: format!("unbound activation trigger {event}"),

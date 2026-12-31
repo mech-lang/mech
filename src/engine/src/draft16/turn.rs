@@ -114,7 +114,13 @@ impl Module {
     // A named activation over a direct, immutable observation can require
     // its linked provider to attest that exact payload. The handler name
     // alone, a provider path, and a derived guard supply no such relation.
-    pub(super) fn sample_source(&self, event: &str, position: usize) -> Option<&str> {
+    fn sample_source(&self, event: &str, position: usize) -> Option<&str> {
+        self.sample_origin(event, position).map(|(_, port)| port)
+    }
+
+    // Two reads of the same port need not be the same occurrence. Only
+    // immutable name projections of one definition inherit its evidence.
+    fn sample_origin(&self, event: &str, position: usize) -> Option<(&str, &str)> {
         let mut target = event;
         for statement in self.globals.get(..position)?.iter().rev() {
             if let Form::Define {
@@ -131,7 +137,7 @@ impl Module {
                 match value {
                     Expr::Name(source) => target = source,
                     Expr::Port(path, site) if site.get()?.action == ProviderAction::Sample => {
-                        return Some(path.as_str());
+                        return Some((name, path));
                     }
                     _ => return None,
                 }
@@ -347,9 +353,8 @@ impl Module {
                 }
             })
         }
-        if handler.trigger.single().is_some() && !handler.body.iter().any(|stmt|
-            matches!(&stmt.form,Form::Update {value: Expr::Match(subject,..),..} if matches!(subject.as_ref(), Expr::Name(n) if n==ACTIVATION_PAYLOAD))) {
-            return Ok(None)
+        if handler.packet {
+            return Ok(None);
         }
         weight(&handler.trigger).map_err(|e| e.at(&handler.syntax))?;
         visit(self, handler, &handler.trigger, true, fields).map(Some)
@@ -436,11 +441,20 @@ impl Module {
             }
             let mut names = Vec::new();
             guaranteed(&handler.trigger, &mut names);
-            for name in names {
-                if self.sample_source(name, *position).is_some()
-                    && let Some(binding) = frame.locals.bindings.get_mut(name)
-                {
-                    *binding.signal = Signal::sample(handler.producers[name].clone());
+            let roots = names
+                .into_iter()
+                .filter_map(|name| {
+                    let (binding, _) = self.sample_origin(name, *position)?;
+                    Some((binding, &handler.producers[name]))
+                })
+                .collect::<BTreeMap<_, _>>();
+            if !roots.is_empty() {
+                for (name, binding) in &mut frame.locals.bindings {
+                    if let Some((root, _)) = self.sample_origin(name, *position)
+                        && let Some(event) = roots.get(root)
+                    {
+                        *binding.signal = Signal::sample((*event).clone());
+                    }
                 }
             }
             let payload = if let Some((kind, signal)) = checked_payload {
