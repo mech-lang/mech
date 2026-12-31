@@ -24,6 +24,19 @@ class CanonicalCliEvidenceTests(unittest.TestCase):
         self.assertTrue(names)
         self.assertEqual({CI.UNIT_PREFIX + name for name in names}, CI.UNIT_NAMES)
 
+    def test_public_manifest_selects_only_the_secured_process_cases(self):
+        source = (SCRIPT.parents[1] / "tests/canonical_native_build.rs").read_text()
+        ignored = re.findall(r'#\[ignore[^\n]*\]\s*fn\s+(\w+)\s*\(', source)
+        selected = [name for name in ignored if name in CI.PUBLIC_NAMES]
+        self.assertCountEqual(selected, CI.PUBLIC_NAMES)
+        self.assertIn("public_thin_host_binds_grants_and_reads_runtime_input", ignored)
+        self.assertNotIn("public_thin_host_binds_grants_and_reads_runtime_input", selected)
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "selection.log"
+            log.write_text("\n".join(name + ": test" for name in ignored))
+            with self.assertRaises(ValueError):
+                CI.selection(log, CI.PUBLIC_NAMES)
+
     def test_selection_requires_exact_names_count_and_no_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "selection.log"

@@ -184,12 +184,14 @@ def complete(log_dir, evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("unit-selection", "public-selection", "pins", "complete"))
+    parser.add_argument("mode", choices=("unit-selection", "public-names", "public-selection", "pins", "complete"))
     parser.add_argument("--log-dir", type=Path, default=Path("target/native-plan-logs"))
     parser.add_argument("--evidence-dir", type=Path)
     args = parser.parse_args()
     if args.mode == "unit-selection":
         selection(args.log_dir / "canonical-cli-unit-selection.log", UNIT_NAMES)
+    elif args.mode == "public-names":
+        print(*sorted(PUBLIC_NAMES))
     elif args.mode == "public-selection":
         selection(args.log_dir / "canonical-cli-public-selection.log", PUBLIC_NAMES)
     elif args.mode == "pins":
