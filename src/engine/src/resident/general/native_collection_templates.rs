@@ -613,9 +613,29 @@ fn set_algebra_schemas(
     let inputs = [left, right];
     let environment = TypeConstraintEnvironment::new(TypeConstraintOrigin::new(primitive.name(), None));
     environment.solve_scheme(&scheme, &inputs, None).is_ok_and(|selected| {
-        // An explicitly open result may forget the solver's output bound.
-        // The resolved inputs still have to match without conversions.
-        (open_result || selected.outputs.as_ref() == [output])
+        // The scheme relates this result to the actual operand counts. A
+        // producer may also have proved a bound on an operand (e.g. union).
+        // Close those upstream proofs at the port, retaining this operation's
+        // bound and its independent count variables. Never weaken a requested
+        // result, a key dimension or a conversion.
+        let [actual] = selected.outputs.as_ref() else { return false };
+        let local_counts = || {
+            use mech_core::{DimensionExpr, DimensionLifetime, KindExpr};
+            let KindExpr::Set { cardinality: DimensionExpr::Parameter(result), .. } = actual.kind()
+            else { return false };
+            if !is_shallow_atomic(element) {
+                return false;
+            }
+            let mut parameters = actual.dimension_parameters().to_vec();
+            for p in &mut parameters {
+                if p.id != *result && p.lifetime == DimensionLifetime::Turn {
+                    p.upper_bound = None;
+                }
+            }
+            ResolvedType::new(actual.kind().clone(), parameters.into_boxed_slice())
+                .is_ok_and(|projected| projected == output)
+        };
+        (open_result || actual == &output || local_counts())
             && selected
                 .conversions
                 .iter()
@@ -2000,6 +2020,43 @@ mod tests {
             &ports,
             &matrix(SchemaBody::Index, 3, 1)
         ));
+    }
+
+    #[test]
+    fn set_witness_uses_the_current_count_without_erasing_the_operation_bound() {
+        use mech_core::{
+            CardinalitySpec::{Dynamic, Exact},
+            DimensionExpr::{Add, Constant, Parameter},
+            DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+            DimensionParameterOrigin, IntegerWidth, SchemaDraft,
+        };
+        use NativeCollectionPrimitive::{SetDifference, SetIntersection, SetUnion};
+        let param = |i| Parameter(DimensionParameterId::new(i));
+        let set = |n: u32, cardinality| SchemaDraft {
+            dimension_parameters: (0..n).map(|i| DimensionParameterDeclaration {
+                id: DimensionParameterId::new(i),
+                origin: DimensionParameterOrigin::Inferred,
+                lifetime: DimensionLifetime::Turn,
+                lower_bound: Constant(0),
+                upper_bound: None,
+            }).collect(),
+            body: SchemaBody::Set {
+                element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64)),
+                cardinality,
+            },
+        }.finalize().unwrap();
+        let merged = set(2, Dynamic { upper_bound: Some(Add(Box::new([param(0), param(1)]))) });
+        let prefix = set(1, Exact(param(0)));
+        let difference = set(1, Dynamic { upper_bound: Some(param(0)) });
+        let inputs = [merged.clone(), prefix];
+        assert!(validate_schemas(SetDifference, &inputs, &difference));
+        assert!(validate_schemas(SetUnion, &inputs, &merged));
+        assert!(!validate_schemas(SetIntersection, &inputs, &difference));
+        assert!(!validate_schemas(SetUnion, &inputs, &difference));
+        assert!(!validate_schemas(SetDifference, &inputs, &merged));
+        let too_small = set(0, Dynamic { upper_bound: Some(Constant(1)) });
+        assert!(!validate_schemas(SetDifference, &inputs, &too_small));
+        assert!(!validate_schemas(SetDifference, &inputs, &set(0, Exact(Constant(1)))));
     }
 
     #[test]
