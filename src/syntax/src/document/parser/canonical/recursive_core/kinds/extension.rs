@@ -9,7 +9,8 @@ pub(super) struct Probe {
     offset: u32,
     delimiters: Vec<u8>,
     extended: bool,
-    axis: bool,
+    axis_depth: usize,
+    axes_left: u8,
     // The tilde belongs to the value position at its own delimiter depth.
     pending: Option<(u32, usize)>,
     clauses: Vec<(u32, u32)>,
@@ -111,8 +112,21 @@ impl Probe {
                 if self.delimiters.pop() != Some(b) {
                     return Decision::Ordinary;
                 }
+                if self.delimiters.len() < self.axis_depth {
+                    self.axes_left = 0;
+                }
             }
-            b':' if prev == b']' => self.axis = true,
+            b':' if prev == b']' => {
+                self.axis_depth = self.delimiters.len();
+                self.axes_left = 2;
+            }
+            // In a tuple the first comma separates matrix axes. After
+            // the second, a name starts a sibling kind, not a size witness.
+            b',' if self.delimiters.len() == self.axis_depth
+                && self.delimiters.last() == Some(&b')') =>
+            {
+                self.axes_left = self.axes_left.saturating_sub(1);
+            }
             // Keep ordinary table kinds and nested dynamic wildcards in
             // the structural grammar. Only the padded table form and a
             // binder, axis wildcard or product require the extended parser.
@@ -134,7 +148,7 @@ impl Probe {
                 ()
             }
             b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
-            b'*' if self.axis
+            b'*' if self.axes_left != 0
                 || !matches!(
                     c.byte_at(at + 1),
                     Some(b'>' | b'?' | b',' | b')' | b']' | b'}' | b':' | 0xe2)
@@ -147,7 +161,7 @@ impl Probe {
             // A dependent axis starts with a name. Letters inside 2u8
             // and 1<count> are part of an ordinary typed integer extent.
             b if b.is_ascii_alphabetic()
-                && self.axis
+                && self.axes_left != 0
                 && matches!(prev, b':' | b',' | b' ' | b'\t') =>
             {
                 self.extended = true

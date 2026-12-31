@@ -469,6 +469,29 @@ fn tuple_fields_and_function_parameters_own_their_option_suffixes() {
 }
 
 #[test]
+fn fixed_matrix_axes_end_before_the_next_tuple_member() {
+    for source in [
+        "v<([i64]:1,12, [i64]:1,12, u64)> := values",
+        "v⟨([i64]:1,12,[i64]:1,12,u64)⟩ := values",
+    ] {
+        let doc = retained(source);
+        let tuple = descendant(doc.syntax(), SyntaxKind::KindTuple).unwrap();
+        let fields = KindTupleSyntax::cast(tuple).unwrap().item_kinds();
+        assert_eq!(fields.len(), 3);
+        assert_eq!(fields[2].syntax().text().unwrap(), "u64");
+        assert!(!uses_extensions(&doc), "{source}");
+    }
+    for source in [
+        "v<([i64]:n,12,u64)> := values",
+        "v<([i64]:1,n,u64)> := values",
+        "v<([i64]:1,*,u64)> := values",
+        "v<[i64]:(1),n> := values",
+    ] {
+        assert!(uses_extensions(&retained(source)), "{source}");
+    }
+}
+
+#[test]
 fn a_name_at_either_integer_endpoint_requires_resolution() {
     for interval in [
         "1..=w",
@@ -497,6 +520,9 @@ fn temporal_kirbies_retain_every_occurrence_across_stream_splits() {
     for (source, clauses) in [
         ("rate⟨u64:1..=120 ~ :constant⟩ := 60\n", vec!["~ :constant"]),
         ("a<[u8]:1,1024~:fixed> := []\n", vec!["~:fixed"]),
+        ("v<([i64]:1,12, [i64]:1,12, u64) ~ :fixed> := values\n", vec!["~ :fixed"]),
+        ("v⟨([i64]:1,n,[i64]:1,*,u64) ~ {:on(gps, imu), :fresh(gps)}⟩ := values\n",
+            vec!["~ {:on(gps, imu), :fresh(gps)}"]),
         ("x<m? ~ :fresh(gps)> := _\n", vec!["~ :fresh(gps)"]),
         (
             "<reader> := <(x<encoder! ~ :on(tick)>) => u64 ~ :on(gps, imu)>\n",
