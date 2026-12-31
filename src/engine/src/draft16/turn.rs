@@ -196,6 +196,45 @@ impl Module {
             }
             Ok(size)
         }
+        // Source offsets belong to diagnostics. The choice namespace follows
+        // the written tree, including grouping and observable labels. Checked
+        // schemas and the linked observation contracts qualify its payloads.
+        fn choice_path(tree: &Trigger, h: &Handler, path: &mut Vec<String>) {
+            match tree {
+                Trigger::Name { name, .. } => match &h.producers[name] {
+                    Event::Tick => path.push("tick".into()),
+                    Event::Named {
+                        module,
+                        name: producer,
+                    } => {
+                        path.extend([
+                            "input".into(),
+                            name.clone(),
+                            module.clone(),
+                            producer.clone(),
+                        ]);
+                    }
+                },
+                Trigger::And { left, right, .. } | Trigger::Or { left, right, .. } => {
+                    path.push(
+                        if matches!(tree, Trigger::Or { .. }) {
+                            "or"
+                        } else {
+                            "and"
+                        }
+                        .into(),
+                    );
+                    choice_path(left, h, path);
+                    choice_path(right, h, path);
+                }
+                Trigger::Rendezvous { children, .. } => {
+                    path.extend(["pair".into(), children.len().to_string()]);
+                    for child in children {
+                        choice_path(child, h, path);
+                    }
+                }
+            }
+        }
         fn tuple(parts: Vec<(Kind, Signal)>) -> (Kind, Signal) {
             let (kinds, fields): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
             (
@@ -291,12 +330,11 @@ impl Module {
                         semantic.push(Some(kind));
                         parts.push((label.to_owned(), part));
                     }
-                    let path = CanonicalNominalPath::new(vec![
-                        module.name.clone(),
-                        "$activation".into(),
-                        operator.range().start.0.to_string(),
-                    ])
-                    .map_err(|_| CheckError::from("invalid activation namespace").at(operator))?;
+                    let mut identity = vec![module.name.clone(), "$activation".into()];
+                    choice_path(tree, h, &mut identity);
+                    let path = CanonicalNominalPath::new(identity).map_err(|_| {
+                        CheckError::from("invalid activation namespace").at(operator)
+                    })?;
                     let key = NominalKey::from_path(NominalKind::Enum, &path);
                     fields.insert(key, semantic);
                     (
