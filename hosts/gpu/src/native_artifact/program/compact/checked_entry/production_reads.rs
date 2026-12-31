@@ -5,7 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    codegen::common::unsigned_guard_facts::intrinsic_range_at,
+    codegen::common::unsigned_guard_facts::GuardRanges,
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
@@ -244,13 +244,19 @@ pub(in crate::native_artifact::program::compact) struct CompactedRead {
 pub(in crate::native_artifact::program::compact) struct ReadControl {
     cfg: ControlFlowGraph,
     dom: DominatorTree,
+    // All reads in a verification pass see the same immutable CFG.
+    ranges: std::cell::OnceCell<GuardRanges>,
 }
 
 impl ReadControl {
     pub fn new(function: &ir::Function) -> Self {
         let cfg = ControlFlowGraph::with_function(function);
         let dom = DominatorTree::with_function(function, &cfg);
-        Self { cfg, dom }
+        Self {
+            cfg,
+            dom,
+            ranges: std::cell::OnceCell::new(),
+        }
     }
 }
 
@@ -633,14 +639,16 @@ fn verify(
         return Ok((address, Some(guard), selector));
     }
 
-    // A compile-time initialized length is the current row's length operand
-    // captured alongside the data pointer, rather than a capacity or the
-    // extent of another allocation. Both arithmetic operands remain checked.
+    // Recheck both sides of an elided comparison. An uncertain row
+    // length can only justify its minimum over all reaching paths.
+    // The operand is the initialized length captured with this data
+    // pointer, never the capacity or the extent of another allocation.
     if let Some((_, high)) = unsigned_ordinal_range(f, control, load_block, &zero_based) {
         let initialized = match length {
             Operand::Constant(length) => Some(length as u64),
-            _ if selected.is_some() => access.source.fixed_initialized,
-            _ => None,
+            _ => selected.and(access.source.fixed_initialized).or_else(|| {
+                unsigned_ordinal_range(f, control, load_block, &length).map(|(low, _)| low)
+            }),
         };
         if initialized.is_some_and(|length| {
             high < length && length.checked_mul(u64::from(width)).is_some()
@@ -872,9 +880,10 @@ fn unsigned_ordinal_range(
             Operand::ShiftRight(_, amount) => (0, u64::MAX >> amount),
             // Guard elimination can leave a select or a joined block
             // parameter. Include every reachable incoming alternative.
-            Operand::CurrentWord(value) => {
-                intrinsic_range_at(f, &control.cfg, &control.dom, load_block, value)
-            }
+            Operand::CurrentWord(value) => control
+                .ranges
+                .get_or_init(|| GuardRanges::selected(f, &control.cfg, &control.dom))
+                .range_at(f, &control.cfg, &control.dom, load_block, value),
             _ => (0, u64::MAX),
         };
         let a = i128::from(min) * i128::from(factor);
@@ -1264,6 +1273,8 @@ mod tests {
         ShiftedColumnCheck(i64),
         NegatedRow(i64),
         SelectedBit(bool, i64, i64),
+        SelectedLength(i64),
+        GuardedOffset(i64, bool),
         Static(i64, i64),
         Reused,
         Nonempty(u64),
@@ -1350,6 +1361,41 @@ mod tests {
         };
         let mut reselected = None;
         let (selector, length) = match change {
+            Change::SelectedLength(other) => {
+                let short = b.ins().iconst(types::I64, other);
+                let long = b.ins().iconst(types::I64, 15);
+                let extent = b.ins().select(other_selector, short, long);
+                let initialized = b.ins().iadd_imm(extent, 2);
+                (b.ins().iconst(types::I64, 2), initialized)
+            }
+            Change::GuardedOffset(minimum, bypass) => {
+                let start = b.create_block();
+                let admitted = b.create_block();
+                let bounded = b.create_block();
+                let read = b.create_block();
+                if bypass {
+                    b.ins().brif(other_selector, start, &[], read, &[]);
+                } else {
+                    b.ins().jump(start, &[]);
+                }
+                b.switch_to_block(start);
+                let long = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum);
+                b.ins().brif(long, admitted, &[], bad, &[]);
+                b.switch_to_block(admitted);
+                let offset = b.ins().iadd_imm(other_length, -3);
+                let fits = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, offset, 255);
+                b.ins().brif(fits, bounded, &[], bad, &[]);
+                b.switch_to_block(bounded);
+                let stop = b.ins().iadd_imm(other_length, -2);
+                let within = b.ins().icmp(IntCC::UnsignedLessThan, selector, stop);
+                b.ins().brif(within, read, &[], bad, &[]);
+                b.switch_to_block(read);
+                (b.ins().iadd_imm(selector, 4), length)
+            }
             Change::NegatedRow(ordinal) => (b.ins().iconst(types::I64, ordinal + 1), length),
             Change::SelectedBit(comparison, check, fallback) => {
                 let bit = if comparison {
@@ -1454,7 +1500,10 @@ mod tests {
         } else {
             b.ins().icmp(IntCC::UnsignedLessThan, index, limit)
         };
-        let guard = if matches!(change, Change::LostBound) {
+        let guard = if matches!(
+            change,
+            Change::LostBound | Change::SelectedLength(_) | Change::GuardedOffset(..)
+        ) {
             b.ins().jump(good, &[])
         } else {
             b.ins().brif(valid, good, &[], bad, &[])
@@ -1826,6 +1875,42 @@ mod tests {
         for (bound, valid) in [(16, true), (256, true), (257, false)] {
             let (context, anchor, _) = fixture(true, 1, Change::TightBound(bound), cc);
             assert_eq!(observe(context, anchor).is_ok(), valid);
+        }
+    }
+
+    #[test]
+    fn a_selected_extent_must_cover_the_read_on_every_path_without_wrapping() {
+        for (other, safe) in [(0, true), (7, true), (-1, false), (-2, false), (-3, false)] {
+            let (context, anchor, _) = fixture(
+                true,
+                8,
+                Change::SelectedLength(other),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                safe,
+                "other length {other}"
+            );
+        }
+    }
+
+    #[test]
+    fn offset_bounds_and_row_minimum_must_both_dominate_the_load() {
+        // (limit - 3) <= 255 and i < (limit - 2) give i + 3 <= 258.
+        for (minimum, bypass, safe) in [(259, false, true), (258, false, false), (547, true, false)]
+        {
+            let (context, anchor, _) = fixture(
+                true,
+                4,
+                Change::GuardedOffset(minimum, bypass),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                safe,
+                "length >= {minimum}, bypass {bypass}"
+            );
         }
     }
 

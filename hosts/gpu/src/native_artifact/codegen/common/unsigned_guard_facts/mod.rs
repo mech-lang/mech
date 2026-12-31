@@ -1,40 +1,69 @@
 //! Prove checked unsigned guards from dominating tests and intrinsic ranges.
 //! Only an impossible failure edge is removed. No operation, debit, memory
 //! access, failure ordering or caller-provided value is speculated.
-use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::{CondCode, IntCC};
 use cranelift_codegen::ir::{
     Block, Function, InstBuilder, InstructionData as D, Opcode as O, Value, ValueDef, types,
 };
+use cranelift_codegen::{Context, dominator_tree::DominatorTree, flowgraph::ControlFlowGraph};
 use std::collections::BTreeMap;
 
 mod intervals;
 
 const MAX_FACTS: usize = 4096;
 
-/// Recheck an emitted operand on the current CFG. No pre-selection facts
-/// or caller-provided bounds survive into this query.
-pub(in crate::native_artifact) fn intrinsic_range_at(
-    function: &Function,
-    cfg: &cranelift_codegen::flowgraph::ControlFlowGraph,
-    domtree: &cranelift_codegen::dominator_tree::DominatorTree,
-    at: Block,
-    value: Value,
-) -> (u64, u64) {
-    let facts = BTreeMap::new();
-    let range = intervals::Query {
-        function,
-        cfg,
-        domtree,
-        known: &BTreeMap::new(),
-        upper: &facts,
-        lower: &facts,
-        at,
-        modular_addition: true,
-        extrema: true,
+/// Facts for one immutable CFG. The optimizer may use verified recipe
+/// limits. The selected-read verifier always starts again without them.
+pub(in crate::native_artifact) struct GuardRanges {
+    upper: BTreeMap<Value, Vec<(Block, u64)>>,
+    lower: BTreeMap<Value, Vec<(Block, u64)>>,
+    known: BTreeMap<Value, u64>,
+    modular_addition: bool,
+    extrema: bool,
+}
+
+impl GuardRanges {
+    pub(in crate::native_artifact) fn selected(
+        function: &Function,
+        cfg: &ControlFlowGraph,
+        domtree: &DominatorTree,
+    ) -> Self {
+        solve_ranges(function, cfg, domtree, &[], true, true)
     }
-    .operand(Operand::Value(value));
-    (range.low, range.high)
+
+    pub(in crate::native_artifact) fn range_at(
+        &self,
+        function: &Function,
+        cfg: &ControlFlowGraph,
+        domtree: &DominatorTree,
+        at: Block,
+        value: Value,
+    ) -> (u64, u64) {
+        let range = self
+            .query(function, cfg, domtree, at)
+            .operand(Operand::Value(value));
+        (range.low, range.high)
+    }
+
+    fn query<'a>(
+        &'a self,
+        function: &'a Function,
+        cfg: &'a ControlFlowGraph,
+        domtree: &'a DominatorTree,
+        at: Block,
+    ) -> intervals::Query<'a> {
+        intervals::Query {
+            function,
+            cfg,
+            domtree,
+            at,
+            upper: &self.upper,
+            lower: &self.lower,
+            known: &self.known,
+            modular_addition: self.modular_addition,
+            extrema: self.extrema,
+        }
+    }
 }
 
 fn definition(function: &Function, value: Value) -> Option<&D> {
@@ -401,15 +430,14 @@ pub(in crate::native_artifact) fn optimize_with_options(
     optimize_with_ranges(context, known, modular_addition, false)
 }
 
-pub(in crate::native_artifact) fn optimize_with_ranges(
-    context: &mut Context,
+fn solve_ranges(
+    function: &Function,
+    cfg: &ControlFlowGraph,
+    domtree: &DominatorTree,
     known: &[(Value, u64)],
     modular_addition: bool,
     extrema: bool,
-) -> usize {
-    context.compute_cfg();
-    context.compute_domtree();
-    let function = &context.func;
+) -> GuardRanges {
     let mut predecessors = vec![0usize; function.dfg.num_blocks()];
     for block in function.layout.blocks() {
         if let Some(inst) = function.layout.last_inst(block) {
@@ -420,8 +448,6 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             }
         }
     }
-    let mut upper = BTreeMap::<Value, Vec<(Block, u64)>>::new();
-    let mut lower = BTreeMap::<Value, Vec<(Block, u64)>>::new();
     let mut facts = 0;
     let mut known_ranges = BTreeMap::<Value, u64>::new();
     for &(value, bound) in known {
@@ -433,22 +459,12 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                 .or_insert(bound);
         }
     }
-    let at_range = |operand: Operand,
-                    at: Block,
-                    upper: &BTreeMap<Value, Vec<(Block, u64)>>,
-                    lower: &BTreeMap<Value, Vec<(Block, u64)>>| {
-        intervals::Query {
-            function,
-            cfg: &context.cfg,
-            domtree: &context.domtree,
-            known: &known_ranges,
-            upper,
-            lower,
-            at,
-            modular_addition,
-            extrema,
-        }
-        .operand(operand)
+    let mut solved = GuardRanges {
+        upper: BTreeMap::new(),
+        lower: BTreeMap::new(),
+        known: known_ranges,
+        modular_addition,
+        extrema,
     };
     let mut ranges = Vec::new();
     let mut lower_ranges = Vec::new();
@@ -531,26 +547,31 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
     for _ in 0..8 {
         let mut changed = false;
         for &(source, target, base, bound, strict) in &ranges {
-            if let Some(limit) = at_range(bound, source, &upper, &lower)
+            if let Some(limit) = solved
+                .query(function, cfg, domtree, source)
+                .operand(bound)
                 .high
                 .checked_sub(u64::from(strict))
             {
-                changed |= insert_bound(&mut upper, &mut facts, base, target, limit);
+                changed |= insert_bound(&mut solved.upper, &mut facts, base, target, limit);
             }
         }
         for &(source, target, base, bound, strict) in &lower_ranges {
-            if let Some(limit) = at_range(bound, source, &upper, &lower)
+            if let Some(limit) = solved
+                .query(function, cfg, domtree, source)
+                .operand(bound)
                 .low
                 .checked_add(u64::from(strict))
             {
-                changed |= insert_lower(&mut lower, &mut facts, base, target, limit);
+                changed |= insert_lower(&mut solved.lower, &mut facts, base, target, limit);
             }
         }
         // A checked one-based read tests (index-1)<length. Invert that
         // modular translation only when the entire inferred interval plus
         // offset fits u64. For example ordinal<=M proves index<=M+1;
         // index==0 produces ordinal==MAX and cannot enter that interval.
-        let translated = upper
+        let translated = solved
+            .upper
             .iter()
             .filter_map(|(&value, entries)| {
                 inverse_offset(function, value)
@@ -560,19 +581,19 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         for (base, offset, entries) in translated {
             for (at, bound) in entries {
                 if let Some(bound) = bound.checked_add(offset) {
-                    changed |= insert_bound(&mut upper, &mut facts, base, at, bound);
+                    changed |= insert_bound(&mut solved.upper, &mut facts, base, at, bound);
                     // With no wrap in the inverse translation, the original
                     // word is at least the offset as well as at most bound.
-                    changed |= insert_lower(&mut lower, &mut facts, base, at, offset);
+                    changed |= insert_lower(&mut solved.lower, &mut facts, base, at, offset);
                 }
             }
         }
         for &(success, base, sum, increment) in &checked_adds {
-            let entries = upper.get(&sum).cloned().unwrap_or_default();
+            let entries = solved.upper.get(&sum).cloned().unwrap_or_default();
             for (at, bound) in entries {
-                if context.domtree.block_dominates(success, at) {
+                if domtree.block_dominates(success, at) {
                     if let Some(bound) = bound.checked_sub(increment) {
-                        changed |= insert_bound(&mut upper, &mut facts, base, at, bound);
+                        changed |= insert_bound(&mut solved.upper, &mut facts, base, at, bound);
                     }
                 }
             }
@@ -581,6 +602,26 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             break;
         }
     }
+    solved
+}
+
+pub(in crate::native_artifact) fn optimize_with_ranges(
+    context: &mut Context,
+    known: &[(Value, u64)],
+    modular_addition: bool,
+    extrema: bool,
+) -> usize {
+    context.compute_cfg();
+    context.compute_domtree();
+    let function = &context.func;
+    let solved = solve_ranges(
+        function,
+        &context.cfg,
+        &context.domtree,
+        known,
+        modular_addition,
+        extrema,
+    );
     let mut changes = Vec::new();
     for block in function.layout.blocks() {
         let Some(inst) = function.layout.last_inst(block) else {
@@ -592,11 +633,8 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let Some((cond, a, b)) = comparison(function, arg, true, 8) else {
             continue;
         };
-        if let Some(truth) = intervals::decide(
-            cond,
-            at_range(a, block, &upper, &lower),
-            at_range(b, block, &upper, &lower),
-        ) {
+        let query = solved.query(function, &context.cfg, &context.domtree, block);
+        if let Some(truth) = intervals::decide(cond, query.operand(a), query.operand(b)) {
             let call = blocks[usize::from(!truth)];
             changes.push((
                 inst,
@@ -619,8 +657,8 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             continue;
         };
         // A dominating coordinate check can constrain either addend.
-        let limit = u64::MAX - at_range(increment, block, &upper, &lower).high;
-        if at_range(Operand::Value(base), block, &upper, &lower).high <= limit {
+        let limit = u64::MAX - query.operand(increment).high;
+        if query.operand(Operand::Value(base)).high <= limit {
             let call = blocks[success];
             changes.push((
                 inst,
