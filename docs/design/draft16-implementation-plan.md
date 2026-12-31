@@ -29,13 +29,20 @@ the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
 
-**Published review candidate** · [`2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847)
+**Published review candidate** · [`65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
+combines #1001, #1029, #1024, #1030, #1031 and #1020. The engine
+passed 2,061 tests. The active work on #1073 covers parser loop bounds
+and row ownership for the complete DEFLATE encoder. Follow the
+[six remaining areas](measurements/draft16-platform.md#remaining-work)
+and [the latest native results](measurements/draft16-platform.md#cache-carry-and-rewind).
+Keep #1030 in draft until the combined build passes the release gates.
+
+**Earlier candidate** · [`2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847)
 includes the [#1030 map changes](https://github.com/mech-lang/mech/commit/301afb9ac268abad65ffdcc4fa35f4680e69684b).
 All 20 previously failing native engine map cases passed. See
 [the six remaining areas of work](measurements/draft16-platform.md#remaining-work)
 and [the exact checks](measurements/draft16-platform.md#checked-map-calls-and-aliases).
-The next work is native execution and compression under #1073. Keep
-the 76-case native backend gate separate from the engine library.
+The 76-case native backend gate is separate from the engine library.
 
 **Previous candidate** · [`f4f1cb518e`](https://github.com/mech-lang/mech/tree/f4f1cb518e9ea021351405a9799f0b1629cda46b)
 adds checked matrix shapes in records and tuples and keeps independent

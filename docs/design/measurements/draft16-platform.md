@@ -4,22 +4,31 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `6a51dfeee0` · December 30, 2026 · combined native policy tests
+**Tested compiler** · `65acc3e996` · December 31, 2026 · combined engine and focused native checks
 
-**Now** · Checked native execution and compression (#1073). All six
-layers are together on `codex/v0.4-compiler-integration`. The engine
-passed 2,061 tests at `203d267ede`. The native policy run at
+**Now** · Checked native execution and compression (#1073). The full
+DEFLATE encoder now passes the cache allocation, write bound, rewind,
+carry and table rebase checks. The block test, Level 6 lookahead and
+11 invalid program checks passed in original and decoded form.
+The full Level 6 round trip remains unverified.
+
+**Current blocker** · The compiler refuses to emit the whole encoder.
+Its report still lacks visit bounds for 43 of 83 loops and has 328
+unresolved effects out of 653. The first missing bound is the DEFLATE
+parser loop at site 3091. The first unresolved ownership site is 299.
+
+**Next** · Prove the parser pass limit from the initial count and the
+conditions for decrement and replay. Track initialized rows and their
+owners across the checked shape conversions. Repeat both compressors
+within the existing limits, including repeated calls and history reuse.
+
+**Where** · All six layers are together on
+`codex/v0.4-compiler-integration`. Shared compiler changes enter
+through `codex/type-system-draft16`. The current work spans
+`src/engine/src/native_artifact/` and the native entry checks in
+`hosts/gpu/src/native_artifact/program/compact/checked_entry/`.
+The engine passed 2,061 tests. The separate native policy run at
 `6a51dfeee0` passed 65 cases with nine failures and two ignored.
-
-**Current blocker** · Source and decoded execution agree on individual
-block scans, including rewind. The compiler still lacks the complete
-DEFLATE proof required to accept the checked entry. The extended
-Level 6 round trip is unverified.
-
-**Next** · Trace the match cache through the row conversion to its
-original allocation. Verify the write bound and reject invalid cache
-and cursor operations. Repeat both compressors under the same
-runtime budgets, including repeated calls and history reuse.
 
 ### Remaining work
 
@@ -51,6 +60,11 @@ runtime budgets, including repeated calls and history reuse.
 The original language percentage covers only item 3.
 
 ### Evidence by milestone
+
+[Combined compiler `65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
+passed the same 1,608 engine library tests and 453 integration tests.
+The focused native results and the unresolved whole-entry checks are
+[recorded separately](#cache-carry-and-rewind).
 
 [Combined compiler `203d267ede`](https://github.com/mech-lang/mech/tree/203d267eded973aa189e46ca3873cc422496d73c)
 passed 1,608 engine library tests and 453 tests across six integration
@@ -130,6 +144,57 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Cache carry and rewind
+
+The [combined compiler](https://github.com/mech-lang/mech/commit/65acc3e99668bfc08d334561a5b7f8fa0999484f)
+has tree `8b76b88fc38b407ebe3302b702c22813ddc62214`. It includes
+[the engine change from #1030](https://github.com/mech-lang/mech/commit/6572a9923d7702680dabcd924f76d29492f69d2e).
+The compiler uses the same lookup for a tuple item and a constant
+record field in the owner and data analyses. Data provenance alone
+grants no private buffer ownership. The tests cover ordinary and
+private field reads, a join with different row extents and guarded
+variant payloads, on original and decoded artifacts.
+
+A local experiment that removed the checked seed conversions
+exceeded the native comparison budget on the longer match. It
+required 1,050,593 units against a limit of 1,000,000. The candidate
+keeps the conversions and the original budget. The scan follows the
+row view to its initializer and verifies ordering before use.
+
+The earlier 28-test run at `203d267ede` passed 26. Both failures
+were in `checked_block_scan`. One stopped at the full encoder assertion.
+The other stopped at the deliberately broken slide schedule.
+The focused follow-up checks use the [engine and native commands](#commands-for-this-revision)
+below, with the following native filters.
+
+```sh
+native_tests checked_block_scan_executes_cache_and_progress_witnesses \
+  mechdeflate_level6_prefers_a_longer_match_one_byte_ahead
+native_tests checked_block_scan_production_premises_follow_the_public_caller
+native_tests checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed
+```
+
+The first command passed both tests. The original and decoded
+artifacts agreed on the 258-byte cap, full block (12) and rewind
+(8, 7, 2, 1). The second command passed all 11 mutations in
+both forms. It deliberately changed caller positions, append limits,
+cache carry, slide scheduling, rewind and allocation. Each change
+caused the expected refusal. The third command still failed at
+line 272 because the encoder lacked its whole-entry certificate.
+
+On the unmodified encoder, the checked compilation report for
+`scanned_cursors[14]` now records `entry_premises_discharged = true`.
+Collection 1 finishes at 165 before the cache view at 289. The write
+bound is 1,500,513 entries. The checkpoint write is at 2334. The
+carry loop reads at 8280 and writes at 8295. The rebase schedule
+retains the next slide and caps the first slide at 32,768.
+
+The whole-entry assertion still requires `closed_row_scan` before
+its negative controls can run. The first incomplete scope in
+`production_resources[14]` is loop 31. Visit counts, effect bounds
+and ownership remain separate obligations. The focused checks do
+not replace the full native suite or hardware qualification.
 
 ### Recursive calls and compression
 
