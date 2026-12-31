@@ -626,3 +626,32 @@ fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
         assert_eq!(engine.take_activation_counts().0, 1);
     }
 }
+
+#[test]
+fn activation_trigger_followup_checked_backreference() {
+    let source = r#"@feed := sensor://flight/events{:read(gps<m>), :read(imu<cm>)}
+gps := @feed/gps
+imu := @feed/imu
+~hit<u64> := 0
+~> gps || imu
+  | :both((x,x)) => { hit = 1u64 }
+  | * => { hit = 0u64 }
+hit"#;
+    let invalid = source.replace("imu<cm>", "imu<m/s^2>");
+    let error = mech_engine::draft16::Module::compile("main", &invalid, &[])
+        .err()
+        .expect("a length and an acceleration cannot be compared");
+    assert!(
+        error.contains("dimension") || error.contains("unit"),
+        "{error}"
+    );
+    compile_activation(source);
+    compile_activation(&source.replace(":both((x,x)) =>", ":both((x,x)), x == x =>"));
+}
+
+#[test]
+fn activation_trigger_followup_constant_and_step_are_independent() {
+    compile_activation(
+        "fixed<u64> := 7\n~count<u64> := 0\n~steps<u64> := 0\n~> fixed { count += 1u64 }\n~> tick { steps += 1u64 }\nanswer := count * 10u64 + steps\nanswer",
+    );
+}

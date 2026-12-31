@@ -263,7 +263,7 @@ impl instruction::CheckedMatch {
         }
         for (arm, exit) in arms.iter().zip(&self.exits) {
             let guarded = exit.guarded;
-            if arm.guard.is_some() != guarded
+            if arm.condition().is_some() != guarded
                 || exit.destination != self.destination
                 || (self.result != exit.result && !self.result.accepts(&exit.result))
             {
@@ -328,7 +328,7 @@ impl Arm {
                     None => error,
                 });
             }
-            let guarded = arm.guard.is_some();
+            let guarded = arm.condition().is_some();
             if let instruction::ArmPattern::Structural(site) = &arm.pattern {
                 let [subject] = inputs else {
                     return Err("inconsistent structural match subject".into());
@@ -1072,7 +1072,7 @@ impl Verify<'_> {
             for literal in arm.fields().iter().flatten() {
                 self.expr(literal)?;
             }
-            if let Some(guard) = &arm.guard {
+            if let Some(guard) = arm.condition() {
                 self.expr(guard)?;
             }
             self.expr(&arm.value)?;

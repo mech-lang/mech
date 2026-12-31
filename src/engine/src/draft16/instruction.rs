@@ -231,6 +231,51 @@ impl Arm {
         }
     }
 
+    /// A unit-sensitive backreference is a checked predicate before the
+    /// authored guard. Both use ordinary match control and short-circuiting.
+    pub(crate) fn condition(&self) -> Option<&Expr> {
+        self.structural()
+            .and_then(|p| p.condition())
+            .or(self.guard.as_ref())
+    }
+
+    pub(crate) fn equality_guard(
+        source: &mech_syntax::document::SyntaxNode,
+        left: &str,
+        right: &str,
+        then: Option<Expr>,
+    ) -> Expr {
+        let comparison = Expr::Binary(
+            Box::new(Expr::Name(left.into())),
+            "==".into(),
+            Box::new(Expr::Name(right.into())),
+            Site::at(source),
+        );
+        let Some(then) = then else { return comparison };
+        let boolean = |value| {
+            let site = Site::at(source);
+            site.get_or_init(|| Box::new(Kind::Bool));
+            Expr::Literal(crate::source_semantics::ScalarLiteral::boolean(value), site)
+        };
+        let branch = |pattern, value| Arm {
+            bare_integer: false,
+            pattern: ArmPattern::Fields(vec![pattern]),
+            parameters: Site::at(source),
+            capture: None,
+            guard: None,
+            guard_source: None,
+            value,
+        };
+        Expr::Match(
+            Box::new(comparison),
+            vec![
+                branch(Some(boolean(true)), then),
+                branch(None, boolean(false)),
+            ],
+            Site::at(source),
+        )
+    }
+
     pub(crate) fn binding(&self) -> Option<&str> {
         match self.fields() {
             [Some(Expr::Name(name))] => Some(name),

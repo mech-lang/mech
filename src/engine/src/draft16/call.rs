@@ -347,7 +347,7 @@ impl Frame<'_> {
                     |frame, arm| {
                         let result = frame.returned(&arm.value, sig, None)?;
                         if frame.recording && frame.checking() {
-                            let guard = arm.guard.as_ref().map(|e| frame.signal(e));
+                            let guard = arm.condition().map(|e| frame.signal(e));
                             let output = frame.flow.output.as_mut().ok_or("missing arm output")?;
                             if let Some(guard) = guard {
                                 output.select(&guard);
@@ -449,7 +449,7 @@ impl Frame<'_> {
                 };
                 if frame.recording && frame.checking() {
                     let mut signal = frame.signal(e);
-                    if let Some(guard) = &arm.guard {
+                    if let Some(guard) = arm.condition() {
                         signal.select(&frame.signal(guard));
                     }
                     if let Some(prior) = &mut joined {
@@ -460,7 +460,7 @@ impl Frame<'_> {
                 }
                 frame.transfer(e, &result, "match result")?;
                 exits.push(instruction::ArmExit {
-                    guarded: arm.guard.is_some(),
+                    guarded: arm.condition().is_some(),
                     result: result.kind.clone(),
                     destination: site,
                     writes: frame.flow.writes() != Bound::ZERO,
@@ -549,6 +549,9 @@ impl Frame<'_> {
             // Restore the bindings and the proofs that belonged to them.
             let mut scope = aggregate::BindingScope::default();
             let prior = self.facts.clone();
+            let resolved;
+            let mut condition = arm.guard.as_ref();
+            let mut condition_source = arm.guard_source.as_ref();
             if let instruction::ArmPattern::Structural(site) = &arm.pattern {
                 let [subject] = kinds else {
                     return Err(CheckError::new(
@@ -561,7 +564,6 @@ impl Frame<'_> {
                     return symbolic();
                 }
                 let syntax = site.source.as_ref().ok_or("missing structural pattern")?;
-                let resolved;
                 let plan = if let Some(plan) = site.get() {
                     if !plan.belongs_to(syntax, subject) {
                         return Err(CheckError::from("inconsistent structural pattern").at(syntax));
@@ -573,6 +575,7 @@ impl Frame<'_> {
                         syntax,
                         subject,
                         activation,
+                        arm.guard.as_ref(),
                         |node, kind| {
                             let expr = self.module.resolve_operand(node)?;
                             let prefix = std::mem::take(&mut self.flow);
@@ -595,6 +598,10 @@ impl Frame<'_> {
                         &resolved
                     }
                 };
+                if let Some(test) = plan.condition() {
+                    condition = Some(test);
+                    condition_source = Some(syntax);
+                }
                 for (local, (name, kind)) in plan.bindings().iter().enumerate() {
                     if !Arm::can_bind(kind) {
                         return Err(
@@ -675,11 +682,8 @@ impl Frame<'_> {
                 self.bind(name, value, false, false)?;
                 *self.locals.bindings.get_mut(name).unwrap().signal = fields[i].clone();
             }
-            if let Some(guard) = &arm.guard {
-                let source = arm
-                    .guard_source
-                    .as_ref()
-                    .ok_or("missing guard occurrence")?;
+            if let Some(guard) = condition {
+                let source = condition_source.ok_or("missing guard occurrence")?;
                 let operand = self
                     .expr(guard, Some(&Kind::Bool), Destination::Operand)
                     .map_err(|error| error.occurrence(source))?;
@@ -708,7 +712,7 @@ impl Frame<'_> {
             let prefix = self.flow.clone();
             let mut saved = self.locals.clone();
             let first_input = self.free_inputs.as_ref().map(|(_, inputs)| inputs.len());
-            if let Some(guard) = &arm.guard {
+            if let Some(guard) = condition {
                 self.enter_guard(guard)?;
             }
             results.push(result(self, arm)?);

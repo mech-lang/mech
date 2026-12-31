@@ -1365,7 +1365,7 @@ impl Emitter<'_> {
                 inputs,
                 patterns
                     .into_iter()
-                    .zip(alternatives.iter().map(|a| a.guard.is_some())),
+                    .zip(alternatives.iter().map(|a| a.condition().is_some())),
                 None,
                 partial,
                 syntax,
@@ -1377,7 +1377,7 @@ impl Emitter<'_> {
                             self.emission,
                             arm,
                             locals,
-                            arm.guard.as_ref().expect("checked guard"),
+                            arm.condition().expect("checked guard"),
                             true,
                         );
                     }
@@ -1466,7 +1466,7 @@ impl Emitter<'_> {
                         evaluate(b, self.emission, arm, &[], expr, guard)
                     })
                 };
-                let taken = if let Some(condition) = &arm.guard {
+                let taken = if let Some(condition) = arm.condition() {
                     let test = guarded(matched, condition, true)?;
                     // Even a guard that returns a literal can have a prefix.
                     self.builder.conditional_edge(
@@ -1513,7 +1513,7 @@ impl Emitter<'_> {
             inputs,
             patterns
                 .into_iter()
-                .zip(alternatives.iter().map(|arm| arm.guard.is_some())),
+                .zip(alternatives.iter().map(|arm| arm.condition().is_some())),
             declared.as_ref(),
             partial,
             syntax,
@@ -1524,7 +1524,7 @@ impl Emitter<'_> {
                 }
                 let arm = &alternatives[i];
                 let expr = if guard {
-                    arm.guard.as_ref().expect("guarded case")
+                    arm.condition().expect("guarded case")
                 } else {
                     &arm.value
                 };
