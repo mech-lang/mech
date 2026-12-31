@@ -29,7 +29,11 @@ the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
 
-**Published review candidate** · [`9ecf8eb4c7`](https://github.com/mech-lang/mech/tree/9ecf8eb4c70ea51eae7a34a6ed7498e4afd94a31)
+**Published review candidate** · [`f4f1cb518e`](https://github.com/mech-lang/mech/tree/f4f1cb518e9ea021351405a9799f0b1629cda46b)
+adds checked matrix shapes in records and tuples and keeps independent
+native buffer layouts from #1030 at `85c26de4bd`. See the
+[engine results and remaining native work](measurements/draft16-platform.md#compiler-merge-tracker).
+The [earlier candidate at `9ecf8eb4c7`](https://github.com/mech-lang/mech/tree/9ecf8eb4c70ea51eae7a34a6ed7498e4afd94a31)
 adds the matrix parser repair from #1030 at `403f5ebfc9`. The focused
 core and syntax checks are tracked separately from the earlier engine,
 runtime and M3 results. The [combined baseline at `6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e)
