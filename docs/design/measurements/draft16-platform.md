@@ -16,11 +16,19 @@ baseline is the [recovered revision](#recovered-checked-execution).
 **Current blockers** · The library encoder passed read 3424, then stopped
 at read 2025 during selected matrix address verification. The assembled
 encoder has a separate refusal at site 162 for private row ownership.
-The linked child allocation check and both compressor runs are in progress.
+The source child allocation check passed. The decoded check, exported
+library and full compressor runs remain open. Both production sources
+now parse within the default limits.
 
 **Next** · Recheck each matrix address against its current ordinal, row
 count and stride after instruction selection. Verify exported calls,
 budget refusal and reuse on both compressor levels.
+
+**Language recheck** · 66 focused CPU graph cases passed. In the wider
+run, 474 of 475 passed. The indexed recursive argument regression
+[passed in isolation after repair](#parser-and-dependent-call-rechecks).
+The conformance ledger still records 282 of 283 original groups,
+22 partial temporal cases and 12 partial activation cases.
 
 **Where** · All six layers are on
 `codex/v0.4-compiler-integration`. See the [branch comparison](#scope-of-the-compact-compiler-comparison)
@@ -142,6 +150,23 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Parser and dependent call rechecks
+
+These are December 31 development runs. Each link identifies the change
+under test. Repeat the affected gates after combining the changes.
+
+| Check | Result |
+| --- | --- |
+| [Production parsing](https://github.com/mech-lang/mech/commit/7e3d8c7901) | Level 12 fell from 4,062,187 to 3,849,603 parser steps. Level 6 fell from 3,433,996 to 3,204,683. Both sources parsed without recovery under the original 4,000,000-step and 1,000,000-event limits. All 24 Draft 16 syntax cases passed. |
+| [Nested accounting](https://github.com/mech-lang/mech/commit/1d25deb5f9) | The source test measured a 48-byte second owner descriptor. With 63 bytes of payload headroom the second child allocation failed. With 64 bytes the growth failed. The two calls released 1,432 and 1,512 bytes respectively and each retained the previous 64-byte result. Each spent 100,684 work. |
+| [Dependent checks and counted calls](https://github.com/mech-lang/mech/commit/f50af6021f) | The verifier now reconstructs the expected size checks from the declaration. It rejects a removed pair or a redirected witness. All 66 selected CPU graph cases passed, including the consumed witness, retry and counted-stage timing. |
+| [Recursive capture](https://github.com/mech-lang/mech/commit/91643e1a40) | The first full graph run passed 474 of 475. The indexed recursive argument had captured the initial row. The specific regression passed after the source checker included slice stems in free-variable analysis. A full repeat is pending. |
+| [Workflow contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | 231 local Python checks passed after four initial failures. This includes a Windows checkout regression. The separate static audits and hosted gates remain open. |
+
+See the [case ledger](draft16-platform.csv) for the per-case evidence.
+A CPU graph run exercises source, compiled and decoded inputs with
+optimization off and on. The standalone and device measurements are separate.
 
 ### Native read and hosted policy rechecks
 
