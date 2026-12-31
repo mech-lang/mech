@@ -618,3 +618,46 @@ fn trigger_comma_is_distinct_from_arm_and_guard_separators() {
         }
     }
 }
+
+#[test]
+fn trigger_spans_select_only_the_grouped_operators_and_their_operands() {
+    use ActivationTriggerSyntax::*;
+    for (and, or) in [("&&", "||"), ("∧", "∨")] {
+        let source = format!(
+            "x<u64 ~ {{:on(a,b), :fresh(a)}}> := 1\n~> (a {and} b), (c {or} d)\n  | (x, y), x > limit => {{ selected = x }}"
+        );
+        let doc = retained(&source);
+        let items = lower_document(&doc).unwrap();
+        let Form::Handler { trigger, .. } = &items[1].form else {
+            panic!("missing handler")
+        };
+        let Rendezvous { commas, children } = trigger else {
+            panic!("missing rendezvous")
+        };
+        let [And { operator: left, .. }, Or { operator: right, .. }] = children.as_slice() else {
+            panic!("changed operand grouping")
+        };
+        let start = source.find("~>").unwrap();
+        let offset = |name: &str| start + source[start..].find(name).unwrap();
+        for (node, token) in [(left, and), (right, or)] {
+            let span = node.range();
+            let text = &source[span.start.0 as usize..span.end.0 as usize];
+            assert_eq!(text.trim(), token);
+            assert_eq!(span.start.0 as usize + text.find(token).unwrap(), offset(token));
+        }
+        assert_eq!(commas.len(), 1);
+        assert_eq!(commas[0].range().start.0 as usize, offset(","));
+        let leaves = trigger.leaves();
+        assert_eq!(leaves.len(), 4);
+        for ((name, node), expected) in leaves.into_iter().zip(["a", "b", "c", "d"]) {
+            assert_eq!(name, expected);
+            assert_eq!(node.range().start.0 as usize, offset(expected));
+            assert_eq!(node.range().end.0 as usize, offset(expected) + expected.len());
+        }
+        let mut stream = DocumentStream::new(DocumentId(918), ParseConfig::default());
+        for c in source.chars() {
+            support::append(&mut stream, &c.to_string(), 17);
+        }
+        support::equivalent(&support::finish(&mut stream, 17), &source);
+    }
+}
