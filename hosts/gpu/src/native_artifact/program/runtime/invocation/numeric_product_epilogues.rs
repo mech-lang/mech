@@ -581,12 +581,9 @@ impl Invocation<'_, '_, '_> {
         {
             return Ok(Some(0));
         }
-        // Exact synchronous session-owned argument lane, never an image pointer.
-        let scalar_words =
-            unsafe { core::slice::from_raw_parts(self.arguments, recipe.scalars.len()) };
         let mut words = [0u64; MAX_INPUTS];
-        for ((at, _), word) in recipe.scalars.iter().zip(scalar_words) {
-            words[*at] = *word;
+        for (index, (at, _)) in recipe.scalars.iter().enumerate() {
+            words[*at] = self.read_borrowed_word(index)?;
         }
         let memory = self.state.library.memory_budget();
         let mut external_dims = [[1usize; 2]; MAX_INPUTS];

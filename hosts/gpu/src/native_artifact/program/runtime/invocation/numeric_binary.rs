@@ -119,11 +119,9 @@ impl Invocation<'_, '_, '_> {
         {
             return Err(invalid("matrix arithmetic source argument lane differs"));
         }
-        // The session owns this exact disjoint initialized lane and suspends
-        // generated code during this callback. No reference to it escapes.
         let mut words = [0; 2];
-        unsafe {
-            words[..arity].copy_from_slice(core::slice::from_raw_parts(self.arguments, arity));
+        for (index, word) in words[..arity].iter_mut().enumerate() {
+            *word = self.read_borrowed_word(index)?;
         }
         let memory = self.state.library.memory_budget();
         let mut dimensions = [[1usize, 1usize]; 2];
