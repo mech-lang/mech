@@ -49,7 +49,8 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
 
 #[derive(Clone, Debug)]
 pub struct BoundResidentObservation {
-    pub(super) packet_only: bool,
+    pub(super) driven: bool,
+    pub(super) versioned: bool,
     pub(crate) unit: Option<[u8; 32]>,
     pub input: ActivatedInput,
     pub node: NodeId,
@@ -130,10 +131,11 @@ pub fn bind_external_requirements(
             context_name: request.context_name.clone(),
         };
         let offered = provider_binding.versioned_event(&read)?;
-        // Delivery is a property of the bound provider. An unversioned
-        // packet is still unavailable until the host supplies it.
-        observation.packet_only = provider_binding.observation_requires_input_driver(&read)?;
-        if offered.is_some() && !observation.packet_only {
+        // A driver controls wakeup. Only a versioned port forbids an
+        // authorized snapshot read when preparing an ordinary provider turn.
+        observation.driven = provider_binding.observation_requires_input_driver(&read)?;
+        observation.versioned = offered.is_some();
+        if observation.versioned && !observation.driven {
             return invalid_binding(
                 observation.node,
                 "a versioned observation requires an input driver",
@@ -211,7 +213,8 @@ pub fn bind_replay_requirements(
             return invalid_binding(node, "observation requirement is not a read");
         }
         observations.push(BoundResidentObservation {
-            packet_only: false,
+            driven: false,
+            versioned: false,
             unit: artifact.slot_unit_key(input.artifact_slot),
             input: input.clone(),
             node,

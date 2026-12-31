@@ -1013,7 +1013,8 @@ fn opaque_results_survive_replacement_and_reject_lost_contracts() {
         }
         let mut broken = draft;
         let mut graph: serde_json::Value = serde_json::from_slice(&broken.nodes).unwrap();
-        assert_eq!(graph["revision"], 19);
+        // The trigger reduction also needs a non-erasable graph revision.
+        assert_eq!(graph["revision"], 24);
         graph["revision"] = 18.into();
         broken.nodes = serde_json::to_vec(&graph).unwrap();
         let err = decode_program_artifact_sections(&broken)

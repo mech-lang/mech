@@ -384,7 +384,7 @@ fn resource_schema_rejected_turn_keeps_published_value_and_accepts_next_shape() 
     }
 }
 
-const SAMPLE_SOURCE: &str = "+> sequence\n@typed := test://typed/value{:read(data)}\nobserved := @typed/data\ntrigger := true\n~selected := 0u64\n~> trigger { selected = sequence/length(observed) }\nselected\n";
+const SAMPLE_SOURCE: &str = "+> sequence\n@typed := test://typed/value{:read(data)}\nobserved := @typed/data\n~selected := 0u64\n~> tick { selected = sequence/length(observed) }\nselected\n";
 fn sample(runtime: &mut crate::MechRuntime, width: usize) {
     submit(runtime, 1, width);
     assert!(
@@ -755,7 +755,7 @@ fn checked_observations_preserve_two_live_axes_through_a_handler() {
             _ => planned(1, 2, [Axis::InferredWidth, Axis::InferredWidth]),
         };
         let source = format!(
-            "@typed := test://typed/value{{:read(data<[m_f64]{axes}>)}}\n~row<[m_f64]:*,*> := [0 0]\n~> tick {{ row = @typed/data }}\nrow"
+            "@typed := test://typed/value{{:read(data<[m_f64]{axes}>)}}\nobserved := @typed/data\n~row<[m_f64]:*,*> := [0 0]\n~> observed {{ row = observed }}\nrow"
         );
         for opt in [Optimizations::NONE, Optimizations::ALL] {
             let product = RuntimeBuilder::new()

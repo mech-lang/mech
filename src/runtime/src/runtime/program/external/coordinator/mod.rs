@@ -321,7 +321,7 @@ impl ResidentExternalCoordinator {
             limits,
         )?;
         let trigger_sources = coordinator.trigger_sources()?;
-        let driverless_trigger_inputs = coordinator.driverless_trigger_inputs()?;
+        let driverless_trigger_inputs = coordinator.driverless_trigger_inputs();
         let initial_publication_required = (trigger_sources.is_empty()
             && driverless_trigger_inputs.is_empty())
             || (!driverless_trigger_inputs.is_empty()
@@ -335,11 +335,7 @@ impl ResidentExternalCoordinator {
         coordinator.replay_bootstrap.deferred_captures =
             coordinator.instance().plan.turn_trigger_inputs.is_empty()
                 && !coordinator.bound.observations().is_empty()
-                && coordinator
-                    .bound
-                    .observations()
-                    .iter()
-                    .all(|o| o.packet_only);
+                && coordinator.bound.observations().iter().all(|o| o.driven);
         Ok(coordinator)
     }
 
@@ -765,50 +761,32 @@ impl ResidentExternalCoordinator {
         Ok(sources.into_iter().collect::<Vec<_>>().into_boxed_slice())
     }
 
-    pub fn trigger_sources(&self) -> MResult<Box<[crate::RuntimeHostInputSource]>> {
-        let triggers = self
-            .instance()
-            .plan
-            .turn_trigger_inputs
+    fn trigger_observations(&self) -> impl Iterator<Item = &super::BoundResidentObservation> {
+        let triggers = &self.instance().plan.turn_trigger_inputs;
+        self.bound
+            .observations()
             .iter()
-            .copied()
-            .collect::<std::collections::BTreeSet<_>>();
+            .filter(|o| triggers.contains(&o.input.artifact_slot))
+    }
+
+    pub fn trigger_sources(&self) -> MResult<Box<[crate::RuntimeHostInputSource]>> {
         let mut sources = std::collections::BTreeSet::new();
-        for observation in self.bound.observations() {
-            if !triggers.contains(&observation.input.artifact_slot) {
-                continue;
-            }
-            if observation.packet_only {
-                sources.insert(crate::RuntimeHostInputSource::new(
-                    observation.request.base_uri.clone(),
-                    observation.request.path.clone(),
-                )?);
-            }
+        for observation in self.trigger_observations().filter(|o| o.driven) {
+            sources.insert(crate::RuntimeHostInputSource::new(
+                observation.request.base_uri.clone(),
+                observation.request.path.clone(),
+            )?);
         }
         Ok(sources.into_iter().collect::<Vec<_>>().into_boxed_slice())
     }
 
-    fn driverless_trigger_inputs(&self) -> MResult<Box<[CellSlotId]>> {
-        let triggers = self
-            .instance()
-            .plan
-            .turn_trigger_inputs
-            .iter()
-            .copied()
-            .collect::<std::collections::BTreeSet<_>>();
-        let mut driverless = std::collections::BTreeSet::new();
-        for observation in self.bound.observations() {
-            if !triggers.contains(&observation.input.artifact_slot) {
-                continue;
-            }
-            if !observation.packet_only {
-                driverless.insert(observation.input.artifact_slot);
-            }
-        }
-        Ok(driverless
+    fn driverless_trigger_inputs(&self) -> Box<[CellSlotId]> {
+        self.trigger_observations()
+            .filter(|o| !o.driven)
+            .map(|o| o.input.artifact_slot)
+            .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
-            .collect::<Vec<_>>()
-            .into_boxed_slice())
+            .collect()
     }
 
     #[cfg(feature = "resident-routing")]
@@ -2526,8 +2504,10 @@ impl ResidentExternalCoordinator {
 
     fn no_input_batch(&self, mode: ResidentExternalTurnMode) -> bool {
         self.bound.observations().is_empty()
-            || (mode == ResidentExternalTurnMode::InitialPublication
-                && self.replay_bootstrap.deferred_captures)
+            || (self.replay_bootstrap.deferred_captures
+                && (mode == ResidentExternalTurnMode::InitialPublication
+                    || (mode == ResidentExternalTurnMode::ContinuationDrain
+                        && self.latest_live_inputs.iter().all(Option::is_none))))
             || (mode == ResidentExternalTurnMode::ExplicitStep
                 && (0..self.bound.observations().len())
                     .all(|i| self.can_omit_input(mode, i, |_| false)))
@@ -2682,7 +2662,7 @@ impl ResidentExternalCoordinator {
                             "missing payload for :fresh({event})"
                         )));
                     }
-                    if observation.packet_only {
+                    if observation.versioned {
                         return Err(invalid_value(
                             "packet-only observation has no captured payload".into(),
                         ));
@@ -2699,9 +2679,8 @@ impl ResidentExternalCoordinator {
                             ))
                         })?
                 };
-                let eligible_provider_trigger = mode
-                    != ResidentExternalTurnMode::DriverlessBootstrap
-                    || !observation.packet_only;
+                let eligible_provider_trigger =
+                    mode != ResidentExternalTurnMode::DriverlessBootstrap || !observation.driven;
                 let trigger = mode.admits_trigger_facts()
                     && eligible_provider_trigger
                     && self

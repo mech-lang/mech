@@ -525,8 +525,8 @@ def failures(root: Path) -> list[str]:
     checked = re.sub(r"\s+", "", rust_code(join))
     if (
         # Packed alternatives and the ordinary result each require their own checked join.
-        "letselected=self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|a|a.guard.is_some())),None," not in lowered
-        or "self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|arm|arm.guard.is_some())),declared.as_ref()," not in lowered
+        "letselected=self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|a|a.condition().is_some())),None," not in lowered
+        or "self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|arm|arm.condition().is_some())),declared.as_ref()," not in lowered
         or "self.join_arm_result(" not in rust_code(selected)
         or "letfinalize=|schema:&SchemaDraft|{schema.finalize_ref()" not in checked
         or "letcandidate=finalize(&schema)?;" not in checked
