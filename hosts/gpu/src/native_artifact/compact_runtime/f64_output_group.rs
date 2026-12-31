@@ -247,6 +247,14 @@ impl SecondaryOwners {
         self.boxed().map(|mut pointer| unsafe { pointer.as_mut() })
     }
 
+    pub(super) fn take_registry(&mut self) -> Option<Box<OwnerRegistry>> {
+        let table = self.boxed()?;
+        self.0 = None;
+        // SAFETY: the tag was checked and this slot has relinquished
+        // exclusive ownership of the registry allocation.
+        Some(unsafe { Box::from_raw(table.as_ptr()) })
+    }
+
     pub(super) fn get_or_insert_with(
         &mut self,
         create: impl FnOnce() -> Box<OwnerRegistry>,
@@ -255,7 +263,7 @@ impl SecondaryOwners {
             let mut registry = create();
             for slot in 1..=Self::INLINE_SLOTS {
                 if let Some(owner) = self.at_inline_slot(slot) {
-                    registry.put_inline(slot, owner);
+                    registry.insert_inline(slot, owner);
                 }
             }
             self.0 = NonNull::new(Box::into_raw(registry)).map(NonNull::cast);
@@ -266,10 +274,7 @@ impl SecondaryOwners {
 
 impl Drop for SecondaryOwners {
     fn drop(&mut self) {
-        if let Some(table) = self.boxed() {
-            // SAFETY: this is the unique owner of an untagged boxed registry.
-            unsafe { drop(Box::from_raw(table.as_ptr())) };
-        }
+        drop(self.take_registry());
     }
 }
 

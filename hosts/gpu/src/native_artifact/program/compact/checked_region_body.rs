@@ -5,7 +5,7 @@ use cranelift_codegen::{
     entity::SecondaryMap,
     ir::{
         Block, BlockCall, Constant, DynamicStackSlot, ExceptionTable, FuncRef, Function,
-        GlobalValue, Immediate, JumpTable, SigRef, SourceLoc, StackSlot, Value, ValueDef,
+        GlobalValue, Immediate, Inst, JumpTable, SigRef, SourceLoc, StackSlot, Value, ValueDef,
         ValueList, ValueListPool, instructions::InstructionMapper,
     },
 };
@@ -111,12 +111,18 @@ impl BlockOrder {
     }
 }
 
+pub(super) struct RegionMap {
+    pub(super) blocks: BTreeMap<Block, Block>,
+    pub(super) instructions: BTreeMap<Inst, Inst>,
+    pub(super) words: BTreeMap<Value, Value>,
+}
+
 pub(super) fn prepare(
     source: &Function,
     traversal: &Traversal,
     dominance: &DominatorTree,
     order: &BlockOrder,
-) -> Option<(Function, Traversal)> {
+) -> Option<(Function, Traversal, RegionMap)> {
     if source.stack_limit.is_some()
         || source.preferred_fallthrough.is_some()
         || source.dfg.values_labels.is_some()
@@ -188,6 +194,7 @@ pub(super) fn prepare(
     }
 
     let mut input_roles = BTreeMap::new();
+    let mut instructions = BTreeMap::new();
 
     // Definitions precede uses in reverse postorder. Keep the source layout
     // order in the seed, independently of when each instruction is copied.
@@ -208,6 +215,7 @@ pub(super) fn prepare(
                 lists: &mut seed.dfg.value_lists,
             });
             let local = seed.dfg.make_inst(mapped);
+            instructions.insert(inst, local);
             if let Some(roles) = traversal.input_roles.get(&inst) {
                 input_roles.insert(local, roles.clone());
             }
@@ -271,5 +279,5 @@ pub(super) fn prepare(
             })
             .collect(),
     };
-    Some((seed, local))
+    Some((seed, local, RegionMap { blocks, instructions, words: values }))
 }

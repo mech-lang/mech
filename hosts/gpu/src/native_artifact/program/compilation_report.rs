@@ -1,6 +1,7 @@
 //! Optional host measurements for the compact compiler diagnostic.
 use super::compact::profile_inputs::SelectedProfiles;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::codegen::compilation_policy::CompactCompilationPolicy;
 use crate::native_artifact::codegen::route_work::RouteWorkCollector;
 use crate::native_artifact::identity::{hex, transcript::bytes};
 use cranelift_codegen::isa::TargetIsa;
@@ -37,6 +38,12 @@ impl NativeCompilerConfiguration {
     ) -> Self {
         Self(CompilationInputs::capture(values))
     }
+
+    /// Replace the experimental compact policy requests for this configuration.
+    /// Unset fields inherit its captured legacy settings.
+    pub fn with_compact_policy(self, policy: CompactCompilationPolicy) -> Self {
+        Self(self.0.with_compact_policy(policy))
+    }
 }
 
 /// Optional measurements alongside the existing compact native artifact.
@@ -53,6 +60,7 @@ pub struct NativeCompilationReport {
     stages: Vec<serde_json::Value>,
     attempts: Vec<serde_json::Value>,
     sizes: Option<serde_json::Value>,
+    pub(super) admission_inventory: Option<serde_json::Value>,
 }
 
 impl NativeCompilationReport {
@@ -78,8 +86,8 @@ impl NativeCompilationReport {
                     .map(|value| (name.to_owned(), value.clone()))
             })
             .collect();
-        serde_json::json!({
-            "schema": "mech.native-compilation-report.v2",
+        let mut report = serde_json::json!({
+            "schema": "mech.native-compilation-report.v3",
             "source_revision": self.source_revision, "configuration": self.inputs,
             "target_triple": self.target, "backend": "cranelift", "codegen_flags": self.flags,
             "phase_observer": self.phase_observer, "compile_workers": self.workers,
@@ -91,44 +99,48 @@ impl NativeCompilationReport {
             "peak_process_rss": {
                 "available": false, "reason": "requires a process-level measurement",
             },
-        })
+        });
+        if let Some(inventory) = &self.admission_inventory {
+            report["checked_admission_inventory"] = inventory.clone();
+        }
+        report
     }
 }
 
 pub(super) struct Measurements<'a>(pub Option<&'a mut NativeCompilationReport>);
 
 impl Measurements<'_> {
-    pub(super) fn identify(
-        &mut self,
-        source_revision: impl FnOnce() -> String,
-        inputs: &CompilationInputs,
-        observe: bool,
-    ) -> Option<[u8; 32]> {
-        let report = self.0.as_deref_mut()?;
-        *report = NativeCompilationReport::default();
-        report.source_revision = Some(source_revision());
-        let (raw, settings) = inputs.settings_report();
-        report.inputs = Some(settings);
-        report.phase_observer = observe;
-        Some(raw)
+    pub(super) fn begin(&mut self, source_revision: impl FnOnce() -> String, observe: bool) {
+        if let Some(report) = self.0.as_deref_mut() {
+            *report = NativeCompilationReport::default();
+            report.source_revision = Some(source_revision());
+            report.phase_observer = observe;
+        }
     }
 
-    pub(super) fn finish_inputs(&mut self, raw: Option<[u8; 32]>, selected: &SelectedProfiles) {
-        if let Some(raw) = raw
-            && let Some(report) = &mut self.0
-            && let Some(inputs) = &mut report.inputs
-        {
-            let (resolved, rows) = selected.report_identity();
-            let mut combined = Sha256::new();
-            bytes(&mut combined, b"mech-native-inputs-v2");
-            bytes(&mut combined, &raw);
-            bytes(&mut combined, &resolved);
-            inputs["resolved_profiles_sha256"] = hex(&resolved).into();
-            inputs["resolved_profiles"] = rows.into();
-            inputs["sha256"] = hex(&combined.finalize()).into();
-            inputs["scope"] =
-                "captured raw settings and profiles resolved by this compilation".into();
-        }
+    pub(super) fn finish_inputs(
+        &mut self,
+        inputs: &CompilationInputs,
+        selected: &SelectedProfiles,
+    ) {
+        let Some(report) = self.0.as_deref_mut() else {
+            return;
+        };
+        let (raw, mut settings) = inputs.settings_report();
+        let (policy, requested) = inputs.compact_policy().report_identity();
+        let (resolved, rows) = selected.report_identity();
+        let mut combined = Sha256::new();
+        bytes(&mut combined, b"mech-native-inputs-v3");
+        bytes(&mut combined, &raw);
+        bytes(&mut combined, &policy);
+        bytes(&mut combined, &resolved);
+        settings["typed_policy"] = requested;
+        settings["typed_policy_sha256"] = hex(&policy).into();
+        settings["resolved_profiles_sha256"] = hex(&resolved).into();
+        settings["resolved_profiles"] = rows.into();
+        settings["sha256"] = hex(&combined.finalize()).into();
+        settings["scope"] = "captured settings, matrix shapes, typed policy and resolved profiles".into();
+        report.inputs = Some(settings);
     }
 
     pub(super) fn stage<T>(&mut self, name: &'static str, work: impl FnOnce() -> T) -> T {
@@ -164,9 +176,15 @@ impl Measurements<'_> {
         }
     }
 
-    pub(super) fn finish_attempt(
+    pub(super) fn checked_resources(&mut self) -> Option<&mut serde_json::Value> {
+        let report = self.0.as_deref_mut()?;
+        let index = report.active_attempt?;
+        Some(&mut report.attempts[index]["checked_resources"])
+    }
+
+    pub(super) fn finish_attempt<T>(
         &mut self,
-        result: &Result<(Vec<u8>, serde_json::Value), crate::native_artifact::NativeCompileError>,
+        result: &Result<T, crate::native_artifact::NativeCompileError>,
     ) {
         if let Some(report) = &mut self.0
             && let Some(at) = report.active_attempt.take()

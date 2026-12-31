@@ -528,6 +528,7 @@ fn apply(
     direct: Option<mismatch::Handoff>,
     probe_word: bool,
     word_mismatches: &mut Vec<AdmittedWordMismatch>,
+    segments: &mut Vec<(Block, Inst)>,
 ) -> Option<(usize, reuse::State, Value)> {
     let check = f.dfg.make_block();
     let initial = f.dfg.append_block_param(check, types::I64);
@@ -604,13 +605,14 @@ fn apply(
         let enough = c
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, next, last_wide);
-        c.ins().brif(
+        let latch = c.ins().brif(
             enough,
             body,
             &[BlockArg::Value(next)],
             short_check,
             &[BlockArg::Value(next)],
         );
+        segments.push((body, latch));
     } else {
         c.ins().jump(short_check, &[BlockArg::Value(initial)]);
     }
@@ -657,13 +659,14 @@ fn apply(
     let enough = c
         .ins()
         .icmp(IntCC::UnsignedLessThanOrEqual, next, last_short);
-    c.ins().brif(
+    let latch = c.ins().brif(
         enough,
         short_wide,
         &[BlockArg::Value(next)],
         cert.header,
         &[BlockArg::Value(next)],
     );
+    segments.push((short_wide, latch));
     forwarded
 }
 
@@ -676,6 +679,13 @@ pub(in crate::native_artifact) struct AdmittedWordMismatch {
     pub(super) loads: [Inst; 2],
 }
 
+pub(in crate::native_artifact) struct Group {
+    pub header: Block,
+    pub source_site: usize,
+    pub segments: Vec<(Block, Inst)>,
+    pub reads: Vec<Inst>,
+}
+
 #[derive(Default)]
 pub(in crate::native_artifact) struct Outcome {
     pub wider: Vec<usize>,
@@ -685,6 +695,7 @@ pub(in crate::native_artifact) struct Outcome {
     pub mismatch_forwarded: Vec<usize>,
     pub word_probed: Vec<usize>,
     pub word_mismatches: Vec<AdmittedWordMismatch>,
+    pub groups: Vec<Group>,
 }
 
 pub(in crate::native_artifact) fn optimize(
@@ -693,6 +704,7 @@ pub(in crate::native_artifact) fn optimize(
     certificates: &[Certificate],
     reuse_prefix: bool,
     wide_tier: bool,
+    trace_groups: bool,
 ) -> Outcome {
     let strategy = compiler_inputs.var("MECH_EQUAL_COMPARE_STRATEGY").ok();
     optimize_with_strategy(
@@ -701,6 +713,7 @@ pub(in crate::native_artifact) fn optimize(
         certificates,
         reuse_prefix,
         wide_tier,
+        trace_groups,
         strategy.as_deref(),
     )
 }
@@ -711,6 +724,7 @@ fn optimize_with_strategy(
     certificates: &[Certificate],
     reuse_prefix: bool,
     wide_tier: bool,
+    trace_groups: bool,
     strategy: Option<&str>,
 ) -> Outcome {
     let mut outcome = Outcome::default();
@@ -727,6 +741,8 @@ fn optimize_with_strategy(
         let Some(change) = candidate(context, cert) else {
             continue;
         };
+        let before = context.func.dfg.num_insts();
+        let mut segments = Vec::new();
         let direct = if strategy != Some("word-reuse")
             && compiler_inputs
                 .var_os("MECH_REUSE_VECTOR_MISMATCH")
@@ -808,8 +824,16 @@ fn optimize_with_strategy(
                 direct,
                 probe_word,
                 &mut outcome.word_mismatches,
+                &mut segments,
             )
         };
+        if trace_groups {
+            let f = &context.func;
+            let reads = (before..f.dfg.num_insts()).map(|i| Inst::from_u32(i as u32))
+                .filter(|&inst| f.layout.inst_block(inst).is_some() && f.dfg.insts[inst].opcode().can_load())
+                .collect();
+            outcome.groups.push(Group { header: cert.header, source_site: cert.source_header, segments, reads });
+        }
         if let Some((header, state, end)) = forwarded {
             continuations.insert(header, (state, end));
             outcome.prefixes.push((cert.source_header, header));

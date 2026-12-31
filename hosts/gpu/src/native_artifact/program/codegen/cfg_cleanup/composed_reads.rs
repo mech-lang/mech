@@ -119,9 +119,16 @@ impl DenseTables {
         Ok(id)
     }
 }
+pub(in crate::native_artifact) struct DenseSelection {
+    pub slot: Inst,
+    pub cost: Inst,
+    pub loads: Vec<Inst>,
+}
+
 #[derive(Clone)]
 pub(super) struct Read {
     branch: Inst,
+    load: Inst,
     pub(super) index: Value,
     pub(super) view: View,
     pub(super) join: Block,
@@ -390,6 +397,7 @@ pub(super) fn defaulted_read(
     arms.extend(no_arm);
     Some(Read {
         branch,
+        load,
         index,
         view,
         join,
@@ -992,7 +1000,7 @@ impl Rewrite {
         module: &mut M,
         tables: &mut DenseTables,
         dense: &DenseCodes,
-    ) -> Result<Option<Admission>, NativeCompileError> {
+    ) -> Result<Option<(Admission, DenseSelection)>, NativeCompileError> {
         let Some(entry) = f.layout.entry_block() else {
             return Ok(None);
         };
@@ -1025,6 +1033,7 @@ impl Rewrite {
             c.ins().iadd_imm(costs, self.cost_byte_offset)
         };
         c.goto_inst(self.slot.branch);
+        let first = c.func.dfg.num_insts();
         let word = if c.func.dfg.value_type(dense.word) == types::I64 {
             dense.word
         } else {
@@ -1042,7 +1051,11 @@ impl Rewrite {
         if let Some(packed) = packed {
             admission.immutable_code_bytes = Some(packed.bytes.len() as u64);
         }
-        Ok(Some(admission))
+        let block = c.func.layout.inst_block(self.slot.branch).expect("selected lookup branch");
+        let loads = c.func.layout.block_insts(block).filter(|&at| {
+            at.as_u32() as usize >= first && c.func.dfg.insts[at].opcode().can_load()
+        }).collect();
+        Ok(Some((admission, DenseSelection { slot: self.slot.load, cost: self.cost.load, loads })))
     }
 }
 
@@ -1054,7 +1067,7 @@ pub(super) fn compose<M: Module>(
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     capture: &Capture<'_>,
-) -> Result<Option<Admission>, NativeCompileError> {
+) -> Result<Option<(Admission, Option<DenseSelection>)>, NativeCompileError> {
     let endianness = module.isa().endianness();
     let reads = f
         .layout
@@ -1092,7 +1105,8 @@ pub(super) fn compose<M: Module>(
         return Ok(None);
     };
     if let Some(dense) = &rewrite.dense_codes {
-        return rewrite.emit_dense(compiler_inputs, f, module, tables, dense);
+        return Ok(rewrite.emit_dense(compiler_inputs, f, module, tables, dense)?
+            .map(|(admission, loads)| (admission, Some(loads))));
     }
     if !rewrite
         .admission
@@ -1102,7 +1116,7 @@ pub(super) fn compose<M: Module>(
     {
         return Ok(None);
     }
-    Ok(rewrite.emit(f))
+    Ok(rewrite.emit(f).map(|admission| (admission, None)))
 }
 
 #[cfg(test)]

@@ -1773,7 +1773,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     report.hoisted_pack_addresses.push(address.report());
                     address.emit(b, &words)
                 });
-            let complete = super::numeric_read_packs::emit(
+            let (complete, _) = super::numeric_read_packs::emit(
                 b,
                 controls.options(),
                 &words,
@@ -2712,6 +2712,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 true,
                 false,
                 false,
+                |_, _, _| {},
             );
         } else if let Some(after) = proof.action(site).and_then(Operation::summary_after) {
             b.ins().jump(target(after), &[]);

@@ -181,9 +181,70 @@ fn expected(flag: u64, mut payload: u64, n: u64, mut bits: u64, variant: &str) -
     }
     (payload ^ bits, memory)
 }
+
+#[test]
+fn identity_route_preserves_transport_inputs_through_a_shared_predecessor() {
+    let module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut context = module.make_context();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 3];
+    let mut state = FunctionBuilderContext::new();
+    let mut builder = FunctionBuilder::new(&mut context.func, &mut state);
+    let entry = builder.create_block();
+    let start = builder.create_block();
+    let ordinary = builder.create_block();
+    let owner = builder.create_block();
+    let target = builder.create_block();
+    let shared = builder.create_block();
+    let done = builder.create_block();
+    builder.append_block_params_for_function_params(entry);
+    builder.append_block_param(owner, types::I64);
+    builder.append_block_param(owner, types::I64);
+    builder.switch_to_block(entry);
+    let [choose, input, address] = builder.block_params(entry).try_into().unwrap();
+    builder.ins().brif(choose, start, &[], ordinary, &[]);
+    builder.switch_to_block(start);
+    let zero = builder.ins().iconst(types::I64, 0);
+    builder.ins().jump(owner, &[zero.into(), input.into()]);
+    builder.switch_to_block(ordinary);
+    let payload = builder.ins().iconst(types::I64, 7);
+    builder.ins().jump(owner, &[input.into(), payload.into()]);
+    builder.switch_to_block(owner);
+    let [flag, payload] = builder.block_params(owner).try_into().unwrap();
+    let selected = builder.ins().icmp_imm(IntCC::Equal, flag, 0);
+    builder.ins().brif(selected, target, &[], shared, &[]);
+    builder.switch_to_block(target);
+    builder.ins().store(MemFlags::new(), payload, address, 0);
+    builder.ins().jump(shared, &[]);
+    builder.switch_to_block(shared);
+    let repeat = builder.ins().load(types::I64, MemFlags::new(), address, 8);
+    builder.ins().brif(repeat, target, &[], done, &[]);
+    builder.switch_to_block(done);
+    builder.ins().return_(&[]);
+    builder.seal_all_blocks();
+    builder.finalize();
+
+    context.flowgraph();
+    context.verify(module.isa()).unwrap();
+    let report = super::optimize(
+        &mut context.func,
+        &context.cfg,
+        &context.domtree,
+        None,
+        false,
+        None,
+    );
+    context.flowgraph();
+    context.verify(module.isa()).unwrap();
+    assert!(
+        !report.routes.iter().any(|route| {
+            route.source_block == start.as_u32() && route.target == target.as_u32()
+        })
+    );
+}
+
 #[test]
 fn identity_routes_repair_detaches_shared_calls_only_when_arguments_change() {
-    check_repair_call_lists(rewrite);
+    check_repair_call_lists(|f, dom, repairs| rewrite(f, dom, repairs, |_, _| {}));
 }
 
 #[test]
@@ -370,9 +431,26 @@ fn identity_routes_keep_both_edges_to_one_join_and_parallel_payload_order() {
     old.func = c.func.clone();
     let before = define(&mut module, &mut old, "same_join_before");
     let on = CompilationControls::new(OptimizationOptions::default());
-    let report = forward_identity_routes(&on, &mut c, module.isa()).unwrap();
+    use super::super::{IdentityRouteOptions, RouteCleanup, RouteSequence};
+    let stores = c.func.layout.blocks().flat_map(|block| c.func.layout.block_insts(block))
+        .filter(|&inst| c.func.dfg.insts[inst].opcode().can_store())
+        .map(|inst| (inst, c.func.dfg.inst_args(inst)[0]))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let observed = stores.iter().map(|(&inst, &word)| {
+        (inst, (c.observe_scoped_value(inst, word), c.observe_operand(inst, 0, word)))
+    }).collect::<std::collections::BTreeMap<_, _>>();
+    let report = RouteSequence::new(&on, &mut c, module.isa(), RouteCleanup::Ordered)
+        .forward_identity(IdentityRouteOptions::default()).unwrap();
     assert_eq!(report.threaded_edges, 2);
     assert!(report.repair_parameters >= 4);
+    assert_eq!(report.witness_repairs.len(), stores.len());
+    for (inst, (observation, physical)) in observed {
+        assert_eq!(c.observed_value(physical), c.observed_value(observation));
+        assert_eq!(
+            c.func.dfg.try_resolve_aliases(c.func.dfg.inst_args(inst)[0]),
+            c.observed_value(observation),
+        );
+    }
     let after = define(&mut module, &mut c, "same_join_after");
     for flag in [0, 1, 2, u64::MAX] {
         for left in [0, 17, u64::MAX] {

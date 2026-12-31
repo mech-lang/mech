@@ -96,6 +96,8 @@ mod iteration_runtime;
 mod program;
 
 #[cfg(feature = "canonical-native-program-runtime")]
+pub use crate::native_artifact::program::compact_invocation::*;
+#[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
 #[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::thin::{
@@ -107,6 +109,11 @@ pub use crate::native_artifact::program::thin::{HostedTextInterpreter, HostedTex
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;
 
+#[cfg(feature = "canonical-native-program")]
+pub use crate::native_artifact::codegen::compilation_policy::{
+    CleanupVerification, CompactCompilationPolicy, CompileWorkers, FinalCleanupSchedule,
+    FunctionAlignment, PhaseBodySharing,
+};
 pub use crate::native_artifact::iteration_abi::{NativeIterationDescriptor, NativeIterationVisit};
 #[cfg(feature = "canonical-native")]
 pub use crate::native_artifact::iteration_application::generate_linked_iteration_application;
@@ -160,6 +167,8 @@ pub fn compact_numeric_runtime_sources() -> &'static [(&'static str, &'static st
 }
 
 #[cfg(feature = "canonical-native-program")]
+pub use crate::native_artifact::program::compact::checked_entry::CheckedCompactObject;
+#[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compilation_report::{
     NativeCompilationReport, NativeCompilerConfiguration,
 };
@@ -167,6 +176,7 @@ pub use crate::native_artifact::program::compilation_report::{
 pub use crate::native_artifact::program::compiler::{
     JitProgramArtifact, NativeJitStrategy, NativeProgramObject, compact_native_layout_for_diagnostic,
     emit_compact_numeric_object_with_limits,
+    emit_checked_compact_library_object, emit_checked_compact_object,
     emit_compact_closed_object_for_diagnostic,
     emit_compact_closed_object_with_configuration_for_diagnostic,
     emit_compact_closed_object_with_phase_observer_for_diagnostic,

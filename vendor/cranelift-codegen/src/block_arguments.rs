@@ -1,6 +1,6 @@
 //! Bypass jump-only argument transport without evaluating or cloning code.
 use crate::flowgraph::ControlFlowGraph;
-use crate::ir::{Block, BlockArg, BlockCall, Function, InstructionData, Value, ValueDef};
+use crate::ir::{Block, BlockArg, BlockCall, Function, Inst, InstructionData, Value, ValueDef};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
@@ -51,6 +51,15 @@ fn compose(
 
 /// Redirect edges through jump-only blocks when all of their arguments can be composed.
 pub fn forward(function: &mut Function) -> usize {
+    forward_with(function, |_, _, _, _| {})
+}
+
+/// Report the original and bypassed terminators and the old and new
+/// destination of each edge at the point of successful substitution.
+pub fn forward_with(
+    function: &mut Function,
+    redirected_edge: impl FnMut(Inst, Inst, Block, Block),
+) -> usize {
     if function.preferred_fallthrough.is_some()
         || function.dfg.values_labels.is_some()
         || !function.debug_tags.is_empty()
@@ -114,13 +123,14 @@ pub fn forward(function: &mut Function) -> usize {
         }
         later.insert(block);
     }
-    redirect(function, &blocks, &forwards)
+    redirect(function, &blocks, &forwards, redirected_edge)
 }
 
 fn redirect(
     function: &mut Function,
     blocks: &[Block],
     forwards: &BTreeMap<Block, Forward>,
+    mut redirected_edge: impl FnMut(Inst, Inst, Block, Block),
 ) -> usize {
     let mut redirected = 0;
     for &block in blocks {
@@ -144,6 +154,8 @@ fn redirect(
                     args.into_iter().map(BlockArg::Value),
                     &mut function.dfg.value_lists,
                 );
+                let jump = function.layout.last_inst(old).expect("forwarded block terminator");
+                redirected_edge(inst, jump, old, next.target);
                 redirected += 1;
             }
         }
@@ -205,7 +217,7 @@ pub fn forward_chains(function: &mut Function, cfg: &ControlFlowGraph) -> usize 
             forwards.insert(start, route);
         }
     }
-    redirect(function, &blocks, &forwards)
+    redirect(function, &blocks, &forwards, |_, _, _, _| {})
 }
 
 fn compose_chain(

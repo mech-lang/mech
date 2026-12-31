@@ -1,0 +1,4 @@
+https://github.com/microsoft/mimalloc/releases/tag/v2.1.7
+Commit: 8c532c32c3c96e5ba1f2283e032f69ead8add00f
+The include and src directories and license are from that release.
+One Darwin VM tag comment was reworded. Allocator code is unchanged.

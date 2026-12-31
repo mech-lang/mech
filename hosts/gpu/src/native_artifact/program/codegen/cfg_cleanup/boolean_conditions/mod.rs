@@ -15,23 +15,35 @@ const MAX_EDGES: usize = 524_288;
 /// extensions preserve the logical zero/one result. The caller supplies
 /// any incoming-edge resolution, so a proof cannot borrow another path's
 /// block arguments.
-pub(in super::super) fn masked_integer_comparison(
+pub(in crate::native_artifact::program) fn masked_integer_comparison(
     f: &Function,
     instruction: &D,
     mut resolve: impl FnMut(Value) -> Option<Value>,
 ) -> Option<Value> {
-    let D::BinaryImm64 {
-        opcode: O::BandImm,
-        arg,
-        imm,
-    } = *instruction
-    else {
-        return None;
+    let value = match *instruction {
+        D::BinaryImm64 { opcode: O::BandImm, arg, imm } if imm.bits() == 1 => arg,
+        D::Binary { opcode: O::Band, args: [left, right] } => {
+            let left = resolve(left)?;
+            let right = resolve(right)?;
+            if literal(f, left) == Some(1) {
+                right
+            } else if literal(f, right) == Some(1) {
+                left
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
     };
-    if imm.bits() != 1 {
-        return None;
-    }
-    let mut value = arg;
+    widened_integer_comparison(f, value, resolve)
+}
+
+/// Follow unsigned extensions of the exact scalar zero-or-one comparison.
+pub(in crate::native_artifact::program) fn widened_integer_comparison(
+    f: &Function,
+    mut value: Value,
+    mut resolve: impl FnMut(Value) -> Option<Value>,
+) -> Option<Value> {
     for _ in 0..8 {
         value = resolve(value)?;
         let ValueDef::Result(definition, 0) = f.dfg.value_def(value) else {

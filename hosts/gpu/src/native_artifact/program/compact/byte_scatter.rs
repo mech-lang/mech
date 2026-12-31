@@ -4,7 +4,7 @@ use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
     ir::{
         Block, BlockCall, Function, Inst, InstBuilder, MemFlags, Opcode, Value, condcodes::IntCC,
-        types,
+        types, ValueDef,
     },
 };
 
@@ -19,6 +19,19 @@ pub(crate) struct Scatter {
     dst: Value,
     dst_len: Value,
     byte: u8,
+    pub(crate) source_effects: [Inst; 2],
+}
+
+pub(crate) struct Group {
+    pub header: Block,
+    pub latch: Inst,
+    pub effects: Vec<Inst>,
+}
+
+impl Scatter {
+    pub(crate) fn header(&self, f: &Function) -> Block {
+        self.original.block(&f.dfg.value_lists)
+    }
 }
 
 fn next(path: &mut Path<'_>, mut at: Block) -> Option<(Word, Block)> {
@@ -135,8 +148,8 @@ pub(crate) fn prove(
         return None;
     }
     let [
-        Effect::ReadByte(address),
-        Effect::StoreByte(target, Constant(stored)),
+        Effect::ReadByte(read, address),
+        Effect::StoreByte(write, target, Constant(stored)),
     ] = path.effects.as_slice()
     else {
         return None;
@@ -155,16 +168,20 @@ pub(crate) fn prove(
         dst: preheader.packet_value(dst)?,
         dst_len: preheader.packet_value(dst + 8)?,
         byte: u8::try_from(*stored).ok()?,
+        source_effects: [*read, *write],
     })
 }
 
-pub(crate) fn lower(f: &mut Function, s: Scatter) {
+pub(crate) fn lower(f: &mut Function, s: Scatter) -> Group {
     use IntCC::{UnsignedGreaterThanOrEqual as Ge, UnsignedLessThanOrEqual as Le};
     let top = s.original.block(&f.dfg.value_lists);
     let original_args = s.original.args(&f.dfg.value_lists).collect::<Vec<_>>();
     let group = f.dfg.make_block();
     f.layout.append_block(group);
     let cursor = f.dfg.append_block_param(group, types::I64);
+    // Carry the current address so each byte load can use a small immediate
+    // offset. The cursor still selects the checked scalar remainder.
+    let pointer = f.dfg.append_block_param(group, types::I64);
     let mut b = FuncCursor::new(f).at_inst(s.entry);
     let ordered = b.ins().icmp(Le, s.start, s.limit);
     let count = b.ins().isub(s.limit, s.start);
@@ -177,25 +194,30 @@ pub(crate) fn lower(f: &mut Function, s: Scatter) {
         .into_iter()
         .fold(ordered, |v, x| b.ins().band(v, x));
     let source = b.ins().iadd(s.src, s.offset);
+    let start_pointer = b.ins().iadd(source, s.start);
     let stop = b.ins().iadd_imm(s.limit, -8);
     let byte = b.ins().iconst(types::I8, i64::from(s.byte));
     b.func
         .dfg
         .replace(s.entry)
-        .brif(admitted, group, &[s.start.into()], top, &original_args);
+        .brif(admitted, group, &[s.start.into(), start_pointer.into()], top, &original_args);
     b.goto_bottom(group);
-    let pointer = b.ins().iadd(source, cursor);
     let mem = MemFlags::new();
+    let mut effects = Vec::with_capacity(16);
     // Each input load follows the previous scatter, including for overlapping views.
     for i in 0..8 {
         let value = b.ins().uload8(types::I64, mem, pointer, i);
+        let ValueDef::Result(read, 0) = b.func.dfg.value_def(value) else {
+            unreachable!("byte scatter load has one result");
+        };
         let dest = b.ins().iadd(s.dst, value);
-        b.ins().store(mem, byte, dest, 0);
+        effects.extend([read, b.ins().store(mem, byte, dest, 0)]);
     }
     let next = b.ins().iadd_imm(cursor, 8);
+    let next_pointer = b.ins().iadd_imm(pointer, 8);
     let more = b.ins().icmp(Le, next, stop);
-    b.ins()
-        .brif(more, group, &[next.into()], top, &[next.into()]);
+    let latch = b.ins().brif(more, group, &[next.into(), next_pointer.into()], top, &[next.into()]);
+    Group { header: group, latch, effects }
 }
 
 #[cfg(test)]

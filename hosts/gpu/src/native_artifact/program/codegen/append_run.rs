@@ -13,7 +13,8 @@ mod packet_reloads;
 mod pairs;
 #[path = "append_previous.rs"]
 mod previous;
-pub(in crate::native_artifact) use previous::Hint as Previous;
+pub(in crate::native_artifact) use pairs::PacketSpans;
+pub(in crate::native_artifact) use previous::{Hint as Previous, SeededRead};
 #[path = "append_run_trace.rs"]
 mod trace;
 
@@ -151,6 +152,12 @@ fn mapped(values: &BTreeMap<Value, Value>, value: Value) -> Value {
     values.get(&value).copied().unwrap_or(value)
 }
 
+pub(in crate::native_artifact) struct Selection {
+    pub loops: Vec<(Block, Inst)>,
+    pub returns: Vec<Inst>,
+    pub accesses: Vec<Inst>,
+}
+
 fn emit(
     f: &mut Function,
     header: Block,
@@ -158,7 +165,7 @@ fn emit(
     trace: Trace,
     reloads: Option<packet_reloads::Reloads>,
     paired: Option<pairs::Pair>,
-) -> (usize, Vec<Inst>) {
+) -> (usize, Vec<Inst>, Vec<(Block, Inst)>) {
     let mut stores = vec![trace.append_store];
     let hot = block(f);
     let mut state = Vec::new();
@@ -200,8 +207,13 @@ fn emit(
         values.extend(reloads.for_run(&mut cursor));
     }
     let window = trace.window;
+    let scalar_bytes = paired.and_then(|pair| pair.scalar_bytes);
     if let Some(window) = window {
-        let valid = window.admit(&mut cursor, &trace.next, &values);
+        let mut valid = window.admit(&mut cursor, &trace.next, &values);
+        if let Some(bytes) = scalar_bytes {
+            let covers_bytes = bytes.admit(&mut cursor, &values);
+            valid = cursor.ins().band(valid, covers_bytes);
+        }
         let success = block(cursor.func);
         cursor
             .ins()
@@ -214,7 +226,7 @@ fn emit(
         .chain([trace.stored])
         .map(BlockArg::Value)
         .collect::<Vec<_>>();
-    if let (Some(pair), Some(window)) = (paired, window) {
+    let mut loops = if let (Some(pair), Some(window)) = (paired, window) {
         pair.emit(
             &mut cursor,
             window,
@@ -224,10 +236,11 @@ fn emit(
             hot,
             &args,
             &mut stores,
-        );
+        )
     } else {
         cursor.ins().jump(hot, &args);
-    }
+        Vec::new()
+    };
 
     let (fallback, fallback_args) = if let Some(reloads) = reloads {
         let restore = block(cursor.func);
@@ -259,13 +272,30 @@ fn emit(
                 if let Some(result) = result {
                     let value = cursor.func.dfg.first_result(copy);
                     values.insert(result, value);
-                    if result == trace.selector {
-                        let empty = cursor.ins().icmp_imm(IntCC::Equal, value, 0);
+                    if let Some(bytes) = scalar_bytes
+                        && result == bytes.header
+                    {
+                        // The entry guard admits the full byte price span.
+                        // A wider value or a match restarts the original
+                        // visit before the cost load and before any append.
+                        let word = cursor.ins().ireduce(types::I32, value);
+                        let extra = cursor.ins().band_imm(word, bytes.mask);
+                        let valid = cursor.ins().icmp_imm(IntCC::Equal, extra, 0);
                         let success = block(cursor.func);
                         cursor
                             .ins()
-                            .brif(empty, success, &[], fallback, &fallback_args);
+                            .brif(valid, success, &[], fallback, &fallback_args);
                         cursor.goto_bottom(success);
+                    }
+                    if result == trace.selector {
+                        if scalar_bytes.is_none() {
+                            let empty = cursor.ins().icmp_imm(IntCC::Equal, value, 0);
+                            let success = block(cursor.func);
+                            cursor
+                                .ins()
+                                .brif(empty, success, &[], fallback, &fallback_args);
+                            cursor.goto_bottom(success);
+                        }
                         let zero = cursor.ins().iconst(types::I64, 0);
                         values.insert(result, zero);
                     }
@@ -274,7 +304,7 @@ fn emit(
             Step::Guard(check) => {
                 if window.is_some_and(|proof| {
                     check == proof.cache_guard || check == proof.previous_guard
-                }) {
+                }) || scalar_bytes.is_some_and(|bytes| check == bytes.literal_guard) {
                     continue;
                 }
                 let condition = check.emit(&mut cursor, |v| mapped(&values, v));
@@ -292,8 +322,8 @@ fn emit(
         .chain([trace.stored])
         .map(|v| BlockArg::Value(mapped(&values, v)))
         .collect::<Vec<_>>();
-    cursor.ins().jump(hot, &args);
-    (state.len() + 1, stores)
+    loops.push((hot, cursor.ins().jump(hot, &args)));
+    (state.len() + 1, stores, loops)
 }
 
 pub(in crate::native_artifact) fn optimize(
@@ -302,8 +332,9 @@ pub(in crate::native_artifact) fn optimize(
     header: Block,
     packet: Option<(usize, bool)>,
     pair_appends: bool,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
-    optimize_inner(compiler_inputs, context, header, packet, pair_appends, None)
+    optimize_inner(compiler_inputs, context, header, packet, pair_appends, None, record)
 }
 
 pub(in crate::native_artifact) fn optimize_with_previous(
@@ -314,6 +345,7 @@ pub(in crate::native_artifact) fn optimize_with_previous(
     pair_appends: bool,
     contract: &crate::native_artifact::program::compact::NoGrowth,
     hint: &mut Option<Previous>,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
     optimize_inner(
         compiler_inputs,
@@ -321,7 +353,8 @@ pub(in crate::native_artifact) fn optimize_with_previous(
         header,
         packet,
         pair_appends,
-        contract.permits_append_value_forwarding().then_some(hint),
+        contract.permits_append_value_forwarding().then_some((contract, hint)),
+        record,
     )
 }
 
@@ -331,7 +364,8 @@ fn optimize_inner(
     header: Block,
     packet: Option<(usize, bool)>,
     pair_appends: bool,
-    forward_previous: Option<&mut Option<Previous>>,
+    forward_previous: Option<(&crate::native_artifact::program::compact::NoGrowth, &mut Option<Previous>)>,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
     context.compute_cfg();
     context.compute_domtree();
@@ -349,12 +383,14 @@ fn optimize_inner(
     });
     let count = reloads.as_ref().map_or(0, packet_reloads::Reloads::count);
     let entry_proved_guards = if trace.window.is_some() { 2 } else { 0 };
-    let paired = if pair_appends {
+    let mut paired = if pair_appends {
         match pairs::Pair::derive(
             context,
             &trace,
             &old_params,
             pairs::Options {
+                output_capacity_words: forward_previous.as_ref()
+                    .and_then(|(contract, _)| contract.append_capacity_words()),
                 allow_biased_costs: compiler_inputs.var_os("MECH_PAIR_BIASED_APPENDS").is_some(),
                 rebase_costs: compiler_inputs
                     .var_os("MECH_PAIR_REBASE_LITERAL_COSTS")
@@ -367,6 +403,9 @@ fn optimize_inner(
                     .is_some(),
                 group_four: compiler_inputs
                     .var_os("MECH_COMPACT_GROUP_FOUR_LITERAL_APPENDS")
+                    .is_some(),
+                fuse_scalar_byte_guard: compiler_inputs
+                    .var_os("MECH_FUSE_SCALAR_LITERAL_BYTE_GUARD")
                     .is_some(),
             },
         ) {
@@ -381,7 +420,14 @@ fn optimize_inner(
     } else {
         None
     };
-    let (words, stores) = emit(
+    if let Some(pair) = &mut paired
+        && let Some(spans) = pair.packet_spans
+        && !forward_previous.as_ref().is_some_and(|(contract, _)| contract.bind_append_spans(spans))
+    {
+        pair.packet_spans = None;
+    }
+    let first = context.func.dfg.num_insts();
+    let (words, stores, loops) = emit(
         &mut context.func,
         header,
         &old_params,
@@ -391,7 +437,21 @@ fn optimize_inner(
     );
     context.compute_cfg();
     context.compute_domtree();
-    if let Some(hint) = forward_previous {
+    let f = &context.func;
+    let issued = |at: Inst| at.as_u32() as usize >= first;
+    let returns = f.layout.blocks().filter_map(|block| {
+        let latch = f.layout.last_inst(block)?;
+        (issued(latch) && f.block_successors(block).any(|target| target == header)).then_some(latch)
+    }).collect();
+    let accesses = f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
+        .filter(|&at| {
+            let op = f.dfg.insts[at].opcode();
+            // The fallback append already has its exact scalar source
+            // binding. Only instructions created here need new markers.
+            issued(at) && (op.can_load() || op.can_store())
+        }).collect();
+    record(Selection { loops, returns, accesses });
+    if let Some((_, hint)) = forward_previous {
         *hint = Some(Previous::new(previous_load, stores, append_base));
     }
     Ok((words, count, entry_proved_guards, paired.is_some()))

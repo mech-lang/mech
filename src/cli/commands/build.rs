@@ -23,16 +23,23 @@ pub(crate) enum BuildEmit {
     Bytecode,
     CargoProject,
     Plan,
+    CompactArtifact,
+    CompactLibrary,
 }
 
-impl From<BuildEmit> for NativeEmit {
-    fn from(value: BuildEmit) -> Self {
-        match value {
+impl TryFrom<BuildEmit> for NativeEmit {
+    type Error = MechError;
+
+    fn try_from(value: BuildEmit) -> MResult<Self> {
+        Ok(match value {
             BuildEmit::Native => NativeEmit::Native,
             BuildEmit::Bytecode => NativeEmit::Bytecode,
             BuildEmit::CargoProject => NativeEmit::CargoProject,
             BuildEmit::Plan => NativeEmit::Plan,
-        }
+            BuildEmit::CompactArtifact | BuildEmit::CompactLibrary => {
+                return build_error("compact artifacts require the configured compact compiler");
+            }
+        })
     }
 }
 
@@ -53,7 +60,7 @@ impl From<BuildProfile> for NativeBuildProfile {
 
 pub(crate) fn command() -> Command {
     Command::new("build")
-        .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
+        .about("Build a Mech program as a native application, bytecode, plan, Cargo project, or compact artifact.")
         .arg(
             Arg::new("mech_build_file_paths")
                 .help("Exactly one resident source root or one .mecb bytecode file")
@@ -98,9 +105,37 @@ pub(crate) fn command() -> Command {
             Arg::new("build_emit")
                 .long("emit")
                 .value_name("EMIT")
-                .value_parser(["native", "bytecode", "cargo-project", "plan"])
+                .value_parser(["native", "bytecode", "cargo-project", "plan", "compact-artifact", "compact-library"])
                 .default_value("native")
-                .help("Artifact to emit: native, bytecode, cargo-project, or plan."),
+                .help("Artifact to emit: native, bytecode, cargo-project, plan, compact-artifact, or compact-library."),
+        )
+        .arg(
+            Arg::new("compiler_config")
+                .long("compiler-config")
+                .value_name("PATH")
+                .help("Explicit Mech compiler profile for --emit compact-artifact or --emit compact-library."),
+        )
+        .arg(
+            Arg::new("library_default")
+                .long("library-default")
+                .value_name("ID")
+                .value_parser(clap::value_parser!(u32))
+                .help("Numeric ID of the primary compact library entry. Defaults to zero."),
+        )
+        .arg(
+            Arg::new("library_entry")
+                .long("library-entry")
+                .action(ArgAction::Append)
+                .num_args(4)
+                .value_names(["ID", "SOURCE", "CONFIG", "LIMITS"])
+                .help("Add an independently checked compact library entry. Repeat for more entries."),
+        )
+        .arg(
+            Arg::new("library_docs")
+                .long("library-docs")
+                .num_args(2)
+                .value_names(["NOTICES", "CONSUMER"])
+                .help("Include source notices and an integration guide in the library."),
         )
         .arg(
             Arg::new("build_name")
@@ -222,12 +257,19 @@ impl PreparedBuildInput {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BuildBackend {
+    Resident,
+    Cranelift,
+    Thin,
+    Compact,
+}
+
+#[derive(Clone)]
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
-    pub cranelift: bool,
-    pub compact: bool,
-    pub thin_host: bool,
+    pub backend: BuildBackend,
     pub native_compile_limits: Option<PathBuf>,
     pub native_scalar: bool,
     pub native_loop_fma: bool,
@@ -236,6 +278,8 @@ pub(crate) struct BuildOptions {
     pub target: Option<String>,
     pub profile: BuildProfile,
     pub config_path: Option<String>,
+    pub compiler_config: Option<PathBuf>,
+    pub library: LibraryOptions,
     pub no_config: bool,
     pub workspace_root: Option<PathBuf>,
     pub keep_project: bool,
@@ -243,6 +287,41 @@ pub(crate) struct BuildOptions {
     pub debug: bool,
     pub trace: bool,
     pub rounds_per_step: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LibraryOptions {
+    pub default: Option<u32>,
+    pub entries: std::collections::BTreeMap<u32, [String; 3]>,
+    pub docs: Option<[PathBuf; 2]>,
+}
+
+impl LibraryOptions {
+    fn parse(matches: &ArgMatches) -> MResult<Self> {
+        let default = matches.get_one::<u32>("library_default").copied();
+        let docs = matches.get_many::<String>("library_docs")
+            .map(|paths| paths.map(PathBuf::from).collect::<Vec<_>>().try_into().expect("two documentation paths"));
+        let mut result = Self { default, docs, ..Default::default() };
+        if let Some(entries) = matches.get_occurrences::<String>("library_entry") {
+            for group in entries {
+                let [id, source, config, limits]: [String; 4] =
+                    group.cloned().collect::<Vec<_>>().try_into().expect("four entry arguments");
+                let Ok(id) = id.parse::<u32>() else {
+                    return build_error("each library entry ID must be an unsigned 32-bit integer");
+                };
+                if Path::new(&source).extension().and_then(|ext| ext.to_str()) != Some("mec") {
+                    return build_error("each additional library entry requires a .mec source");
+                }
+                if id == default.unwrap_or_default() || result.entries.insert(id, [source, config, limits]).is_some() {
+                    return build_error(format!("duplicate library entry ID {id}"));
+                }
+            }
+        }
+        if default.is_some() && result.entries.is_empty() {
+            return build_error("--library-default requires at least one --library-entry");
+        }
+        Ok(result)
+    }
 }
 
 impl BuildOptions {
@@ -266,13 +345,17 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
-            compact: matches.get_one::<String>("build_backend").is_some_and(|b| b == "compact"),
-            cranelift: matches
-                .get_one::<String>("build_backend")
-                .is_some_and(|b| b == "cranelift"),
-            thin_host: matches
-                .get_one::<String>("native_host")
-                .is_some_and(|host| host == "thin"),
+            backend: match (
+                matches.get_one::<String>("build_backend").map(String::as_str),
+                matches.get_one::<String>("native_host").map(String::as_str),
+            ) {
+                (Some("cranelift"), Some("thin")) => BuildBackend::Thin,
+                (_, Some("thin")) => return build_error("`--host thin` requires `--backend cranelift`"),
+                (Some("cranelift"), _) => BuildBackend::Cranelift,
+                (Some("compact"), _) => BuildBackend::Compact,
+                (Some("resident"), _) => BuildBackend::Resident,
+                _ => return build_error("unknown build backend"),
+            },
             native_compile_limits: matches
                 .get_one::<String>("native_compile_limits")
                 .map(PathBuf::from),
@@ -283,6 +366,10 @@ impl BuildOptions {
             target: matches.get_one::<String>("build_target").cloned(),
             profile,
             config_path: root_matches.get_one::<String>("config").cloned(),
+            compiler_config: matches
+                .get_one::<String>("compiler_config")
+                .map(PathBuf::from),
+            library: LibraryOptions::parse(matches)?,
             no_config: root_matches.get_flag("no_config"),
             workspace_root: matches
                 .get_one::<String>("workspace_root")
@@ -293,6 +380,9 @@ impl BuildOptions {
             trace: root.trace,
             rounds_per_step: root.rounds_per_step.unwrap_or(10_000),
         };
+        if matches!(emit, BuildEmit::CompactArtifact | BuildEmit::CompactLibrary) {
+            return Ok(options);
+        }
         if options.emit == BuildEmit::CargoProject && options.keep_project {
             return build_error("`--emit cargo-project` cannot be combined with `--keep-project`");
         }
@@ -323,7 +413,7 @@ fn prepare_build_input(
         validate_prepared_build_config(
             config.as_ref(),
             binary_name,
-            native_planning && !options.thin_host,
+            native_planning && options.backend != BuildBackend::Thin,
         )?;
         (
             PreparedBuildInput::source_unpaired_bytecode(bytecode),
@@ -331,12 +421,15 @@ fn prepare_build_input(
         )
     } else {
         let loaded_config = load_build_config(options, None)?;
-        validate_prepared_build_config(
-            loaded_config.as_ref(),
-            binary_name,
-            native_planning && !options.thin_host,
-        )?;
-        let source_roots = discover_source_roots(&options.paths)?;
+        validate_prepared_build_config(loaded_config.as_ref(), binary_name, native_planning && options.backend != BuildBackend::Thin)?;
+        let source_roots = if matches!(
+            options.emit,
+            BuildEmit::CompactArtifact | BuildEmit::CompactLibrary
+        ) {
+            vec![std::path::absolute(&options.paths[0])?]
+        } else {
+            discover_source_roots(&options.paths)?
+        };
         if source_roots.is_empty() {
             return Err(MechError::new(
                 mech_runtime::ResidentRouteFailure {
@@ -409,15 +502,29 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
-    if options.compact && options.thin_host {
-        return build_error("the thin host requires the cranelift backend");
+    if options.library != LibraryOptions::default() && options.emit != BuildEmit::CompactLibrary {
+        return build_error("library entry and documentation options require --emit compact-library");
     }
-    if options.cranelift || options.compact {
+    if matches!(
+        options.emit,
+        BuildEmit::CompactArtifact | BuildEmit::CompactLibrary
+    ) {
+        if options.backend == BuildBackend::Thin {
+            return build_error("the thin host requires the cranelift backend");
+        }
+        validate_compact_options(&options)?;
+        #[cfg(feature = "cranelift_build")]
+        return compact::run(options);
+        #[cfg(not(feature = "cranelift_build"))]
         return run_cranelift(options);
     }
-    if options.thin_host {
-        return build_error("`--host thin` requires `--backend cranelift`");
+    if options.compiler_config.is_some() {
+        return build_error("`--compiler-config` requires `--emit compact-artifact` or `--emit compact-library`");
     }
+    if options.backend != BuildBackend::Resident {
+        return run_cranelift(options);
+    }
+    let emit = NativeEmit::try_from(options.emit)?;
     if options.native_compile_limits.is_some() {
         return build_error("`--native-compile-limits` requires the cranelift or compact backend");
     }
@@ -456,7 +563,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     let requested_output = options
         .output_path
         .clone()
-        .unwrap_or_else(|| default_output_path(options.emit, &binary_name));
+        .unwrap_or_else(|| default_output_path(emit, &binary_name));
     let requested_project_output = if options.keep_project && options.emit != BuildEmit::Native {
         let project_output = project_output_path(&requested_output);
         refuse_existing_project_output(&project_output)?;
@@ -511,15 +618,15 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         profile: options.profile.into(),
         binary_name: binary_name.clone(),
         output: requested_output.clone(),
-        emit: options.emit.into(),
+        emit,
         keep_project: options.keep_project,
         offline: options.offline,
     };
     let builder = NativeApplicationBuilder::new(environment);
     let plan = builder.plan(&request)?;
 
-    match options.emit {
-        BuildEmit::Plan => {
+    match emit {
+        NativeEmit::Plan => {
             let plan_json = serde_json::to_vec_pretty(&plan).map_err(|error| {
                 MechError::new(
                     GenericError {
@@ -538,7 +645,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 requested_output.display()
             );
         }
-        BuildEmit::CargoProject => {
+        NativeEmit::CargoProject => {
             refuse_existing_project_output(&requested_output)?;
             builder.generate_at(&request, &plan, &requested_output)?;
             println!(
@@ -546,7 +653,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 requested_output.display()
             );
         }
-        BuildEmit::Native => {
+        NativeEmit::Native => {
             let artifact = builder.build(&request, &plan)?;
             let output = options
                 .output_path
@@ -568,13 +675,72 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 output.display()
             );
         }
-        BuildEmit::Bytecode => {
+        NativeEmit::Bytecode => {
             let project_output = requested_project_output
                 .expect("bytecode keep-project output was preflighted before artifact writes");
             builder.generate_at(&request, &plan, project_output)?;
         }
     }
     Ok(CliOutcome::success())
+}
+
+fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
+    let emit = build_emit_name(options.emit);
+    for (present, name) in [
+        (options.config_path.is_some(), "--config"),
+        (options.target.is_some(), "--target"),
+        (options.name.is_some(), "--name"),
+        (options.workspace_root.is_some(), "--workspace-root"),
+        (options.keep_project, "--keep-project"),
+        (options.offline, "--offline"),
+        (
+            options.emit == BuildEmit::CompactArtifact && options.native_compile_limits.is_some(),
+            "--native-compile-limits",
+        ),
+        (options.native_scalar, "--scalar"),
+        (options.native_loop_fma, "--fp-contract-loop"),
+        (options.profile == BuildProfile::Debug, "--profile debug"),
+        (options.debug, "--debug"),
+        (options.trace, "--trace"),
+    ] {
+        if present {
+            return build_error(format!("`--emit {emit}` does not accept `{name}`"));
+        }
+    }
+    for (present, name) in [
+        (options.backend == BuildBackend::Cranelift, "--backend cranelift"),
+        (options.no_config, "--no-config"),
+        (options.compiler_config.is_some(), "--compiler-config"),
+        (options.output_path.is_some(), "--out"),
+        (
+            options.emit == BuildEmit::CompactArtifact || options.native_compile_limits.is_some(),
+            "--native-compile-limits",
+        ),
+    ] {
+        if !present {
+            return build_error(format!("`--emit {emit}` requires `{name}`"));
+        }
+    }
+    if options.paths.len() != 1
+        || !Path::new(&options.paths[0])
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("mec")
+                    || (options.emit == BuildEmit::CompactArtifact
+                        && extension.eq_ignore_ascii_case("mecb"))
+            })
+    {
+        return build_error(format!(
+            "`--emit {emit}` requires one {} file",
+            if options.emit == BuildEmit::CompactLibrary {
+                ".mec"
+            } else {
+                ".mec or .mecb"
+            }
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(not(feature = "cranelift_build"))]
@@ -587,6 +753,10 @@ fn run_cranelift(_: BuildOptions) -> MResult<CliOutcome> {
 #[cfg(feature = "cranelift_build")]
 #[path = "build_cranelift.rs"]
 mod cranelift;
+
+#[cfg(feature = "cranelift_build")]
+#[path = "build_compact/mod.rs"]
+mod compact;
 
 #[cfg(feature = "cranelift_build")]
 fn run_cranelift(options: BuildOptions) -> MResult<CliOutcome> {
@@ -629,6 +799,8 @@ fn build_emit_name(emit: BuildEmit) -> &'static str {
         BuildEmit::Bytecode => "bytecode",
         BuildEmit::CargoProject => "cargo-project",
         BuildEmit::Plan => "plan",
+        BuildEmit::CompactArtifact => "compact-artifact",
+        BuildEmit::CompactLibrary => "compact-library",
     }
 }
 
@@ -638,6 +810,8 @@ fn parse_emit(value: &str) -> MResult<BuildEmit> {
         "bytecode" => Ok(BuildEmit::Bytecode),
         "cargo-project" => Ok(BuildEmit::CargoProject),
         "plan" => Ok(BuildEmit::Plan),
+        "compact-artifact" => Ok(BuildEmit::CompactArtifact),
+        "compact-library" => Ok(BuildEmit::CompactLibrary),
         _ => build_error(format!("unsupported build emit `{value}`")),
     }
 }
@@ -658,13 +832,13 @@ fn inferred_binary_name(input: &str) -> String {
         .unwrap_or_else(|| "mech_app".to_owned())
 }
 
-fn default_output_path(emit: BuildEmit, binary_name: &str) -> PathBuf {
+fn default_output_path(emit: NativeEmit, binary_name: &str) -> PathBuf {
     let base = PathBuf::from("target/mech").join(binary_name);
     match emit {
-        BuildEmit::Native => base,
-        BuildEmit::Bytecode => base.with_extension("mecb"),
-        BuildEmit::CargoProject => PathBuf::from(format!("{}.cargo", base.display())),
-        BuildEmit::Plan => base.with_extension("build-plan.json"),
+        NativeEmit::Native => base,
+        NativeEmit::Bytecode => base.with_extension("mecb"),
+        NativeEmit::CargoProject => PathBuf::from(format!("{}.cargo", base.display())),
+        NativeEmit::Plan => base.with_extension("build-plan.json"),
     }
 }
 
@@ -883,6 +1057,38 @@ fn refuse_existing_project_output(destination: &Path) -> MResult<()> {
 mod tests {
     use super::*;
 
+    fn library(args: &[&str]) -> MResult<LibraryOptions> {
+        let matches = command().try_get_matches_from(["build"].into_iter().chain(args.iter().copied())).unwrap();
+        LibraryOptions::parse(&matches)
+    }
+
+    #[test]
+    fn repeated_entries_preserve_independent_settings() {
+        let options = library(&[
+            "--library-default", "17",
+            "--library-entry", "0", "first.mec", "a.mcfg", "a.json",
+            "--library-entry", "42", "second.mec", "b.mcfg", "b.json",
+        ]).unwrap();
+        assert_eq!(options.default, Some(17));
+        assert_eq!(options.entries[&0], ["first.mec", "a.mcfg", "a.json"]);
+        assert_eq!(options.entries[&42], ["second.mec", "b.mcfg", "b.json"]);
+        assert_eq!(library(&[]).unwrap(), LibraryOptions::default());
+    }
+
+    #[test]
+    fn entry_ids_must_be_unique_including_the_primary_module() {
+        assert!(library(&["--library-default", "9"]).is_err());
+        for id in ["0", "4294967296", "abc"] {
+            assert!(library(&["--library-entry", id, "a.mec", "f", "g"]).is_err());
+        }
+        assert!(library(&["--library-entry", "1", "a.txt", "f", "g"]).is_err());
+        assert!(library(&["--library-default", "1", "--library-entry", "1", "a.mec", "f", "g"]).is_err());
+        assert!(library(&[
+            "--library-entry", "7", "a.mec", "f", "g",
+            "--library-entry", "07", "b.mec", "h", "i",
+        ]).is_err());
+    }
+
     #[cfg(any(feature = "full_source", feature = "full_compiler"))]
     #[test]
     fn prepared_build_preserves_source_owners_and_labels_bytecode_source_unpaired() {
@@ -941,19 +1147,19 @@ mod tests {
     #[test]
     fn default_outputs_match_the_authoritative_layout() {
         assert_eq!(
-            default_output_path(BuildEmit::Native, "demo"),
+            default_output_path(NativeEmit::Native, "demo"),
             PathBuf::from("target/mech/demo")
         );
         assert_eq!(
-            default_output_path(BuildEmit::Bytecode, "demo"),
+            default_output_path(NativeEmit::Bytecode, "demo"),
             PathBuf::from("target/mech/demo.mecb")
         );
         assert_eq!(
-            default_output_path(BuildEmit::Plan, "demo"),
+            default_output_path(NativeEmit::Plan, "demo"),
             PathBuf::from("target/mech/demo.build-plan.json")
         );
         assert_eq!(
-            default_output_path(BuildEmit::CargoProject, "demo"),
+            default_output_path(NativeEmit::CargoProject, "demo"),
             PathBuf::from("target/mech/demo.cargo")
         );
     }
@@ -996,9 +1202,7 @@ mod tests {
             let result = run_cranelift(BuildOptions {
                 paths: vec![source.to_string_lossy().into_owned()],
                 emit: BuildEmit::Native,
-                cranelift: true,
-                compact: false,
-                thin_host: false,
+                backend: crate::cli::commands::build::BuildBackend::Cranelift,
                 native_compile_limits: None,
                 native_scalar: false,
                 native_loop_fma: false,
@@ -1007,6 +1211,8 @@ mod tests {
                 target: None,
                 profile: BuildProfile::Release,
                 config_path: None,
+                compiler_config: None,
+                library: Default::default(),
                 no_config: true,
                 workspace_root: Some(root.path().to_path_buf()),
                 keep_project: true,

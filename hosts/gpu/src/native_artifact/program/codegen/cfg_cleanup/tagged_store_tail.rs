@@ -162,19 +162,15 @@ fn discover(f: &Function, cfg: &ControlFlowGraph, uses: &Uses, join: Block) -> O
     })
 }
 
-pub(super) fn specialize(f: &mut Function, cfg: &ControlFlowGraph) -> bool {
+pub(super) fn specialize(f: &mut Function, cfg: &ControlFlowGraph) -> Option<(Inst, [Inst; 2])> {
     if f.dfg.values_labels.is_some() || !f.debug_tags.is_empty() {
-        return false;
+        return None;
     }
     let uses = Uses::new(f);
-    let Some(tail) = f
-        .layout
-        .blocks()
-        .find_map(|block| discover(f, cfg, &uses, block))
-    else {
-        return false;
-    };
-    for edge in tail.edges {
+    let tail = f.layout.blocks().find_map(|block| discover(f, cfg, &uses, block))?;
+    let source_store = *tail.instructions.iter().find(|&&inst| f.dfg.insts[inst].opcode() == Opcode::Store)?;
+    let copies = tail.edges.map(|edge| {
+        let mut store = None;
         let mut values = f
             .dfg
             .block_params(tail.join)
@@ -188,6 +184,9 @@ pub(super) fn specialize(f: &mut Function, cfg: &ControlFlowGraph) -> bool {
                 .map_inst_values(copy, |value| values.get(&value).copied().unwrap_or(value));
             f.layout.insert_inst(copy, edge.jump);
             f.set_srcloc(copy, f.srcloc(inst));
+            if inst == source_store {
+                store = Some(copy);
+            }
             values.extend(
                 f.dfg
                     .inst_results(inst)
@@ -202,8 +201,9 @@ pub(super) fn specialize(f: &mut Function, cfg: &ControlFlowGraph) -> bool {
             .map(|value| BlockArg::Value(values.get(&value).copied().unwrap_or(value)))
             .collect::<Vec<_>>();
         f.dfg.replace(edge.jump).jump(edge.destination, &outgoing);
-    }
-    true
+        store.expect("one admitted store per tagged arm")
+    });
+    Some((source_store, copies))
 }
 
 #[cfg(test)]
@@ -271,7 +271,7 @@ mod tests {
         let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
         let mut context = example(&module, false, false);
         let changed =
-            super::super::specialize_tagged_store_tails(&mut context, module.isa()).unwrap();
+            super::super::specialize_tagged_store_tails(&mut context, module.isa(), |_, _| {}).unwrap();
         assert_eq!(changed, 1);
         let id = module
             .declare_function("tagged_store_tail", Linkage::Local, &context.func.signature)
@@ -294,7 +294,7 @@ mod tests {
             let mut context = example(&module, escape, two_stores);
             let original = context.func.display().to_string();
             assert_eq!(
-                super::super::specialize_tagged_store_tails(&mut context, module.isa()).unwrap(),
+                super::super::specialize_tagged_store_tails(&mut context, module.isa(), |_, _| {}).unwrap(),
                 0
             );
             assert_eq!(context.func.display().to_string(), original);

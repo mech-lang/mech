@@ -1,16 +1,16 @@
 //! An admitted positive-capacity backing result has an owner. Transfer that
 //! fact through exact SSA arguments while retaining all reference-count tests.
-use super::inlining::module_callee;
+use super::{release_stubs::BoundAllocation, inlining::module_callee};
 use crate::native_artifact::program::codegen::cfg_cleanup::{
     incoming_block_arguments, positive_word,
 };
 use cranelift_codegen::{
     Context,
     ir::{
-        Block, Function, InstructionData as Data, Opcode, Value, ValueDef, condcodes::IntCC, types,
+        Block, Function, Inst, InstructionData as Data, Opcode, Value, ValueDef, condcodes::IntCC, types,
     },
 };
-use cranelift_module::{Linkage, Module};
+use cranelift_module::{Linkage, Module, ModuleDeclarations};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn positive_literal(f: &Function, value: Value) -> bool {
@@ -22,10 +22,11 @@ fn positive_literal(f: &Function, value: Value) -> bool {
             Data::UnaryImm { opcode: Opcode::Iconst, imm } if imm.bits() != 0)
 }
 
-fn admitted_backings<M: Module>(
-    module: &M,
+fn admitted_backings(
+    declarations: &ModuleDeclarations,
     context: &Context,
     ranges: bool,
+    relays: Option<&BTreeMap<Inst, BoundAllocation>>,
 ) -> BTreeMap<Value, Block> {
     let f = &context.func;
     let mut results = BTreeMap::new();
@@ -47,8 +48,14 @@ fn admitted_backings<M: Module>(
         else {
             continue;
         };
-        let success = yes.block(&f.dfg.value_lists);
-        if success == no.block(&f.dfg.value_lists)
+        let (result, taken) = if relays.is_some() {
+            tested_word(f, arg).unwrap_or((arg, true))
+        } else {
+            (arg, true)
+        };
+        let (passed, failed) = if taken { (yes, no) } else { (no, yes) };
+        let success = passed.block(&f.dfg.value_lists);
+        if success == failed.block(&f.dfg.value_lists)
             || !context
                 .cfg
                 .pred_iter(success)
@@ -57,7 +64,7 @@ fn admitted_backings<M: Module>(
         {
             continue;
         }
-        let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(arg)) else {
+        let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(result)) else {
             continue;
         };
         let Data::Call {
@@ -71,18 +78,24 @@ fn admitted_backings<M: Module>(
         let Some(id) = module_callee(f, func_ref) else {
             continue;
         };
-        let callee = module.declarations().get_function_decl(id);
-        if callee.linkage != Linkage::Import {
-            continue;
-        }
-        let nonempty = match (callee.name.as_deref(), f.dfg.inst_args(call)) {
-            (Some("mech_compact_allocate_backing"), [_, capacity, stride, _, _]) => {
-                positive(*capacity) && positive(*stride)
+        let nonempty = if let Some(relay) = relays.and_then(|relays| relays.get(&call)) {
+            relay.stride > 0 && positive(relay.capacity)
+        } else {
+            let callee = declarations.get_function_decl(id);
+            if callee.linkage != Linkage::Import
+                || &callee.signature != &f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature]
+                || callee.signature.returns.len() != 2
+                || callee.signature.params.iter().chain(&callee.signature.returns).any(|lane| lane.value_type != types::I64)
+            {
+                continue;
             }
-            (Some("mech_compact_writable_scalar_backing"), [_, _, _, capacity, _, minimum, _]) => {
-                positive(*capacity) || positive(*minimum)
+            match (callee.name.as_deref(), f.dfg.inst_args(call)) {
+                (Some("mech_compact_allocate_backing"), [_, capacity, stride, _, _]) =>
+                    positive(*capacity) && positive(*stride),
+                (Some("mech_compact_writable_scalar_backing"), [_, _, _, capacity, _, minimum, _]) =>
+                    positive(*capacity) || positive(*minimum),
+                _ => false,
             }
-            _ => false,
         };
         let [_, owner] = f.dfg.inst_results(call) else {
             continue;
@@ -171,6 +184,25 @@ fn tested_word(f: &Function, test: Value) -> Option<(Value, bool)> {
         .then_some((arg, cond == IntCC::NotEqual))
 }
 
+pub(super) struct SelectedOwners<'a> {
+    context: &'a Context,
+    seeds: BTreeMap<Value, Block>,
+}
+
+impl<'a> SelectedOwners<'a> {
+    pub fn new(
+        declarations: &ModuleDeclarations, context: &'a Context,
+        relays: &BTreeMap<Inst, BoundAllocation>,
+    ) -> Self {
+        Self { context, seeds: admitted_backings(declarations, context, true, Some(relays)) }
+    }
+
+    pub fn at(&self, at: Inst, owner: Value) -> bool {
+        self.context.func.layout.inst_block(at)
+            .is_some_and(|block| nonzero(self.context, &self.seeds, owner, block))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum Scope {
     All,
@@ -181,7 +213,7 @@ pub(super) enum Scope {
 
 pub(super) fn fold<M: Module>(module: &M, context: &mut Context, scope: Scope) -> (usize, usize) {
     context.flowgraph();
-    let seeds = admitted_backings(module, context, matches!(scope, Scope::DirectRanges));
+    let seeds = admitted_backings(module.declarations(), context, matches!(scope, Scope::DirectRanges), None);
     let f = &context.func;
     let mut proved = Vec::new();
     if !seeds.is_empty() {

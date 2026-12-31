@@ -2,7 +2,7 @@
 use super::tree::Tree;
 use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
-    ir::{Block, Function, InstBuilder, MemFlags, Value, condcodes::IntCC, types},
+    ir::{Block, Function, Inst, InstBuilder, MemFlags, Value, condcodes::IntCC, types},
 };
 
 fn block(f: &mut Function) -> Block {
@@ -16,7 +16,13 @@ fn address(b: &mut FuncCursor<'_>, data: Value, index: Value) -> Value {
     b.ins().iadd(data, bytes)
 }
 
-pub(crate) fn lower(f: &mut Function, tree: Tree) {
+pub(crate) struct TreeSelection {
+    pub header: Block,
+    pub latch: Inst,
+    pub accesses: [Inst; 8],
+}
+
+pub(crate) fn lower(f: &mut Function, tree: Tree) -> TreeSelection {
     let loop_top = block(f);
     let both_leaves = block(f);
     let use_branch = block(f);
@@ -93,7 +99,7 @@ pub(crate) fn lower(f: &mut Function, tree: Tree) {
     let parent = b.ins().ishl_imm(node, 10);
     let symbol = b.ins().band_imm(r0, symbols);
     let attached = b.ins().bor(parent, symbol);
-    b.ins().store(flags, attached, branch_addr, 0);
+    let attach_first = b.ins().store(flags, attached, branch_addr, 0);
     let have_two_branches = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, after_r, built);
     let leaves_empty = b.ins().icmp(IntCC::UnsignedGreaterThan, leaf, tree.last);
     let branches_cheaper = b.ins().icmp(IntCC::UnsignedLessThan, fr1, fl0);
@@ -104,7 +110,7 @@ pub(crate) fn lower(f: &mut Function, tree: Tree) {
     b.goto_bottom(both_branches);
     let symbol = b.ins().band_imm(r1, symbols);
     let attached = b.ins().bor(parent, symbol);
-    b.ins().store(flags, attached, branch_addr, 4);
+    let attach_second = b.ins().store(flags, attached, branch_addr, 4);
     let sum = b.ins().iadd(fr0, fr1);
     b.ins()
         .jump(next, &[leaf.into(), after_r.into(), sum.into()]);
@@ -119,10 +125,16 @@ pub(crate) fn lower(f: &mut Function, tree: Tree) {
     let old = b.ins().load(types::I32, flags, destination, 0);
     let symbol = b.ins().band_imm(old, symbols);
     let node = b.ins().bor(frequency, symbol);
-    b.ins().store(flags, node, destination, 0);
+    let build = b.ins().store(flags, node, destination, 0);
     let next_built = b.ins().iadd_imm(built, 1);
-    b.ins().jump(
+    let latch = b.ins().jump(
         loop_top,
         &[next_leaf.into(), next_branch.into(), next_built.into()],
     );
+    let load = |word| b.func.dfg.value_def(word).inst().expect("issued tree load");
+    TreeSelection {
+        header: loop_top,
+        latch,
+        accesses: [load(l0), load(l1), load(r0), load(r1), attach_first, attach_second, load(old), build],
+    }
 }

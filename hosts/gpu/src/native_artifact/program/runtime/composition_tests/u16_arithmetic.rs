@@ -135,7 +135,7 @@ fn u16_compact_native_operations_keep_values_first_failure_origins_and_retry() {
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )

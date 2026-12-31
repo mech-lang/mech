@@ -13,7 +13,7 @@ mod rectangular_literals;
 use rectangular_literals::RectangularLiteral;
 
 use super::{
-    arrays::{self, Arrays},
+    arrays::{self, Arrays, CheckedAppend},
     constants::Initial,
     flow::Flow,
     layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
@@ -29,7 +29,7 @@ use crate::native_artifact::program::{
         numeric_transpose,
     },
     prepare::{
-        PreparedNativeProgram,
+        PreparedNativeProgram, collection_progress::range_maximum,
         numeric_maps::{MatrixRead, RectangleBounds, Region, dots::RowSelection},
         numeric_phase::masks::Mask,
     },
@@ -40,7 +40,7 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, types,
+    Block, Inst, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, types,
 };
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::Module;
@@ -265,6 +265,25 @@ struct Cursor {
     count: Variable,
     index: Variable,
 }
+#[path = "collection_capacity.rs"]
+mod capacity;
+#[path = "collection_groups.rs"]
+mod groups;
+
+pub(super) struct CheckedCollectionPush<'a> {
+    pub scope: Option<u32>,
+    pub append: CheckedAppend<'a>,
+    pub owners: &'a mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    pub retirements: &'a mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+}
+
+pub(super) struct CheckedCollectionRead<'a> {
+    pub site: usize,
+    pub sites: &'a super::checked_entry::provenance::LoopSites,
+    pub prepared: &'a PreparedNativeProgram,
+    pub reads: &'a mut Vec<super::checked_entry::resources::PhaseAccessAnchor>,
+}
+
 pub(super) struct Collections {
     builders: Vec<Vec<Variable>>,
     cursors: Vec<Option<Cursor>>,
@@ -278,6 +297,7 @@ pub(super) struct Collections {
     linear_packet: Option<StackSlot>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
+    range_counts: Vec<Option<Variable>>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     let v = b.declare_var(types::I64);
@@ -400,7 +420,7 @@ impl Collections {
                     .collect()
             })
             .collect();
-        let cursors = plan
+        let cursors: Vec<_> = plan
             .iterations()
             .iter()
             .enumerate()
@@ -530,7 +550,15 @@ impl Collections {
         let generators = generator_rows::Generators::derive(
             b, prepared, zero, owners.is_some(), &owns_iteration, &owns_collection,
         );
+        let range_counts = plan.collections().iter().enumerate().map(|(id, _)| {
+            if !owns_collection(id) {
+                return None;
+            }
+            let generator = capacity::dense_range(&facts, id as u32)?;
+            Some(cursors[generator as usize].as_ref()?.count)
+        }).collect();
         Ok(Self {
+            range_counts,
             generators,
             builders,
             cursors,
@@ -611,8 +639,24 @@ impl Collections {
         view: &[Value],
         error: Block,
     ) {
+        self.replace_with_allocation(b, arrays, id, view, error, None);
+    }
+
+    fn replace_with_allocation(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        arrays: &Arrays,
+        id: u32,
+        view: &[Value],
+        error: Block,
+        allocation: Option<cranelift_codegen::ir::SourceLoc>,
+    ) {
         let previous = self.view(b, id)[5];
-        arrays.retain(b, view[5]);
+        if let Some(allocation) = allocation {
+            arrays.retain_allocation(b, view[5], allocation);
+        } else {
+            arrays.retain(b, view[5]);
+        }
         self.set(b, id, view);
         arrays.release(b, previous, error);
     }
@@ -639,19 +683,17 @@ impl Collections {
         b.def_var(cursor.index, count);
         Ok(())
     }
-    pub fn after(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        arrays: &Arrays,
-        action: &Action,
-        error: Block,
-    ) {
-        if let Action::CollectionFinish { collection } = action {
-            let owner = self.view(b, *collection)[5];
-            let zero = b.ins().iconst(types::I64, 0);
-            b.def_var(self.builders[*collection as usize][5], zero);
-            arrays.release(b, owner, error);
-        }
+    pub fn begin_owner(&self, b: &mut FunctionBuilder<'_>, action: &Action) -> Option<Value> {
+        let Action::CollectionBegin { collection } = action else { return None };
+        Some(self.view(b, *collection)[5])
+    }
+
+    pub fn finish_owner(&self, b: &mut FunctionBuilder<'_>, action: &Action) -> Option<Value> {
+        let Action::CollectionFinish { collection } = action else { return None };
+        let owner = self.view(b, *collection)[5];
+        let zero = b.ins().iconst(types::I64, 0);
+        b.def_var(self.builders[*collection as usize][5], zero);
+        Some(owner)
     }
     pub fn action(
         &self,
@@ -662,12 +704,13 @@ impl Collections {
         plan: &Plan,
         action: &Action,
         error: Block,
+        checked_push: Option<CheckedCollectionPush<'_>>,
+        checked_read: Option<CheckedCollectionRead<'_>>,
     ) -> Result<bool, NativeCompileError> {
         let zero = b.ins().iconst(types::I64, 0);
         let one = b.ins().iconst(types::I64, 1);
         match action {
             Action::CollectionBegin { collection } => {
-                let previous = self.view(b, *collection)[5];
                 let (rows, known) = match plan.collections()[*collection as usize].kind() {
                     ComprehensionKind::MatrixHorizontalBlocks {
                         rows: MatrixBlockRows::Fixed(n),
@@ -700,7 +743,6 @@ impl Collections {
                 if let Some(canonical) = self.generators.canonical(*collection) {
                     b.def_var(canonical, zero);
                 }
-                arrays.release(b, previous, error);
             }
             Action::PrepareU64Range { iteration } => {
                 let Loop::Collection(generator) = &plan.iterations()[*iteration as usize] else {
@@ -731,9 +773,12 @@ impl Collections {
                 }
                 let positive = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
                 guard(b, positive, error, INVALID);
-                let fits = b.ins().icmp_imm(
-                    IntCC::UnsignedLessThanOrEqual, count, MAX_RANGE_LENGTH as i64,
-                );
+                // The source range's original representation bound is retained
+                // even though this checked cursor does not allocate its Matrix.
+                let maximum = range_maximum();
+                let fits = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, count, maximum as i64);
                 guard(b, fits, error, INVALID);
                 let cursor = self.cursor(*iteration)?;
                 b.def_var(cursor.start, start);
@@ -783,7 +828,18 @@ impl Collections {
                             .ins()
                             .imul_imm(index, source_ty.packed_bytes.unwrap() as i64);
                         let address = b.ins().iadd(view[0], offset);
-                        packed::load(b, address, source_ty)?
+                        let values = packed::load(b, address, source_ty)?;
+                        if let Some(checked) = checked_read
+                            && let &[read] = values.as_slice()
+                            && let cranelift_codegen::ir::ValueDef::Result(at, 0) = b.func.dfg.value_def(read)
+                            && let Ok(width) = u8::try_from(source_ty.packed_bytes.unwrap())
+                            && let Some(anchor) = super::checked_entry::resources::PhaseAccessAnchor::collection_read(
+                                checked.sites, checked.site, *iteration, *source, element, at, address, width,
+                            )?
+                        {
+                            checked.reads.push(anchor);
+                        }
+                        values
                     }
                 };
                 if values.len() != layout.ty(element.get()).words {
@@ -860,11 +916,47 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
+                let range_count = self.range_counts[*collection as usize].map(|v| b.use_var(v));
+                if let Some(checked) = checked_push {
+                    let site = checked.append.site;
+                    // A total pointwise map also emits one element per visit.
+                    let exact_count = if let Some(region) = checked_read.as_ref().and_then(|access| {
+                        access.prepared.metadata().word_collections.iter().find(|region| {
+                            region.collection == *collection
+                                && region.push as usize == access.site
+                                && access.sites.has_collection_read(region.iteration)
+                                && access.sites.physical_scope(Some(region.iteration)) == Some(region.iteration)
+                        })
+                    }) {
+                        Some(b.use_var(self.cursor(region.iteration)?.count))
+                    } else {
+                        range_count
+                    };
+                    let next = arrays.append_collection(
+                        b, &view, &values, element, error, Some(checked.append), exact_count,
+                    )?;
+                    // The builder already holds one reference. An in-place push
+                    // keeps that reference, even when the initialized length changes.
+                    // Only a new backing needs to be acquired before releasing the old one.
+                    let changed = b.create_block();
+                    let done = b.create_block();
+                    let same = b.ins().icmp(IntCC::Equal, view[5], next[5]);
+                    b.ins().brif(same, done, &[], changed, &[]);
+                    b.switch_to_block(changed);
+                    arrays.retain_checked(b, next[5], checked.scope, checked.owners)?;
+                    arrays.release_checked(b, view[5], error, (site, checked.scope), checked.retirements)?;
+                    b.ins().jump(done, &[]);
+                    b.switch_to_block(done);
+                    self.set(b, *collection, &next);
+                    if let Some(access) = checked_read {
+                        self.checked_group(b, words, layout, *collection, &next, access)?;
+                    }
+                } else {
                 let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
                     matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
                 });
                 let Some(iteration) = dense_scalar else {
-                    let next = arrays.append_collection(b, &view, &values, element, None, error)?;
+                    let next = arrays.append_collection(b, &view, &values, element, error, None, range_count)?;
                     self.replace(b, arrays, *collection, &next, error);
                     return Ok(true);
                 };
@@ -891,10 +983,11 @@ impl Collections {
 
                 b.switch_to_block(grow);
                 let count = b.use_var(self.cursor(iteration)?.count);
-                let next = arrays.append_collection(b, &view, &values, element, Some(count), error)?;
+                let next = arrays.append_collection(b, &view, &values, element, error, None, Some(count))?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
+                }
             }
             Action::CollectionFinish { collection } => {
                 let definition = &plan.collections()[*collection as usize];
@@ -1440,7 +1533,9 @@ impl Collections {
         exit: Block,
         allocation_error: Block,
         error: Block,
-    ) -> Result<(), NativeCompileError> {
+        production_allocation: Option<cranelift_codegen::ir::SourceLoc>,
+        allocation_counts: &mut Vec<(Inst, Value)>,
+    ) -> Result<bool, NativeCompileError> {
         let word = words.read(b, layout.slot(proof.word().get()));
         let start = b.use_var(cursor.start);
         let declared_start = words.read(b, layout.slot(proof.start().get()));
@@ -1473,7 +1568,11 @@ impl Collections {
             initial.get(&layout.slot(proof.word().get())),
             Some(Initial::Bits(0))
         );
-        let mut view = arrays.allocate(b, count, element, zeroed, allocation_error)?;
+        let selected = production_allocation.filter(|_| zeroed);
+        let (mut view, call) = arrays.allocate_marked(b, count, element, element.packed_align, zeroed, allocation_error, selected)?;
+        if selected.is_some() {
+            allocation_counts.push((call, count));
+        }
         if !zeroed {
             let zero = b.ins().iconst(types::I64, 0);
             let index = variable(b, zero);
@@ -1497,10 +1596,10 @@ impl Collections {
         view[1] = count;
         view[4] = count;
         arrays.work(b, arrays::work_events::CELLS, |_| count);
-        self.replace(b, arrays, proof.collection(), &view, error);
+        self.replace_with_allocation(b, arrays, proof.collection(), &view, error, selected);
         b.def_var(cursor.index, actual);
         b.ins().jump(exit, &[]);
-        Ok(())
+        Ok(selected.is_some())
     }
 
     pub(super) fn gram_diagonal_fill(&self, producer: usize) -> Option<u64> {
@@ -1587,15 +1686,19 @@ impl Collections {
         arrays: &Arrays,
         prepared: &PreparedNativeProgram,
         initial: &BTreeMap<usize, Initial>,
-        kernels: &[Kernel],
+        kernel: Option<&Kernel>,
         reuse_pointwise_source: bool,
         first_rectangle_emitted: bool,
+        certified_cursor: bool,
+        production_allocation: Option<cranelift_codegen::ir::SourceLoc>,
+        allocation_counts: &mut Vec<(Inst, Value)>,
         iteration: u32,
         body: Block,
         exit: Block,
         error: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<bool, NativeCompileError> {
         let cursor = self.cursor(iteration)?;
+        if !certified_cursor {
         if let Some((collection, overwrite)) = self
             .diagonal_overwrites
             .iter()
@@ -1615,7 +1718,7 @@ impl Collections {
             b.ins().brif(fresh, fill, &[], ordinary, &[]);
             b.switch_to_block(fill);
             self.fill_uniform(
-                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, declined, error,
+                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, declined, error, None, allocation_counts,
             )?;
             // The speculative capacity may be denied. Continue at the
             // original generator, whose append owns its exact source error.
@@ -1623,17 +1726,19 @@ impl Collections {
             b.ins().jump(ordinary, &[]);
             b.switch_to_block(ordinary);
         }
-        if let Some(proof) = prepared
+        }
+        if !certified_cursor && let Some(proof) = prepared
             .metadata()
             .uniform_word_collections
             .iter()
             .find(|p| p.iteration() == iteration)
         {
-            self.fill_uniform(
+            return self.fill_uniform(
                 b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, error, error,
-            )?;
+                production_allocation, allocation_counts,
+            );
         } else {
-            if let Some(kernel) = kernels.iter().find(|k| k.proof.iteration == iteration) {
+            if let Some(kernel) = kernel {
                 let index = b.use_var(cursor.index);
                 let count = b.use_var(cursor.count);
                 let old = self.view(b, kernel.proof.collection);
@@ -1713,6 +1818,6 @@ impl Collections {
             let more = b.ins().icmp(IntCC::UnsignedLessThan, index, count);
             b.ins().brif(more, body, &[], exit, &[]);
         }
-        Ok(())
+        Ok(false)
     }
 }

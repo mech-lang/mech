@@ -1,5 +1,9 @@
 //! Function-local machine compilation, with coordinator-owned Object publication.
-use super::object::DirectRuntimeCalls;
+use super::checked_entry::resources::{self, FunctionFacts, ResourceModule};
+use super::{
+    function_unit::{MachineFunction, ReadyFunction},
+    object::DirectRuntimeCalls,
+};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     Context,
@@ -23,9 +27,10 @@ pub(super) struct Pool {
     cleanup_submitted: std::cell::Cell<usize>,
     direct_runtime_calls: DirectRuntimeCalls,
     log_jobs: bool,
+    pub(super) checked: bool,
 }
 
-pub(super) struct Ticket<T = Context>(mpsc::Receiver<Result<T, NativeCompileError>>);
+pub(super) struct Ticket<T>(mpsc::Receiver<Result<T, NativeCompileError>>);
 
 impl Pool {
     pub(super) fn new(
@@ -45,6 +50,7 @@ impl Pool {
             cleanup_submitted: std::cell::Cell::new(0),
             direct_runtime_calls,
             log_jobs,
+            checked: false,
         };
         for index in 0..count {
             let jobs = jobs.clone();
@@ -64,8 +70,12 @@ impl Pool {
         Ok(pool)
     }
 
-    pub(super) fn submit(&self, context: Context) -> Result<Ticket, NativeCompileError> {
-        self.enqueue(move |isa| compile(context, isa))
+    pub(super) fn submit(
+        &self,
+        ready: ReadyFunction,
+    ) -> Result<Ticket<MachineFunction>, NativeCompileError> {
+        let checked = self.checked;
+        self.enqueue(move |isa| ready.compile(isa, checked))
     }
 
     pub(super) fn submit_work<T: Send + 'static>(
@@ -93,23 +103,28 @@ impl Pool {
         Ok(Ticket(result))
     }
 
-    pub(super) fn record<M: Module>(
+    pub(super) fn record<M: ResourceModule>(
         &self,
         module: &M,
     ) -> Result<RecordedModule, NativeCompileError> {
-        RecordedModule::new(
+        let mut recorded = RecordedModule::new(
             module.declarations(),
             self.isa.clone(),
             self.direct_runtime_calls,
         )
-        .map_err(backend)
+        .map_err(backend)?;
+        recorded.checked = self.checked;
+        recorded.production_scopes = module.tracks_production_scopes();
+        recorded.production_sites = module.production_sites().cloned();
+        Ok(recorded)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use cranelift_codegen::{
+        cursor::{Cursor, FuncCursor},
         ir::{AbiParam, ExtFuncData, ExternalName, InstBuilder, LibCall, types},
         settings::{self, Configurable},
     };
@@ -117,7 +132,24 @@ mod tests {
     use cranelift_module::default_libcall_names;
     use cranelift_object::{ObjectBuilder, ObjectModule};
 
-    fn module() -> (ObjectModule, OwnedTargetIsa) {
+    #[test]
+    fn recorded_numeric_alternatives_inherit_production_scope_tracking() {
+        use super::super::{object::PreparedObject, profile_inputs::SelectedProfiles};
+        use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+        let (object, isa) = module();
+        let inputs = CompilationInputs::capture(std::iter::empty());
+        let profiles = SelectedProfiles::new();
+        let mut object = PreparedObject::new(object, &inputs, &profiles);
+        let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+        assert!(!pool.record(&object).unwrap().tracks_production_scopes());
+        object.prepare_production_scopes();
+        assert!(!pool.record(&object).unwrap().tracks_production_scopes());
+        object.enable_checked_resources();
+        object.prepare_production_scopes();
+        assert!(pool.record(&object).unwrap().tracks_production_scopes());
+    }
+
+    pub(in crate::native_artifact::program::compact) fn module() -> (ObjectModule, OwnedTargetIsa) {
         let mut flags = settings::builder();
         for (key, value) in [("opt_level", "speed"), ("is_pic", "true")] {
             flags.set(key, value).unwrap();
@@ -144,7 +176,10 @@ mod tests {
         signature
     }
 
-    fn body<M: Module>(module: &mut M, libcall: bool) -> Context {
+    pub(in crate::native_artifact::program::compact) fn body<M: Module>(
+        module: &mut M,
+        libcall: bool,
+    ) -> Context {
         let mut context = module.make_context();
         context.func.signature = signature(module);
         let mut scratch = FunctionBuilderContext::new();
@@ -207,7 +242,13 @@ mod tests {
         module.define_data(anonymous, &zero).unwrap();
         let mut nested_body = body(module, false);
         module.define_function(nested, &mut nested_body).unwrap();
-        let context = body(module, false);
+        let mut context = body(module, false);
+        let call = module.declare_func_in_func(nested, &mut context.func);
+        let address = module.declare_data_in_func(table, &mut context.func);
+        let entry = context.func.layout.entry_block().unwrap();
+        let mut cursor = FuncCursor::new(&mut context.func).at_first_inst(entry);
+        let address = cursor.ins().global_value(types::I64, address);
+        cursor.ins().call(call, &[address]);
         (second, context)
     }
 
@@ -226,16 +267,37 @@ mod tests {
             let pool = Pool::new(isa, count, DirectRuntimeCalls::default(), false).unwrap();
             let mut recorded = pool.record(&module).unwrap();
             let (second, context) = later(&mut recorded);
+            let mut first_ready = ReadyFunction::new(first, first_body);
+            let mut second_ready = ReadyFunction::new(second, context);
+            let first_released = first_ready.observe_ir_drop();
+            let second_released = second_ready.observe_ir_drop();
             let (first_job, second_job) = if reverse_submission {
-                let second_job = pool.submit(context).unwrap();
-                (pool.submit(first_body).unwrap(), second_job)
+                let second_job = pool.submit(second_ready).unwrap();
+                (pool.submit(first_ready).unwrap(), second_job)
             } else {
-                let first_job = pool.submit(first_body).unwrap();
-                (first_job, pool.submit(context).unwrap())
+                let first_job = pool.submit(first_ready).unwrap();
+                (first_job, pool.submit(second_ready).unwrap())
             };
-            publish(&mut module, first, &first_job.wait().unwrap()).unwrap();
+            // Both tickets still exist here. A ticket retaining its context
+            // would keep the actual owner's sender connected.
+            for released in [first_released, second_released] {
+                assert_eq!(
+                    released.recv_timeout(std::time::Duration::from_secs(10)),
+                    Err(mpsc::RecvTimeoutError::Disconnected),
+                );
+            }
+            let first_machine = first_job.wait().unwrap();
+            let second_machine = second_job.wait().unwrap();
+            assert_eq!(first_machine.function(), first);
+            assert_eq!(second_machine.function(), second);
+            assert_eq!(first_machine.signature(), &signature);
+            assert!(second_machine.code().buffer.alignment.is_power_of_two());
+            assert!(!first_machine.relocations().is_empty());
+            assert!(second_machine.relocations().len() >= 2);
+
+            first_machine.publish(&mut module).unwrap();
             recorded.replay(&mut module).unwrap();
-            publish(&mut module, second, &second_job.wait().unwrap()).unwrap();
+            second_machine.publish(&mut module).unwrap();
         }
         module.finish().emit().unwrap()
     }
@@ -265,15 +327,17 @@ mod tests {
             .unwrap_err()
             .to_string();
         let pool = Pool::new(isa, 2, DirectRuntimeCalls::default(), false).unwrap();
-        let first_job = pool.submit(body(&mut module, false)).unwrap();
+        let first_job = pool
+            .submit(ReadyFunction::new(first, body(&mut module, false)))
+            .unwrap();
         let mut recorded = pool.record(&module).unwrap();
         let data = recorded.declare_anonymous_data(false, false).unwrap();
         // Publishing this uninitialized description would panic. The earlier
         // original module error must return before later events are replayed.
         recorded.define_data(data, &DataDescription::new()).unwrap();
-        let context = first_job.wait().unwrap();
+        let machine = first_job.wait().unwrap();
         assert_eq!(
-            publish(&mut module, first, &context).unwrap_err(),
+            machine.publish(&mut module).err().unwrap(),
             backend(expected)
         );
     }
@@ -346,13 +410,13 @@ mod tests {
             let ticket = pool
                 .submit_work(move |isa| {
                     let ir = clean(&mut context, isa, &controls)?;
-                    let context = compile(context, isa)?;
-                    Ok((context, ir))
+                    let machine = ReadyFunction::new(function, context).compile(isa, false)?;
+                    Ok((machine, ir))
                 })
                 .unwrap();
-            let (context, actual) = ticket.wait().unwrap();
+            let (machine, actual) = ticket.wait().unwrap();
             assert_eq!(actual, expected);
-            publish(&mut module, function, &context).unwrap();
+            machine.publish(&mut module).unwrap();
         }
         (module.finish().emit().unwrap(), work.json())
     }
@@ -426,43 +490,6 @@ impl<T> Ticket<T> {
     }
 }
 
-pub(super) fn compile(
-    mut context: Context,
-    isa: &dyn TargetIsa,
-) -> Result<Context, NativeCompileError> {
-    // Retain the original ModuleError conversion and backend error spelling.
-    let result: ModuleResult<()> = context
-        .compile(isa, &mut ControlPlane::default())
-        .map(|_| ())
-        .map_err(Into::into);
-    result.map_err(backend)?;
-    Ok(context)
-}
-
-pub(super) fn publish<M: Module>(
-    module: &mut M,
-    function: FuncId,
-    context: &Context,
-) -> Result<(), NativeCompileError> {
-    let code = context
-        .compiled_code()
-        .ok_or_else(|| backend("compiled job lacks code"))?;
-    let relocs = code
-        .buffer
-        .relocs()
-        .iter()
-        .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
-        .collect::<Vec<_>>();
-    module
-        .define_function_bytes(
-            function,
-            code.buffer.alignment as u64,
-            code.buffer.data(),
-            &relocs,
-        )
-        .map_err(backend)
-}
-
 enum Event {
     Function(FuncId, String, Linkage, Signature),
     AnonymousFunction(FuncId, Signature),
@@ -470,11 +497,15 @@ enum Event {
     AnonymousData(DataId, bool, bool),
     DefineFunction(FuncId, u64, Vec<u8>, Vec<ModuleReloc>),
     DefineData(DataId, DataDescription),
+    Summary(FuncId, Result<FunctionFacts, NativeCompileError>),
 }
 
 /// Prepare a later variant without publishing any events ahead of an earlier
 /// function. Local IDs mirror the coordinator's declarations; replay checks them.
 pub(super) struct RecordedModule {
+    checked: bool,
+    production_scopes: bool,
+    production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
     isa: OwnedTargetIsa,
     declarations: ModuleDeclarations,
     events: Vec<Event>,
@@ -517,11 +548,17 @@ impl RecordedModule {
             isa,
             declarations,
             events: Vec::new(),
+            checked: false,
+            production_scopes: false,
+            production_sites: None,
             direct_runtime_calls,
         })
     }
 
-    pub(super) fn replay<M: Module>(self, module: &mut M) -> Result<(), NativeCompileError> {
+    pub(super) fn replay<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<(), NativeCompileError> {
         for event in self.events {
             match event {
                 Event::Function(expected, name, linkage, signature) => {
@@ -553,6 +590,7 @@ impl RecordedModule {
                         .define_function_bytes(id, alignment, &bytes, &relocs)
                         .map_err(backend)?;
                 }
+                Event::Summary(id, facts) => module.published_summary(id, facts),
                 Event::DefineData(id, description) => {
                     module.define_data(id, &description).map_err(backend)?;
                 }
@@ -562,6 +600,20 @@ impl RecordedModule {
     }
 }
 
+impl ResourceModule for RecordedModule {
+    fn checked_resources(&self) -> bool {
+        self.checked
+    }
+    fn tracks_production_scopes(&self) -> bool {
+        self.production_scopes
+    }
+    fn production_sites(&self) -> Option<&std::sync::Arc<super::checked_entry::provenance::LoopSites>> {
+        self.production_sites.as_ref()
+    }
+    fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
+        self.events.push(Event::Summary(id, s));
+    }
+}
 impl Module for RecordedModule {
     fn declare_func_in_func(
         &mut self,
@@ -639,6 +691,9 @@ impl Module for RecordedModule {
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
             .collect::<Vec<_>>();
+        if self.checked {
+            self.published_summary(id, resources::summarize(context, id, &relocs));
+        }
         let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
         self.events
             .push(Event::DefineFunction(id, alignment, bytes, relocs));

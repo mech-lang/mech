@@ -494,7 +494,7 @@ mod tests {
         let mut worker = Heap::new();
         let views = OutputPair::allocate(&mut worker, [3, 7]).unwrap();
         let mut parent = Heap::new();
-        parent.adopt(&mut worker);
+        parent.adopt(&mut worker).expect("worker transfers both owned results");
         drop(worker);
         for view in views {
             let owner = view[5] as *mut Owner;

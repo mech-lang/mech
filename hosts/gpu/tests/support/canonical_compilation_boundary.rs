@@ -300,3 +300,41 @@ fn source_and_direct_artifacts_use_the_same_checked_boundary() {
         check_object(direct, &catalog);
     }
 }
+
+#[test]
+fn public_compact_policy_configures_existing_entry() {
+    use mech_gpu::native_artifact::{
+        CleanupVerification, CompactCompilationPolicy, CompileWorkers, FinalCleanupSchedule,
+        FunctionAlignment, NativeCompilationReport, NativeCompilerConfiguration, PhaseBodySharing,
+        emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+
+    let (artifacts, _) = artifacts("left<u64> + right<u64>\n");
+    let catalog = mech_stdlib::source_catalog();
+    let settings = NativeCompilerConfiguration::capture([
+        ("MECH_COMPACT_COMPILE_THREADS".into(), "4".into()),
+        ("MECH_COMPACT_DIRECT_ENTRY_LITERALS".into(), "".into()),
+    ]);
+    let configuration = settings.with_compact_policy(CompactCompilationPolicy {
+        workers: Some(CompileWorkers::Serial),
+        final_cleanup: Some(FinalCleanupSchedule::Disabled),
+        cleanup_verification: Some(CleanupVerification::Separate),
+        function_alignment: Some(FunctionAlignment::BackendDefault),
+        phase_body_sharing: Some(PhaseBodySharing::Disabled),
+        reuse_equivalent_vector_ir: Some(false),
+        direct_entry_literals: Some(false),
+    });
+    let mut report = NativeCompilationReport::default();
+    let (_, descriptor) = emit_compact_closed_object_with_configuration_for_diagnostic(
+        &artifacts[0],
+        &catalog,
+        &configuration,
+        false,
+        Some(&mut report),
+    )
+    .unwrap();
+    let report = report.json(&descriptor);
+    assert_eq!(report["compile_workers"], 0);
+    assert_eq!(report["object_attempts"][0]["direct_entry_literals"], false);
+    assert_eq!(report["configuration"]["typed_policy"]["workers"], "serial");
+}

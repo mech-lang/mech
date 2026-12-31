@@ -5,7 +5,8 @@ use crate::native_artifact::{
     codegen::options::{CompilationControls, OptimizationPass},
     compiler::backend,
 };
-use cranelift_codegen::{Context, ir::Block, isa::TargetIsa};
+use cranelift_codegen::{Context, ir::{Block, Inst}, isa::TargetIsa};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact) enum RouteCleanup {
@@ -26,6 +27,15 @@ impl<'a> IdentityRouteOptions<'a> {
             equate_transports,
         }
     }
+
+
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact) struct ForwardedRoute {
+    pub instruction: Inst,
+    pub destination: Block,
+    pub bypassed: BTreeSet<Block>,
 }
 
 pub(in crate::native_artifact) struct RouteSequence<'a> {
@@ -59,7 +69,7 @@ impl<'a> RouteSequence<'a> {
         {
             return Ok(threaded_edges::Report::default());
         }
-        self.context.func.dfg.resolve_all_aliases();
+        self.context.resolve_all_aliases();
         self.build_graphs();
         let report = threaded_edges::optimize(
             self.controls.inputs(),
@@ -95,17 +105,19 @@ impl<'a> RouteSequence<'a> {
         {
             return Ok(identity_routes::Report::default());
         }
-        self.context.func.dfg.resolve_all_aliases();
+        self.context.resolve_all_aliases();
         if !reuse {
             self.build_graphs();
         }
         // Identity forwarding still derives its own use inventory.
+        let observed = self.context.scoped_observation_sites().collect::<BTreeSet<_>>();
         let report = identity_routes::optimize(
             &mut self.context.func,
             &self.context.cfg,
             &self.context.domtree,
             options.origins,
             options.equate_transports,
+            (!observed.is_empty()).then_some(&observed),
         );
         self.controls.record_route_work(|work| {
             work.identity_searches += 1;
@@ -117,6 +129,9 @@ impl<'a> RouteSequence<'a> {
             work.identity_edges_rewritten += report.threaded_edges;
         });
         if report.threaded_edges != 0 {
+            // Record the scoped substitutions before normal cleanup can
+            // collapse the temporary transport parameters.
+            self.context.repair_scoped_observations(&report.witness_repairs);
             self.finish_route()?;
         }
         Ok(report)
@@ -131,7 +146,7 @@ impl<'a> RouteSequence<'a> {
         match self.cleanup {
             RouteCleanup::Ordered => {
                 optimize_ordered(self.controls, self.context, self.isa, true)?;
-                self.context.func.dfg.resolve_all_aliases();
+                self.context.resolve_all_aliases();
                 self.context.verify(self.isa).map_err(backend)?;
             }
             RouteCleanup::Structural {

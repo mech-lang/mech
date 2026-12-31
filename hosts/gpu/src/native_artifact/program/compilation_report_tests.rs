@@ -6,7 +6,11 @@ fn route_work_collection_requires_a_host_report() {
     assert!(Measurements(Some(&mut report)).route_collector().is_some());
 }
 
-use crate::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic as compile;
+use crate::native_artifact::{
+    CleanupVerification, CompactCompilationPolicy, CompileWorkers, FinalCleanupSchedule,
+    FunctionAlignment, PhaseBodySharing,
+    emit_compact_closed_object_with_configuration_for_diagnostic as compile,
+};
 use mech_core::FunctionCatalog;
 use mech_engine::{CanonicalSourceFrontend, ProgramArtifact};
 use mech_syntax::document::{
@@ -40,6 +44,182 @@ fn compile_source(
     (artifact, catalog)
 }
 
+fn original_and_decoded(original: ProgramArtifact) -> [ProgramArtifact; 2] {
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    [original, decoded]
+}
+
+fn check_policy_equivalent(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    legacy: &[(&str, &str)],
+    request: CompactCompilationPolicy,
+) -> serde_json::Value {
+    let raw = NativeCompilerConfiguration::capture(
+        legacy
+            .iter()
+            .map(|&(key, value)| (key.into(), value.into())),
+    );
+    let typed = NativeCompilerConfiguration::capture([]).with_compact_policy(request);
+    let expected = compile(artifact, catalog, &raw, false, None).unwrap();
+    let emitted = compile(artifact, catalog, &typed, false, None).unwrap();
+    assert_eq!(emitted, expected, "{request:?}");
+    emitted.1
+}
+
+#[test]
+fn scalar_final_schedules_match_legacy_on_original_and_decoded() {
+    use FinalCleanupSchedule::*;
+    let (original, catalog) = input();
+    for artifact in original_and_decoded(original) {
+        check_policy_equivalent(
+            &artifact,
+            &catalog,
+            &[],
+            CompactCompilationPolicy::default(),
+        );
+        for (schedule, legacy) in [
+            (Disabled, None),
+            (Ordered, Some("ordered")),
+            (Routes, Some("routes")),
+            (BatchedRoutes, Some("batched-routes")),
+            (LeanRoutes, Some("lean-routes")),
+            (Full, Some("")),
+        ] {
+            let settings = legacy.map(|value| ("MECH_COMPACT_FINISH_CFG_CLEANUP", value));
+            check_policy_equivalent(
+                &artifact,
+                &catalog,
+                settings.as_slice(),
+                CompactCompilationPolicy {
+                    final_cleanup: Some(schedule),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+        }
+    }
+}
+
+#[test]
+fn numeric_phase_policies_match_legacy_on_original_and_decoded() {
+    // The nullary fixture's read-only checked child returns a scalar. Compact
+    // phase helpers require an array or result frame, and the private nested
+    // path requires writes. Keep the fixture's root emission check.
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/native/numeric-nullary-phases.mec"
+    ));
+    let (original, catalog) = compile_source(source, DocumentId(174));
+    for artifact in original_and_decoded(original) {
+        check_policy_equivalent(
+            &artifact,
+            &catalog,
+            &[],
+            CompactCompilationPolicy::default(),
+        );
+    }
+
+    // Use the existing read-only numeric result pattern for the phase matrix.
+    // Returning the view and sum admits the frame. The final append selects
+    // the existing concrete buffer storage for the phase call.
+    let source = "+> sequence
+fold(values<[u64]>, at<u64>, total<u64>) => <([u64],u64)>
+  | (values, at, total) => ((at < 3u64)? | true => fold(values, at + 1u64, total + values[at + 1u64]) | false => (values, total)).
+(view, sum) := fold(values<[u64]>, 0u64, 0u64)
+sequence/append(view, sum)
+";
+    let (original, catalog) = compile_source(source, DocumentId(175));
+    for artifact in original_and_decoded(original) {
+        let check = |legacy: &[(&str, &str)], request| {
+            let metadata = check_policy_equivalent(&artifact, &catalog, legacy, request);
+            assert!(
+                metadata["numeric_phases"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|phase| {
+                        phase["symbol"]
+                            .as_str()
+                            .is_some_and(|symbol| symbol.starts_with("mech_compact_numeric_"))
+                            && phase["code_bytes"].as_u64().is_some_and(|bytes| bytes > 0)
+                    }),
+                "the fold must emit a compact numeric phase for {request:?}",
+            );
+        };
+        check(&[], CompactCompilationPolicy::default());
+        for (workers, raw) in [
+            (CompileWorkers::Serial, "0"),
+            (CompileWorkers::One, "1"),
+            (CompileWorkers::Two, "2"),
+            (CompileWorkers::Three, "3"),
+            (CompileWorkers::Four, "4"),
+        ] {
+            check(
+                &[("MECH_COMPACT_COMPILE_THREADS", raw)],
+                CompactCompilationPolicy {
+                    workers: Some(workers),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+        }
+        for verification in [CleanupVerification::Separate, CleanupVerification::Combined] {
+            let both = [
+                ("MECH_COMPACT_FINISH_CFG_CLEANUP", "batched-routes"),
+                ("MECH_COMPACT_VERIFY_CLEANUP_ONCE", ""),
+            ];
+            let legacy = if verification == CleanupVerification::Separate {
+                &both[..1]
+            } else {
+                &both[..]
+            };
+            check(
+                legacy,
+                CompactCompilationPolicy {
+                    final_cleanup: Some(FinalCleanupSchedule::BatchedRoutes),
+                    cleanup_verification: Some(verification),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+        }
+        let both = [
+            ("MECH_COMPACT_SHARE_PHASE_BODIES", ""),
+            ("MECH_COMPACT_SHARE_PHASE_RELOCATIONS", ""),
+        ];
+        for (sharing, settings) in [
+            (PhaseBodySharing::Disabled, &both[1..]),
+            (PhaseBodySharing::IdenticalBodies, &both[..1]),
+            (PhaseBodySharing::IdenticalBodiesWithRelocations, &both[..]),
+        ] {
+            check(
+                settings,
+                CompactCompilationPolicy {
+                    phase_body_sharing: Some(sharing),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+        }
+        for enabled in [false, true] {
+            let vector = enabled.then_some(("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR", ""));
+            check(
+                vector.as_slice(),
+                CompactCompilationPolicy {
+                    reuse_equivalent_vector_ir: Some(enabled),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+            let literals = enabled.then_some(("MECH_COMPACT_DIRECT_ENTRY_LITERALS", ""));
+            check(
+                literals.as_slice(),
+                CompactCompilationPolicy {
+                    direct_entry_literals: Some(enabled),
+                    ..CompactCompilationPolicy::default()
+                },
+            );
+        }
+    }
+}
+
 #[test]
 fn compact_preparation_honors_the_definition_table_budget() {
     use crate::native_artifact::program::compiler::emit_compact_numeric_object_with_limits;
@@ -69,7 +249,7 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
     for observe in [false, true] {
         let base = NativeCompilerConfiguration::capture([]);
         let expected = compile(&artifact, &catalog, &base, observe, None).unwrap();
-        for workers in ["0", "1", "2", "4"] {
+        for workers in ["0", "1", "2", "3", "4"] {
             let config = NativeCompilerConfiguration::capture([(
                 "MECH_COMPACT_COMPILE_THREADS".into(),
                 workers.into(),
@@ -78,13 +258,21 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
             let actual = compile(&artifact, &catalog, &config, observe, Some(&mut report)).unwrap();
             assert_eq!(actual, expected);
             let json = report.json(&actual.1);
-            assert_eq!(json["schema"], "mech.native-compilation-report.v2");
+            assert_eq!(json["schema"], "mech.native-compilation-report.v3");
             assert_eq!(json["configuration"]["raw_setting_count"], 1);
             assert_eq!(
                 json["configuration"]["resolved_profiles"],
                 serde_json::json!([])
             );
-            for field in ["raw_settings_sha256", "resolved_profiles_sha256", "sha256"] {
+            let policy = json["configuration"]["typed_policy"].as_object().unwrap();
+            assert_eq!(policy.len(), 7);
+            assert!(policy.values().all(serde_json::Value::is_null));
+            for field in [
+                "raw_settings_sha256",
+                "typed_policy_sha256",
+                "resolved_profiles_sha256",
+                "sha256",
+            ] {
                 assert_eq!(json["configuration"][field].as_str().unwrap().len(), 64);
             }
             assert_eq!(json["phase_observer"], observe);
@@ -103,6 +291,97 @@ fn report_and_compile_workers_preserve_object_and_descriptor() {
     }
 }
 
+#[test]
+fn explicit_defaults_override_raw_values_and_replacement_restores_inheritance() {
+    let (artifact, catalog) = input();
+    let raw = NativeCompilerConfiguration::capture(
+        [
+            ("MECH_COMPACT_COMPILE_THREADS", "4"),
+            ("MECH_COMPACT_DIRECT_ENTRY_LITERALS", "0"),
+            ("MECH_COMPACT_FINISH_CFG_CLEANUP", "routes"),
+            ("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR", "1"),
+            ("MECH_COMPACT_SHARE_PHASE_BODIES", ""),
+        ]
+        .map(|(key, value)| (key.into(), value.into())),
+    );
+    let explicit = raw.clone().with_compact_policy(CompactCompilationPolicy {
+        workers: Some(CompileWorkers::Serial),
+        final_cleanup: Some(FinalCleanupSchedule::Disabled),
+        cleanup_verification: Some(CleanupVerification::Separate),
+        function_alignment: Some(FunctionAlignment::BackendDefault),
+        phase_body_sharing: Some(PhaseBodySharing::Disabled),
+        reuse_equivalent_vector_ir: Some(false),
+        direct_entry_literals: Some(false),
+    });
+    let run = |configuration| {
+        let mut report = NativeCompilationReport::default();
+        let emitted =
+            compile(&artifact, &catalog, configuration, false, Some(&mut report)).unwrap();
+        let json = report.json(&emitted.1);
+        (emitted, json)
+    };
+    let (legacy, inherited) = run(&raw);
+    let (overridden, typed) = run(&explicit);
+    let reset = explicit
+        .clone()
+        .with_compact_policy(CompactCompilationPolicy::default());
+    let empty = NativeCompilerConfiguration::capture([]);
+    assert_eq!(
+        overridden,
+        compile(&artifact, &catalog, &empty, false, None).unwrap()
+    );
+    assert_eq!(
+        overridden,
+        compile(&artifact, &catalog, &explicit, false, None).unwrap()
+    );
+    assert_eq!(
+        legacy,
+        compile(&artifact, &catalog, &reset, false, None).unwrap()
+    );
+    assert_eq!(run(&reset).1["configuration"], inherited["configuration"]);
+
+    assert_eq!(inherited["compile_workers"], 4);
+    assert_eq!(
+        inherited["object_attempts"][0]["direct_entry_literals"],
+        true
+    );
+    assert_eq!(typed["compile_workers"], 0);
+    assert_eq!(typed["object_attempts"][0]["direct_entry_literals"], false);
+    let inherited = &inherited["configuration"];
+    let typed = &typed["configuration"];
+    assert_eq!(
+        typed["typed_policy"]["function_alignment"],
+        "backend_default"
+    );
+    assert_eq!(typed["typed_policy"]["phase_body_sharing"], "disabled");
+    assert_eq!(typed["typed_policy"]["reuse_equivalent_vector_ir"], false);
+    assert_eq!(
+        inherited["typed_policy"]["reuse_equivalent_vector_ir"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        inherited["raw_settings_sha256"],
+        typed["raw_settings_sha256"]
+    );
+    assert_eq!(
+        inherited["resolved_profiles_sha256"],
+        typed["resolved_profiles_sha256"]
+    );
+    assert_ne!(
+        inherited["typed_policy_sha256"],
+        typed["typed_policy_sha256"]
+    );
+    // The fixed raw map and empty selected-profile transcript are the same for both requests.
+    assert_eq!(
+        inherited["sha256"],
+        "9815f0e898204c0cdf65858a70b82f25a61cc457eedcc02da562c4f54f981ebc"
+    );
+    assert_eq!(
+        typed["sha256"],
+        "f1f1829310400d1f0fdbadc1ee8431e4508b596a3ae0ea622a44f68012ef1720"
+    );
+}
+
 #[cfg(target_arch = "aarch64")]
 #[test]
 fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
@@ -116,18 +395,39 @@ fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
             ("MECH_COMPACT_COMPILE_THREADS".into(), "2".into()),
         ])
     };
-    let a = configuration("4");
-    let b = configuration("7");
-    let reference_a = compile(&artifact, &catalog, &a, false, None).unwrap();
-    let reference_b = compile(&artifact, &catalog, &b, false, None).unwrap();
+    let reference_a = compile(&artifact, &catalog, &configuration("4"), false, None).unwrap();
+    let reference_b = compile(&artifact, &catalog, &configuration("7"), false, None).unwrap();
     assert_ne!(reference_a.0, reference_b.0);
+    let request = |function_alignment| CompactCompilationPolicy {
+        function_alignment: Some(function_alignment),
+        ..CompactCompilationPolicy::default()
+    };
+    let same_raw = configuration("5");
+    let a = same_raw
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes16));
+    let b = same_raw
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes128));
+    let report = |configuration, reference: &(Vec<u8>, serde_json::Value)| {
+        let mut report = NativeCompilationReport::default();
+        let actual = compile(&artifact, &catalog, configuration, false, Some(&mut report)).unwrap();
+        assert_eq!(&actual, reference);
+        report.json(&actual.1)
+    };
+    let report_a = report(&a, &reference_a);
+    let report_b = report(&b, &reference_b);
     assert_eq!(
-        compile(&artifact, &catalog, &a, false, None).unwrap(),
-        reference_a
+        report(&a, &reference_a)["configuration"],
+        report_a["configuration"]
     );
     assert_eq!(
-        compile(&artifact, &catalog, &b, false, None).unwrap(),
-        reference_b
+        report_a["configuration"]["raw_settings_sha256"],
+        report_b["configuration"]["raw_settings_sha256"],
+    );
+    assert_ne!(
+        report_a["configuration"]["sha256"],
+        report_b["configuration"]["sha256"]
     );
     let barrier = std::sync::Barrier::new(2);
     std::thread::scope(|scope| {
@@ -148,7 +448,42 @@ fn distinct_alignments_are_isolated_in_alternating_and_concurrent_compiles() {
             .to_string()
             .contains("function alignment")
     );
-    assert!(compile(&artifact, &catalog, &malformed, true, None).is_ok());
+    let observed = compile(&artifact, &catalog, &malformed, true, None).unwrap();
+    let valid_override = malformed
+        .clone()
+        .with_compact_policy(request(FunctionAlignment::Bytes16));
+    assert_eq!(
+        compile(&artifact, &catalog, &valid_override, true, None).unwrap(),
+        observed
+    );
+    assert_eq!(
+        compile(&artifact, &catalog, &valid_override, false, None).unwrap(),
+        reference_a
+    );
+    let default =
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_COMPILE_THREADS".into(), "2".into())]);
+    let expected_default = compile(&artifact, &catalog, &default, false, None).unwrap();
+    let explicit_default =
+        malformed.with_compact_policy(request(FunctionAlignment::BackendDefault));
+    assert_eq!(
+        compile(&artifact, &catalog, &explicit_default, false, None).unwrap(),
+        expected_default
+    );
+    #[cfg(unix)]
+    {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+        let non_unicode = NativeCompilerConfiguration::capture([
+            ("MECH_COMPACT_COMPILE_THREADS".into(), "2".into()),
+            (
+                "MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2".into(),
+                OsString::from_vec(vec![0xff]),
+            ),
+        ]);
+        assert_eq!(
+            compile(&artifact, &catalog, &non_unicode, false, None).unwrap(),
+            expected_default
+        );
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -199,7 +534,11 @@ fn inactive_profiles_and_early_errors_finish_input_identity() {
             .unwrap()
             .is_empty()
     );
-    let error = run(make("invalid"), &mut report).unwrap_err();
+    let malformed = make("invalid").with_compact_policy(CompactCompilationPolicy {
+        cleanup_verification: Some(CleanupVerification::Combined),
+        ..CompactCompilationPolicy::default()
+    });
+    let error = run(malformed.clone(), &mut report).unwrap_err();
     assert!(error.to_string().contains("function alignment"));
     let failed = report.json(&serde_json::Value::Null);
     assert_ne!(
@@ -214,7 +553,32 @@ fn inactive_profiles_and_early_errors_finish_input_identity() {
         failed["configuration"]["sha256"],
         first["configuration"]["sha256"]
     );
+    assert_eq!(
+        failed["configuration"]["typed_policy"]["cleanup_verification"],
+        "combined"
+    );
+    assert_eq!(
+        failed["configuration"]["typed_policy_sha256"],
+        "2c7c05e0a685c3726e2e4ba7a5334018346f2f6b49338d9e8a751a0ee5d6d2c6",
+    );
     assert!(failed["object_attempts"].as_array().unwrap().is_empty());
+
+    let missing_factory = FunctionCatalog::empty();
+    let reference = compile(&artifact, &missing_factory, &make("4"), false, None).unwrap_err();
+    assert_eq!(
+        compile(
+            &artifact,
+            &missing_factory,
+            &malformed,
+            false,
+            Some(&mut report)
+        )
+        .unwrap_err(),
+        reference,
+    );
+    let earlier = report.json(&serde_json::Value::Null);
+    assert_eq!(earlier["stages"][0]["stage"], "native_plan");
+    assert_eq!(earlier["configuration"], failed["configuration"]);
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -242,6 +606,16 @@ mod qualified {
     const ROOT_TAIL: &str = "MECH_COMPACT_ROOT_TAIL_PROFILE";
     const VECTOR: &str = "mech_compact_numeric_475_vector";
     const CHECKED_ROOT: &str = "mech_compact_closed_checked";
+    const MIGRATED: [&str; 8] = [
+        "MECH_COMPACT_COMPILE_THREADS",
+        "MECH_COMPACT_FINISH_CFG_CLEANUP",
+        "MECH_COMPACT_VERIFY_CLEANUP_ONCE",
+        "MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2",
+        "MECH_COMPACT_SHARE_PHASE_BODIES",
+        "MECH_COMPACT_SHARE_PHASE_RELOCATIONS",
+        "MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR",
+        "MECH_COMPACT_DIRECT_ENTRY_LITERALS",
+    ];
     type Settings = BTreeMap<String, String>;
 
     fn digest(bytes: &[u8]) -> String {
@@ -294,6 +668,7 @@ mod qualified {
         let bench = PathBuf::from(std::env::var_os("NATIVE_COMPILER_BENCH_ROOT").unwrap());
         assert!(recipe.is_absolute() && bench.is_absolute());
         let candidate: Value = serde_json::from_slice(&fs::read(recipe).unwrap()).unwrap();
+        assert_eq!(candidate["candidate_actor"], "word-mismatch-order");
         let base_dir = bench.join("experiments/mech/mechdeflate-81-v1");
         let base: Value = serde_json::from_slice(&checked(
             &base_dir.join("recipe.json"),
@@ -353,7 +728,7 @@ mod qualified {
                 .collect()
         );
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/native/compact-compiler-regression.mec");
+            .join("../../libraries/mechdeflate/mechdeflate.mec");
         assert_eq!(
             base["codec_source"],
             "hosts/gpu/tests/fixtures/native/compact-compiler-regression.mec"
@@ -393,6 +768,46 @@ mod qualified {
         )
     }
 
+    fn typed_encoder_configuration(
+        settings: &Settings,
+        legacy_workers: &str,
+        workers: CompileWorkers,
+    ) -> NativeCompilerConfiguration {
+        for (key, value) in [
+            ("MECH_COMPACT_COMPILE_THREADS", legacy_workers),
+            ("MECH_COMPACT_FINISH_CFG_CLEANUP", "batched-routes"),
+            ("MECH_COMPACT_VERIFY_CLEANUP_ONCE", "1"),
+            ("MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2", "7"),
+            ("MECH_COMPACT_SHARE_PHASE_RELOCATIONS", "1"),
+            ("MECH_COMPACT_DIRECT_ENTRY_LITERALS", "1"),
+        ] {
+            assert_eq!(settings.get(key).map(String::as_str), Some(value), "{key}");
+        }
+        assert!(!settings.contains_key("MECH_COMPACT_SHARE_PHASE_BODIES"));
+        assert!(!settings.contains_key("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR"));
+
+        let mut remaining = settings.clone();
+        for key in MIGRATED {
+            remaining.remove(key);
+        }
+        assert!(MIGRATED.iter().all(|key| !remaining.contains_key(*key)));
+        assert!(
+            settings
+                .iter()
+                .filter(|(key, _)| !MIGRATED.contains(&key.as_str()))
+                .eq(remaining.iter())
+        );
+        capture(&remaining).with_compact_policy(CompactCompilationPolicy {
+            workers: Some(workers),
+            final_cleanup: Some(FinalCleanupSchedule::BatchedRoutes),
+            cleanup_verification: Some(CleanupVerification::Combined),
+            function_alignment: Some(FunctionAlignment::Bytes128),
+            phase_body_sharing: Some(PhaseBodySharing::Disabled),
+            reuse_equivalent_vector_ir: Some(false),
+            direct_entry_literals: Some(true),
+        })
+    }
+
     fn profile_path(settings: &Settings, key: &str, symbol: &str) -> PathBuf {
         PathBuf::from(
             settings[key]
@@ -409,7 +824,7 @@ mod qualified {
         let (artifact, catalog, settings, expected) = recipe();
         let bytecode = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         assert_eq!(digest(&bytecode), expected["program.mecb"]);
-        assert!(settings.contains_key("MECH_COMPACT_DIRECT_ENTRY_LITERALS"));
+        assert_eq!(settings["MECH_COMPACT_COMPILE_THREADS"], "2");
         assert!(!settings.contains_key("MECH_COMPACT_CCMP_IMMEDIATES"));
         assert!(!settings.contains_key("MECH_COMPACT_PAIR_ADMITTED_APPEND_STORES"));
         assert!(
@@ -433,11 +848,20 @@ mod qualified {
                 expected_descriptor
             );
         };
-        for threads in ["0", "1", "2", "4"] {
+        for (threads, workers) in [
+            ("0", CompileWorkers::Serial),
+            ("1", CompileWorkers::One),
+            ("2", CompileWorkers::Two),
+            ("4", CompileWorkers::Four),
+        ] {
             let mut inputs = settings.clone();
             inputs.insert("MECH_COMPACT_COMPILE_THREADS".into(), threads.into());
             let baseline = compile(&artifact, &catalog, &capture(&inputs), false, None).unwrap();
             check_artifacts(threads, &baseline);
+            let typed = typed_encoder_configuration(&inputs, threads, workers);
+            let actual = compile(&artifact, &catalog, &typed, false, None).unwrap();
+            assert_eq!(actual, baseline, "typed encoder workers {threads}");
+            check_artifacts(threads, &actual);
             for mutation in ["baseline", "replace", "delete"] {
                 let folder = tempfile::tempdir().unwrap();
                 let local = copy_profiles(&inputs, folder.path());
@@ -575,11 +999,12 @@ mod qualified {
             }
         });
         let mut report = NativeCompilationReport::default();
+        let typed = typed_encoder_configuration(&local, "2", CompileWorkers::Two);
         let result = emit_compact_with_selected_profiles(
             &artifact,
             &catalog,
             false,
-            &capture(&local).0,
+            &typed.0,
             &selected,
             Some(&mut report),
             crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
@@ -595,6 +1020,10 @@ mod qualified {
             1
         );
         let report = report.json(&Value::Null);
+        assert_eq!(
+            report["configuration"]["typed_policy"]["direct_entry_literals"],
+            true
+        );
         let attempts = report["object_attempts"].as_array().unwrap();
         assert_eq!(attempts.len(), 2);
         assert_eq!(attempts[0]["status"], "failed");
@@ -618,7 +1047,7 @@ mod qualified {
         assert_eq!(failure["error_kind"], "NotFound");
         assert!(failure["os_error"].as_i64().is_some());
         assert!(failure.get("sha256").is_none());
-        let next = compile(&artifact, &catalog, &capture(&local), false, None).unwrap();
+        let next = compile(&artifact, &catalog, &typed, false, None).unwrap();
         check_artifacts(&settings["MECH_COMPACT_COMPILE_THREADS"], &next);
     }
 }

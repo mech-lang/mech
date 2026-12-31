@@ -143,7 +143,7 @@ fn emit(case: Case, optimize: bool) -> (JITModule, Entry) {
             .enumerate()
             .filter_map(|(i, value)| (case != Case::UnprovedStore || i != 2).then_some(value))
             .collect();
-        let changed = schedule(&mut ctx.func, &ctx.cfg, &ctx.domtree, &views, &writes);
+        let changed = schedule(&mut ctx.func, &ctx.cfg, &ctx.domtree, &views, &writes, |_| {});
         assert_eq!(changed, case == Case::Disjoint, "{case:?}");
         if changed {
             assert_eq!(
@@ -155,7 +155,8 @@ fn emit(case: Case, optimize: bool) -> (JITModule, Entry) {
                 &ctx.cfg,
                 &ctx.domtree,
                 &views,
-                &writes
+                &writes,
+                |_| {},
             ));
         }
     }

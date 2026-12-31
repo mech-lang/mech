@@ -18,7 +18,7 @@ pub(super) struct Flow {
     pub defs: Vec<Vec<u32>>,
     pub successors: Vec<Vec<usize>>,
 }
-fn successors(term: Term) -> Vec<usize> {
+pub(super) fn successors(term: Term) -> Vec<usize> {
     match term {
         Term::Scalar(Branch::Jump(n)) | Term::TailHeader { body: n, .. } => vec![n as usize],
         Term::Scalar(Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. }) => {
@@ -257,7 +257,9 @@ impl Flow {
     fn prove_initialized(&self, plan: &Plan) -> Result<(), NativeCompileError> {
         let n = plan.values().len();
         let width = n.div_ceil(64);
-        let mut incoming = vec![vec![u64::MAX; width]; plan.blocks().len()];
+        let mut incoming: Vec<_> = self.reachable.iter().map(|&live| {
+            if live { vec![u64::MAX; width] } else { Vec::new() }
+        }).collect();
         let mut predecessors = vec![vec![]; plan.blocks().len()];
         for (site, edges) in self.successors.iter().enumerate() {
             if self.reachable[site] {

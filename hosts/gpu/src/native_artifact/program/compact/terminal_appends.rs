@@ -2,6 +2,7 @@
 //! Rebuild the write list from the typed root, with the ordinary entry as a
 //! fallback for any current length, capacity or ownership outside the proof.
 use super::{
+    checked_entry::production_terminal::{self, Marks, SelectedTerminal},
     constants::Initial, flow::Flow, layout::Layout, owner_flow::OwnerFlow, recipes::Recipe,
 };
 use crate::native_artifact::{
@@ -21,6 +22,8 @@ use mech_engine::native_artifact::{
     NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate, NativeScalarKind,
     NativeScalarOp as Op,
 };
+mod projection;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
@@ -97,6 +100,7 @@ struct Trace<'a> {
     reserve: Option<Word>,
     origin: Option<usize>,
     last: Option<usize>,
+    projected: bool,
 }
 
 impl Trace<'_> {
@@ -172,6 +176,28 @@ impl Trace<'_> {
         let invalid = TraceFailure::Unsupported;
         let checked = |n: Option<u64>| n.ok_or(TraceFailure::Unsupported);
         Ok(match (op, z) {
+            (BoolAnd | BoolOr, Some(z)) if a.1 <= 1 && z.1 <= 1 => {
+                if op == BoolAnd {
+                    Range(a.0 & z.0, a.1 & z.1)
+                } else {
+                    Range(a.0 | z.0, a.1 | z.1)
+                }
+            }
+            (BoolNot, None) if a.1 <= 1 => Range(1 - a.1, 1 - a.0),
+            (BoolEq | BoolNe | U64Ne, Some(z)) if a.0 == a.1 && z.0 == z.1 => {
+                let bit = u64::from((a.0 == z.0) == (op == BoolEq));
+                Range(bit, bit)
+            }
+            (U64WrappingAdd | U64WrappingSub | U64WrappingMul, Some(z))
+                if a.0 == a.1 && z.0 == z.1 =>
+            {
+                let bits = match op {
+                    U64WrappingAdd => a.0.wrapping_add(z.0),
+                    U64WrappingSub => a.0.wrapping_sub(z.0),
+                    _ => a.0.wrapping_mul(z.0),
+                };
+                Range(bits, bits)
+            }
             (U64BitNot, None) => Range(!a.1, !a.0),
             (U64ToU8, None) if a.1 <= u64::from(u8::MAX) => a,
             (U64Add, Some(z)) => Range(
@@ -332,7 +358,7 @@ impl Trace<'_> {
                 let count = self.scalar(operands[3])?;
                 let length = Word::Length(port);
                 if start != Word::Constant(0)
-                    || self.range(&count)?.1 >= 16
+                    || (!self.projected && self.range(&count)?.1 >= 16)
                     || count != length && self.range(&count)?.1 > self.range(&length)?.0
                 {
                     return Err(TraceFailure::Unsupported);
@@ -367,6 +393,8 @@ impl TerminalAppends {
         owners: &OwnerFlow,
         initial: &BTreeMap<usize, Initial>,
         finishes: &[Option<(usize, usize, bool)>],
+        borrowed_destination: bool,
+        projected: bool,
     ) -> Option<Self> {
         let [output] = flow.outputs.as_slice() else {
             return None;
@@ -407,6 +435,7 @@ impl TerminalAppends {
                 reserve: None,
                 origin: None,
                 last: None,
+                projected,
             };
             for (port, &input) in flow.inputs.iter().enumerate() {
                 let base = layout.slot(input);
@@ -419,7 +448,10 @@ impl TerminalAppends {
             let path = (|| {
                 let mut visited = BTreeSet::new();
                 let mut site = flow.entry;
-                for _ in 0..128 {
+                // Reject cycles. A straight-line proof can visit at most one
+                // copy of each source block, even across inlined predicates.
+                let visits = if projected { plan.blocks().len() } else { 128 };
+                for _ in 0..visits {
                     if !visited.insert(site) {
                         return Err(TraceFailure::Unsupported);
                     }
@@ -523,6 +555,11 @@ impl TerminalAppends {
             })();
             match path {
                 Ok(()) => {
+                    // The terminal helper has no certified payload-span copy. These lengths
+                    // use the ordinary checked loop, whose selected copies retain provenance.
+                    if !projected && borrowed_destination && state.span.is_some() {
+                        continue;
+                    }
                     let Some(lengths) = lengths else { continue };
                     routes.push(Route {
                         lengths,
@@ -561,6 +598,7 @@ impl TerminalAppends {
 
 struct Packet {
     base: Value,
+    marks: Option<Marks>,
     lanes: BTreeMap<usize, Value>,
     computed: BTreeMap<*const [Word], Value>,
 }
@@ -574,11 +612,39 @@ impl Packet {
         if let Some(&value) = self.lanes.get(&lane) {
             return Ok(value);
         }
+        if let Some(marks) = self.marks {
+            b.set_srcloc(marks.load(lane));
+        }
         let value = b
             .ins()
             .load(types::I64, MemFlags::new(), self.base, offset(lane)?);
+        if self.marks.is_some() {
+            b.set_srcloc(Default::default());
+        }
         self.lanes.insert(lane, value);
         Ok(value)
+    }
+
+    fn pack(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        packed: &[(Word, u8)],
+        failure: cranelift_codegen::ir::Block,
+    ) -> Result<(Value, u8), NativeCompileError> {
+        let mut word = b.ins().iconst(types::I64, 0);
+        let mut written = 0u8;
+        for (bits, bytes) in packed {
+            let bits = self.scalar(b, bits, failure)?;
+            let bits = if *bytes == 8 {
+                bits
+            } else {
+                b.ins().band_imm(bits, (1i64 << (*bytes * 8)) - 1)
+            };
+            let part = b.ins().ishl_imm(bits, i64::from(written) * 8);
+            word = b.ins().bor(word, part);
+            written += bytes;
+        }
+        Ok((word, written))
     }
 
     fn scalar(
@@ -616,7 +682,10 @@ impl TerminalAppends {
         symbol: &str,
         signature: &Signature,
         original: FuncId,
-    ) -> Result<serde_json::Value, NativeCompileError> {
+        checked: bool,
+        production: bool,
+    ) -> Result<(FuncId, serde_json::Value, Option<SelectedTerminal>), NativeCompileError> {
+        let production_routes = production.then(|| self.production_routes()).transpose()?;
         let mut helper_sig = module.make_signature();
         helper_sig.params = vec![AbiParam::new(types::I64); 7];
         helper_sig.returns = vec![AbiParam::new(types::I64)];
@@ -651,13 +720,14 @@ impl TerminalAppends {
                 candidates.push(b.create_block());
             }
             candidates.push(fallback);
-            for (route, blocks) in self.routes.iter().zip(candidates.windows(2)) {
+            for (index, (route, blocks)) in self.routes.iter().zip(candidates.windows(2)).enumerate() {
                 // The first route starts in the current entry block.
                 if blocks[0] != entry {
                     b.switch_to_block(blocks[0]);
                 }
                 let mut packet = Packet {
                     base: input,
+                    marks: production.then(|| Marks::new(index)),
                     lanes: BTreeMap::new(),
                     computed: BTreeMap::new(),
                 };
@@ -707,19 +777,7 @@ impl TerminalAppends {
                     tests.push(b.ins().icmp_imm(IntCC::Equal, rows, 1));
                     tests.push(b.ins().icmp(IntCC::UnsignedLessThanOrEqual, len, cap));
                 }
-                let mut word = zero;
-                let mut written = 0u8;
-                for (bits, bytes) in &route.packed {
-                    let bits = packet.scalar(&mut b, bits, scalar_failure)?;
-                    let bits = if *bytes == 8 {
-                        bits
-                    } else {
-                        b.ins().band_imm(bits, (1i64 << (*bytes * 8)) - 1)
-                    };
-                    let part = b.ins().ishl_imm(bits, i64::from(written) * 8);
-                    word = b.ins().bor(word, part);
-                    written += bytes;
-                }
+                let (word, written) = packet.pack(&mut b, &route.packed, scalar_failure)?;
                 let (span, count) = if let Some((port, count)) = &route.span {
                     (
                         packet.load(&mut b, *port)?,
@@ -765,6 +823,19 @@ impl TerminalAppends {
                     helper,
                     &[heap, output, prefix, word, count_word, span, count],
                 );
+                if production {
+                    b.func.set_srcloc(call, Marks::new(index).call());
+                } else if checked {
+                    if route.span.is_some() {
+                        return Err(super::checked_entry::invalid(
+                            "terminal span append outside checked contract",
+                        ));
+                    }
+                    b.func.set_srcloc(
+                        call,
+                        super::checked_entry::resources::append_location(route.origin as usize)?,
+                    );
+                }
                 let status = b.inst_results(call)[0];
                 let success = b.ins().icmp_imm(IntCC::Equal, status, 0);
                 let origin = b.ins().iconst(types::I64, route.origin as i64);
@@ -777,6 +848,9 @@ impl TerminalAppends {
             b.switch_to_block(fallback);
             let original = module.declare_func_in_func(original, b.func);
             let call = b.ins().call(original, &[heap, input, output]);
+            if production {
+                b.func.set_srcloc(call, production_terminal::fallback_location());
+            }
             let results = b.inst_results(call).to_vec();
             b.ins().return_(&results);
             b.seal_all_blocks();
@@ -785,16 +859,47 @@ impl TerminalAppends {
         module
             .define_function(entry_id, &mut context)
             .map_err(backend)?;
-        Ok(serde_json::json!({
-            "code_bytes": context.compiled_code().map(|c| c.code_info().total_size),
-            "routes": self.routes.iter().map(|route| serde_json::json!({
-                "length_port": route.lengths.port / 6,
-                "lower": route.lengths.range.0,
-                "upper": route.lengths.range.1,
-                "allocation_site": route.origin,
-                "packed_bytes": route.packed.iter().map(|(_, width)| usize::from(*width)).sum::<usize>(),
-                "source_span": route.span.as_ref().map(|(port, _)| port / 6),
-            })).collect::<Vec<_>>(),
-        }))
+        let selected = production_routes.map(|routes| {
+            SelectedTerminal::validate(&context.func, helper, original, routes)
+        }).transpose()?;
+        Ok((
+            entry_id,
+            serde_json::json!({
+                "code_bytes": context.compiled_code().map(|c| c.code_info().total_size),
+                "routes": self.routes.iter().map(|route| serde_json::json!({
+                    "length_port": route.lengths.port / 6,
+                    "lower": route.lengths.range.0,
+                    "upper": route.lengths.range.1,
+                    "allocation_site": route.origin,
+                    "packed_bytes": route.packed.iter().map(|(_, width)| usize::from(*width)).sum::<usize>(),
+                    "source_span": route.span.as_ref().map(|(port, _)| port / 6),
+                })).collect::<Vec<_>>(),
+            }),
+            selected,
+        ))
+    }
+
+    fn production_routes(&self) -> Result<Vec<production_terminal::Route>, NativeCompileError> {
+        if self.inputs != 2 {
+            return Err(super::checked_entry::invalid("terminal append requires two borrowed packets"));
+        }
+        self.routes.iter().map(|route| {
+            let span = match &route.span {
+                None => None,
+                Some((port, Word::Length(current)))
+                    if port == current && *port == route.lengths.port => Some(*port / 6),
+                _ => return Err(super::checked_entry::invalid(
+                    "terminal production span must use the entire current borrowed row",
+                )),
+            };
+            let Range(low, high) = route.lengths.range;
+            Ok(production_terminal::Route {
+                prefix: route.prefix / 6,
+                length_port: route.lengths.port / 6,
+                range: (low, high),
+                packed: route.packed.iter().map(|(_, width)| width).sum(),
+                span,
+            })
+        }).collect()
     }
 }

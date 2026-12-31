@@ -114,7 +114,19 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     definition_order: Vec<FuncOrDataId>,
     bodies: BTreeMap<FuncOrDataId, Body>,
     direct_runtime_calls: DirectRuntimeCalls,
+    checked_record: Option<(DataId, String)>,
+    summaries: Option<
+        BTreeMap<
+            FuncId,
+            Result<
+                super::checked_entry::resources::FunctionFacts,
+                crate::native_artifact::NativeCompileError,
+            >,
+        >,
+    >,
     inline_bodies: Option<BTreeMap<FuncId, ir::Function>>,
+    production_scopes: bool,
+    production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
 }
 
 impl PreparedObject {
@@ -132,12 +144,102 @@ impl PreparedObject {
             definition_order: Vec::new(),
             bodies: BTreeMap::new(),
             direct_runtime_calls: DirectRuntimeCalls::Disabled,
+            checked_record: None,
+            summaries: None,
+            production_scopes: false,
+            production_sites: None,
             inline_bodies: compiler_inputs
                 .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
                 .map(|_| BTreeMap::new()),
         }
     }
 
+    pub(in crate::native_artifact::program) fn enable_checked_resources(&mut self) {
+        self.summaries = Some(BTreeMap::new());
+    }
+    pub(super) fn export_record(&mut self, id: DataId, symbol: &str) {
+        self.checked_record = Some((id, symbol.to_owned()));
+    }
+    pub(super) fn resource_totals(
+        &mut self,
+        entry: FuncId,
+        sites: &BTreeSet<u32>,
+        bounded: Option<&super::checked_entry::provenance::LoopSites>,
+        observation: Option<&mut serde_json::Value>,
+    ) -> Result<super::checked_entry::resources::Totals, crate::native_artifact::NativeCompileError>
+    {
+        let sizes = self.resource_sizes(entry)?;
+        super::checked_entry::resources::compose(
+            entry,
+            self.summaries.as_ref().expect("checked emission"),
+            &self.declarations,
+            sites,
+            bounded,
+            &sizes,
+            self.isa().default_call_conv(),
+            observation,
+        )
+    }
+
+    pub(super) fn production_totals(
+        &mut self,
+        adapter: FuncId,
+        root: &super::checked_entry::Root,
+        source: &mut super::checked_entry::production_entry::ProductionEntry,
+        capacity_aware: bool,
+        observation: Option<&mut serde_json::Value>,
+    ) -> Result<super::checked_entry::resources::production::SelectedWork, crate::native_artifact::NativeCompileError> {
+        let sizes = self.resource_sizes(adapter)?;
+        super::checked_entry::resources::compose_production(
+            adapter, root, self.summaries.as_ref().expect("checked emission"),
+            &self.declarations, &sizes, self.isa().default_call_conv(), source, capacity_aware, observation,
+        )
+    }
+
+    fn resource_sizes(&mut self, entry: FuncId) -> Result<BTreeMap<FuncId, u64>, crate::native_artifact::NativeCompileError> {
+        let mut sizes = BTreeMap::new();
+        let profiles = (self.isa().name() == "aarch64"
+            && self.isa().flags().enable_regalloc_spill_pairs())
+        .then(|| phase_layout::profiles(&self.compiler_inputs))
+        .flatten();
+        let retained = self
+            .reachable_from(vec![FuncOrDataId::Func(entry)])
+            .map_err(crate::native_artifact::compiler::backend)?;
+        for id in retained {
+            if let FuncOrDataId::Data(data) = id {
+                let decl = self.declarations.get_data_decl(data);
+                if decl.linkage != Linkage::Local || decl.writable || decl.tls {
+                    return Err(super::checked_entry::invalid(
+                        "unsupported external or mutable compact data",
+                    ));
+                }
+                if let Some(Body::Data(body)) = self.bodies.get(&id)
+                    && !body.function_decls.is_empty()
+                {
+                    return Err(super::checked_entry::invalid(
+                        "generated data contains an unaccounted callable",
+                    ));
+                }
+            }
+            if let (FuncOrDataId::Func(id), Some(Body::Text(text))) = (id, self.bodies.get_mut(&id))
+            {
+                let decl = self.declarations.get_function_decl(id);
+                if let (Some(profiles), Some(name)) = (&profiles, &decl.name)
+                    && decl.linkage == Linkage::Local
+                {
+                    phase_layout::pad_object_tail(
+                        &self.selected_profiles,
+                        profiles,
+                        name,
+                        &mut text.bytes,
+                    )
+                    .map_err(crate::native_artifact::compiler::backend)?;
+                }
+                sizes.insert(id, text.bytes.len() as u64);
+            }
+        }
+        Ok(sizes)
+    }
     fn inline_private_helpers(
         &self,
         id: FuncId,
@@ -188,12 +290,19 @@ impl PreparedObject {
         if selected.is_empty() {
             return Ok(());
         }
-        let mut candidate = Context::for_function(context.func.clone());
+        let mut candidate = context.clone_for_recompile();
         if !candidate
-            .inline(super::inlining::OnceCalled(&selected))
+            .inline(super::inlining::OnceCalled {
+                bodies: &selected,
+                production: self.summaries.as_ref().filter(|_| self.production_scopes),
+            })
             .map_err(|error| ModuleError::Backend(error.into()))?
         {
             return Ok(());
+        }
+        if self.production_scopes {
+            super::inlining::restore_production_loops(&mut candidate.func)
+                .map_err(|error| ModuleError::Backend(error.into()))?;
         }
         candidate
             .verify(self.isa())
@@ -247,6 +356,10 @@ impl PreparedObject {
                 referenced.get(*target) == Some(&(1, true))
                     && !outside.contains(&FuncOrDataId::Func(**target))
                     && outside_loops.is_none_or(|callees| callees.contains(*target))
+                    && (!self.production_scopes || self.summaries.as_ref()
+                        .and_then(|summaries| summaries.get(*target))
+                        .and_then(|facts| facts.as_ref().ok())
+                        .is_some_and(|facts| facts.can_inline_in_production()))
                     && names.as_deref().is_none_or(|selection| {
                         self.declarations
                             .get_function_decl(**target)
@@ -292,7 +405,7 @@ impl PreparedObject {
         }
         // Use the same optimized IR that the compile-and-compare policy would
         // leave before inlining. Keep the original context for fallback.
-        let mut prepared = Context::for_function(context.func.clone());
+        let mut prepared = context.clone_for_recompile();
         let mut control_for_candidate = control.clone();
         let isa = self.isa();
         prepared
@@ -325,7 +438,7 @@ impl PreparedObject {
         if selected.is_empty() {
             return Ok(false);
         }
-        let mut candidate = Context::for_function(prepared.func);
+        let mut candidate = prepared.into_recompile();
         if self
             .compiler_inputs
             .var_os("MECH_COMPACT_ROUTE_DUMP")
@@ -334,10 +447,17 @@ impl PreparedObject {
             candidate.set_disasm(true);
         }
         if !candidate
-            .inline(super::inlining::OnceCalled(&selected))
+            .inline(super::inlining::OnceCalled {
+                bodies: &selected,
+                production: self.summaries.as_ref().filter(|_| self.production_scopes),
+            })
             .map_err(|error| ModuleError::Backend(error.into()))?
         {
             return Ok(false);
+        }
+        if self.production_scopes {
+            super::inlining::restore_production_loops(&mut candidate.func)
+                .map_err(|error| ModuleError::Backend(error.into()))?;
         }
         candidate
             .verify(isa)
@@ -393,14 +513,24 @@ impl PreparedObject {
     }
 
     fn reachable(&self) -> ModuleResult<BTreeSet<FuncOrDataId>> {
-        let mut pending = self
+        if let Some((record, _)) = &self.checked_record {
+            return self.reachable_from(vec![FuncOrDataId::Data(*record)]);
+        }
+        let pending = self
             .declaration_order
             .iter()
             .copied()
             // Keep nonlocal functions and all data, including function pointers
             // in data that can be passed outside this module.
             .filter(|&id| matches!(id, FuncOrDataId::Data(_)) || self.linkage(id) != Linkage::Local)
-            .collect::<Vec<_>>();
+            .collect();
+        self.reachable_from(pending)
+    }
+
+    fn reachable_from(
+        &self,
+        mut pending: Vec<FuncOrDataId>,
+    ) -> ModuleResult<BTreeSet<FuncOrDataId>> {
         let mut reachable = BTreeSet::new();
         while let Some(id) = pending.pop() {
             if !reachable.insert(id) {
@@ -455,7 +585,11 @@ impl PreparedObject {
             let emitted = match id {
                 FuncOrDataId::Func(id) => {
                     let decl = self.declarations.get_function_decl(id);
-                    let emitted = match &decl.name {
+                    let collision = self
+                        .checked_record
+                        .as_ref()
+                        .is_some_and(|(_, s)| decl.name.as_ref() == Some(s));
+                    let emitted = match decl.name.as_ref().filter(|_| !collision) {
                         Some(name) => {
                             self.object
                                 .declare_function(name, linkage, &decl.signature)?
@@ -466,7 +600,18 @@ impl PreparedObject {
                 }
                 FuncOrDataId::Data(id) => {
                     let decl = self.declarations.get_data_decl(id);
-                    let emitted = match &decl.name {
+                    let record = self.checked_record.as_ref();
+                    let export = record.filter(|(public, _)| *public == id);
+                    let collision = record.is_some_and(|(_, s)| decl.name.as_ref() == Some(s));
+                    let name = export
+                        .map(|(_, s)| s)
+                        .or_else(|| decl.name.as_ref().filter(|_| !collision));
+                    let linkage = if export.is_some() {
+                        Linkage::Export
+                    } else {
+                        linkage
+                    };
+                    let emitted = match name {
                         Some(name) => {
                             self.object
                                 .declare_data(name, linkage, decl.writable, decl.tls)?
@@ -480,7 +625,8 @@ impl PreparedObject {
             };
             symbols.insert(id, emitted);
         }
-        let tail_layout = (self.isa().name() == "aarch64"
+        let tail_layout = (self.summaries.is_none()
+            && self.isa().name() == "aarch64"
             && self.isa().flags().enable_regalloc_spill_pairs())
         .then(|| phase_layout::profiles(&self.compiler_inputs))
         .flatten();
@@ -561,6 +707,35 @@ fn relocate(
     Ok(())
 }
 
+impl super::checked_entry::resources::ResourceModule for PreparedObject {
+    fn checked_resources(&self) -> bool {
+        self.summaries.is_some()
+    }
+    fn prepare_production_scopes(&mut self) {
+        self.production_scopes = self.checked_resources();
+    }
+    fn tracks_production_scopes(&self) -> bool {
+        self.production_scopes
+    }
+    fn production_sites(&self) -> Option<&std::sync::Arc<super::checked_entry::provenance::LoopSites>> {
+        self.production_sites.as_ref()
+    }
+    fn bind_production_sites(&mut self, sites: &super::checked_entry::provenance::LoopSites) {
+        self.production_sites = Some(std::sync::Arc::new(sites.clone()));
+    }
+    fn published_summary(
+        &mut self,
+        id: FuncId,
+        summary: Result<
+            super::checked_entry::resources::FunctionFacts,
+            crate::native_artifact::NativeCompileError,
+        >,
+    ) {
+        if let Some(summaries) = &mut self.summaries {
+            summaries.insert(id, summary);
+        }
+    }
+}
 impl Module for PreparedObject {
     fn isa(&self) -> &dyn TargetIsa {
         self.object.isa()
@@ -581,6 +756,11 @@ impl Module for PreparedObject {
         linkage: Linkage,
         signature: &Signature,
     ) -> ModuleResult<FuncId> {
+        let linkage = if self.summaries.is_some() && linkage == Linkage::Export {
+            Linkage::Local
+        } else {
+            linkage
+        };
         let known = self.declarations.get_name(name).is_some();
         let (id, _) = self
             .declarations
@@ -604,6 +784,11 @@ impl Module for PreparedObject {
         writable: bool,
         tls: bool,
     ) -> ModuleResult<DataId> {
+        let linkage = if self.summaries.is_some() && linkage == Linkage::Export {
+            Linkage::Local
+        } else {
+            linkage
+        };
         let known = self.declarations.get_name(name).is_some();
         let (id, _) = self
             .declarations
@@ -682,6 +867,7 @@ impl Module for PreparedObject {
                 std::path::Path::new(&profile),
                 buffer.alignment,
                 &mut bytes,
+                self.production_scopes,
             )
             .map_err(|error| ModuleError::Backend(error.into()))?;
         }
@@ -689,7 +875,15 @@ impl Module for PreparedObject {
             .relocs()
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
-            .collect();
+            .collect::<Vec<_>>();
+        if let Some(summaries) = &mut self.summaries {
+            summaries.insert(
+                id,
+                super::checked_entry::resources::summarize_with_bindings(
+                    context, id, &relocs, Default::default(), Some(&self.declarations),
+                ),
+            );
+        }
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {

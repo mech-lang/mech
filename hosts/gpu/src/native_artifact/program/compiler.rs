@@ -1,4 +1,5 @@
 //! ABI16 facade over the SAME canonical iteration CFG definition pass.
+use super::compact::checked_entry::{self, CheckedCompactObject, CheckedDefinition};
 use super::compact::profile_inputs::SelectedProfiles;
 use super::compilation::LoweredProgramCompilation;
 use super::compilation_report::{
@@ -788,11 +789,7 @@ pub(super) fn emit_compact_with_selected_profiles(
     limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let mut measurements = Measurements(report);
-    let raw = measurements.identify(
-        || format!("{:?}", artifact.revision()),
-        compiler_inputs,
-        observe,
-    );
+    measurements.begin(|| format!("{:?}", artifact.revision()), observe);
     let result = compile_compact(
         artifact,
         catalog,
@@ -801,11 +798,113 @@ pub(super) fn emit_compact_with_selected_profiles(
         selected_profiles,
         &mut measurements,
         limits,
+        None,
     );
-    measurements.finish_inputs(raw, selected_profiles);
-    result
+    measurements.finish_inputs(compiler_inputs, selected_profiles);
+    result.map(|(bytes, metadata, _)| (bytes, metadata))
 }
 
+/// Emit a finite, typed compact program with a compiler-bound adapter and resource contract.
+pub fn emit_checked_compact_object(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    configuration: &NativeCompilerConfiguration,
+    limits: NativeCompileLimits,
+    module_name: &str,
+    report: Option<&mut NativeCompilationReport>,
+) -> Result<CheckedCompactObject, NativeCompileError> {
+    emit_checked(
+        artifact,
+        catalog,
+        configuration,
+        limits,
+        module_name,
+        report,
+        false,
+    )
+}
+
+/// Emit the capacity-aware static-library module for two U8 loans.
+pub fn emit_checked_compact_library_object(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    configuration: &NativeCompilerConfiguration,
+    limits: NativeCompileLimits,
+    module_name: &str,
+    report: Option<&mut NativeCompilationReport>,
+) -> Result<CheckedCompactObject, NativeCompileError> {
+    emit_checked(
+        artifact,
+        catalog,
+        configuration,
+        limits,
+        module_name,
+        report,
+        true,
+    )
+}
+
+fn emit_checked(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    configuration: &NativeCompilerConfiguration,
+    limits: NativeCompileLimits,
+    module_name: &str,
+    report: Option<&mut NativeCompilationReport>,
+    capacity_aware: bool,
+) -> Result<CheckedCompactObject, NativeCompileError> {
+    let symbol = checked_entry::symbol(module_name, capacity_aware)?;
+    // Check public source sizes before lowering allocates native tables. The expanded plan
+    // is checked again before compact preparation and argument-packet construction.
+    for (dimension, count, bound) in [
+        ("source nodes", artifact.nodes().len(), limits.max_nodes),
+        ("source inputs", artifact.inputs().len(), limits.max_inputs),
+        (
+            "source outputs",
+            artifact.outputs().len(),
+            limits.max_outputs,
+        ),
+    ] {
+        crate::native_artifact::compiler::limit(dimension, count as u64, bound)?;
+    }
+    // An external requirement can make canonical lowering refuse before it has a plan.
+    // Report the originating operation while its semantic declaration is available.
+    if !artifact.requirements().is_empty()
+        && let Some(node) = artifact.nodes().iter().find(|node| {
+            node.as_operation()
+                .is_some_and(|op| op.requirement.is_some())
+        })
+    {
+        return Err(NativeCompileError::InvalidPlan {
+            node: Some(node.node),
+            reason: "checked compact invocation excludes providers and effects",
+        });
+    }
+    let inputs = &configuration.0;
+    let profiles = SelectedProfiles::new();
+    let mut measurements = Measurements(report);
+    measurements.begin(|| format!("{:?}", artifact.revision()), false);
+    let result = compile_compact(
+        artifact,
+        catalog,
+        false,
+        inputs,
+        &profiles,
+        &mut measurements,
+        limits,
+        Some((&symbol, capacity_aware)),
+    );
+    measurements.finish_inputs(inputs, &profiles);
+    let (bytes, _, contract) = result?;
+    Ok(CheckedCompactObject::new(
+        bytes,
+        symbol,
+        contract.expect("checked emission includes its validated contract"),
+        capacity_aware,
+    ))
+}
+
+type CompactEmission = (Vec<u8>, serde_json::Value, Option<Vec<u8>>);
 fn compile_compact(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
@@ -814,7 +913,8 @@ fn compile_compact(
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
     limits: NativeCompileLimits,
-) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
+    symbol: Option<(&str, bool)>,
+) -> Result<CompactEmission, NativeCompileError> {
     host_supported()?;
     eprintln!("compact-stage: canonical lowering");
     let lowered = measurements.stage("native_plan", || {
@@ -830,7 +930,46 @@ fn compile_compact(
         lowered.plan().blocks().len(),
         lowered.plan().values().len()
     );
+    let mut checked = if let Some((symbol, capacity_aware)) = symbol {
+        let plan = lowered.plan();
+        crate::native_artifact::codegen::control::preflight_counts(
+            plan.blocks().len(),
+            plan.transport_input_count(),
+            plan.transport_output_count(),
+            plan.values().len(),
+            limits,
+        )?;
+        let mut nested_tables = None;
+        let facts = plan.facts();
+        let frames = checked_entry::BufferFrames::new();
+        let checked = CheckedDefinition::new(
+            &facts,
+            &frames,
+            symbol,
+            limits,
+            capacity_aware,
+            &mut nested_tables,
+        );
+        if (checked.is_err() || nested_tables.is_some())
+            && let Some(report) = measurements.0.as_deref_mut()
+        {
+            let mut inventory = checked_entry::inventory::inspect(&facts, &frames);
+            if let Some(tables) = nested_tables {
+                inventory["nested_byte_tables"] = tables;
+            }
+            report.admission_inventory = Some(inventory);
+        }
+        Some(checked?)
+    } else {
+        None
+    };
     let prepared = measurements.stage("prepare", || lowered.prepare_compact())?;
+    if checked.is_some() && !prepared.metadata().parallel.regions.is_empty() {
+        return Err(NativeCompileError::InvalidPlan {
+            node: None,
+            reason: "checked compact invocation excludes parallel execution",
+        });
+    }
     eprintln!("compact-stage: native module");
     let mut flags = PROGRAM_CODEGEN_FLAGS.to_vec();
     if cfg!(target_arch = "aarch64")
@@ -862,24 +1001,13 @@ fn compile_compact(
     {
         flags.push(("enable_redundant_zero_folding", "true"));
     }
-    let alignment = compiler_inputs
-        .var("MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2")
-        .ok();
     if cfg!(target_arch = "aarch64")
         && !observe
-        && let Some(alignment) = alignment.as_deref()
+        && let Some(alignment) = compiler_inputs.function_alignment()?.minimum_log2_flag()
     {
-        if !matches!(alignment, "4" | "5" | "6" | "7") {
-            return Err(backend(
-                "compact function alignment must be 16, 32, 64 or 128 bytes",
-            ));
-        }
         flags.push(("log2_min_function_alignment", alignment));
     }
-    let direct_literals = !observe
-        && compiler_inputs
-            .var_os("MECH_COMPACT_DIRECT_ENTRY_LITERALS")
-            .is_some();
+    let direct_literals = !observe && compiler_inputs.direct_entry_literals();
     let mut emit = |direct| {
         measurements.start_attempt(direct);
         let result = emit_prepared_compact_object(
@@ -890,12 +1018,25 @@ fn compile_compact(
             compiler_inputs,
             selected_profiles,
             measurements,
+            checked.as_mut(),
         );
         measurements.finish_attempt(&result);
+        if let Some(report) = measurements.0.as_deref_mut()
+            && let Some(entry) = report.admission_inventory.as_mut()
+                .and_then(|inventory| inventory.pointer_mut("/nested_byte_tables/whole_entry"))
+        {
+            entry["selected_code"] = match &result {
+                Ok(_) => "established".into(),
+                Err(error) => serde_json::json!({"refusal": error.to_string()}),
+            };
+        }
         result
     };
     match emit(direct_literals) {
-        Err(error) if direct_literals => {
+        Err(error)
+            if direct_literals
+                && (symbol.is_none() || matches!(error, NativeCompileError::Backend(_))) =>
+        {
             eprintln!("compact-stage: direct literal attempt withdrew: {error}");
             emit(false)
         }
@@ -911,10 +1052,18 @@ fn emit_prepared_compact_object(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
-) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
+    mut checked: Option<&mut CheckedDefinition>,
+) -> Result<CompactEmission, NativeCompileError> {
     let route_work = measurements.route_collector();
     let (object, isa) = measurements
         .stage("module_setup", || {
+            if let Some(definition) = &checked {
+                return codegen_backend::baseline_object(
+                    &definition.symbol,
+                    flags,
+                    compiler_inputs,
+                );
+            }
             codegen_backend::object_with_isa(
                 "mech_compact_closed_diagnostic",
                 flags,
@@ -924,27 +1073,23 @@ fn emit_prepared_compact_object(
         .inspect_err(|_| measurements.record_route_work(route_work.as_ref()))?;
     let mut module =
         super::compact::PreparedObject::new(object, compiler_inputs, selected_profiles);
+    if checked.is_some() {
+        module.enable_checked_resources();
+    }
     if !observe && let Ok(mode) = compiler_inputs.var("MECH_COMPACT_DIRECT_RUNTIME_CALLS") {
         module.use_direct_runtime_calls(&mode);
     }
     let direct_runtime_calls = module.direct_runtime_calls();
-    let threads = compiler_inputs
-        .var("MECH_COMPACT_COMPILE_THREADS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(0)
-        .min(4);
-    let share_phase_bodies = compiler_inputs
-        .var_os("MECH_COMPACT_SHARE_PHASE_BODIES")
-        .is_some();
+    let threads = compiler_inputs.compile_workers().count();
+    let phase_body_sharing = compiler_inputs.phase_body_sharing();
     measurements.module(isa.as_ref(), flags, threads);
     let metadata = measurements.stage("lower_and_define", || {
-        if threads == 0 && !direct_literals {
+        if checked.is_none() && threads == 0 && !direct_literals {
             super::compact::define(
                 &mut module,
                 prepared,
                 observe,
-                share_phase_bodies,
+                phase_body_sharing,
                 selected_profiles,
                 route_work.as_ref(),
             )
@@ -953,18 +1098,28 @@ fn emit_prepared_compact_object(
                 &mut module,
                 prepared,
                 observe,
-                share_phase_bodies,
+                phase_body_sharing,
                 isa,
                 threads,
                 direct_runtime_calls,
                 direct_literals,
                 selected_profiles,
                 route_work.as_ref(),
+                checked.as_deref_mut(),
             )
         }
     });
     measurements.record_route_work(route_work.as_ref());
     let metadata = metadata?;
+    let checked = checked
+        .map(|definition| {
+            definition.finish(
+                &mut module,
+                prepared.plan(),
+                measurements.checked_resources(),
+            )
+        })
+        .transpose()?;
     if !observe
         && compiler_inputs
             .var_os("MECH_COMPACT_EXPORTS_FIRST")
@@ -987,7 +1142,7 @@ fn emit_prepared_compact_object(
         .stage("object_serialization", || product.emit())
         .map_err(backend)?;
     measurements.object_bytes(bytes.len());
-    Ok((bytes, metadata))
+    Ok((bytes, metadata, checked))
 }
 
 /// Diagnostic compilation only: compact typed numeric functions over the same
@@ -1059,7 +1214,7 @@ pub fn emit_minimal_numeric_object_for_diagnostic(
             let native =
                 numeric_minimal::Boundary::new(&mut b, input, output, code, region, None, None, None)?;
             let report = numeric_compact::emit(
-                &controls, &mut b, code, region, &native, None, None, None, done, error, false,
+                &controls, &mut b, code, region, &native, None, None, None, done, error, false, false, None,
             )?;
             reports.push(report);
             b.switch_to_block(done);

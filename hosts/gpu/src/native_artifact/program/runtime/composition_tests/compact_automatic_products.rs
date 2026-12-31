@@ -201,7 +201,7 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )
@@ -296,7 +296,7 @@ fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )
@@ -551,7 +551,7 @@ fn compact_product_epilogue_trailing_scalar_and_first_unsupported_operation() {
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )
@@ -614,7 +614,7 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
                 None,
             )

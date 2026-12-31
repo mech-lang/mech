@@ -8,6 +8,7 @@ use cranelift_codegen::{
     },
 };
 use cranelift_module::{FuncId, FuncOrDataId, Linkage, Module};
+use std::collections::BTreeMap;
 
 struct Retirement {
     removed: [Inst; 3],
@@ -164,12 +165,14 @@ fn retirement(
     })
 }
 
+/// Bind every replacement call to the exact reference-count load and
+/// store that this pass proved equivalent and removed.
 pub(super) fn share<M: Module>(
     module: &mut M,
     function: &mut Function,
-) -> Result<usize, NativeCompileError> {
+) -> Result<BTreeMap<Inst, [Inst; 2]>, NativeCompileError> {
     let Some(FuncOrDataId::Func(free)) = module.get_name("mech_compact_free") else {
-        return Ok(0);
+        return Ok(BTreeMap::new());
     };
     let cfg = ControlFlowGraph::with_function(function);
     let mut uses = vec![0u32; function.dfg.num_values()];
@@ -209,7 +212,10 @@ pub(super) fn share<M: Module>(
             }
         }
     }
-    Ok(retirements.len())
+    Ok(retirements.into_iter().map(|item| {
+        let [load, _, store] = item.removed;
+        (item.call, [load, store])
+    }).collect())
 }
 
 fn is_null_owner(function: &Function, owner: Value) -> bool {
@@ -370,7 +376,7 @@ mod tests {
             b.switch_to_block(dec);
             let old = b.ins().load(types::I64, MemFlags::new(), owner, 0);
             let remaining = b.ins().iadd_imm(old, -1);
-            b.ins().store(MemFlags::new(), remaining, owner, 0);
+            let store = b.ins().store(MemFlags::new(), remaining, owner, 0);
             b.ins().brif(remaining, done, &[read.into()], dealloc, &[]);
             b.switch_to_block(dealloc);
             let provider = module.declare_func_in_func(free, b.func);
@@ -389,10 +395,10 @@ mod tests {
             b.seal_all_blocks();
             b.finalize();
             if apply {
-                assert_eq!(
-                    share(&mut module, &mut context.func).unwrap(),
-                    usize::from(same)
-                );
+                let ValueDef::Result(load, 0) = context.func.dfg.value_def(old) else { unreachable!() };
+                let replacements = share(&mut module, &mut context.func).unwrap();
+                assert_eq!(replacements.len(), usize::from(same));
+                assert_eq!(replacements.get(&call), same.then_some([load, store]).as_ref());
             }
             let id = module
                 .declare_function(name, Linkage::Local, &signature)

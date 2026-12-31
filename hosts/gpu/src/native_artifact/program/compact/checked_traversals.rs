@@ -654,7 +654,7 @@ impl Traversal {
         signature: &Signature,
         compose_origins: bool,
         register_inputs: bool,
-    ) -> Function {
+    ) -> (Function, BTreeMap<Value, Value>) {
         let mut body = f.clone();
         body.layout = Layout::new();
         body.sized_stack_slots = Default::default();
@@ -983,7 +983,7 @@ impl Traversal {
                 }
             }
         }
-        body
+        (body, map)
     }
 
     fn restore_word(
@@ -1024,7 +1024,7 @@ impl Traversal {
         packets: CallSlots,
         observer: Option<FuncId>,
         cold: bool,
-    ) {
+    ) -> (Inst, Vec<Value>) {
         let candidate = self.candidate;
         let mut args = self.inputs.clone();
         for arg in &mut args {
@@ -1179,6 +1179,7 @@ impl Traversal {
             }
             pos.ins().jump(exit, &args);
         }
+        (call, args)
     }
 }
 
@@ -1196,6 +1197,126 @@ fn retarget(
     }
 }
 
+use super::checked_entry::{
+    invalid, production_marks,
+    production_reads::{CapturedRead, ReadControl},
+    production_owner_access::{CapturedOwnerAccess, OwnerAccess},
+    production_retirement::{CapturedRetirement, OwnerObservation, Retirement},
+    production_scalar_stores::{CapturedStores, ScalarStores, StoreObservations},
+    production_spans::{CapturedCopy, CapturedOwners, CapturedWritable, ObservedSpan, ObservedWritable, OwnerObservations, SpanOwners, WritableSpan},
+    resources::{self, FunctionFacts, SelectedBindings},
+};
+
+pub(super) struct OutlineProjection<'a> {
+    pub instruction: &'a dyn Fn(Inst) -> Option<Inst>,
+    pub block: &'a dyn Fn(Block) -> Option<Block>,
+    pub word: &'a dyn Fn(Value) -> Option<Value>,
+}
+
+#[derive(Default)]
+pub(super) struct ContinuationWrites {
+    pub copies: Vec<CapturedCopy>,
+    pub writables: Vec<CapturedWritable>,
+    pub owners: Vec<CapturedOwners>,
+    pub owner_accesses: Vec<CapturedOwnerAccess>,
+    pub stores: Vec<CapturedStores>,
+}
+
+impl ContinuationWrites {
+    fn observe(
+        &self,
+        context: &mut Context,
+        map: &OutlineProjection<'_>,
+        bindings: &mut OutlinedBindings,
+    ) -> Result<(), NativeCompileError> {
+        for copy in &self.copies {
+            if (map.instruction)(copy.instruction()).is_some() {
+                bindings.spans.push(copy.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined copy changed its exact append operands"))?);
+            }
+        }
+        for row in &self.writables {
+            if (map.instruction)(row.instruction()).is_some() {
+                bindings.writables.push(row.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined writable changed its current row or heap"))?);
+            }
+        }
+        for owners in &self.owners {
+            if owners.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.scalar_owners.push(owners.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined append split its current owner transfer"))?);
+            }
+        }
+        for owner in &self.owner_accesses {
+            if owner.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.owner_accesses.push(owner.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined phase changed its exact owner access"))?);
+            }
+        }
+        for stores in &self.stores {
+            if stores.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.scalar_stores.push(stores.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined scalar append split its exact byte stores"))?);
+            }
+        }
+        Ok(())
+    }
+
+    fn instructions(&self) -> impl Iterator<Item = Inst> + '_ {
+        self.copies.iter().map(CapturedCopy::instruction)
+            .chain(self.writables.iter().map(CapturedWritable::instruction))
+            .chain(self.owners.iter().flat_map(CapturedOwners::instructions))
+            .chain(self.owner_accesses.iter().flat_map(CapturedOwnerAccess::instructions))
+            .chain(self.stores.iter().flat_map(CapturedStores::instructions))
+    }
+}
+
+#[derive(Default)]
+struct OutlinedBindings {
+    reads: Vec<super::checked_entry::production_reads::ObservedRead>,
+    retirements: Vec<Retirement<OwnerObservation>>,
+    spans: Vec<ObservedSpan>,
+    writables: Vec<WritableSpan<ObservedWritable>>,
+    scalar_owners: Vec<SpanOwners<OwnerObservations>>,
+    owner_accesses: Vec<OwnerAccess<usize>>,
+    scalar_stores: Vec<ScalarStores<StoreObservations>>,
+}
+
+impl OutlinedBindings {
+    fn selected(&self) -> SelectedBindings<'_> {
+        SelectedBindings {
+            reads: &self.reads,
+            retirements: &self.retirements,
+            spans: &self.spans,
+            writables: &self.writables,
+            scalar_owners: &self.scalar_owners,
+            owner_accesses: &self.owner_accesses,
+            scalar_stores: &self.scalar_stores,
+            ..SelectedBindings::default()
+        }
+    }
+}
+
+pub(super) struct ContinuationEffects<'a> {
+    pub writes: &'a ContinuationWrites,
+    pub reads: &'a [CapturedRead],
+    pub retirements: &'a [CapturedRetirement],
+    pub calls: &'a mut Vec<ContinuationCall>,
+    pub moved: &'a mut BTreeSet<Inst>,
+}
+
+pub(super) struct ContinuationCall {
+    pub at: Inst,
+    pub callee: FuncId,
+    pub arguments: Vec<Value>,
+    pub facts: Result<FunctionFacts, NativeCompileError>,
+}
+
+struct SelectedContinuation {
+    moved: Vec<Inst>,
+    facts: Result<FunctionFacts, NativeCompileError>,
+}
+
 struct Prepared {
     function: FuncId,
     signature: Signature,
@@ -1204,6 +1325,7 @@ struct Prepared {
     relocs: Vec<ModuleReloc>,
     stack: u64,
     traversals: Vec<Traversal>,
+    contexts: Vec<Option<SelectedContinuation>>,
     short_append: Option<ShortAppend>,
 }
 
@@ -1292,13 +1414,14 @@ pub(super) fn share_controllers<M: Module>(
     root: &mut Function,
     families: Vec<Vec<Candidate>>,
     bindings: CaptureBindings,
+    effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     if families.iter().map(Vec::len).sum::<usize>() < 2 {
         return Ok(None);
     }
     let direct_inputs =
         direct_input_limit(compiler_inputs, "MECH_COMPACT_DIRECT_CONTROLLER_WORDS")?;
-    share_families(
+    share_families_with_effects(
         compiler_inputs,
         module,
         root,
@@ -1306,6 +1429,7 @@ pub(super) fn share_controllers<M: Module>(
         RegionKind::Controller { direct_inputs },
         false,
         bindings,
+        effects,
     )
 }
 
@@ -1335,10 +1459,11 @@ pub(super) fn share_continuations<M: Module>(
     module: &mut M,
     root: &mut Function,
     families: Vec<Vec<Candidate>>,
+    effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     let direct_inputs =
         direct_input_limit(compiler_inputs, "MECH_COMPACT_DIRECT_CONTINUATION_WORDS")?;
-    share_families(
+    share_families_with_effects(
         compiler_inputs,
         module,
         root,
@@ -1346,6 +1471,7 @@ pub(super) fn share_continuations<M: Module>(
         RegionKind::Continuation { direct_inputs },
         false,
         CaptureBindings::capture(compiler_inputs),
+        effects,
     )
 }
 
@@ -1374,6 +1500,7 @@ fn prepare_bodies<M: Module>(
     region_kind: RegionKind,
     register_inputs: bool,
     register_outputs: bool,
+    effects: Option<&ContinuationEffects<'_>>,
 ) -> Result<Vec<Prepared>, NativeCompileError> {
     let refusal_regions = region_kind == RegionKind::Refusal;
     let compose_origins = region_kind.is_continuation();
@@ -1401,6 +1528,8 @@ fn prepare_bodies<M: Module>(
             .is_some_and(|scope| scope == "helpers" || scope == "all");
     let order = OnceCell::new();
     let mut groups: Vec<Prepared> = Vec::new();
+    let register_inputs = register_inputs || effects.is_some();
+    let register_outputs = register_outputs || effects.is_some();
     for mut traversal in traversals {
         traversal.live_captures.clear();
         traversal.register_outputs =
@@ -1418,28 +1547,88 @@ fn prepare_bodies<M: Module>(
             "controller"
         };
         let signature = traversal.signature(root);
-        let body = if (compact_refusal_bodies
+        let (body, captures, region_map) = if (compact_refusal_bodies
             || compact_layout_bodies && candidate.origin_base.is_some())
             && let Some(dominance) = dominance
-            && let Some((seed, mut local)) = region_body::prepare(
+            && let Some((seed, mut local, region_map)) = region_body::prepare(
                 root,
                 &traversal,
                 dominance,
                 order.get_or_init(|| region_body::BlockOrder::new(root, dominance)),
             ) {
-            let body = local.body(&seed, &signature, compose_origins, register_inputs);
+            let (body, captures) = local.body(&seed, &signature, compose_origins, register_inputs);
             traversal.live_captures = local.live_captures;
             traversal.register_inputs = local.register_inputs;
             eprintln!(
                 "compact checked {kind} {} prepared local IR",
                 candidate.header
             );
-            body
+            (body, captures, Some(region_map))
         } else {
-            traversal.body(root, &signature, compose_origins, register_inputs)
+            let (body, captures) = traversal.body(root, &signature, compose_origins, register_inputs);
+            (body, captures, None)
         };
         let signature = body.signature.clone();
         let mut context = Context::for_function(body);
+        let remap_instruction = |inst| match &region_map {
+            Some(map) => map.instructions.get(&inst).copied(),
+            None => root.layout.inst_block(inst).filter(|block| traversal.blocks.contains(block)).map(|_| inst),
+        };
+        let remap_word = |word| {
+            let word = match &region_map {
+                Some(map) => *map.words.get(&word)?,
+                None => word,
+            };
+            Some(captures.get(&word).copied().unwrap_or(word))
+        };
+        let remap_block = |block| {
+            if !traversal.blocks.contains(&block) {
+                return None;
+            }
+            match &region_map {
+                Some(map) => map.blocks.get(&block).copied(),
+                None => Some(block),
+            }
+        };
+        let projection = OutlineProjection { instruction: &remap_instruction, block: &remap_block, word: &remap_word };
+        let reads = effects.into_iter().flat_map(|effects| effects.reads)
+            .filter(|read| remap_instruction(read.original_load()).is_some())
+            .collect::<Vec<_>>();
+        let retirements = effects.into_iter().flat_map(|effects| effects.retirements)
+            .filter(|retirement| remap_instruction(retirement.original_call()).is_some())
+            .collect::<Vec<_>>();
+        let moved = reads.iter().map(|read| read.original_load())
+            .chain(retirements.iter().map(|retirement| retirement.original_call()))
+            .chain(effects.into_iter().flat_map(|effects| effects.writes.instructions())
+                .filter(|&at| remap_instruction(at).is_some()))
+            .collect::<Vec<_>>();
+        let observed = (|| {
+            let mut bindings = OutlinedBindings::default();
+            if effects.is_none() {
+                return Ok(bindings);
+            }
+            if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
+                return Err(invalid("outlined effects require their verified direct register captures"));
+            }
+            if let Some(effects) = effects {
+                effects.writes.observe(&mut context, &projection, &mut bindings)?;
+            }
+            let control = ReadControl::new(&context.func);
+            bindings.reads = reads.iter()
+                .map(|read| read.transfer(&mut context, &control, remap_instruction, remap_word))
+                .collect::<Result<_, _>>()?;
+            bindings.retirements = retirements.iter()
+                .map(|retirement| retirement.transfer(&mut context, remap_instruction, remap_word))
+                .collect::<Result<_, _>>()?;
+            Ok(bindings)
+        })();
+        let mut observed = match observed {
+            Ok(bindings) => bindings,
+            Err(reason) => {
+                eprintln!("compact checked {kind} {} retained its original path: {reason}", candidate.header);
+                continue;
+            }
+        };
         if region_kind == RegionKind::Phase {
             // Local IR preparation deliberately starts with a fresh Function.
             // Keep the enclosing checked function's backend policies when a
@@ -1453,10 +1642,13 @@ fn prepare_bodies<M: Module>(
         }
         if share_retirements {
             let shared = super::owner_retirement::share(module, &mut context.func)?;
-            if shared != 0 {
+            if !shared.is_empty() {
+                for retirement in &mut observed.retirements {
+                    retirement.bind_shared(&shared)?;
+                }
                 eprintln!(
-                    "compact checked {kind} {} retirement sites shared: {shared}",
-                    candidate.header
+                    "compact checked {kind} {} retirement sites shared: {}",
+                    candidate.header, shared.len()
                 );
             }
         }
@@ -1560,7 +1752,26 @@ fn prepare_bodies<M: Module>(
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
             .collect::<Vec<_>>();
-        let short_append = short_appends
+        let selected = effects.is_some().then(|| SelectedContinuation {
+            facts: resources::summarize_with_bindings(
+                &context, function, &relocs, observed.selected(), Some(module.declarations()),
+            ),
+            moved,
+        });
+        if let Some(selected) = &selected {
+            match &selected.facts {
+                Ok(facts) if facts.has_complete_inline_effects() => (),
+                Ok(_) => {
+                    eprintln!("compact checked {kind} {} retained its original path after an unmatched selected effect", candidate.header);
+                    continue;
+                }
+                Err(reason) => {
+                    eprintln!("compact checked {kind} {} retained its original path: {reason}", candidate.header);
+                    continue;
+                }
+            }
+        }
+        let short_append = (short_appends && effects.is_none())
             .then(|| ShortAppend::recognize(compiler_inputs, &context.func))
             .flatten();
         let bytes = compiled.buffer.data();
@@ -1606,6 +1817,7 @@ fn prepare_bodies<M: Module>(
                 winner.short_append = None;
             }
             winner.traversals.push(traversal);
+            winner.contexts.push(selected);
         } else {
             groups.push(Prepared {
                 function,
@@ -1615,6 +1827,7 @@ fn prepare_bodies<M: Module>(
                 relocs,
                 stack,
                 traversals: vec![traversal],
+                contexts: vec![selected],
                 short_append,
             });
         }
@@ -1630,6 +1843,19 @@ fn share_families<M: Module>(
     region_kind: RegionKind,
     pack_large_refusals: bool,
     bindings: CaptureBindings,
+) -> Result<Option<serde_json::Value>, NativeCompileError> {
+    share_families_with_effects(compiler_inputs, module, root, families, region_kind, pack_large_refusals, bindings, None)
+}
+
+fn share_families_with_effects<M: Module>(
+    compiler_inputs: &CompilationInputs,
+    module: &mut M,
+    root: &mut Function,
+    families: Vec<Vec<Candidate>>,
+    region_kind: RegionKind,
+    pack_large_refusals: bool,
+    bindings: CaptureBindings,
+    mut effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     let refusal_regions = region_kind == RegionKind::Refusal;
     if families.is_empty() {
@@ -1719,6 +1945,7 @@ fn share_families<M: Module>(
         region_kind,
         bindings.register_inputs,
         bindings.register_outputs,
+        effects.as_ref(),
     )?;
     if (bindings.align_outputs || bindings.pad_outputs)
         && let Some(dom) = dominance.as_ref()
@@ -1762,6 +1989,7 @@ fn share_families<M: Module>(
                 region_kind,
                 bindings.register_inputs,
                 bindings.register_outputs,
+                effects.as_ref(),
             )?);
         }
     }
@@ -1900,8 +2128,24 @@ fn share_families<M: Module>(
         } else {
             selected.function
         };
-        for traversal in &selected.traversals {
-            traversal.replace(module, root, target, packets, observer, cold);
+        for (traversal, context) in selected.traversals.iter().zip(selected.contexts) {
+            let (at, arguments) = traversal.replace(module, root, target, packets, observer, cold);
+            if let (Some(effects), Some(context)) = (effects.as_mut(), context) {
+                let marker = production_marks::continuation(traversal.candidate.header)
+                    .ok_or_else(|| invalid("selected continuation source identity is too large"))?;
+                root.set_srcloc(at, marker);
+                let facts = if target == selected.function {
+                    context.facts
+                } else {
+                    Err(invalid("outlined effect is hidden behind an unverified short continuation"))
+                };
+                for moved in context.moved {
+                    if !effects.moved.insert(moved) {
+                        return Err(invalid("selected continuation duplicated an original effect"));
+                    }
+                }
+                effects.calls.push(ContinuationCall { at, callee: target, arguments, facts });
+            }
         }
         let mut entry = serde_json::json!({
             "headers":selected.traversals.iter().map(|t| t.candidate.header).collect::<Vec<_>>(),
@@ -1982,7 +2226,7 @@ fn share_families<M: Module>(
         // The short body retains the call to the original checked continuation.
         // Its inlined hot path returns through the same continuation arguments.
         if context
-            .inline(super::inlining::OnceCalled(&bodies))
+            .inline(super::inlining::OnceCalled { bodies: &bodies, production: None })
             .map_err(backend)?
         {
             context.verify(module.isa()).map_err(backend)?;

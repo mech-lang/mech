@@ -151,6 +151,23 @@ pub fn render_native_project_manifest(
     project_root: &Path,
     workspace_root: Option<&Path>,
 ) -> MResult<String> {
+    render_manifest(manifest, project_root, workspace_root, false)
+}
+
+pub fn render_native_static_library_manifest(
+    manifest: &NativeProjectManifest,
+    project_root: &Path,
+    workspace_root: &Path,
+) -> MResult<String> {
+    render_manifest(manifest, project_root, Some(workspace_root), true)
+}
+
+fn render_manifest(
+    manifest: &NativeProjectManifest,
+    project_root: &Path,
+    workspace_root: Option<&Path>,
+    library: bool,
+) -> MResult<String> {
     let mut document = DocumentMut::new();
 
     let mut package = Table::new();
@@ -164,12 +181,20 @@ pub fn render_native_project_manifest(
     // package as a member of the source workspace that contains it.
     document.insert("workspace", Item::Table(Table::new()));
 
-    let mut binary = Table::new();
-    binary.insert("name", value(&manifest.binary_name));
-    binary.insert("path", value("src/main.rs"));
-    let mut binaries = ArrayOfTables::new();
-    binaries.push(binary);
-    document.insert("bin", Item::ArrayOfTables(binaries));
+    if library {
+        let mut library = Table::new();
+        let mut kinds = Array::new();
+        kinds.push("staticlib");
+        library.insert("crate-type", value(kinds));
+        document.insert("lib", Item::Table(library));
+    } else {
+        let mut binary = Table::new();
+        binary.insert("name", value(&manifest.binary_name));
+        binary.insert("path", value("src/main.rs"));
+        let mut binaries = ArrayOfTables::new();
+        binaries.push(binary);
+        document.insert("bin", Item::ArrayOfTables(binaries));
+    }
 
     let mut dependencies = Table::new();
     for dependency in &manifest.dependencies {

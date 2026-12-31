@@ -107,7 +107,7 @@ pub(in crate::native_artifact) fn fold<M: Module>(
     module: &mut M,
     context: &mut Context,
 ) -> Result<usize, NativeCompileError> {
-    fold_with_views(module, context, None, false).map(|(folded, _)| folded)
+    fold_with_views(module, context, None, false, &mut Vec::new()).map(|(folded, _)| folded)
 }
 
 /// Only the private caller's fixed, immutable view loan may supply these
@@ -119,8 +119,9 @@ pub(in crate::native_artifact) fn fold_immutable<M: Module>(
     packet_loads: &BTreeMap<Value, (Inst, usize)>,
     views: &[View],
     rematerialize: bool,
+    replacements: &mut Vec<(Inst, Inst)>,
 ) -> Result<(usize, usize), NativeCompileError> {
-    fold_with_views(module, context, Some((packet_loads, views)), rematerialize)
+    fold_with_views(module, context, Some((packet_loads, views)), rematerialize, replacements)
 }
 
 type ImmutableViews<'a> = (&'a BTreeMap<Value, (Inst, usize)>, &'a [View]);
@@ -130,6 +131,7 @@ fn fold_with_views<M: Module>(
     context: &mut Context,
     immutable: Option<ImmutableViews<'_>>,
     rematerialize: bool,
+    replacements: &mut Vec<(Inst, Inst)>,
 ) -> Result<(usize, usize), NativeCompileError> {
     context.flowgraph();
     let endianness = module.isa().endianness();
@@ -208,7 +210,8 @@ fn fold_with_views<M: Module>(
     ) in reads.into_iter().zip(owners)
     {
         if let Some(owner) = owner {
-            let loaded = values[owner];
+            let (loaded, replacement) = values[owner];
+            replacements.push((load, replacement));
             cursor.func.dfg.replace(branch).jump(join, &[loaded.into()]);
             continue;
         }
@@ -226,6 +229,9 @@ fn fold_with_views<M: Module>(
             unreachable!("validated load shape");
         };
         *arg = selected;
+        if immutable.is_some() {
+            replacements.push((load, load));
+        }
         cursor.func.layout.remove_inst(load);
         cursor.func.layout.insert_inst(load, branch);
         let loaded = cursor.func.dfg.first_result(load);

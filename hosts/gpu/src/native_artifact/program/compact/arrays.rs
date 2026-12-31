@@ -1,5 +1,10 @@
 //! Concrete typed array operations. Calls are allocation, initialized copying
 //! and final deallocation, never canonical binding or per-operation dispatch.
+use super::checked_entry::{
+    production_reads::{ReadAnchor, ReadOperands},
+    production_scalar_stores::ScalarStores,
+    production_spans::WritableSpan,
+};
 use super::{
     array_growth::{BackingResults, BackingSite, CapacityGrowth, GrowthSite},
     indexed_stores::{IndexedStore, IndexedStores},
@@ -20,6 +25,7 @@ use cranelift_codegen::ir::{
     Value, ValueDef, types,
 };
 use cranelift_frontend::FunctionBuilder;
+use super::checked_entry::production_marks::Role as ProductionRole;
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchValue as V};
 
@@ -67,6 +73,12 @@ impl ResultReservation {
             "runtime_feature": self.feature,
         })
     }
+}
+
+pub(super) struct CheckedAppend<'a> {
+    pub site: u32,
+    pub stores: &'a mut Vec<ScalarStores<[Value; 4]>>,
+    pub writables: &'a mut Vec<WritableSpan<[Value; 7]>>,
 }
 
 pub(in crate::native_artifact) struct Arrays {
@@ -447,7 +459,7 @@ impl Arrays {
 
     /// Keep the common sufficient-capacity test in each append. The rest of
     /// the capacity policy is identical for all power-of-two scalar strides.
-    pub(super) fn share_capacity_growth<M: Module>(
+    pub(super) fn share_capacity_growth<M: super::checked_entry::resources::ResourceModule>(
         &mut self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
@@ -485,15 +497,64 @@ impl Arrays {
         Ok(())
     }
     pub fn retain(&self, b: &mut FunctionBuilder<'_>, owner: Value) {
+        self.retain_marked(b, owner, None);
+    }
+    pub(super) fn retain_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        scope: Option<u32>,
+        accesses: &mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        let instructions = self.retain_with_locations(b, owner, None);
+        accesses.push(super::checked_entry::production_owner_access::OwnerAccess::retain(
+            b.func, accesses.len(), scope, owner, instructions,
+        )?);
+        Ok(())
+    }
+
+    pub(super) fn retain_marked(&self, b: &mut FunctionBuilder<'_>, owner: Value, role: Option<ProductionRole>) {
+        self.retain_with_locations(b, owner, role.map(|role| [role.location(0), role.location(1)]));
+    }
+
+    pub(super) fn retain_allocation(&self, b: &mut FunctionBuilder<'_>, owner: Value, allocation: cranelift_codegen::ir::SourceLoc) {
+        use super::checked_entry::production_marks::AllocationOwner;
+        let load = AllocationOwner::Refcount.location(allocation);
+        let store = AllocationOwner::Adopt.location(allocation);
+        self.retain_with_locations(b, owner, load.zip(store).map(|(load, store)| [load, store]));
+    }
+
+    pub(super) fn retain_publication(&self, b: &mut FunctionBuilder<'_>, owner: Value) -> [Inst; 2] {
+        self.retain_with_locations(
+            b, owner, Some([ProductionRole::Retain.location(0), ProductionRole::Retain.location(1)]),
+        )
+    }
+
+    pub(super) fn retain_with_locations(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        locations: Option<[cranelift_codegen::ir::SourceLoc; 2]>,
+    ) -> [Inst; 2] {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
+            unreachable!("reference count load must have a result");
+        };
+        if let Some([location, _]) = locations {
+            b.func.set_srcloc(load, location);
+        }
         let refs = b.ins().iadd_imm(refs, 1);
-        b.ins().store(MemFlags::new(), refs, owner, 0);
+        let store = b.ins().store(MemFlags::new(), refs, owner, 0);
+        if let Some([_, location]) = locations {
+            b.func.set_srcloc(store, location);
+        }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        [load, store]
     }
     /// Private scratch has no language-value reference. Its concrete heap
     /// registration owns it until this explicit release or invocation cleanup.
@@ -510,23 +571,113 @@ impl Arrays {
         b.switch_to_block(done);
     }
     pub fn release(&self, b: &mut FunctionBuilder<'_>, owner: Value, error: Block) {
+        self.release_owner(b, owner, error, None);
+    }
+    fn release_owner(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        error: Block,
+        locations: Option<[cranelift_codegen::ir::SourceLoc; 3]>,
+    ) -> ([Inst; 3], Inst) {
         let yes = b.create_block();
         let deallocate = b.create_block();
         let done = b.create_block();
-        b.ins().brif(owner, yes, &[], done, &[]);
+        let guard = b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
+            unreachable!("reference count load must have a result");
+        };
+        if let Some([location, ..]) = locations {
+            b.func.set_srcloc(load, location);
+        }
         let refs = b.ins().iadd_imm(refs, -1);
-        b.ins().store(MemFlags::new(), refs, owner, 0);
+        let store = b.ins().store(MemFlags::new(), refs, owner, 0);
+        if let Some([_, location, _]) = locations {
+            b.func.set_srcloc(store, location);
+        }
         b.ins().brif(refs, done, &[], deallocate, &[]);
         b.switch_to_block(deallocate);
         self.observe_backing(b);
         let call = b.ins().call(self.free, &[self.heap, owner]);
+        if let Some([.., location]) = locations {
+            b.func.set_srcloc(call, location);
+        }
         let status = b.inst_results(call)[0];
         success(b, status, error);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        ([load, store, call], guard)
     }
+    pub(super) fn retire_span_owner(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slot: usize,
+        error: Block,
+        locations: [cranelift_codegen::ir::SourceLoc; 3],
+    ) -> [Inst; 3] {
+        let zero = b.ins().iconst(types::I64, 0);
+        let owner = words.read(b, slot);
+        words.write(b, slot, zero);
+        self.release_owner(b, owner, error, Some(locations)).0
+    }
+
+    pub(super) fn retire_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slots: &[usize],
+        error: Block,
+        site: Option<(u32, Option<u32>)>,
+        ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        let Some(site) = site else {
+            self.retire(b, words, slots, error);
+            return Ok(());
+        };
+        let group_size = if self.release_groups.is_some() { 4 } else { 1 };
+        for group in slots.chunks(group_size) {
+            let zero = b.ins().iconst(types::I64, 0);
+            let mut owners = [zero; 4];
+            for (owner, &slot) in owners.iter_mut().zip(group) {
+                *owner = words.read(b, slot);
+                words.write(b, slot, zero);
+            }
+            if let Some(functions) = self.release_groups.filter(|_| group.len() > 1) {
+                let (call, guard) = self.release_group(b, functions, owners, group.len(), error);
+                let count = if group.len() == 2 { 2 } else { 4 };
+                ledger.push(super::checked_entry::production_retirement::Retirement::group(
+                    b.func, ledger.len(), site, &owners[..count], call, guard,
+                )?);
+            } else {
+                self.release_checked(b, owners[0], error, site, ledger)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn release_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        error: Block,
+        (source, scope): (u32, Option<u32>),
+        ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        use super::checked_entry::{invalid, production_marks, production_retirement::Retirement};
+        let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
+        let markers = production_marks::retirement(id)
+            .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
+        let ([load, store, call], guard) = self.release_owner(b, owner, error, Some(markers));
+        ledger.push(Retirement {
+            id, source, scope, word: owner, group: Vec::new(),
+            inline: [Some(load), Some(store)], call, guard: Some(guard),
+        });
+        Ok(())
+    }
+
     pub fn retire(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -534,7 +685,18 @@ impl Arrays {
         slots: &[usize],
         error: Block,
     ) {
-        for group in slots.chunks(if self.release_groups.is_some() { 4 } else { 1 }) {
+        let _ = self.retire_at_publication(b, words, slots, error, false);
+    }
+    pub(super) fn retire_at_publication(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slots: &[usize],
+        error: Block,
+        mark: bool,
+    ) -> Option<(Value, [Inst; 3])> {
+        let mut selected = None;
+        for (ordinal, group) in slots.chunks(if self.release_groups.is_some() { 4 } else { 1 }).enumerate() {
             let zero = b.ins().iconst(types::I64, 0);
             let mut owners = [zero; 4];
             for (owner, &slot) in owners.iter_mut().zip(group) {
@@ -542,32 +704,46 @@ impl Arrays {
                 words.write(b, slot, zero);
             }
             if let Some([two, four]) = self.release_groups.filter(|_| group.len() > 1) {
-                // These SSA lanes cannot be observed from the error return.
-                // The helper performs their actual retirements in original order.
-                let any = owners[..group.len()]
-                    .iter()
-                    .copied()
-                    .reduce(|a, c| b.ins().bor(a, c))
-                    .expect("at least two retirements");
-                let present = b.create_block();
-                let done = b.create_block();
-                b.ins().brif(any, present, &[], done, &[]);
-                b.switch_to_block(present);
-                let [a, c, d, e] = owners;
-                let call = if group.len() == 2 {
-                    b.ins().call(two, &[self.heap, a, c])
-                } else {
-                    b.ins().call(four, &[self.heap, a, c, d, e])
-                };
-                let status = b.inst_results(call)[0];
-                success(b, status, error);
-                b.ins().jump(done, &[]);
-                b.switch_to_block(done);
+                self.release_group(b, [two, four], owners, group.len(), error);
             } else {
-                self.release(b, owners[0], error);
+                let locations = mark.then(|| {
+                    core::array::from_fn(|event| ProductionRole::Release.location(ordinal * 3 + event))
+                });
+                let (instructions, _) = self.release_owner(b, owners[0], error, locations);
+                if mark && slots.len() == 1 {
+                    selected = Some((owners[0], instructions));
+                }
             }
         }
+        selected
     }
+    fn release_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        [two, four]: [FuncRef; 2],
+        owners: [Value; 4],
+        count: usize,
+        error: Block,
+    ) -> (Inst, Inst) {
+        let any = owners[..count].iter().copied().reduce(|a, c| b.ins().bor(a, c))
+            .expect("at least two retirements");
+        let present = b.create_block();
+        let done = b.create_block();
+        let guard = b.ins().brif(any, present, &[], done, &[]);
+        b.switch_to_block(present);
+        let [a, c, d, e] = owners;
+        let call = if count == 2 {
+            b.ins().call(two, &[self.heap, a, c])
+        } else {
+            b.ins().call(four, &[self.heap, a, c, d, e])
+        };
+        let status = b.inst_results(call)[0];
+        success(b, status, error);
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+        (call, guard)
+    }
+
     fn result(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -607,6 +783,20 @@ impl Arrays {
         zeroed: bool,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
+        self.allocate_marked(b, capacity, element, minimum_alignment, zeroed, error, None)
+            .map(|(view, _)| view)
+    }
+
+    pub(super) fn allocate_marked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        capacity: Value,
+        element: &Type,
+        minimum_alignment: usize,
+        zeroed: bool,
+        error: Block,
+        mark: Option<cranelift_codegen::ir::SourceLoc>,
+    ) -> Result<(Vec<Value>, Inst), NativeCompileError> {
         let stride = element
             .packed_bytes
             .ok_or_else(|| backend("compact allocator requires a fixed element stride"))?;
@@ -619,16 +809,22 @@ impl Arrays {
             let call = b
                 .ins()
                 .call(self.allocate, &[self.heap, capacity, stride, align, zeroed]);
+            if let Some(mark) = mark {
+                b.func.set_srcloc(call, mark);
+            }
             let (data, owner) = backing_result(b, call, error);
             let zero = b.ins().iconst(types::I64, 0);
             let one = b.ins().iconst(types::I64, 1);
-            return Ok(vec![data, zero, capacity, one, zero, owner]);
+            return Ok((vec![data, zero, capacity, one, zero, owner], call));
         }
         let out = b.ins().stack_addr(types::I64, self.result, 0);
         let call = b.ins().call(
             self.allocate,
             &[self.heap, capacity, stride, align, zeroed, out],
         );
+        if let Some(mark) = mark {
+            b.func.set_srcloc(call, mark);
+        }
         let status = b.inst_results(call)[0];
         success(b, status, error);
         let geometry = self.forward_view_geometry.then(|| {
@@ -638,7 +834,11 @@ impl Arrays {
             let one = b.ins().iconst(types::I64, 1);
             [zero, one, zero]
         });
-        Ok(self.result(b, geometry, self.forward_view_geometry.then_some(capacity)))
+        let result = self.result(b, geometry, self.forward_view_geometry.then_some(capacity));
+        if let Some(location) = mark.and_then(|allocation| super::checked_entry::production_marks::AllocationOwner::Packet.location(allocation)) {
+            mark_value(b, result[5], location);
+        }
+        Ok((result, call))
     }
 
     /// Reserve two unpublished banks with independent owner records.
@@ -773,7 +973,35 @@ impl Arrays {
         element: &Type,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        self.writable_backing(b, view, consume, minimum, element, error, None, None)
+        self.writable_backing(b, view, consume, minimum, element, error, None, None, None)
+            .map(|(view, _, _)| view)
+    }
+
+    fn writable_recorded(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        view: &[Value],
+        consume: bool,
+        minimum: Value,
+        element: &Type,
+        error: Block,
+        site: Option<u32>,
+        writables: &mut Vec<WritableSpan<[Value; 7]>>,
+    ) -> Result<Vec<Value>, NativeCompileError> {
+        let Some(site) = site else {
+            return self.writable(b, view, consume, minimum, element, error);
+        };
+        let marker = super::checked_entry::production_marks::span_writable(site)
+            .ok_or_else(|| backend("production writable exceeds its native marker range"))?;
+        let (out, call, uniqueness) =
+            self.writable_backing(b, view, consume, minimum, element, error, None, None, Some(marker))?;
+        let row = view.try_into().map_err(|_| backend("production writable requires a current row"))?;
+        let width = u8::try_from(element.packed_bytes.expect("writable element width"))
+            .map_err(|_| backend("production writable element width overflows"))?;
+        writables.push(WritableSpan::capture(
+            marker, call, row, minimum, width, consume, element.packed_align, uniqueness,
+        )?);
+        Ok(out)
     }
 
     fn writable_backing(
@@ -786,7 +1014,8 @@ impl Arrays {
         error: Block,
         indexed: Option<IndexedStore>,
         inline: Option<FuncRef>,
-    ) -> Result<Vec<Value>, NativeCompileError> {
+        mark: Option<cranelift_codegen::ir::SourceLoc>,
+    ) -> Result<(Vec<Value>, Inst, Option<Inst>), NativeCompileError> {
         let source_block = b.current_block().unwrap();
         let done = b.create_block();
         for _ in 0..6 {
@@ -794,12 +1023,22 @@ impl Arrays {
         }
         let fallback = b.create_block();
         let inspect = consume.then(|| b.create_block());
+        let mut uniqueness_load = None;
         let fits = if let Some(inspect) =
             inspect.filter(|_| indexed.is_none_or(|site| !site.outline_reuse))
         {
             b.ins().brif(view[5], inspect, &[], fallback, &[]);
             b.switch_to_block(inspect);
             let references = b.ins().load(types::I64, MemFlags::new(), view[5], 0);
+            if let Some(marker) = mark {
+                let ValueDef::Result(load, 0) = b.func.dfg.value_def(references) else {
+                    unreachable!("writable count has a load result");
+                };
+                let location = super::checked_entry::production_marks::span_uniqueness(marker)
+                    .ok_or_else(|| backend("writable span has no uniqueness marker"))?;
+                b.func.set_srcloc(load, location);
+                uniqueness_load = Some(load);
+            }
             let unique = b.ins().icmp_imm(IntCC::Equal, references, 1);
             let fits = b
                 .ins()
@@ -875,6 +1114,9 @@ impl Arrays {
                 &[self.heap, source, consume, minimum, stride, align, out],
             )
         };
+        if let Some(mark) = mark {
+            b.func.set_srcloc(call, mark);
+        }
         // Both the reused and copied writable views retain this geometry.
         let geometry = self
             .forward_view_geometry
@@ -920,7 +1162,7 @@ impl Arrays {
             &result.iter().copied().map(Into::into).collect::<Vec<_>>(),
         );
         b.switch_to_block(done);
-        Ok(b.block_params(done).to_vec())
+        Ok((b.block_params(done).to_vec(), call, uniqueness_load))
     }
     pub(in crate::native_artifact) fn grow_numeric(
         &self,
@@ -957,15 +1199,16 @@ impl Arrays {
         destination: Value,
         source: Value,
         bytes: Value,
-    ) {
+    ) -> cranelift_codegen::ir::Inst {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(bytes, yes, &[], done, &[]);
         b.switch_to_block(yes);
-        b.ins().call(self.memmove, &[destination, source, bytes]);
+        let copy = b.ins().call(self.memmove, &[destination, source, bytes]);
         self.work(b, work_events::COPY, |_| bytes);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        copy
     }
     pub(super) fn grown_capacity(
         &self,
@@ -1037,7 +1280,7 @@ impl Arrays {
         b.switch_to_block(done);
         b.block_params(done)[0]
     }
-    pub(super) fn append_values(
+    fn append_values(
         &self,
         b: &mut FunctionBuilder<'_>,
         view: &[Value],
@@ -1045,12 +1288,13 @@ impl Arrays {
         element: &Type,
         consume: bool,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);
         let length = checked_add(b, view[1], one, error);
         let capacity =
             self.grown_capacity(b, view[2], length, element.packed_bytes.unwrap(), error);
-        self.append_at_capacity(b, view, values, element, consume, length, capacity, error)
+        self.append_at_capacity(b, view, values, element, consume, length, capacity, error, checked)
     }
     fn append_at_capacity(
         &self,
@@ -1062,15 +1306,39 @@ impl Arrays {
         length: Value,
         capacity: Value,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        let mut out = self.writable(b, view, consume, capacity, element, error)?;
+        let (mut out, checked) = if let Some(checked) = checked {
+            let out = self.writable_recorded(
+                b, view, consume, capacity, element, error, Some(checked.site), checked.writables,
+            )?;
+            (out, Some((checked.site, checked.stores)))
+        } else {
+            (self.writable(b, view, consume, capacity, element, error)?, None)
+        };
         let bytes = b
             .ins()
             .imul_imm(view[1], element.packed_bytes.unwrap() as i64);
         let address = b.ins().iadd(out[0], bytes);
+        let first = b.func.dfg.num_insts();
         packed::store(b, address, element, values)?;
+        let one = b.ins().iconst(types::I64, 1);
+        if let Some((site, stores)) = checked {
+            let [value] = *values else {
+                return Err(backend("certified append does not have one scalar"));
+            };
+            let finish = b.current_block().expect("scalar append block");
+            let end = b.func.dfg.num_insts();
+            let width = u8::try_from(element.packed_bytes.unwrap()).map_err(backend)?;
+            let write = if width == 1 {
+                ScalarStores::capture(b.func, site, [out[0], view[1], value, one], first..end, finish, None)?
+            } else {
+                ScalarStores::capture_replacement(b.func, site, [out[0], bytes, value, one], first..end, finish, width, false)?
+            };
+            stores.push(write);
+        }
         out[1] = length;
-        out[3] = b.ins().iconst(types::I64, 1);
+        out[3] = one;
         out[4] = length;
         Ok(out)
     }
@@ -1080,11 +1348,24 @@ impl Arrays {
         view: &[Value],
         values: &[Value],
         element: &Type,
-        full_count: Option<Value>,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
+        exact_count: Option<Value>,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        let Some(count) = full_count else {
-            return self.append_collection_incrementally(b, view, values, element, error);
+        let one = b.ins().iconst(types::I64, 1);
+        let length = checked_add(b, view[1], one, error);
+        if let Some(count) = exact_count.filter(|_| checked.is_some()) {
+            // The sole iterator emits once per source element. Give the checked
+            // writable operation the final size directly instead of growing.
+            // Never request less than this write needs. Allocation still checks
+            // width, layout, remaining ownership and the caller's byte limit.
+            let capacity = b.ins().umax(count, length);
+            return self.append_at_capacity(
+                b, view, values, element, true, length, capacity, error, checked,
+            );
+        }
+        let Some(count) = exact_count else {
+            return self.append_growing(b, view, values, element, length, error, checked);
         };
         let first = b.ins().icmp_imm(IntCC::Equal, view[2], 0);
         let large_enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, count, 4);
@@ -1121,22 +1402,22 @@ impl Arrays {
         b.switch_to_block(decline);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
-        let next = self.append_collection_incrementally(b, view, values, element, error)?;
+        let next = self.append_growing(b, view, values, element, length, error, checked)?;
         b.ins().jump(done, &next.into_iter().map(Into::into).collect::<Vec<_>>());
         b.switch_to_block(done);
         Ok(b.block_params(done).to_vec())
     }
 
-    fn append_collection_incrementally(
+    fn append_growing(
         &self,
         b: &mut FunctionBuilder<'_>,
         view: &[Value],
         values: &[Value],
         element: &Type,
+        length: Value,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        let one = b.ins().iconst(types::I64, 1);
-        let length = checked_add(b, view[1], one, error);
         let grow = b.ins().icmp(IntCC::UnsignedGreaterThan, length, view[2]);
         let yes = b.create_block();
         let done = b.create_block();
@@ -1149,7 +1430,7 @@ impl Arrays {
         b.ins().jump(done, &[capacity.into()]);
         b.switch_to_block(done);
         let capacity = b.block_params(done)[0];
-        self.append_at_capacity(b, view, values, element, true, length, capacity, error)
+        self.append_at_capacity(b, view, values, element, true, length, capacity, error, checked)
     }
     pub(super) fn emit(
         &self,
@@ -1161,9 +1442,18 @@ impl Arrays {
         retire_before_change: &[usize],
         site: usize,
         private: Option<&super::private_chains::Admitted<'_>>,
+        bounded: Option<&super::checked_entry::provenance::LoopSites>,
+        production: bool,
         operation: P,
         operands: &[V],
         output: V,
+        checked_spans: &mut Vec<super::checked_entry::production_spans::SpanAnchor>,
+        checked_reads: &mut Vec<ReadAnchor>,
+        checked_stores: &mut Vec<ScalarStores<[Value; 4]>>,
+        checked_writables: &mut Vec<WritableSpan<[Value; 7]>>,
+        allocation_counts: &mut Vec<(Inst, Value)>,
+        retirement_source: Option<(u32, Option<u32>)>,
+        retirements: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let ty = layout.ty(output.get());
@@ -1189,7 +1479,11 @@ impl Arrays {
             unsigned(element)?;
             same_elements(element, layout.ty(operands[0].get()))?;
             let capacity = words.read(b, layout.slot(operands[1].get()));
-            let out = self.allocate(b, capacity, element, false, error)?;
+            let mark = bounded.and_then(|proof| proof.allocation(site));
+            let (out, call) = self.allocate_marked(b, capacity, element, element.packed_align, false, error, mark)?;
+            if mark.is_some() {
+                allocation_counts.push((call, capacity));
+            }
             write(words, b, base, &out);
             return Ok(());
         }
@@ -1245,6 +1539,8 @@ impl Arrays {
                 view
             }
             P::SequenceReserve => {
+                // The enclosing certified mutation tags writable copies with the old prefix extent.
+                // Capacity changes here; initialized length is carried through both successors.
                 unsigned(element)?;
                 row(b, &view, error);
                 let additional = words.read(b, layout.slot(operands[1].get()));
@@ -1265,7 +1561,8 @@ impl Arrays {
                     &view.iter().copied().map(Into::into).collect::<Vec<_>>(),
                 );
                 b.switch_to_block(grow);
-                let out = self.writable(b, &view, consume, minimum, element, error)?;
+                let out = self.writable_recorded(b, &view, consume, minimum, element, error,
+                    bounded.and_then(|proof| proof.direct_writable(site)), checked_writables)?;
                 b.ins().jump(
                     done,
                     &out.iter().copied().map(Into::into).collect::<Vec<_>>(),
@@ -1278,7 +1575,17 @@ impl Arrays {
                 row(b, &view, error);
                 same_elements(element, layout.ty(operands[1].get()))?;
                 let values = read(words, b, layout, operands[1]);
-                self.append_values(b, &view, &values, element, consume, error)?
+                let checked = if bounded.is_some_and(|proof| proof.scalar_append(site)) {
+                    Some(CheckedAppend {
+                        site: bounded.and_then(|proof| proof.direct_writable(site))
+                            .ok_or_else(|| backend("certified scalar append lacks its copy bound"))?,
+                        stores: checked_stores,
+                        writables: checked_writables,
+                    })
+                } else {
+                    None
+                };
+                self.append_values(b, &view, &values, element, consume, error, checked)?
             }
             P::MatrixIndexedReplace | P::MatrixCellReplace => {
                 same_elements(element, layout.ty(operands[1].get()))?;
@@ -1287,7 +1594,9 @@ impl Arrays {
                 {
                     return Err(backend("compact indexed equality requires exact scalar words"));
                 }
-                let index = words.read(b, layout.slot(operands[2].get()));
+                let selector = words.read(b, layout.slot(operands[2].get()));
+                let guard_block = b.current_block().expect("indexed replacement bounds");
+                let index = selector;
                 let physical = if operation == P::MatrixCellReplace {
                     let column = words.read(b, layout.slot(operands[3].get()));
                     cell_ordinal(b, index, column, view[3], view[4], view[1], error)
@@ -1306,17 +1615,35 @@ impl Arrays {
                 let bytes = b.ins().imul_imm(physical, width as i64);
                 let address = b.ins().iadd(view[0], bytes);
                 let values = read(words, b, layout, operands[1]);
+                let proof = bounded.and_then(|proof| proof.replacement(site));
                 if private.is_some_and(|proof| proof.permits(site, source, output)) {
                     // The enclosing interval has already selected its current
                     // sole-owner guard. Exact element, original bounds and
                     // current-schema translation above are unchanged. No
                     // capacity or identity changes, aliases, or prechange
                     // retirement may occur inside this capability's interval.
+                    let first = b.func.dfg.num_insts();
                     packed::store(b, address, element, &values)?;
+                    if let Some(proof) = proof {
+                        let end = b.func.dfg.num_insts();
+                        let finish = b.current_block().expect("private indexed replacement finish");
+                        checked_stores.push(ScalarStores::capture_replacement(
+                            b.func, proof.site, [view[0], bytes, values[0], one], first..end, finish, proof.width, true,
+                        )?);
+                    }
                     write(words, b, base, &view);
                     return Ok(());
                 }
                 let old = packed::load(b, address, element)?;
+                if let Some(source) = proof {
+                    checked_reads.push(ReadAnchor::record(
+                        b, source, None, guard_block, &old, width,
+                        ReadOperands {
+                            data: view[0], selector, length: view[1], rows: view[3],
+                            columns: view[4], physical,
+                        },
+                    )?);
+                }
                 let mut same = b.ins().iconst(types::I8, 1);
                 for (&a, &z) in old.iter().zip(&values) {
                     let equal = b.ins().icmp(IntCC::Equal, a, z);
@@ -1345,7 +1672,7 @@ impl Arrays {
                         let site = b.ins().iconst(types::I64, (site as u64 | (1 << 60)) as i64);
                         b.ins().call(observer, &[self.heap, site, selected]);
                     }
-                    self.retire(b, words, &[slot], error);
+                    self.retire_checked(b, words, &[slot], error, retirement_source, retirements)?;
                 }
                 let indexed = self
                     .indexed_stores
@@ -1355,14 +1682,25 @@ impl Arrays {
                 let inline = self.inline_f64_writable.as_ref().and_then(|(import, sites)| {
                     (indexed.is_none() && sites.get(site) == Some(&true)).then_some(*import)
                 });
-                let out = self.writable_backing(
-                    b, &view, consume, view[2], element, error, indexed, inline,
-                )?;
+                let out = if let Some(proof) = proof.filter(|_| indexed.is_none()) {
+                    self.writable_recorded(b, &view, consume, view[2], element, error,
+                        Some(proof.site), checked_writables)?
+                } else {
+                    self.writable_backing(b, &view, consume, view[2], element, error, indexed, inline, None)?.0
+                };
                 // A shared fallback stores after acquiring its backing and
                 // jumps to the original result. Only the inline reuse reaches
                 // this store when the fallback has been shared.
                 let address = b.ins().iadd(out[0], bytes);
+                let first = b.func.dfg.num_insts();
                 packed::store(b, address, element, &values)?;
+                if let Some(proof) = proof.filter(|_| indexed.is_none()) {
+                    let end = b.func.dfg.num_insts();
+                    let finish = b.current_block().expect("indexed replacement finish");
+                    checked_stores.push(ScalarStores::capture_replacement(
+                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, proof.width, false,
+                    )?);
+                }
                 b.ins().jump(
                     done,
                     &out.iter().copied().map(Into::into).collect::<Vec<_>>(),
@@ -1379,10 +1717,15 @@ impl Arrays {
                 let value = words.read(b, layout.slot(operands[1].get()));
                 let count = words.read(b, layout.slot(operands[2].get()));
                 let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, 8);
+                let guard_block = b.current_block().expect("scalar append count guard");
                 guard(b, valid, error, INVALID);
+                let count_guard = b.func.layout.last_inst(guard_block).expect("checked scalar count branch");
                 let length = checked_add(b, view[1], count, error);
                 let capacity = self.grown_capacity(b, view[2], length, width, error);
-                let mut out = self.writable(b, &view, consume, capacity, element, error)?;
+                let mut out = self.writable_recorded(b, &view, consume, capacity, element, error,
+                    bounded.and_then(|proof| proof.direct_writable(site)), checked_writables)?;
+                let first = b.func.dfg.num_insts();
+                let begin = b.current_block().expect("scalar append start block");
                 if let Some(packing) = self.pack_le_stores {
                     let address = b.ins().iadd(out[0], view[1]);
                     super::le_scalar_stores::store(b, address, value, count, packing);
@@ -1402,6 +1745,13 @@ impl Arrays {
                         b.switch_to_block(next);
                     }
                 }
+                if bounded.is_some_and(|proof| proof.scalar_append(site)) {
+                    let end = b.func.dfg.num_insts();
+                    let finish = b.current_block().expect("scalar append finish block");
+                    checked_stores.push(ScalarStores::capture(
+                        b.func, site as u32, [out[0], view[1], value, count], first..end, finish, Some((begin, count_guard)),
+                    )?);
+                }
                 out[1] = length;
                 out[3] = one;
                 out[4] = length;
@@ -1412,34 +1762,67 @@ impl Arrays {
                 same_elements(element, layout.ty(operands[1].get()).element()?)?;
                 row(b, &view, error);
                 row(b, &other, error);
-                let (start, count) = if operation == P::SequenceAppendSublist {
+                let (start, count, span) = if operation == P::SequenceAppendSublist {
                     unsigned(element)?;
-                    let start = words.read(b, layout.slot(operands[2].get()));
-                    let start = b.ins().umin(start, other[1]);
+                    let begin = words.read(b, layout.slot(operands[2].get()));
+                    let start = b.ins().umin(begin, other[1]);
                     let remaining = b.ins().isub(other[1], start);
-                    let count = words.read(b, layout.slot(operands[3].get()));
-                    let count = b.ins().umin(count, remaining);
-                    (start, count)
+                    let request = words.read(b, layout.slot(operands[3].get()));
+                    let count = b.ins().umin(request, remaining);
+                    (start, count, Some((begin, request)))
                 } else {
-                    (zero, other[1])
+                    (zero, other[1], None)
                 };
                 let length = checked_add(b, view[1], count, error);
+                let mut writable = None;
                 let mut out = if operation == P::MatrixHorizontal(2) {
+                    if production {
+                        b.set_srcloc(ProductionRole::Acquire.location(0));
+                    }
                     let mut out = self.allocate(b, length, element, false, error)?;
                     let bytes = b.ins().imul_imm(view[1], width as i64);
-                    self.copy(b, out[0], view[0], bytes);
+                    let copy = self.copy(b, out[0], view[0], bytes);
+                    if production {
+                        b.func.set_srcloc(copy, ProductionRole::Copy.location(0));
+                        b.set_srcloc(Default::default());
+                    }
                     out[1] = view[1];
                     out
                 } else {
                     let capacity = self.grown_capacity(b, view[2], length, width, error);
-                    self.writable(b, &view, consume, capacity, element, error)?
+                    let mark = if bounded.is_some_and(|proof| proof.is_production() && proof.span(site).is_some()) {
+                        let site = u32::try_from(site).map_err(|_| backend("production copy source exceeds checked range"))?;
+                        Some(super::checked_entry::production_marks::span_writable(site)
+                            .ok_or_else(|| backend("production writable span has no source identity"))?)
+                    } else {
+                        None
+                    };
+                    let (out, call, uniqueness) = self.writable_backing(b, &view, consume, capacity, element, error, None, None, mark)?;
+                    if let Some(marker) = mark {
+                        let row: [Value; 6] = view.as_slice().try_into()
+                            .map_err(|_| backend("production writable span requires a row view"))?;
+                        writable = Some((marker, call, row, capacity, uniqueness));
+                    }
+                    out
                 };
                 let at = b.ins().imul_imm(view[1], width as i64);
                 let dest = b.ins().iadd(out[0], at);
                 let at = b.ins().imul_imm(start, width as i64);
                 let source = b.ins().iadd(other[0], at);
                 let bytes = b.ins().imul_imm(count, width as i64);
-                self.copy(b, dest, source, bytes);
+                let copy = self.copy(b, dest, source, bytes);
+                if production {
+                    b.func.set_srcloc(copy, ProductionRole::Copy.location(1));
+                } else if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
+                    b.func.set_srcloc(copy, location);
+                    if let Some((begin, request)) = span
+                        && let Some((marker, call, row, capacity, uniqueness)) = writable
+                    {
+                        checked_spans.push(super::checked_entry::production_spans::SpanAnchor::capture(
+                            location, copy, width, [out[0], view[1], other[0], other[1], begin, request],
+                        )?.with_writable(marker, call, row, capacity, consume, element.packed_align, uniqueness)?);
+                    }
+                }
                 out[1] = length;
                 out[3] = one;
                 out[4] = length;
@@ -1491,4 +1874,11 @@ pub(super) fn allocate_checked_f64_output<M: Module>(
     let call = b.ins().call(alloc, &[heap, count, input_layout[0], input_layout[1]]);
     let (data, owner) = backing_result(b, call, error);
     Ok([data, count, count, rows, columns, owner])
+}
+
+fn mark_value(b: &mut FunctionBuilder<'_>, value: Value, location: cranelift_codegen::ir::SourceLoc) {
+    let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
+        unreachable!("compact memory result definition")
+    };
+    b.func.set_srcloc(inst, location);
 }

@@ -405,7 +405,7 @@ fn carried_captures(
     (carried && narrowed && !words.is_empty()).then_some(words)
 }
 
-fn unsigned_guard(function: &Function, value: Value) -> Option<(Value, u32, bool)> {
+fn unsigned_guard(function: &Function, value: Value, bounded_counts: bool) -> Option<(Value, u32, bool)> {
     let value = function.dfg.resolve_aliases(value);
     let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
         return None;
@@ -438,10 +438,11 @@ fn unsigned_guard(function: &Function, value: Value) -> Option<(Value, u32, bool
     let word = function.dfg.resolve_aliases(word);
     let width = bits(function, word)?;
     let limit = limit & mask(width);
-    if limit == mask(width) || limit & (limit + 1) != 0 {
+    if limit == mask(width) || !bounded_counts && limit & (limit + 1) != 0 {
         return None;
     }
-    Some((word, used_bits(limit), truth))
+    // A word of at most k bits is below any limit at least 2^k - 1.
+    Some((word, (limit + 1).ilog2(), truth))
 }
 
 type WidthGuard = (Inst, Value, u32, BlockCall);
@@ -503,7 +504,7 @@ fn current_length_guards(
 }
 
 pub(super) fn fold(function: &mut Function, cfg: &ControlFlowGraph, dom: &DominatorTree) -> usize {
-    fold_inner(function, cfg, dom, false)
+    fold_inner(function, cfg, dom, false, None)
 }
 
 pub(super) fn fold_selected(
@@ -511,7 +512,26 @@ pub(super) fn fold_selected(
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
 ) -> usize {
-    fold_inner(function, cfg, dom, true)
+    fold_inner(function, cfg, dom, true, None)
+}
+
+pub(super) fn byte_counts(
+    function: &Function,
+    cfg: &ControlFlowGraph,
+    values: &BTreeSet<Value>,
+) -> BTreeMap<Value, u8> {
+    infer(function, cfg, values.iter().copied(), true).into_iter()
+        .filter_map(|(word, width)| (width < 4).then(|| (word, ((1_u16 << width) - 1) as u8)))
+        .collect()
+}
+
+pub(super) fn fold_byte_counts(
+    function: &mut Function,
+    cfg: &ControlFlowGraph,
+    dom: &DominatorTree,
+    values: &BTreeSet<Value>,
+) -> usize {
+    fold_inner(function, cfg, dom, true, Some(values))
 }
 
 fn fold_inner(
@@ -519,6 +539,7 @@ fn fold_inner(
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     selected: bool,
+    bounded_counts: Option<&BTreeSet<Value>>,
 ) -> usize {
     if function.layout.blocks().any(|block| {
         function
@@ -536,11 +557,16 @@ fn fold_inner(
             let Data::Brif { arg, blocks, .. } = function.dfg.insts[inst] else {
                 return None;
             };
-            let (word, width, truth) = unsigned_guard(function, arg)?;
+            let (word, width, truth) = unsigned_guard(function, arg, bounded_counts.is_some())?;
+            if bounded_counts.is_some_and(|counts| !counts.contains(&word)) {
+                return None;
+            }
             Some((inst, word, width, blocks[usize::from(!truth)]))
         })
         .collect::<Vec<_>>();
-    guards.extend(current_length_guards(function, cfg, dom));
+    if bounded_counts.is_none() {
+        guards.extend(current_length_guards(function, cfg, dom));
+    }
     if guards.is_empty() {
         return 0;
     }

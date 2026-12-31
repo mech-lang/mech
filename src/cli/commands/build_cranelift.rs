@@ -30,7 +30,7 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
             "--scalar and --fp-contract-loop are unsupported by canonical Cranelift builds",
         );
     }
-    if options.thin_host && (options.config_path.is_none() || options.no_config) {
+    if options.backend == BuildBackend::Thin && (options.config_path.is_none() || options.no_config) {
         return build_error(
             "--host thin requires explicit build-time permissions in --config FILE",
         );
@@ -38,14 +38,17 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
     if options.debug || options.trace {
         return build_error("canonical Cranelift builds do not support --debug or --trace");
     }
-    if !options.thin_host && !options.compact && options.config_path.is_some() {
+    if options.backend == BuildBackend::Cranelift && options.config_path.is_some() {
         return build_error(
             "the managed Cranelift host accepts runtime configuration through its launch JSON",
         );
     }
     Ok(())
 }
-fn revision(artifact: &ProgramArtifact) -> String {
+pub(super) const RETAINED_SOURCE_PAIRING: &str = "retained-canonical-compilation";
+pub(super) const UNPAIRED_BYTECODE: &str = "source-unpaired-bytecode";
+
+pub(super) fn revision(artifact: &ProgramArtifact) -> String {
     artifact
         .revision()
         .as_bytes()
@@ -63,13 +66,13 @@ fn source_record(source: &mech_runtime::CanonicalCompilationSource) -> Json {
         "source_utf8_bytes": document.source().to_contiguous_string().into_bytes(),
     })
 }
-fn provenance(
+pub(super) fn provenance(
     artifact: &ProgramArtifact,
     sources: Option<&mech_runtime::CanonicalCompilationSources>,
 ) -> MResult<Vec<u8>> {
     let (pairing, roots, dependencies) = match sources {
         Some(sources) => (
-            "retained-canonical-compilation",
+            RETAINED_SOURCE_PAIRING,
             sources
                 .roots()
                 .iter()
@@ -81,7 +84,7 @@ fn provenance(
                 .map(source_record)
                 .collect::<Vec<_>>(),
         ),
-        None => ("source-unpaired-bytecode", Vec::new(), Vec::new()),
+        None => (UNPAIRED_BYTECODE, Vec::new(), Vec::new()),
     };
     serde_json::to_vec_pretty(&json!({
         "schema": "mech.canonical-native-build-provenance.v1",
@@ -93,13 +96,17 @@ fn provenance(
     }))
     .map_err(native_error)
 }
-fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
+pub(super) fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
     match path {
         None => Ok(NativeCompileLimits::default()),
-        Some(path) => serde_json::from_slice(&fs::read(path)?).map_err(native_error),
+        Some(path) => parse_compile_limits(&fs::read(path)?),
     }
 }
-fn with_prepared_artifact<T>(
+pub(super) fn parse_compile_limits(bytes: &[u8]) -> MResult<NativeCompileLimits> {
+    serde_json::from_slice(bytes).map_err(native_error)
+}
+
+pub(super) fn with_prepared_artifact<T>(
     prepared: &PreparedBuildInput,
     generate: impl FnOnce(
         &ProgramArtifact,
@@ -158,8 +165,8 @@ fn copy_project(source: &Path, destination: &Path) -> MResult<()> {
     }
     Ok(())
 }
-#[path = "build_compact.rs"]
-mod compact;
+#[path = "build_numeric_host.rs"]
+mod numeric_host;
 
 pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     validate_options(&options)?;
@@ -172,7 +179,7 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         "canonical linked binary names must be 1..64 ASCII letters/digits/hyphens, starting with a letter: {error}"
     )))?;
     let release = options.profile == BuildProfile::Release;
-    let prebuilt = cfg!(mech_prebuilt_thin) && options.thin_host && release;
+    let prebuilt = cfg!(mech_prebuilt_thin) && options.backend == BuildBackend::Thin && release;
     // A distributed compiler need not have its original checkout on disk.
     let workspace = match &options.workspace_root {
         Some(dir) => dir.canonicalize()?,
@@ -182,7 +189,7 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     let output = options
         .output_path
         .clone()
-        .unwrap_or_else(|| default_output_path(BuildEmit::Native, &name));
+        .unwrap_or_else(|| default_output_path(NativeEmit::Native, &name));
     let kept_project = if options.keep_project {
         let destination = project_output_path(&output);
         refuse_existing_project_output(&destination)?;
@@ -192,15 +199,15 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     };
     // Preserve collision rejection before compilation, Object emission or writes.
     let limits = compile_limits(options.native_compile_limits.as_deref())?;
-    if options.compact {
-        return compact::build(options, &name, bytecode_count, &output, kept_project, limits);
+    if options.backend == BuildBackend::Compact {
+        return numeric_host::build(options, &name, bytecode_count, &output, kept_project, limits);
     }
     let (prepared, configuration) = prepare_build_input(&options, &name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new()
         .prefix("mech-canonical-aot-")
         .tempdir()?;
     let project = temporary.path().join("app");
-    let linked = if options.thin_host {
+    let linked = if options.backend == BuildBackend::Thin {
         let config = configuration
             .as_ref()
             .ok_or_else(|| native_error("missing explicit thin host config"))?;
@@ -251,7 +258,7 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         "[Output] Canonical Cranelift AOT Mech application written to: {}",
         output.display()
     );
-    if options.thin_host {
+    if options.backend == BuildBackend::Thin {
         println!("[Launch] {}", output.display());
     } else {
         println!(
