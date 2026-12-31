@@ -4,31 +4,30 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `65acc3e996` · December 31, 2026 · combined engine and focused native checks
+**Tested compiler** · `7e6ff08499` · December 31, 2026 · combined native checks
 
 **Now** · Checked native execution and compression (#1073). The full
-DEFLATE encoder now passes the cache allocation, write bound, rewind,
-carry and table rebase checks. The block test, Level 6 lookahead and
-11 invalid program checks passed in original and decoded form.
-The full Level 6 round trip remains unverified.
+DEFLATE encoder passes the source checks for all 83 loops, 653 effects
+and 1,817 row transfers. These counts cover one encoder. They do not
+measure the rest of the compiler.
 
-**Current blocker** · The compiler refuses to emit the whole encoder.
-Its report still lacks visit bounds for 43 of 83 loops and has 328
-unresolved effects out of 653. The first missing bound is the DEFLATE
-parser loop at site 3091. The first unresolved ownership site is 299.
+**Current blocker** · The last full probe reached native code generation
+and stopped at matrix read 5163. Its address still needs verification
+before the compiler can publish the encoder. The linked destination
+and compressor checks are separate from source admission.
 
-**Next** · Prove the parser pass limit from the initial count and the
-conditions for decrement and replay. Track initialized rows and their
-owners across the checked shape conversions. Repeat both compressors
-within the existing limits, including repeated calls and history reuse.
+**Next** · Check the selected matrix address against the live row and
+selector. Compare the linked calls, budget refusals, repeated charges
+and history reuse in both artifact forms. Repeat both compressors.
 
 **Where** · All six layers are together on
-`codex/v0.4-compiler-integration`. Shared compiler changes enter
-through `codex/type-system-draft16`. The current work spans
-`src/engine/src/native_artifact/` and the native entry checks in
-`hosts/gpu/src/native_artifact/program/compact/checked_entry/`.
-The engine passed 2,061 tests. The separate native policy run at
-`6a51dfeee0` passed 65 cases with nine failures and two ignored.
+`codex/v0.4-compiler-integration`. The active code is in
+`hosts/gpu/src/native_artifact/program/compact/checked_entry/` and
+`hosts/gpu/src/native_artifact/codegen/common/unsigned_guard_facts/`.
+Shared language fixes enter through `codex/type-system-draft16`.
+The earlier combined engine run at `65acc3e996` passed 2,061 tests.
+The separate native policy run at `6a51dfeee0` passed 65 cases with
+nine failures and two ignored.
 
 ### Remaining work
 
@@ -60,6 +59,8 @@ The engine passed 2,061 tests. The separate native policy run at
 The original language percentage covers only item 3.
 
 ### Evidence by milestone
+
+See [the latest native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
 
 [Combined compiler `65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
 passed the same 1,608 engine library tests and 453 integration tests.
@@ -144,6 +145,88 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Checked encoder and borrowed output
+
+The [combined revision `7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec)
+has tree `8cf41d459c35729129186d007ba73f1f4ad366e1`. This series changes native checking and tests.
+The engine, Mech source and native limits match `65acc3e996`.
+
+| Full encoder proof | Earlier combined revision | Current result |
+| --- | --- | --- |
+| Loop bounds | 40 of 83 at `65acc3e996` | 83 of 83 |
+| Effects | 325 of 653 at `65acc3e996` | 653 of 653 |
+| Whole row transfers | 28 unresolved at `379901b6d7` | 1,817 of 1,817, including 40 views |
+
+The checker follows the original row through checked shape conversions,
+bounded parser replay and the initial zero row. It verifies each selected
+field and owner lane against the compact layout. A private JIT slot is
+no longer required to locate an embedded row. An absent current extent,
+substituted owner or shifted projection still fails admission.
+
+The 28-test native run at [`379901b6d7`](https://github.com/mech-lang/mech/commit/379901b6d7a837055f8b7707629e45d60b945b24)
+had 27 passes. Its only failure was the missing whole-entry source
+certificate. [`c135a3215d`](https://github.com/mech-lang/mech/commit/c135a3215d1330be6190750d1ace4449fd41e3f0)
+passed that regression on original and decoded artifacts. The eight
+invalid programs in the same test all reached the expected refusals.
+That certificate permits code generation. The compiler must still
+verify the selected reads before it can publish a runnable object.
+
+At [`c26923d118`](https://github.com/mech-lang/mech/commit/c26923d11887bcfaa0d782998ff1220323e77c58),
+all 40 focused library tests passed. They include the changed owner
+lanes, the shifted projection and the difference between a comparison
+and an arbitrary unsigned byte. The UTF-8 fixture now binds a local
+name distinct from its input. It keeps the original input names,
+output checks, failure origins and retries.
+
+The original and decoded full encoders both stopped at site 5181 at
+`c26923d118`. The same selected range proof now applies to the limit
+on the success edge. The index must be at most the selected limit,
+which can be 7, 14 or 15. All three are below the initialized length of 17.
+An inclusive maximum of 16 passes. A maximum of 17 fails.
+
+At [`09ef8df453`](https://github.com/mech-lang/mech/commit/09ef8df45309b0d533a4e92cce17052a7e032490),
+41 focused library tests passed. The full encoder reached the read at
+site 5163 in the source probe. The compiler reported a changed matrix
+translation. This remains a compile refusal. No encoder executable,
+throughput result or cost reduction is claimed.
+
+The same candidate passed three borrowed destination tests. The compiler
+checked the selected operand, output, byte element and shape before
+carrying the owner's current status through an open row view. The view
+adds no growth or write. Fourteen unsafe cases in each artifact form
+were rejected at their original obligations, including stale owners
+and a borrowed result. The harness also checked input roles after
+renaming, definition table refusal and a successful retry.
+The linked test progressed from `frame` to a failure on `plain`,
+where a reserve changes the available private frame layout.
+
+[`7e6ff08499`](https://github.com/mech-lang/mech/commit/7e6ff0849960584abca43916c1cf5783b08dacec) resolves
+the loop's input from the ordinary pack and projection operations.
+This removed the `plain` refusal. Both original and decoded programs
+pass the reserve test. Replacing the payload on the backedge causes
+the expected refusal. Prefix tests passed with renamed ports. The
+source driver emitted all eight objects, including the stored-block
+compressor. Check linking and execution separately. The repository
+module layout check passed.
+
+Use the [native test function and profiles](#commands-for-this-revision)
+with these selections.
+
+```sh
+native_tests checked_nested_byte_table:: \
+  mechdeflate_level6::mechdeflate_level6_prefers_a_longer_match_one_byte_ahead
+cargo +nightly-2026-03-03 test --locked --offline -p mech-gpu --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,canonical-native-benchmark-policy \
+  --lib --no-fail-fast -- --test-threads=2 --nocapture production_reads::tests:: \
+  joined_row_layouts_require_the_selected_owner_and_projection unsigned_guard_facts:: utf8_classes::tests::
+native_tests compact_checked_destinations::payload_invariance_survives_reserve_but_not_a_substituted_backedge \
+  compact_checked_destinations::borrowed_destinations_refuse_unproved_paths \
+  compact_checked_destinations::public_roles_and_growth_come_from_the_program \
+  compact_checked_destinations::inventory::typed_definition_permission_is_explicit
+native_tests compact_checked_invocation::linked_source_and_decoded_checked_calls \
+  compact_checked_destinations::linked_generic_and_stored_destinations
+```
 
 ### Cache carry and rewind
 
