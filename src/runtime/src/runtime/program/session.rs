@@ -178,6 +178,8 @@ impl MechRuntime {
                         format!("resident pure publication failed: {error:?}"),
                     )
                 })?;
+                self.resident_production_probe
+                    .observe_activations(execution.instance.take_activation_counts());
                 self.program_execution_info.resident_accepted_turns = self
                     .program_execution_info
                     .resident_accepted_turns

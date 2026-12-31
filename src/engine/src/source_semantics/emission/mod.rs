@@ -1654,6 +1654,26 @@ impl<'a, 'd> Inliner<'a, 'd> {
             let mut ops = Vec::new();
             let mut edges = Vec::new();
             lower(&handler.trigger, env, contract, &mut ops, &mut edges)?;
+            // A direct ingress already carries its admitted occurrence. Keep
+            // the original edge so that an absent sibling observation stays
+            // optional. Derived values still need their resolved input roots.
+            if let ([Op::Input { .. }], [edge]) = (ops.as_slice(), edges.as_slice()) {
+                match *edge {
+                    PendingValue::Input(_) => return Ok(*edge),
+                    PendingValue::Node(id)
+                        if matches!(
+                            &self.builder.nodes[id as usize].body,
+                            PendingNodeBody::Operation {
+                                requirement: Some(mech_core::ApplicationRequirement::Resource(read)),
+                                ..
+                            } if read.intent == mech_core::ResourceIntent::Read
+                        ) =>
+                    {
+                        return Ok(*edge);
+                    }
+                    _ => {}
+                }
+            }
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
             let index = self.builder.nodes.len() as u32;
             self.builder.nodes.push(PendingNode {
