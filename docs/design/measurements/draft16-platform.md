@@ -6,21 +6,21 @@
 
 **Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
 
-**Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
-The [unchanged Level 12 library](#first-checked-level-12-object) emitted
-a 173,776-byte AArch64 object under shipping limits. The Level 6 public
-source reaches [269 unproved regions](#production-export-and-admission-checks)
-starting with a nested loop at site 98. Trace the token choice, input
-owner and prefix bounds before admitting the complete entry.
+**Now** · Consolidate native admission under [#1073](https://github.com/mech-lang/mech/issues/1073).
+Check limits against the emitted functions, call chains and worker stacks.
+The [first measurements](#machine-frames-and-compiler-decisions) cover
+the compact numeric ABI. Bring the checked library and thin host under
+the same calculation, then retest both compressors.
 
-**Current blockers** · Both public callers need exact bytes, exhausted
-budgets and history reuse. The separate assembled inventory still refuses
-private row ownership at site 162. Two extended hosted cases, CI and
-review remain open.
+**Current blockers** · The public Level 6 encoder still lacks nested
+proofs beginning at site 98. The separate assembled case lacks private
+row ownership at site 162. Level 12 needs a repeat under the repaired
+accounting. The extended policy job timed out building its client.
+The second hosted job, Windows, the fixed-tree matrix and review remain open.
 
-**Next** · Rebuild both exports with the saved configurations. Recheck
-the repaired numeric limits, all five PolyBench sizes and the graph,
-hardware and hosted suites together on a fixed compiler.
+**Next** · Preserve checked arithmetic through array initialization and
+consume the checker’s ordered callback targets in graph emission. Repeat
+the hardware, behavioral mutation and recovery tests together.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -35,6 +35,7 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
 ### Remaining work
 
 1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
+   Share physical admission across the numeric, checked and thin APIs.
    Verify exported calls, refusal on budget exhaustion, repeated
    charges and history reuse with both compressors. The seven divergent
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
@@ -148,6 +149,37 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Machine frames and compiler decisions
+
+December 31 development checks. Keep the last fixed marker above until
+the replacement passes the complete run.
+
+- `4361710575` accepted a stack cap of 8,239 bytes on the four-matrix
+  input. The Apple Silicon disassembly showed a 288-byte wrapper and
+  an 8,368-byte packed child live together. The 8,240-byte ordinary
+  helper and the 336-byte fallback run separately. The peak is 8,656
+  bytes. Six symbols use 23,724 bytes. Alignment adds 200 bytes to text.
+  The single-product replay control peaks at 448 bytes.
+- The development probe after `d6759e2b9b` refused the old cap on source
+  and decoded input. Both returned 8,656 stack bytes and 23,924 text
+  bytes after including final alignment. The independent object reader,
+  adjacent limits and negative frame tests still need a combined run.
+- In isolated array builds the four-worker CPU and Apple M3 Metal
+  rejected the overflowing checked velocity at zero turns. The tests
+  caught removing the check, checking the copied position and delaying
+  the check to the first iteration on each device. The local SDK needed
+  the declaration workaround described below.
+- In the isolated frontend the checker rejected missing, reversed,
+  stale and differently specialized callback evidence before graph
+  emission. Reversing only the emitted order changed GPS outputs from
+  11, 22, 11 to 22, 11, 22 for source and decoded artifacts.
+- On `1d83dd8a6d` the runtime with recovery and compute passed 1,001
+  library tests, 52 constant binding cases, 479 graph tests and 69 source
+  cases. One library test was ignored. The hosted policy binary passed
+  74 ordinary tests with two ignored. Its explicitly selected k-nucleotide
+  test hit the 900-second build deadline in the first client. A retry
+  with a populated build cache is separate evidence.
 
 ### Production export and admission checks
 
