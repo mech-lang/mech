@@ -29,12 +29,13 @@ the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
 
-**Published review candidate** · [`65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
-combines #1001, #1029, #1024, #1030, #1031 and #1020. The engine
-passed 2,061 tests. The active work on #1073 covers parser loop bounds
-and row ownership for the complete DEFLATE encoder. Follow the
-[six remaining areas](measurements/draft16-platform.md#remaining-work)
-and [the latest native results](measurements/draft16-platform.md#cache-carry-and-rewind).
+**Published review candidate** · [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec)
+combines #1001, #1029, #1024, #1030, #1031 and #1020. The full encoder
+passes the source checks for 83 loops, 653 effects and 1,817 row transfers.
+Native address verification and the linked compressor tests remain
+open under #1073. The 2,061 engine passes apply to `65acc3e996`.
+See the [six remaining areas](measurements/draft16-platform.md#remaining-work)
+and [the native results](measurements/draft16-platform.md#checked-encoder-and-borrowed-output).
 Keep #1030 in draft until the combined build passes the release gates.
 
 **Earlier candidate** · [`2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847)
