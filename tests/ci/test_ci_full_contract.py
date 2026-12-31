@@ -187,6 +187,7 @@ class FullWorkflowContractTests(unittest.TestCase):
             "Execute source assignment and fixed-shape specialization contracts": "source",
             "Execute canonical native lowering and selected implementation witnesses": "native",
             "Execute canonical native program integration contracts": "program",
+            "Execute native matrix and workspace contracts": "program",
             "Execute secured canonical reference bytecode admission": "cli",
             "Execute canonical CLI byte and resource contracts": "cli",
         }
@@ -202,12 +203,24 @@ class FullWorkflowContractTests(unittest.TestCase):
                 self.assertIn("--locked --offline", matching[0])
                 if suite == "program":
                     self.assertIn("test --release", matching[0])
+                    self.assertIn("--features canonical-native-program", matching[0])
+                if name == "Execute canonical native program integration contracts":
                     self.assertIn("--test canonical_artifact_program -- --test-threads=1", matching[0])
+                if name == "Execute native matrix and workspace contracts":
+                    for target in ("canonical_artifact_matrix", "canonical_artifact_polybench", "compact_workspace"):
+                        self.assertIn("--test " + target, matching[0])
+                    self.assertIn("-- --test-threads=1", matching[0])
         composition = next(step for step in job_steps(FULL, "canonical-applications")
                            if "Inventory and execute native composition contracts" in step)
         self.assertIn("if: ${{ matrix.suite == 'composition' }}", composition)
         self.assertIn("--test-threads=1 --nocapture", composition)
-        self.assertIn('" -eq 655', composition)
+        for selector, count in (
+            ("::composition_tests::.*", 661),
+            ("cfg_cleanup.*", 162),
+            ("", 944),
+        ):
+            selection = f"rg -c '{selector}: test$' native-composition-tests.txt"
+            self.assertIn(f'{selection})" -eq {count}', composition)
         self.assertIn("gap_proof::tests::", composition)
         self.assertNotIn("continue-on-error", composition)
         gate = job_block(FULL, "cargo")
