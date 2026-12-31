@@ -500,6 +500,37 @@ fn closed_comprehension_binary_arithmetic_keeps_its_live_shape() {
 }
 
 #[test]
+fn comprehension_literals_use_the_declared_cell_before_native_selection() {
+    for literal in ["1", "1u64"] {
+        let source = format!(
+            "values<[u64]> := [{literal} | character <- input<string>]\nvalues_length\n"
+        );
+        let compiled = compiled(&source);
+        let operations = compiled
+            .program()
+            .nodes
+            .iter()
+            .filter_map(|node| node.operation().map(|op| op.canonical_name()))
+            .collect::<Vec<_>>();
+        assert!(
+            !operations.iter().any(|op| op == "core/require-whole"),
+            "{source}: {operations:?}"
+        );
+        compiled.compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn computed_comprehension_yield_still_requires_whole_cells() {
+    let source = "values<[u64]> := [x / 2.0 | x <- input<[f64]>]\nvalues_length\n";
+    let compiled = compiled(source);
+    assert!(compiled.program().nodes.iter().any(|node| {
+        node.operation().is_some_and(|op| op.canonical_name() == "core/require-whole")
+    }));
+    compiled.compile_artifact().unwrap();
+}
+
+#[test]
 fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
     let source = "values := [x | x <- signal<[f64]:1,2>, x > 0]\nconverted<[u8]> := values\nshifted := converted + 1\nshifted\n";
     let compiled = compiled(source);

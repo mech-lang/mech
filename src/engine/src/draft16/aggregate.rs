@@ -1838,6 +1838,27 @@ impl Frame<'_> {
         })
     }
 
+    // A literal can take its representation from the destination cell.
+    // A computed yield must finish its own arithmetic before conversion.
+    fn yield_receiver<'a>(
+        target: &IterationTarget,
+        value: &Expr,
+        hint: Option<&'a Kind>,
+    ) -> Result<Option<&'a Kind>> {
+        let receiver = match hint {
+            Some(Kind::Option(inner)) => Some(inner.as_ref()),
+            other => other,
+        };
+        let cell = match (target, receiver) {
+            (IterationTarget::Matrix, Some(Kind::Matrix(cell, _)))
+            | (IterationTarget::Set, Some(Kind::Set(cell) | Kind::ExactSet(cell, _))) => cell.as_ref(),
+            _ => return Ok(None),
+        };
+        Ok((matches!(cell, Kind::Numeric(_))
+            && value.numeric_literal()?.is_some_and(|n| n.number.is_open()))
+        .then_some(cell))
+    }
+
     fn map_receivers<'a>(
         hint: Option<&'a Kind>,
         count_kind: &'a Kind,
@@ -2603,7 +2624,8 @@ impl Frame<'_> {
                 let v = body.member(entry, value_kind, Destination::Operand)?;
                 Value::unknown(&Kind::Tuple(vec![k.kind, v.kind]))
             } else {
-                body.member(value, None, Destination::Operand)?
+                let cell = Self::yield_receiver(target, value, hint)?;
+                body.member(value, cell, Destination::Operand)?
             };
             for (name, b) in &body.locals.bindings {
                 if b.moved.is_some()
@@ -2703,8 +2725,13 @@ impl Frame<'_> {
         let seed = collection
             .as_ref()
             .filter(|_| matches!(steps.first(), Some(Clause::Generator(..))));
-        let materialized =
-            !symbolic && self.comprehension_items(steps, &sources, seed, value, &mut items)?;
+        let materialized = !symbolic && self.comprehension_items(
+            steps,
+            &sources,
+            seed,
+            (value, Self::yield_receiver(target, value, hint)?),
+            &mut items,
+        )?;
         let mut blocks = None;
         let kind = if matches!(target, IterationTarget::Set) {
             if v.kind.affine() {
@@ -2883,11 +2910,12 @@ impl Frame<'_> {
         steps: &[&Clause],
         sources: &[instruction::CheckedGenerator],
         first: Option<&Value>,
-        value: &Expr,
+        value: (&Expr, Option<&Kind>),
         items: &mut Vec<Value>,
     ) -> Result<bool> {
         let Some((step, rest)) = steps.split_first() else {
-            let item = self.member(value, None, Destination::Operand)?;
+            let (expression, receiver) = value;
+            let item = self.member(expression, receiver, Destination::Operand)?;
             items
                 .try_reserve(1)
                 .map_err(|_| "comprehension capacity overflow")?;
