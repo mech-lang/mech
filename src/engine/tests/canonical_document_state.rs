@@ -6048,7 +6048,7 @@ fn temporal_stale_client_rechecks_both_the_hidden_input_and_the_value_producer()
     use mech_engine::draft16::{Interface, Module, Program};
     let source =
         "echo(x<u64>) => <u64> := x.\n~count := 0u64\n~> tick { count += 1u64 }\n<+ count\n<+ echo";
-    let compile = |text| Module::compile("rates", text, &[]).unwrap();
+    let compile = |text: &str| Module::compile("rates", text, &[]).unwrap();
     let producer = compile(source);
     let decoded = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
     for api in [producer.interface(), &decoded] {
