@@ -73,6 +73,8 @@ pub(super) fn derive(
     let [fixed_literals, fixed_max] = fixed_widths(&values, fixed, fixed_at, elements, split)?;
     let maximum_literal_width = canonical.first_phase_width.max(1).max(fixed_literals);
     let maximum_code_width = canonical.maximum_width.max(1).max(fixed_max);
+    let (recipes, _) = shape.row_input(recipes, at, shape.scope(at))?;
+    let (slots, _) = shape.row_input(slots, at, shape.scope(at))?;
     let recipe_row = u32_words(shape, recipes)?;
     let recipe_elements = recipe_row.len() as u64;
     let maximum_recipe_width = recipe_row

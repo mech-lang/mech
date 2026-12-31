@@ -210,6 +210,28 @@ impl<'a, 'p> Shape<'a, 'p> {
         }
         None
     }
+    /// A selected arm can repack a tuple to widen its result schema.
+    /// Peel only a complete, ordered projection of the same dominating
+    /// pack. Keep the actual field operations (including record reads)
+    /// so callers can check their effects and ownership separately.
+    pub(super) fn selected_fields(&self, value: Value, at: Site) -> Option<&'p [Value]> {
+        let fields = self.pack(value, at)?;
+        let Some((source, 0)) = fields.first().and_then(|&v| self.data_projection(v)) else {
+            return Some(fields);
+        };
+        for (ordinal, &field) in fields.iter().enumerate() {
+            if self.data_projection(field) != Some((source, ordinal))
+                || !self.definition_precedes(self.site(field)?, at)
+            {
+                return Some(fields);
+            }
+        }
+        Some(
+            self.pack(source, self.site(fields[0])?)
+                .filter(|original| original.len() == fields.len())
+                .unwrap_or(fields),
+        )
+    }
     pub(super) fn path_pack(&self, path: &[Site], value: Value) -> Option<&'p [Value]> {
         let value = self.resolve(path, value);
         let site = self.site(value)?;
@@ -1172,6 +1194,7 @@ impl<'a, 'p> Shape<'a, 'p> {
     ) -> Option<(Site, Value, Site)> {
         let op = match kind {
             Kind::U8 => Op::U8ToU64,
+            Kind::U16 => Op::U16ToU64,
             Kind::U32 => Op::U32ToU64,
             _ => return None,
         };
@@ -1198,6 +1221,7 @@ impl<'a, 'p> Shape<'a, 'p> {
     fn zero_integer(&self, value: Value, kind: Kind) -> bool {
         match kind {
             Kind::U8 => self.is_zero_u8(value),
+            Kind::U16 => matches!(self.literals.get(&value.get()), Some(ValueData::U16(0))),
             Kind::U32 => self.is_zero_u32(value),
             Kind::U64 => self.u64(value) == Some(0),
             _ => false,

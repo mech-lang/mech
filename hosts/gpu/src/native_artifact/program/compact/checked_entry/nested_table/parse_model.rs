@@ -193,7 +193,7 @@ fn blend_price(shape: &Shape<'_, '_>, walk: &Tail, write: Site, more: Value) -> 
         maximum_base = maximum_base.max(ceiling);
     }
     // The two coefficients are nonnegative and sum to the divisor.
-    maximum_base.checked_add(extra_upper(shape, extra, write)?.checked_mul(16)?)
+    maximum_base.checked_add(extra_upper(shape, extra, more, write)?.checked_mul(16)?)
 }
 
 fn byte_price(shape: &Shape<'_, '_>, price: Value, use_site: Site) -> Option<u64> {
@@ -258,18 +258,16 @@ fn rebuild_price(
     }
     let values = Transport::new(shape);
     let fallback = scan_selectors::range(&values, fallback, write, None)?.maximum;
-    let extra = extra_upper(shape, extra, write)?;
+    let extra = extra_upper(shape, extra, more, write)?;
     maximum_width
         .max(fallback)
         .checked_add(extra)?
         .checked_mul(16)
 }
 
-fn extra_upper(shape: &Shape<'_, '_>, extra: Value, at: Site) -> Option<u64> {
+fn extra_upper(shape: &Shape<'_, '_>, extra: Value, more: Value, at: Site) -> Option<u64> {
     let [word, shift] = binary(shape, extra, Op::U64ShrWrap, at)?;
-    let (_, &[entry]) = shape.primitive(word, Op::U16ToU64)? else {
-        return None;
-    };
+    let (_, entry, _) = shape.guarded_widening(word, more, shape.site(extra)?, Kind::U16)?;
     (shape.kind(entry) == Some(Kind::U16) && shape.u64(shift) == Some(9))
         .then_some(u64::from(u16::MAX) >> 9)
 }

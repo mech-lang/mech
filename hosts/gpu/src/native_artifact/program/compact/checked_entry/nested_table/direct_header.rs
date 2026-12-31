@@ -74,7 +74,7 @@ pub(super) fn derive(
     {
         return None;
     }
-    let extra_bits = writer::verify_extras(shape, extra, frequencies)?;
+    let extra_bits = writer::verify_extras(shape, items, extra, frequencies)?;
     writer::body(shape, id, items, at, [row, word, width, *output])?;
     let frame = lengths::state_frame(shape, [prefix, bits, count])?;
     let second = lengths::flush(shape, frame, init)?;

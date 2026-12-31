@@ -118,7 +118,7 @@ pub(super) fn derive(
     let maximum_items = runs.logical_width_bounds[1];
     let initialized_items = runs.initializers[1].yields;
     let initialized_codes = precode.explicit_maximum();
-    let extra_bits = writer::verify_extras(shape, extras, initialized_codes)?;
+    let extra_bits = writer::verify_extras(shape, tail, extras, initialized_codes)?;
     if maximum_items > initialized_items || runs.initializers[0].yields != initialized_codes {
         return None;
     }

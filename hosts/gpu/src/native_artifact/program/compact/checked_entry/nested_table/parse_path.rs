@@ -123,7 +123,7 @@ pub(super) fn derive(
     let &[old_nodes, same_rank, pointer] = shape.pack(unchanged, unchanged_at)? else {
         return None;
     };
-    let &[appended, advanced, pointer_update] = shape.pack(updated, update_at)? else {
+    let &[appended, advanced, pointer_update] = shape.selected_fields(updated, update_at)? else {
         return None;
     };
     let (decrement, &[before, one]) = shape.primitive(advanced, Op::U64WrappingSub)? else {

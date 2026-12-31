@@ -102,7 +102,7 @@ pub(in super::super) fn derive(
                 return None;
             }
             let frequencies = header.initializers[0].yields;
-            let extra_bits = verify_extras(shape, extras, frequencies)?;
+            let extra_bits = verify_extras(shape, tail, extras, frequencies)?;
             let [_, mask] = binary(shape, shape.packed_source(count, init), Op::U64BitAnd, init)?;
             if shape.u64(mask) != Some(7) {
                 return None;
@@ -456,7 +456,13 @@ fn widened_read(
     ))
 }
 
-pub(in super::super) fn verify_extras(shape: &Shape<'_, '_>, row: Value, frequencies: u64) -> Option<u64> {
+pub(in super::super) fn verify_extras(
+    shape: &Shape<'_, '_>,
+    tail: &Tail,
+    row: Value,
+    frequencies: u64,
+) -> Option<u64> {
+    let (row, _) = shape.row_source(row, tail)?;
     let constant = shape
         .plan()
         .constants()

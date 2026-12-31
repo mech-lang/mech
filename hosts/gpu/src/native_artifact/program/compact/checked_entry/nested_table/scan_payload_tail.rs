@@ -107,40 +107,24 @@ pub(super) fn derive(
     {
         return None;
     }
-    let (at, &[word]) = shape.primitive(packed, Op::U32ToU64)? else {
-        return None;
-    };
-    let select = |value, at| {
+    // A literal indexes the codebook only on a live visit. Both reads
+    // must be guarded by the same remaining-count test. Each also has
+    // its own checked index and a zero on the inactive edge.
+    let (codes, code_read, source, literal_position, input_read) =
         super::super::branches(shape, Some(id)).find_map(|(site, test, _, _)| {
-            active(site, test).then(|| {
-                shape
-                    .values_selected_by(value, test, at)
-                    .map(|(_, arms)| (test, arms))
-            })?
-        })
-    };
-    let (code_test, [(selected, selected_at), (empty, _)]) = select(word, at)?;
-    if !shape.is_zero_u32(empty) {
-        return None;
-    }
-    let (codes, symbol, code_read) = shape.guarded_integer(selected, selected_at, Kind::U32)?;
-    let index = tuple_source(shape, symbol, code_read);
-    let (widen, &[byte]) = shape.primitive(index, Op::U8ToU64)? else {
-        return None;
-    };
-    let (literal_test, [(selected_byte, byte_at), (zero_byte, _)]) = select(byte, widen)?;
-    let (source, literal_position, input_read) =
-        shape.guarded_integer(selected_byte, byte_at, Kind::U8)?;
+            if !active(site, test) {
+                return None;
+            }
+            let (codes, symbol, code_read) =
+                shape.active_integer(packed, test, shape.site(masked)?, Kind::U32)?;
+            let index = tuple_source(shape, symbol, code_read);
+            let (source, position, input_read) =
+                shape.active_integer(index, test, code_read, Kind::U8)?;
+            Some((codes, code_read, source, position, input_read))
+        })?;
     if tuple_source(shape, codes, code_read) != live_words
         || tuple_source(shape, source, input_read) != live_input
         || tuple_source(shape, literal_position, input_read) != old_position
-        || literal_test != code_test
-        || !shape.is_zero_u8(zero_byte)
-        || [input_read, code_read].into_iter().any(|read| {
-            !super::super::branches(shape, Some(id)).any(|(site, test, _, _)| {
-                active(site, test) && shape.true_edge_precedes(site, read)
-            })
-        })
         || !shape.only_row_effects(
             id,
             &BTreeSet::from([input_read, code_read]),

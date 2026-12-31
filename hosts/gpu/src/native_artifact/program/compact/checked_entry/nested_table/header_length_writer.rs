@@ -280,26 +280,19 @@ pub(in super::super::super) fn prove_body(shape: &Shape<'_, '_>, id: u32, tail: 
     let (_, [(value, use_site), (absent, _)]) =
         shape.values_selected_by(width, predicate, shape.site(shifted)?)?;
     let (words, symbol, word_read) = huffman_codes::shifted_u32_read(shape, value, 16, use_site)?;
-    let (widen, &[symbol]) = shape.primitive(symbol, Op::U8ToU64)? else {
-        return None;
-    };
     let word_guard = |at| {
         branches(shape, id)
             .any(|(site, test)| test == predicate && shape.true_edge_precedes(site, at))
     };
-    let (_, [(entry, entry_use), (outside, _)]) =
-        shape.values_selected_by(symbol, predicate, widen)?;
-    let (order, at, perm_read) = shape.guarded_integer(entry, entry_use, Kind::U8)?;
+    let (order, at, perm_read) = shape.active_integer(symbol, predicate, word_read, Kind::U8)?;
     if previous != old_buffer
         || from_count != old_count
         || shape.u64(mask) != Some(255)
         || shape.u64(absent) != Some(0)
-        || !shape.is_zero_u8(outside)
         || tuple_source(shape, words, word_read) != codes
         || tuple_source(shape, order, perm_read) != permutation
         || tuple_source(shape, at, perm_read) != rank
         || !word_guard(word_read)
-        || !word_guard(perm_read)
         || !effects(shape, id, &[perm_read, word_read], &[], None, None)
     {
         return None;
