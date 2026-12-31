@@ -310,9 +310,9 @@ fn compact_bit_count_source_original_decoded_object_errors_and_retry() {
             let input = if indexed {
                 "data := values<[u64]>\nat := index<u64>\nvalue := data[at]"
             } else {
-                "value := word<u64>\ndelta := delta<u64>"
+                "value := word<u64>\nincrement := delta<u64>"
             };
-            let checked = if indexed { "value" } else { "value + delta" };
+            let checked = if indexed { "value" } else { "value + increment" };
             let shift = if neighboring { 55 } else { 56 };
             let text = format!(
                 "+> bits\n{input}\na := bits/wrapping-sub(value, bits/and(bits/shift-right-wrap(value, 1u64), 6148914691236517205u64))\nb := bits/wrapping-add(bits/and(a, 3689348814741910323u64), bits/and(bits/shift-right-wrap(a, 2u64), 3689348814741910323u64))\nc := bits/and(bits/wrapping-add(b, bits/shift-right-wrap(b, 4u64)), 1085102592571150095u64)\ncount := bits/shift-right-wrap(bits/wrapping-mul(c, 72340172838076673u64), {shift}u64)\nchecked := {checked}\n(count,a,b,c,checked)\n"

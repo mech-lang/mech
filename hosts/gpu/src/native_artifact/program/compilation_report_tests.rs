@@ -19,7 +19,7 @@ use mech_syntax::document::{
 };
 
 fn input() -> (ProgramArtifact, std::sync::Arc<FunctionCatalog>) {
-    let source = "value := word<u64>\ndelta := delta<u64>\nsum := value + delta\nsum\n";
+    let source = "value := word<u64>\nincrement := delta<u64>\nsum := value + increment\nsum\n";
     compile_source(source, DocumentId(173))
 }
 
