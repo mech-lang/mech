@@ -139,6 +139,11 @@ impl NativeProgramDescriptor {
     pub fn schemas(&self) -> &SchemaTable {
         &self.metadata.schemas
     }
+    /// Retain the descriptor's immutable schema table for input validation
+    /// or resource-image binding without cloning the arena.
+    pub fn shared_schemas(&self) -> std::sync::Arc<SchemaTable> {
+        std::sync::Arc::clone(&self.metadata.schemas)
+    }
     /// Fixed-header association only, not a new semantic or visit authority.
     /// prepare checked full selected-template equality against the actual
     /// artifact/factory once; plan and calls cannot mutate after construction.

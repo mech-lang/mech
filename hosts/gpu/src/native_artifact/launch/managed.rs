@@ -5,7 +5,6 @@ use mech_core::ManagedMemoryBudget;
 use mech_core::snapshot::{SnapshotValidationContext, ValueDraft};
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
-use std::sync::Arc;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -105,7 +104,7 @@ pub fn run_program_application(
     if drafts.len() != linked.descriptor().plan().inputs().len() {
         return Err("input count differs from canonical plan".into());
     }
-    let schemas = Arc::new(linked.descriptor().schemas().clone());
+    let schemas = linked.descriptor().shared_schemas();
     let mut inputs = Vec::with_capacity(drafts.len());
     for (draft, input) in drafts.into_iter().zip(linked.descriptor().plan().inputs()) {
         if draft.schema != input.ty().schema() {
