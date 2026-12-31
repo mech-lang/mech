@@ -404,10 +404,10 @@ fn run<P: LaunchPolicy>(
     // runtime authority and port caps remain mandatory on every invocation.
     let program_revision = linked.descriptor().plan().program_revision();
     let resource_metadata = unsafe {
-        CanonicalNativeResourceMetadata::decode_build_owned_image(
+        CanonicalNativeResourceMetadata::decode_build_owned_image_with_shared_schemas(
             binding.resource_image,
             program_revision,
-            linked.descriptor().schemas().clone(),
+            std::sync::Arc::clone(&linked.descriptor().metadata().schemas),
         )
     };
     drop(catalog);
