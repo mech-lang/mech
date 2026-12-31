@@ -1353,6 +1353,55 @@ size := joined_length
 }
 
 #[test]
+fn joined_lines_require_a_private_lines_producer_and_remap_independent_consumers() {
+    use NativeCollectionPrimitive::{JoinedLength, TextJoin, TextJoinLines};
+
+    let catalog = mech_stdlib::source_catalog();
+    let shared_rows = r#"+> text/*
+rows := lines(raw<string>)
+joined := join(rows, "")
+size := joined_length
+count := rows_length
+(size, count)
+"#;
+    let split_words = r#"+> text/*
+joined := join(split(raw<string>), "")
+joined_length
+"#;
+    for (source, producer) in [(shared_rows, "text/lines"), (split_words, "text/split")] {
+        for artifact in artifacts(source) {
+            let calls = operations(&artifact);
+            assert!(calls.iter().any(|(_, name)| name == producer));
+            assert!(!calls.iter().any(|(_, name)| name == "text/joined-length"));
+            let (join, _) = calls.iter().find(|(_, name)| name == "text/join").unwrap();
+            let template =
+                native_collection_operation_template(&artifact, *join, &catalog).unwrap();
+            assert_eq!(template.primitive(), TextJoin);
+        }
+    }
+
+    let independent = r#"+> text/*
+first := join(lines(left<string>), "")
+second := join(lines(right<string>), ";")
+size := first_length
+(size, second)
+"#;
+    for artifact in artifacts(independent) {
+        let calls = operations(&artifact);
+        assert!(!calls.iter().any(|(_, name)| name == "text/lines"));
+        for (name, primitive) in [
+            ("text/joined-length", JoinedLength),
+            ("text/join", TextJoinLines),
+        ] {
+            let (node, _) = calls.iter().find(|(_, op)| op == name).unwrap();
+            let template =
+                native_collection_operation_template(&artifact, *node, &catalog).unwrap();
+            assert_eq!(template.primitive(), primitive);
+        }
+    }
+}
+
+#[test]
 fn resident_resource_text_borrows_only_for_complete_compatible_uses() {
     use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
     use mech_core::ResidentValueKind::{Snapshot, String as DenseString};

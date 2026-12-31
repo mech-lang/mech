@@ -43,18 +43,7 @@ impl SemanticBuilder {
         let contract =
             mech_core::maintained_operation_contract("text/joined-first-position", 2, false)
                 .expect("joined position search has a maintained contract");
-        let mut reads = vec![0u32; self.nodes.len()];
-        for value in self
-            .nodes
-            .iter()
-            .flat_map(|node| node.inputs.iter().copied())
-            .chain(self.outputs.iter().map(|output| output.source))
-            .chain(self.constraints.iter().map(|constraint| constraint.value))
-        {
-            if let PendingValue::Node(index) = value {
-                reads[index as usize] = reads[index as usize].saturating_add(1);
-            }
-        }
+        let reads = self.pending_node_reads();
         let rewrites = (0..self.nodes.len())
             .filter_map(|index| self.first_joined_position(catalog, &reads, index))
             .collect::<Vec<_>>();
@@ -96,7 +85,7 @@ impl SemanticBuilder {
             return None;
         };
         if reader.schema.body != U64
-            || root_primitive(catalog, reader) != Some(P::StringScalarAccess)
+            || catalog_primitive(catalog, reader) != Some(P::StringScalarAccess)
             || !ordinal_is_first(&self.constants.get(ordinal)?.data)
             || reads[positions as usize] != 1
         {
@@ -169,7 +158,7 @@ impl SemanticBuilder {
             return None;
         };
         let length_node = self.nodes.get(length as usize)?;
-        if root_primitive(catalog, length_node) != Some(P::SequenceLength)
+        if catalog_primitive(catalog, length_node) != Some(P::SequenceLength)
             || length_node.inputs != [order]
             || length_node.schema.body != U64
         {
@@ -183,7 +172,7 @@ impl SemanticBuilder {
             return None;
         };
         if reads[set as usize] != 1
-            || root_primitive(catalog, set_node) != Some(P::JoinedGraphemeSetConversion)
+            || catalog_primitive(catalog, set_node) != Some(P::JoinedGraphemeSetConversion)
             || !crate::resident::set_conversion::supports_grapheme_set_target(
                 &set_node.schema.finalize_ref().ok()?,
             )
@@ -213,36 +202,6 @@ fn ordinal_is_first(value: &ValueDataDraft) -> bool {
 
 fn binary_inputs(call: &Call, left: V, right: V) -> bool {
     *call.inputs == [left, right] || *call.inputs == [right, left]
-}
-
-fn maintained_contract_matches(
-    operation: &OperationReference,
-    inputs: usize,
-    output: &SchemaBody,
-    contract: &OperationContractDeclaration,
-) -> bool {
-    mech_core::maintained_operation_contract(
-        &operation.canonical_name(),
-        inputs,
-        matches!(output, SchemaBody::Matrix { .. }),
-    )
-    .as_ref()
-        == Some(contract)
-}
-
-fn root_primitive(catalog: &FunctionCatalog, node: &PendingNode) -> Option<P> {
-    let PendingNodeBody::Operation {
-        operation,
-        contract: Some(contract),
-        ..
-    } = &node.body
-    else {
-        return None;
-    };
-    if !maintained_contract_matches(operation, node.inputs.len(), &node.schema.body, contract) {
-        return None;
-    }
-    catalog_primitive(catalog, node)
 }
 
 fn call_factory<'a>(

@@ -439,7 +439,8 @@ mod tests {
                 "source := input<string>\n\
                  checked := {root_query}\n\
                  count := [1 | i <- 1..=4u64, source_length >= i]_length\n\
-                 result := (checked + count)<string>\n\
+                 sum := checked + count\n\
+                 result := sum<string>\n\
                  result\n"
             );
             let compiled = compiler.compile_source_artifact(&program).unwrap();
@@ -480,7 +481,8 @@ left<i64?> := fields[1]
 right<i64?> := fields[2]
 a := left? | value<i64> => value | _ => 0i64.
 b := right? | value<i64> => value | _ => 0i64.
-result := (a * b + a / b - a % b)<string>
+total := a * b + a / b - a % b
+result := total<string>
 result
 "#,
             )
@@ -523,7 +525,8 @@ result
                 "source := input<string>\n",
                 "palette := {\"r\": 0u64, \"o\": 1u64, \"v\": 5u64}\n",
                 "colors := [palette{color} | color <- source]\n",
-                "answer := (colors[1] + colors[-1])<string>\n",
+                "sum := colors[1] + colors[-1]\n",
+                "answer := sum<string>\n",
                 "answer\n",
             ))
             .unwrap();
@@ -666,7 +669,8 @@ result
                 "divisor := source_length\n",
                 "quotient := 63u64 / divisor\n",
                 "remainder := 63u64 % divisor\n",
-                "result := (100u64 * quotient + remainder)<string>\n",
+                "total := 100u64 * quotient + remainder\n",
+                "result := total<string>\n",
                 "result\n",
             ))
             .unwrap();
