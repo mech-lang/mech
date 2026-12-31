@@ -347,6 +347,7 @@ pub struct CanonicalSourceProgram {
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
     state_keys: BTreeMap<u32, SemanticIdentity>,
+    trigger_keys: BTreeMap<u32, [u8; 32]>,
     output_keys: BTreeMap<u32, SemanticIdentity>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
@@ -851,6 +852,16 @@ impl CanonicalSourceProgram {
             )?;
             units.insert(*slot, identity);
         }
+        for (&node, &key) in &self.trigger_keys {
+            let output = draft
+                .nodes
+                .get(node as usize)
+                .and_then(|n| draft.bindings.get(n.output_bindings.start as usize));
+            let Some(crate::BindingDeclaration::Output { target, .. }) = output else {
+                return Err(ArtifactBuildError::BindingRangeMismatch { node: NodeId(node) });
+            };
+            units.insert(*target, SemanticIdentity::Public(key));
+        }
         let mut opaque_outputs = BTreeMap::new();
         for (i, output) in draft.outputs.iter().enumerate() {
             match self.output_keys.get(&(i as u32)) {
@@ -1062,6 +1073,11 @@ impl CanonicalSourceProgram {
             },
         );
         self.program.nodes = nodes.into_boxed_slice();
+        self.trigger_keys = self
+            .trigger_keys
+            .into_iter()
+            .map(|(node, key)| (node + 1, key))
+            .collect();
         let mut contracts = self.contracts.into_vec();
         contracts.insert(
             0,
@@ -3745,7 +3761,7 @@ enum PendingNodeBody {
     },
     Match(PendingMatch),
     Activation(PendingMatch),
-    Trigger(Box<[crate::TriggerOp]>),
+    Trigger(Box<[crate::TriggerOp]>, Option<[u8; 32]>),
     Comprehension(PendingComprehension),
     Iteration(PendingIteration),
     Fsm(crate::FsmDeclaration),
@@ -9172,6 +9188,7 @@ impl SemanticBuilder {
                     )
                 })?;
         let mut contracts = Vec::with_capacity(self.nodes.len());
+        let mut trigger_keys = BTreeMap::new();
         let nodes = self
             .nodes
             .iter()
@@ -9229,7 +9246,10 @@ impl SemanticBuilder {
                             &constant_ids,
                         ))
                     }
-                    PendingNodeBody::Trigger(tree) => {
+                    PendingNodeBody::Trigger(tree, payload_key) => {
+                        if let Some(key) = payload_key {
+                            trigger_keys.insert(index as u32, *key);
+                        }
                         contracts.push(None);
                         crate::SourceNodeBody::Trigger(tree.clone())
                     }
@@ -9342,6 +9362,7 @@ impl SemanticBuilder {
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
             state_keys: BTreeMap::new(),
+            trigger_keys,
             output_keys,
             callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),

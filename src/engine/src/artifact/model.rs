@@ -507,6 +507,12 @@ pub enum TriggerOp {
     Rendezvous(u16),
 }
 
+impl TriggerOp {
+    pub(crate) fn retains_payload(tree: &[Self]) -> bool {
+        tree.iter().any(|op| matches!(op, Self::Rendezvous(_)))
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OperationNodeBody {
     pub operation: OperationReference,
@@ -928,7 +934,7 @@ impl ProgramArtifact {
             .and_then(|_| self.slot_unit_key(slot))
     }
 
-    /// State, observation and output slots carry normalized semantic identity.
+    /// State, observation, retained trigger and output slots carry semantic identity.
     /// This supplements their physical schema with units, refinements and nominal origin.
     /// Held samples are reusable only under the original slot contract.
     pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
@@ -1058,7 +1064,7 @@ impl ProgramArtifactDraft {
         })
     }
 
-    /// Only the output slot of a resource read can carry observation units.
+    /// Only a resource read supplies a provider observation.
     pub(crate) fn observation_request(
         &self,
         slot: CellSlotId,
@@ -1189,9 +1195,13 @@ impl ProgramArtifactDraft {
                 .slots
                 .get(slot.get() as usize)
                 .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
+            let retained = matches!(declaration.producer, ProducerReference::NodeOutput { node, .. }
+                if matches!(&self.nodes[node.get() as usize].body,
+                    ExecutableNodeBody::Trigger(tree) if TriggerOp::retains_payload(tree)));
             if (matches!(identity, SemanticIdentity::Opaque(_))
                 && declaration.role != SlotRole::State)
                 || (!matches!(declaration.role, SlotRole::State | SlotRole::Output)
+                    && !retained
                     && self.observation_request(slot).is_none())
             {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });

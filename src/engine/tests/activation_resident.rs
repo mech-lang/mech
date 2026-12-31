@@ -570,16 +570,47 @@ fn compile_activation(source: &str) -> mech_engine::ProgramArtifact {
 
 #[test]
 fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
-    use mech_core::snapshot::{F64Bits, ValueDraft};
-    use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy as Policy};
-    use mech_engine::resident::CapturedValueInput;
     let source = "@feed := sensor://flight/events{:read(a<cm>), :read(b<m>)}\na := @feed/a\nb := @feed/b\n~total<m> := 0\n~> a, b\n  | (x,y) => { total = x + y }\ntotal";
-    let graph = compile_activation(source);
     for edit in [
         source.replace("<cm>", "<m>"),
         source.replace("sensor://flight/events", "sensor://alternate/events"),
     ] {
-        let changed = compile_activation(&edit);
+        incompatible_pending_payload(source, &edit);
+    }
+}
+
+#[test]
+fn activation_trigger_pending_derived_payload_keeps_its_scale() {
+    let source = r#"@feed := sensor://flight/events{:read(raw<cm>), :read(b<m>)}
+raw := @feed/raw
+a<cm> := raw
+b := @feed/b
+~total<m> := 0
+~> a, b
+  | (x,y) => { total = x + y }
+total"#;
+    let edit = source.replace("a<cm> := raw", "a<m> := raw");
+    incompatible_pending_payload(source, &edit);
+    // A choice's physical enum schema does not carry the units of a leaf.
+    let nested = source.replace(
+        "~> a, b\n  | (x,y) => { total = x + y }",
+        "~> (a || raw), b\n  | (:both((x,z)),y) => { total = x + y }\n  | * => { total = 0 }",
+    );
+    assert_ne!(nested, source);
+    incompatible_pending_payload(&nested, &nested.replace("a<cm> := raw", "a<m> := raw"));
+}
+
+fn incompatible_pending_payload(source: &str, edit: &str) {
+    use mech_core::snapshot::{F64Bits, ValueDraft};
+    use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy as Policy};
+    use mech_engine::resident::CapturedValueInput;
+    let decode = |a: &mech_engine::ProgramArtifact| {
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(a).unwrap();
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap()
+    };
+    let graph = compile_activation(source);
+    let changed = compile_activation(edit);
+    for (graph, changed) in [(decode(&graph), decode(&changed)), (graph, changed)] {
         let mut catalog = FunctionCatalogBuilder::new();
         mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
         let catalog = catalog.build().unwrap();
@@ -590,17 +621,19 @@ fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
             &ActivationFacts::for_resource_values(),
         )
         .unwrap();
-        let mapping = engine
-            .plan
-            .slots
-            .iter()
-            .filter(|s| s.role == mech_engine::SlotRole::State)
-            .map(|s| StateMigrationMapping {
-                source: s.artifact_id,
-                target: s.artifact_id,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(mapping.len(), 1);
+        let state = |artifact: &mech_engine::ProgramArtifact| {
+            let mut states = artifact
+                .slots()
+                .iter()
+                .filter(|s| s.role == mech_engine::SlotRole::State);
+            let id = states.next().unwrap().slot;
+            assert!(states.next().is_none());
+            id
+        };
+        let mapping = [StateMigrationMapping {
+            source: state(&graph),
+            target: state(&changed),
+        }];
         let send = |engine: &mut mech_engine::resident::ReactiveInstance, port: Option<usize>| {
             assert_eq!(engine.plan.inputs.len(), 2);
             let inputs = [&engine.plan.inputs[0], &engine.plan.inputs[1]];

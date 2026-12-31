@@ -1666,12 +1666,12 @@ impl<'a, 'd> Inliner<'a, 'd> {
             use crate::TriggerOp as Op;
             use mech_core::type_system::kind::Event;
             use mech_syntax::document::ActivationTriggerSyntax as T;
-            fn lower(
+            fn lower<'a>(
                 tree: &T,
-                env: &Bindings<'_>,
+                env: &Bindings<'a>,
                 contract: &crate::draft16::HandlerContract,
                 ops: &mut Vec<Op>,
-                edges: &mut Vec<PendingValue>,
+                edges: &mut Vec<(PendingValue, &'a Kind)>,
             ) -> Result<(), SourceSemanticError> {
                 let op = match tree {
                     T::Name { name, node } => match &contract.producers[name] {
@@ -1680,7 +1680,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                             module,
                             name: producer,
                         } => {
-                            let Some(&Operand::Value(edge, ..)) = env.values.get(name.as_str())
+                            let Some(&Operand::Value(edge, kind, _)) =
+                                env.values.get(name.as_str())
                             else {
                                 return Err(SourceSemanticError {
                                     code: "source-semantics/invalid-activation-trigger",
@@ -1688,7 +1689,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                                     anchor: SourceSemanticAnchor::for_node(node),
                                 });
                             };
-                            edges.push(edge);
+                            edges.push((edge, kind));
                             Op::Input {
                                 label: name.clone(),
                                 producer: (module.clone(), producer.clone()),
@@ -1725,16 +1726,25 @@ impl<'a, 'd> Inliner<'a, 'd> {
             // A direct ingress already carries its admitted occurrence. Keep
             // the original edge so that an absent sibling observation stays
             // optional. Derived values still need their resolved input roots.
-            if let ([Op::Input { .. }], [edge]) = (ops.as_slice(), edges.as_slice())
+            if let ([Op::Input { .. }], [(edge, _)]) = (ops.as_slice(), edges.as_slice())
                 && (matches!(edge, PendingValue::Input(_)) || module.direct_observation(handler))
             {
                 return Ok(*edge);
             }
+            // The roots identify when a leaf occurred. Its stored value can
+            // have a different scale from the roots after a conversion.
+            // Keep leaf order even inside a nested disjunction, whose
+            // physical variant schemas erase the source units.
+            let payload_key = if Op::retains_payload(&ops) {
+                numeric_boundaries::tuple_storage_key(edges.iter().map(|(_, kind)| *kind))
+            } else {
+                None
+            };
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
             let index = self.builder.nodes.len() as u32;
             self.builder.nodes.push(PendingNode {
-                body: PendingNodeBody::Trigger(ops.into_boxed_slice()),
-                inputs: edges,
+                body: PendingNodeBody::Trigger(ops.into_boxed_slice(), payload_key),
+                inputs: edges.into_iter().map(|(edge, _)| edge).collect(),
                 schema: schema.into(),
                 inferable_projection: false,
                 exposes_output: true,

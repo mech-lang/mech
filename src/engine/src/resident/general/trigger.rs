@@ -189,7 +189,7 @@ impl Reductions {
         let mut steps = Vec::with_capacity(tree.len());
         let start = self.decisions;
         let first = self.reserved;
-        let retains = tree.iter().any(|op| matches!(op, TriggerOp::Rendezvous(_)));
+        let retains = TriggerOp::retains_payload(tree);
         let mut sources = Vec::new();
         for op in tree {
             let step = match op {

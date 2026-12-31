@@ -372,6 +372,11 @@ impl CanonicalSourceProgram {
             .into_iter()
             .filter_map(|(old, key)| Some((*state_ids.get(&old)?, key)))
             .collect();
+        self.trigger_keys = self
+            .trigger_keys
+            .into_iter()
+            .filter_map(|(old, key)| Some((*node_ids.get(&old)?, key)))
+            .collect();
         self.callback_selectors = self
             .callback_selectors
             .into_iter()

@@ -100,17 +100,7 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
             hash.update(value.unwrap_or_default());
             Some(hash.finalize().into())
         }
-        Kind::Tuple(fields) => {
-            let mut hash = Sha256::new();
-            hash.update(b"mech-tuple-state-v1");
-            let mut semantic = false;
-            for field in fields {
-                let key = storage_key(field);
-                semantic |= key.is_some();
-                hash.update(key.unwrap_or_default());
-            }
-            semantic.then(|| hash.finalize().into())
-        }
+        Kind::Tuple(fields) => tuple_storage_key(fields),
         Kind::Table(columns, _) | Kind::Record(columns) => {
             let mut semantic = false;
             let mut hash = Sha256::new();
@@ -130,6 +120,21 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
         }
         _ => None,
     }
+}
+
+pub(super) fn tuple_storage_key<'a>(
+    fields: impl IntoIterator<Item = &'a Kind>,
+) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"mech-tuple-state-v1");
+    let mut semantic = false;
+    for field in fields {
+        let key = storage_key(field);
+        semantic |= key.is_some();
+        hash.update(key.unwrap_or_default());
+    }
+    semantic.then(|| hash.finalize().into())
 }
 
 // Hash declaration identities in canonical order with length-delimited names
