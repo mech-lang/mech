@@ -4,54 +4,64 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `2fbe259a35` · December 30, 2026 · native engine and map tests
+**Tested compiler** · `6a51dfeee0` · December 30, 2026 · combined native policy tests
 
-**Now** · Checked native execution and compression (#1073). The six
-compiler layers are together on `codex/v0.4-compiler-integration`.
-All 20 previously failing map tests passed on this candidate. The nine
-backend failures from #1055 have a separate test suite.
+**Now** · Checked native execution and compression (#1073). All six
+layers are together on `codex/v0.4-compiler-integration`. The engine
+passed 2,061 tests at `203d267ede`. The native policy run at
+`6a51dfeee0` passed 65 cases with nine failures and two ignored.
 
-**Local compression work** · The experiment started at `756721fcb6`.
-Its recursive frame and native changes are still outside the tested
-candidate. Source and decoded block scans agreed on the full block
-(12) and rewind (8, 7, 2, 1) within the existing execution limits.
-The Huffman tree and code-length test passed, including six negative
-controls. The packed header still needs a proof for the paired code
-rows. Level 6 built an artifact with experimental compiler limits.
-Its round trip remains unverified.
+**Current blocker** · Source and decoded execution agree on individual
+block scans, including rewind. The compiler still lacks the complete
+DEFLATE proof required to accept the checked entry. The extended
+Level 6 round trip is unverified.
 
-**Next** · Prove the packed header, check compiler expansion against
-its limits and verify the Level 6 round trip. Repeat both compressors
-on the combined build with unchanged execution budgets.
+**Next** · Trace the match cache through the row conversion to its
+original allocation. Verify the write bound and reject invalid cache
+and cursor operations. Repeat both compressors under the same
+runtime budgets, including repeated calls and history reuse.
 
 ### Remaining work
 
-1. **Checked native execution and compression** · #1073. Prove the exported
-   entry checks, budget refusal, repeated charged calls, prepared history
-   reuse and independent compressor results. Check the seven divergent
-   compact branches for capabilities still missing from the shared path.
-2. **Native backend and CI** · #1055. Resolve the nine failures recorded on
-   #1030. Run all 76 cases on the combined build. Check native code
-   generation policy, formatting, checkout and distribution in hosted CI.
-   Keep all 20 recovered map cases passing when the native changes land.
-3. **Core type system** · #1034. Finish C-0603 by checking conversions,
-   witnesses, ownership and provider access together before use. Verify
-   the same decisions through the public clients.
-4. **Temporal inference and activations** · #1032 and #1076. Complete
-   T01–T22 and A01–A12 with the array layer included. Compare producer
-   identity, pending state, deliveries and check counts across failure,
-   retry, suspension, replacement and recovery.
-5. **Full platform tests** · #1072 and #1074. Freeze one revision. Compare
-   source, compiled artifacts, decoded bytecode and standalone execution
-   with optimizations off and on. Record actual CPU and device work for
-   GPS/IMU, EKF, array N-body, PolyBench, MachSuite and DEFLATE. Identify
+1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
+   Verify exported calls, refusal on budget exhaustion, repeated
+   charges and history reuse with both compressors. Account for the
+   seven divergent compact branches.
+2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures.
+   Resolve the nine failures in the 76-case suite and repeat it on
+   the combined build. Check native code generation, hosted CI,
+   packaging, checkout and formatting. Keep all 20 map fixes passing.
+3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
+   Close C-0603. Verify conversions, type evidence, ownership and
+   provider access together before use across the public clients.
+4. **Temporal inference and activations** · [#1032](https://github.com/mech-lang/mech/issues/1032) and [#1076](https://github.com/mech-lang/mech/issues/1076) · 34 partial.
+   Complete all 22 temporal and 12 activation cases with arrays.
+   Compare producer identity, pending state, deliveries and check
+   counts through failures, retries, suspension, replacement and recovery.
+5. **Full platform tests** · [#1072](https://github.com/mech-lang/mech/issues/1072) and [#1074](https://github.com/mech-lang/mech/issues/1074) · Awaiting a fixed revision.
+   Compare source, compiled, decoded and standalone runs with
+   optimizations off and on. Measure CPU and device work on GPS/IMU,
+   EKF, array N-body, PolyBench, MachSuite and DEFLATE. Record
    unavailable routes and rerun affected tests after fixes.
-6. **Review and landing** · Publish the tested revision, component trees,
-   remaining exceptions and evidence. Reconcile the earlier branches.
-   Keep #1030 in draft until the required checks and review pass, then
-   land the combined compiler on `integration/v0.4`.
+6. **Review and landing** · [#1030](https://github.com/mech-lang/mech/pull/1030) · Draft.
+   Publish the tested tree, component IDs, exceptions and results.
+   Reconcile earlier branches and land one compiler on
+   `integration/v0.4` after verification and review.
+
+The original language percentage covers only item 3.
 
 ### Evidence by milestone
+
+[Combined compiler `203d267ede`](https://github.com/mech-lang/mech/tree/203d267eded973aa189e46ca3873cc422496d73c)
+passed 1,608 engine library tests and 453 tests across six integration
+suites. The same selection passed 1,607 and 452 on the
+[Draft 16 branch at `31f7a438cb`](https://github.com/mech-lang/mech/commit/31f7a438cbd4e86591e76ddd5b752bd3f6375b1a).
+The combined run kept all 2,020 prior passes by suite and test name.
+It included 40 source completion tests and one new library test.
+The three public standard library map tests also passed.
+Both totals include the recursive matrix regression, the 5,000-cell
+literal and the compiler expansion boundaries. See the
+[commands and evidence](#recursive-calls-and-compression).
 
 On [`2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847),
 1,607 engine library tests, 413 tests in five engine integration suites
@@ -92,8 +102,8 @@ The original 283 groups measure the language requirements in item 3 only.
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
-| Native engine library | 1,585 passed, 20 failed | 1,607 passed, 0 failed | Repeat on the final combined build |
-| Native backend | 11 failures | 9 failures on #1030 | Resolve the remaining failures and repeat all 76 cases on the candidate |
+| Native engine library | 1,607 passed | 1,608 passed, 0 failed | Repeat on the final combined build |
+| Native backend | 11 failures | 65 passed, 9 failed, 2 ignored | Resolve failures, run the two extended cases and repeat on the final build |
 | Integration | Draft | Published for review, draft | Qualify the combined tree and complete review |
 
 **Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
@@ -120,6 +130,129 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Recursive calls and compression
+
+The common compiler change is [#1030 at `31f7a438cb`](https://github.com/mech-lang/mech/commit/31f7a438cbd4e86591e76ddd5b752bd3f6375b1a).
+The [combined candidate `203d267ede`](https://github.com/mech-lang/mech/tree/203d267eded973aa189e46ca3873cc422496d73c)
+has tree `a3a5269e75285a9eaf6d1d046f6fd6ed2340f762`. All seven changed
+engine files match across the two branches. The combined candidate
+also updates the checked native compiler and Mech DEFLATE library.
+
+A multi-argument recursive match can reuse its subject as the frame.
+A fixed matrix may fill an open matrix parameter only with the same
+element kind and matching axes. The resident binder also checks the
+resolved dimensions and dense storage. The new test enters the same
+two-arm match on original and decoded artifacts with optimizations
+off and on. It checks successful calls, depth failure and rollback.
+
+The compiler previously counted operand visits, inlining and generated
+sites against one 4,096-unit counter. It now checks three separate
+limits across all handlers in the entry. Ordered expansion and
+projections share 4,096 sites. Calls and operands use the existing
+control ceilings of 65,536 and 262,144. This changes compiler admission.
+The runtime work and memory limits are unchanged. Tests cover the last
+admitted unit, a refused request, switching handlers, and a 5,000-cell
+literal. Only the embedded whole-library tests double parser fuel
+and event capacity to include unused declarations.
+
+The native checker tracks the row definition behind a checked width
+conversion. The frequency, permutation and pricing checks share the
+rule that the loop and bounds checks must both precede the read.
+The terminal arm must return zero. Mutations cover a stalled index,
+a substituted row, a terminal read and nonzero terminal values.
+Level 6 now shares artifact construction with the other embedded tests.
+The obsolete small-input functions and the duplicate guarded-read
+checks were removed.
+
+The block scan execution test passed on `203d267ede`. The original
+artifact and the decoded program both returned 12 for the full block
+and (8, 7, 2, 1) for rewind. The unmodified full encoder failed a
+separate assertion in `checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed`.
+The report lacked `whole_entry.source_certificate = closed_row_scan`.
+That test stopped before running its mutations. No whole-entry or
+full Level 6 round-trip pass is claimed.
+
+#### Commands for this revision
+
+Use separate target directories for the two branches and for the
+native policy profile. Set `CARGO_INCREMENTAL=0`,
+`CARGO_PROFILE_TEST_DEBUG=0` and `CARGO_PROFILE_DEV_DEBUG=0`.
+The engine command applies to both revisions.
+
+```sh
+cargo test --offline --locked -p mech-engine \
+  --features full_compiler,serde,native-artifact,sequence_buffers,mech-core/full \
+  --lib --test canonical_source_completion --test canonical_document_state \
+  --test activation_resident --test canonical_source_collections \
+  --test canonical_source_semantics --test canonical_type_contract \
+  --no-fail-fast -- --test-threads=2
+```
+
+Run the following on the combined candidate. The last command runs
+the longer Level 6 round trip independently.
+
+```sh
+cargo test --offline --locked -p mech-stdlib --features full_compiler,native-artifact \
+  --test source_map_lookup_contract --no-fail-fast -- --test-threads=2
+native_tests() {
+  cargo +nightly-2026-03-03 test --locked --offline \
+    -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu \
+    --no-default-features \
+    --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy \
+    --test canonical_artifact_program --no-fail-fast -- --test-threads=1 --nocapture "$@"
+}
+native_tests checked_nested_byte_table:: \
+  mechdeflate_level6::mechdeflate_level6_prefers_a_longer_match_one_byte_ahead
+native_tests mechdeflate_level6::mechdeflate_level6_roundtrips_blocks_and_preserves_prefix
+```
+
+#### Native policy results
+
+The local 76-case run on [`812cd8e177`](https://github.com/mech-lang/mech/tree/812cd8e177bc8b08a8d8fa0c7f7c7efe1cc5f424)
+had 65 passes, nine failures and two ignored. The word-set conversion
+and open-matrix length cases passed. Seven failures were source
+refusals. Two object metadata tests disagreed on storage slots.
+Inventory used nine with two expected. Dynamic ranges used eleven
+with ten expected. The output line counts matched. The two ignored
+tests cover extended k-nucleotide runs.
+
+At `203d267ede`, all nine failures reproduced with the same diagnostics.
+One more program failed before execution. The standalone emitter
+rejected the conversion from a fixed row to a recursive parameter with
+open dimensions. This run had 64 passes, ten failures and two ignored.
+
+At [`6a51dfeee0`](https://github.com/mech-lang/mech/tree/6a51dfeee02f1fca5bfade20cba08028cc65260c),
+the compact and standalone emitters share one check for an unchanged
+row element kind and two independent, unrestricted target axes. The
+standalone emitter then uses its existing ownership-aware copy. The
+recursive row test passed with its original assertions. The suite
+returned to 65 passes, nine failures and two ignored. All nine failing
+names and diagnostics match `812cd8e177`. The new tree is
+`3fbb977e10be6c1420f5794e50c4f507af5329ad`. Only three native
+code generation files changed from `203d267ede`.
+
+On the same revision the production encoder reached the scan with
+the ordinary and caller checks present. The first missing proof was
+the match cache allocation. The checker looks for the cache directly
+among collection outputs. Verify the underlying initializer and its
+ordering through the checked conversion before authorizing the
+write bound. The complete encoder remains unqualified.
+
+```sh
+mkdir -p target/native-plan-logs
+python3 -B scripts/run-native-plan-stage.py --stage canonical-policy-compile --timeout-secs 1080 \
+  --record-test-executable canonical_hosted_artifact \
+  --test-executable-file target/native-plan-logs/canonical-policy-executable -- \
+  cargo +nightly-2026-03-03 test --locked --offline \
+    -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu \
+    --no-default-features \
+    --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy \
+    --test canonical_hosted_artifact --no-run --message-format=json-render-diagnostics
+python3 -B scripts/run-native-plan-stage.py --stage canonical-policy-contracts --timeout-secs 480 \
+  --test-executable-file target/native-plan-logs/canonical-policy-executable -- \
+  --test-threads=1 --nocapture
+```
 
 ### Checked map calls and aliases
 

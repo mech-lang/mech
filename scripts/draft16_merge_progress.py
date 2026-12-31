@@ -131,6 +131,8 @@ def main():
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         print(source_status(revision), end="\n\n")
+        # Keep issue numbers and revision labels readable on narrow terminals.
+        body = re.sub(r"\[([^\]\n]+)\]\(https://github\.com/[^)\n]+\)", r"\1", body)
         print(body.replace("**", "").replace("`", ""))
         return
     if not args.baseline or not args.current:
