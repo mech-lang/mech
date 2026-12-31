@@ -496,7 +496,7 @@ impl Frame<'_> {
             {
                 k.clone()
             }
-            _ => aggregate::common(&results)
+            _ => aggregate::alternative_result(&results)
                 .map_err(|e| e.receiver("source-semantics/incompatible-match-result-kind"))?,
         };
         let mut output = joined.unwrap_or_default();

@@ -89,6 +89,46 @@ fn standalone_scalar_aggregate_keeps_its_scalar_owner() {
 }
 
 #[test]
+fn independent_packs_keep_local_layouts_when_a_choice_joins_different_extents() {
+    let source = r#"
+narrow := row<[u16]:1,_>
+wide := current<[u16]>
+selected := (choose<bool>? | true => {items: narrow, cursor: 1u64} | false => {items: wide, cursor: 2u64})
+independent := {items: wide, cursor: 3u64}
+(selected.items[1u64], independent.items[1u64])
+"#;
+    for plan in plans(source) {
+        let frames = plan.facts().buffer_frames();
+        let mut layouts = Vec::new();
+        let mut accesses = Vec::new();
+        for (i, block) in plan.blocks().iter().enumerate() {
+            let Action::LibraryCall {
+                template, output, ..
+            } = block.action()
+            else {
+                continue;
+            };
+            match template.primitive() {
+                Primitive::CompositePack(2)
+                    if matches!(template.output().body(), SchemaBody::Record(_)) =>
+                {
+                    layouts.push((
+                        plan.values()[output.get() as usize].schema(),
+                        frames.slot(*output).is_some(),
+                    ));
+                }
+                Primitive::RecordFieldAccess => accesses.push(frames.action(i).is_some()),
+                _ => {}
+            }
+        }
+        assert_eq!(layouts.len(), 3);
+        assert!(layouts.iter().all(|(schema, _)| *schema == layouts[0].0));
+        assert_eq!(layouts.iter().filter(|(_, admitted)| *admitted).count(), 1);
+        assert_eq!(accesses, [false, true]);
+    }
+}
+
+#[test]
 fn numeric_matrix_frames_keep_managed_owners_and_exact_scalar_lanes() {
     for kind in ["f64", "i64", "bool", "u8", "u16", "u32", "u64"] {
         let source = format!(

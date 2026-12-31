@@ -212,6 +212,20 @@ impl Emitter<'_> {
             (Kind::Option(a), Kind::Option(b)) => {
                 self.store_optional_payload(module, edge, a, b, site)
             }
+            (Kind::Record(a), Kind::Record(b)) if !from.affine() && to.accepts(from) => {
+                self.emission.remaining = self
+                    .emission
+                    .remaining
+                    .checked_sub(a.len())
+                    .ok_or_else(|| self.error("excessive record specialization"))?;
+                let mut members = Vec::with_capacity(a.len());
+                for ((name, source), (_, dest)) in a.iter().zip(b) {
+                    let item = self.builder.select_field(edge, name, self.syntax)?;
+                    let stored = self.store_member(module, item, source, dest, site)?;
+                    members.push((name.clone(), stored));
+                }
+                self.builder.pack_record(members, self.syntax)
+            }
             (Kind::Tuple(a), Kind::Tuple(b)) if a.len() == b.len() => {
                 self.emission.remaining = self
                     .emission

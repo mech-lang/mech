@@ -138,20 +138,99 @@ impl<'e> Parts<'e> {
     }
 }
 
+/// A branch may forget an axis only when an arm already exposes the open
+/// view. Other fields keep their own evidence. In particular the element
+/// kind, record labels and fixed extents cannot be changed by the join.
+pub(super) fn alternative_result(items: &[Value]) -> Result<Kind> {
+    fn view(kinds: &[&Kind]) -> Option<Kind> {
+        let first = *kinds.first()?;
+        if let Some(kind) = uniform_kind(kinds.iter().copied()) {
+            return Some(kind);
+        }
+        match first {
+            Kind::Matrix(element, _) => {
+                let mut target = first;
+                for &kind in kinds {
+                    let Kind::Matrix(actual, _) = kind else {
+                        return None;
+                    };
+                    if actual != element {
+                        return None;
+                    }
+                    if !target.accepts(kind) {
+                        target = kind;
+                    }
+                }
+                kinds
+                    .iter()
+                    .all(|k| target.accepts(k))
+                    .then(|| target.clone())
+            }
+            Kind::Tuple(fields) => {
+                let tuples = kinds
+                    .iter()
+                    .map(|k| match k {
+                        Kind::Tuple(values) if values.len() == fields.len() => Some(values),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                (0..fields.len())
+                    .map(|i| {
+                        let parts = tuples.iter().map(|values| &values[i]).collect::<Vec<_>>();
+                        view(&parts)
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(Kind::Tuple)
+            }
+            Kind::Record(fields) => {
+                if !kinds
+                    .iter()
+                    .all(|k| matches!(k, Kind::Record(v) if v.len() == fields.len()))
+                {
+                    return None;
+                }
+                fields
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (name, _))| {
+                        let parts = kinds
+                            .iter()
+                            .map(|k| match k {
+                                Kind::Record(values) if values[i].0 == *name => Some(&values[i].1),
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<_>>>()?;
+                        Some((name.clone(), view(&parts)?))
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(Kind::Record)
+            }
+            _ => None,
+        }
+    }
+    let kinds = items.iter().map(|v| &v.kind).collect::<Vec<_>>();
+    view(&kinds).ok_or_else(|| "incompatible match result kinds".into())
+}
+
 pub(super) fn common(items: &[Value]) -> Result<Kind> {
-    let mut k = items.first().map_or(Kind::Any, |v| v.kind.clone());
-    for x in items.iter().skip(1) {
-        if let (Kind::Numeric(a), Kind::Numeric(b)) = (&mut k, &x.kind) {
+    uniform_kind(items.iter().map(|v| &v.kind))
+        .ok_or_else(|| "incompatible collection element kinds".into())
+}
+
+fn uniform_kind<'a>(mut kinds: impl Iterator<Item = &'a Kind>) -> Option<Kind> {
+    let mut k = kinds.next().cloned().unwrap_or(Kind::Any);
+    for kind in kinds {
+        if let (Kind::Numeric(a), Kind::Numeric(b)) = (&mut k, kind) {
             if a.repr == b.repr && a.unit == b.unit && a.interval != b.interval {
                 a.interval = None;
                 continue;
             }
         }
-        if k != x.kind {
-            return Err("incompatible collection element kinds".into());
+        if &k != kind {
+            return None;
         }
     }
-    Ok(k)
+    Some(k)
 }
 
 pub(super) fn equal(a: &Value, b: &Value) -> Result<bool> {

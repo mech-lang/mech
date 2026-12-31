@@ -1535,12 +1535,20 @@ impl Emitter<'_> {
             self.emission.guard = parent;
             self.emission.writes = longest;
         }
-        let declared = match result {
-            Kind::Set(_) => Some(self.frame_schema(result)?),
-            Kind::Matrix(_, axes) if axes.iter().any(|axis| !matches!(axis, Size::Fixed(_))) => {
-                Some(self.frame_schema(result)?)
+        fn open_shape(kind: &Kind) -> bool {
+            match kind {
+                Kind::Matrix(_, axes) => {
+                    axes.is_empty() || axes.iter().any(|axis| !matches!(axis, Size::Fixed(_)))
+                }
+                Kind::Record(fields) => fields.iter().any(|(_, field)| open_shape(field)),
+                Kind::Tuple(fields) => fields.iter().any(open_shape),
+                _ => false,
             }
-            _ => None,
+        }
+        let declared = if matches!(result, Kind::Set(_)) || open_shape(result) {
+            Some(self.frame_schema(result)?)
+        } else {
+            None
         };
         self.builder.guarded_case_values(
             inputs,

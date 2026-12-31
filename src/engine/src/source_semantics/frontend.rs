@@ -11718,6 +11718,47 @@ impl SemanticBuilder {
         selected: &SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        if matches!(selected.body, SchemaBody::Tuple(_) | SchemaBody::Record(_)) {
+            if body.specialize_tail_recur_result(selected, syntax) {
+                return Ok(());
+            }
+            let mismatch = || SourceSemanticError {
+                code: "source-semantics/incompatible-match-result-kind",
+                message: "selected composite must preserve the outgoing field kinds and dimensions"
+                    .into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            };
+            let PendingControlValue::Local(index) = body.yield_value else {
+                return Err(mismatch());
+            };
+            if index as usize + 1 != body.operations.len() {
+                return Err(mismatch());
+            }
+            let tail = body.operations.last_mut().ok_or_else(mismatch)?;
+            if tail.schema.as_ref() == selected {
+                return Ok(());
+            }
+            if !selected_matrix_result::admits(&tail.schema, selected) {
+                return Err(mismatch());
+            }
+            match &mut tail.body {
+                PendingControlOperationBody::Operation { operation, .. }
+                    if operation.module_path.as_ref() == ["core"]
+                        && operation.operation_name == "composite-pack" => {}
+                // The enclosing match has already checked that the existing
+                // result fits this more general schema. A back edge transfers
+                // control only. The returning arms supply the actual extents.
+                PendingControlOperationBody::Recur(_) => {}
+                PendingControlOperationBody::Match(selection) if !selection.partial => {
+                    for arm in &mut selection.arms {
+                        self.reify_selected_result(&mut arm.body, selected, syntax)?;
+                    }
+                }
+                _ => return Err(mismatch()),
+            }
+            tail.schema = selected.clone().into();
+            return Ok(());
+        }
         let mut inputs = vec![body.yield_value];
         let operation = if matches!(selected.body, SchemaBody::Set { .. }) {
             if let PendingControlValue::Local(index) = body.yield_value
