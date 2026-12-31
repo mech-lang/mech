@@ -4,6 +4,14 @@ use super::*;
 use document_lowering::document_functions::RecursiveBindings;
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
+/// A callback match produces the one-based ordinal of the chosen body.
+/// Its targets remain lexical and never become ordinary stored values.
+#[derive(Clone, Copy)]
+pub(super) enum MatchYield<'a> {
+    Value(&'a Kind, Destination),
+    Target,
+}
+
 /// Lexical arguments and the data edges supplying their read obligations.
 /// Authority never becomes a resident value.
 #[derive(Clone, Copy)]
@@ -251,8 +259,9 @@ impl<'g> Emitter<'g> {
                 };
                 return self.context(caller, key);
             }
-            if matches!(param, Kind::Function(..)) {
+            if let Kind::Function(signature) = param {
                 let target = match arg {
+                    Expr::Match(..) => self.selected_callback(caller, arg, signature)?,
                     Expr::Lambda(_, _, site) => Operand::lambda(
                         caller,
                         site.get()
@@ -1177,8 +1186,7 @@ impl Emitter<'_> {
             subject,
             &positions,
             alternatives,
-            result,
-            Destination::Return,
+            MatchYield::Value(result, Destination::Return),
             partial,
             effectful,
             false,
@@ -1193,8 +1201,7 @@ impl Emitter<'_> {
         subject: PendingValue,
         positions: &[(usize, &Kind)],
         alternatives: &[crate::draft16::Arm],
-        result: &Kind,
-        destination: Destination,
+        output: MatchYield<'_>,
         partial: bool,
         effectful: bool,
         activation: bool,
@@ -1311,10 +1318,24 @@ impl Emitter<'_> {
         let scope = self.scope;
         let evaluate = |builder: &mut SemanticBuilder,
                         emission: &mut Emission,
-                        arm: &crate::draft16::Arm,
+                        index: usize,
                         payload: &[PendingValue],
                         expr: &Expr,
                         guard: bool| {
+            let arm = &alternatives[index];
+            let (result, destination) = if guard {
+                (&Kind::Bool, Destination::Operand)
+            } else {
+                match output {
+                    MatchYield::Value(kind, site) => (kind, site),
+                    MatchYield::Target => {
+                        return Ok(builder.constant_exact(
+                            SchemaBody::Index,
+                            ValueDataDraft::Index(index as u64 + 1),
+                        ));
+                    }
+                }
+            };
             let mut bound;
             let scope = if let Some(pattern) = arm.structural() {
                 if payload.len() != pattern.bindings().len() {
@@ -1410,11 +1431,7 @@ impl Emitter<'_> {
                 syntax,
                 emission,
             };
-            if guard {
-                frame.value(module, expr, &Kind::Bool, Destination::Operand)
-            } else {
-                frame.value(module, expr, result, destination)
-            }
+            frame.value(module, expr, result, destination)
         };
         if activation && effectful {
             // The activation selects its arm exactly once. Export the selector
@@ -1459,7 +1476,7 @@ impl Emitter<'_> {
                         return evaluate(
                             builder,
                             self.emission,
-                            arm,
+                            i,
                             locals,
                             arm.condition().expect("checked guard"),
                             true,
@@ -1506,7 +1523,7 @@ impl Emitter<'_> {
                 values.push(
                     self.builder
                         .ordered_region(Region::Guard(taken), syntax, |b| {
-                            evaluate(b, self.emission, arm, &bindings, &arm.value, false)
+                            evaluate(b, self.emission, i, &bindings, &arm.value, false)
                         })?,
                 );
                 longest = longest.max(self.emission.writes);
@@ -1540,14 +1557,14 @@ impl Emitter<'_> {
             let mut pending = parent.unwrap_or(yes);
             let mut prefix = self.emission.writes;
             let mut longest = prefix;
-            for (arm, pattern) in alternatives.iter().zip(&patterns) {
+            for (i, (arm, pattern)) in alternatives.iter().zip(&patterns).enumerate() {
                 let matched =
                     self.builder
                         .conditional_edge(subject, pattern.clone(), pending, no, syntax)?;
                 let mut guarded = |on, expr: &Expr, guard| {
                     self.emission.guard = Some(on);
                     self.builder.ordered_region(Region::Guard(on), syntax, |b| {
-                        evaluate(b, self.emission, arm, &[], expr, guard)
+                        evaluate(b, self.emission, i, &[], expr, guard)
                     })
                 };
                 let taken = if let Some(condition) = arm.condition() {
@@ -1570,7 +1587,7 @@ impl Emitter<'_> {
                 let value = self
                     .builder
                     .ordered_region(Region::Guard(taken), syntax, |b| {
-                        evaluate(b, self.emission, arm, &[], &arm.value, false)
+                        evaluate(b, self.emission, i, &[], &arm.value, false)
                     })?;
                 longest = longest.max(self.emission.writes);
                 self.emission.writes = prefix;
@@ -1596,10 +1613,11 @@ impl Emitter<'_> {
                 _ => false,
             }
         }
-        let declared = if matches!(result, Kind::Set(_)) || open_shape(result) {
-            Some(self.frame_schema(result)?)
-        } else {
-            None
+        let declared = match output {
+            MatchYield::Value(kind, _) if matches!(kind, Kind::Set(_)) || open_shape(kind) => {
+                Some(self.frame_schema(kind)?)
+            }
+            _ => None,
         };
         self.builder.guarded_case_values(
             inputs,
@@ -1620,7 +1638,7 @@ impl Emitter<'_> {
                 } else {
                     &arm.value
                 };
-                evaluate(builder, self.emission, arm, payload, expr, guard)
+                evaluate(builder, self.emission, i, payload, expr, guard)
             },
         )
     }

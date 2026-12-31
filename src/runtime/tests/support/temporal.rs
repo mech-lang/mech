@@ -1871,6 +1871,56 @@ fn temporal_callback_selection_is_a_dependency_even_for_constant_returns() {
 }
 
 #[test]
+fn temporal_selected_callback_inherits_the_selector_clock() {
+    let prefix = format!(
+        r#"{RETURNS}run(f<reader>) => <u64> := f(0u64).
+@feed := sensor://flight/events{{:read(row<f64>)}}
+gps := @feed/row
+~flag<bool> := false
+~> gps {{ flag = gps > 0.0 }}
+"#
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        for choice in [
+            "read<reader> := flag? | true => first | false => second.\nn<u64 ~ :on(gps)> := read(0u64)",
+            "left<reader> := first\nread<reader> := flag? | true => left | * => second.\nn<u64 ~ :on(gps)> := run(read)",
+            "n<u64 ~ :on(gps)> := run((flag? | true => first | false => second))",
+        ] {
+            let source = format!("{prefix}{choice}\nn");
+            on_host(ex, opt, &source, Default::default(), &[], Some(GPS), |rt| {
+                // The match owns the selection. A host cannot overwrite it.
+                assert!(rt.select_callback("read", "main", "second").is_err());
+                for (x, n) in [(1., 11), (-1., 22), (2., 11)] {
+                    one(GPS, rt, x).unwrap();
+                    assert_eq!(output(rt), Data::U64(n));
+                }
+            });
+            for (bad, diagnostic) in [
+                (
+                    choice.replace(":on(gps)", ":fixed"),
+                    "requires :fixed, inferred :on(gps)",
+                ),
+                (
+                    choice.replace("=> second", "=> weaker"),
+                    "incompatible callback parameters",
+                ),
+            ] {
+                let invalid = format!("{prefix}{bad}\nn");
+                let error = GPS
+                    .install(builder())
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(opt)
+                    .compile_source_artifact(&invalid)
+                    .err()
+                    .expect("selection must preserve the slot contract and the GPS dependency");
+                assert!(error.kind_message().contains(diagnostic), "{error:?}");
+            }
+        }
+    });
+}
+
+#[test]
 fn temporal_callback_branches_keep_activation_and_gps_selection_distinct() {
     let choose = format!(
         "{RETURNS}pick(flag<bool>) => <u64> := flag? | true => first(0u64) | false => second(0u64).\n"

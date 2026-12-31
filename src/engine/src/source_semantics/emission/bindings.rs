@@ -159,10 +159,15 @@ impl Emitter<'_> {
             .checked
             .get()
             .ok_or_else(|| self.error("missing checked receiver"))?;
-        if matches!(statement.form, Form::Define { .. })
-            && let Some(target) = Operand::declared(module, statement, expr, scope, self.syntax)?
-        {
-            return Ok(target);
+        if let Form::Define { timing, .. } = &statement.form {
+            if let (Kind::Function(signature), Expr::Match(..)) = (&checked.kind, expr) {
+                let selected = self.selected_callback(module, expr, signature)?;
+                self.require_samples(timing.fresh_inputs(), self.syntax)?;
+                return Ok(selected);
+            }
+            if let Some(target) = Operand::declared(module, statement, expr, scope, self.syntax)? {
+                return Ok(target);
+            }
         }
         let edge = match site {
             BindingSite::Document(Some(edge)) => edge,

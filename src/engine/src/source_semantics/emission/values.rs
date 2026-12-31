@@ -345,6 +345,88 @@ impl<'g> Emitter<'g> {
         Ok(edge)
     }
 
+    /// Resolve the exact closed inventory in arm order. No callback state
+    /// or external replacement authority is created for a lexical choice.
+    pub(super) fn selected_callback<'a>(
+        &mut self,
+        module: &'a Module,
+        expr: &Expr,
+        signature: &Signature,
+    ) -> Result<Operand<'a>> {
+        let Expr::Match(_, arms, _) = expr else {
+            return Err(self.error("missing checked callback alternatives"));
+        };
+        self.emission
+            .budget
+            .charge(Expansion::Sites(arms.len()))
+            .ok_or_else(|| self.error("excessive callback specialization"))?;
+        let targets = arms
+            .iter()
+            .map(|arm| {
+                let Expr::Name(name) = &arm.value else {
+                    return Err(self.error("callback alternative requires a linked function"));
+                };
+                let target = match self.scope.get(name.as_str()) {
+                    Some(Operand::Function(origin, _)) => {
+                        module.linked_callables().find(|f| f.origin == *origin)
+                    }
+                    None => module.callable(name),
+                    _ => None,
+                };
+                target
+                    .filter(|f| arm.block.is_empty() && f.fits_slot(signature))
+                    .map(|f| Target::Source(f.origin.as_str()))
+                    .ok_or_else(|| self.error("incompatible callback alternative"))
+            })
+            .collect::<Result<Arc<[_]>>>()?;
+        let (selected, _) = self.expression_match(module, expr, Some(signature))?;
+        Ok(Operand::Selector(Slot { selected, targets }))
+    }
+
+    fn expression_match<'a>(
+        &mut self,
+        module: &Module,
+        expr: &'a Expr,
+        target: Option<&Signature>,
+    ) -> Result<(PendingValue, &'a Kind)> {
+        let Expr::Match(input, arms, site) = expr else {
+            return Err(self.error("missing match expression"));
+        };
+        let checked = site
+            .get()
+            .ok_or_else(|| self.error("missing match decision"))?;
+        let output = match (target, &checked.result) {
+            (Some(slot), Kind::Function(actual)) if !checked.activation && slot.accepts(actual) => {
+                invocation::MatchYield::Target
+            }
+            (Some(_), _) | (None, Kind::Function(_)) => {
+                return Err(self.error("missing checked callback selection"));
+            }
+            (None, kind) => invocation::MatchYield::Value(kind, checked.destination),
+        };
+        let subject = self.value(module, input, &checked.subject, Destination::Operand)?;
+        let inputs = checked.inputs(arms).iter().enumerate().collect::<Vec<_>>();
+        let edge = Emitter {
+            depth: self.depth,
+            builder: self.builder,
+            scope: self.scope,
+            program: self.program,
+            syntax: site.source.as_ref().unwrap_or(self.syntax),
+            emission: self.emission,
+        }
+        .match_result(
+            module,
+            subject,
+            &inputs,
+            arms,
+            output,
+            false,
+            checked.effectful,
+            checked.activation,
+        )?;
+        Ok((edge, &checked.result))
+    }
+
     /// These expressions already have a checked source kind. Resolve the
     /// producer once, independently of the type or presence of its receiver.
     fn producer<'a>(&mut self, module: &Module, expr: &'a Expr) -> Result<Option<Operand<'a>>>
@@ -423,33 +505,7 @@ impl<'g> Emitter<'g> {
             Expr::Negate(inner, site) if !matches!(inner.as_ref(), Expr::Number(..)) => {
                 self.lower_negation(module, inner, site)?
             }
-            Expr::Match(input, arms, site) => {
-                let checked = site
-                    .get()
-                    .ok_or_else(|| self.error("missing match decision"))?;
-                let subject = self.value(module, input, &checked.subject, Destination::Operand)?;
-                let inputs = checked.inputs(arms).iter().enumerate().collect::<Vec<_>>();
-                let edge = Emitter {
-                    depth: self.depth,
-                    builder: self.builder,
-                    scope: self.scope,
-                    program: self.program,
-                    syntax: site.source.as_ref().unwrap_or(self.syntax),
-                    emission: self.emission,
-                }
-                .match_result(
-                    module,
-                    subject,
-                    &inputs,
-                    arms,
-                    &checked.result,
-                    checked.destination,
-                    false,
-                    checked.effectful,
-                    checked.activation,
-                )?;
-                (edge, &checked.result)
-            }
+            Expr::Match(..) => self.expression_match(module, expr, None)?,
             Expr::Range(bounds, _, site) => {
                 let checked = site
                     .get()
