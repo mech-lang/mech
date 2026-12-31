@@ -19,17 +19,29 @@ use mech_gpu::native_artifact::{
 };
 
 fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
+    let schema = SchemaDraft {
+        dimension_parameters: Box::new([]),
+        body: SchemaBody::UnsignedInteger(IntegerWidth::W64),
+    }
+    .finalize()
+    .unwrap();
+    direct_chain(
+        catalog,
+        schema,
+        ["left", "right", "divisor"],
+        [("math/add", &[0, 1]), ("math/div", &[3, 2])],
+    )
+}
+
+fn direct_chain<const N: usize, const M: usize>(
+    catalog: &FunctionCatalog,
+    schema: mech_core::Schema,
+    names: [&str; N],
+    operations: [(&str, &[u32]); M],
+) -> ProgramArtifact {
     let mut schemas = SchemaTableBuilder::new();
-    let schema = schemas
-        .insert(
-            SchemaDraft {
-                dimension_parameters: Box::new([]),
-                body: SchemaBody::UnsignedInteger(IntegerWidth::W64),
-            }
-            .finalize()
-            .unwrap(),
-        )
-        .unwrap();
+    let matrix_output = matches!(schema.body(), SchemaBody::Matrix { .. });
+    let schema = schemas.insert(schema).unwrap();
     let build = schemas.finish().unwrap();
     let schema = build.resolve(schema).unwrap();
     let (schemas, _) = build.into_parts();
@@ -38,16 +50,17 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
         .unwrap()
         .into_parts();
 
-    let operations = [("math/add", [0, 1]), ("math/div", [3, 2])];
     let mut contracts = OperationContractTableBuilder::new();
-    let contract_ids = operations.map(|(name, _)| {
-        let declaration = catalog.source_operation_contract(name, 2, false).unwrap();
+    let contract_ids = operations.map(|(name, operands)| {
+        let declaration = catalog
+            .source_operation_contract(name, operands.len(), matrix_output)
+            .unwrap();
         contracts
             .insert(ResolvedOperationContract::Declared(
                 DeclaredOperationContract {
                     inputs: declaration
                         .inputs
-                        .resolve(2)
+                        .resolve(operands.len())
                         .unwrap()
                         .iter()
                         .map(|port| ResolvedInputPort {
@@ -79,7 +92,7 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
     let contract_ids = contract_ids.map(|contract| build.resolve(contract).unwrap());
     let (contracts, _) = build.into_parts();
 
-    let inputs = ["left", "right", "divisor"]
+    let inputs = names
         .into_iter()
         .enumerate()
         .map(|(index, name)| InputDeclaration {
@@ -106,8 +119,9 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
     {
         let index = index as u32;
         let node = NodeId::new(index);
-        let target = CellSlotId::new(3 + index);
-        let base = 3 * index;
+        let target = CellSlotId::new(N as u32 + index);
+        let base = bindings.len() as u32;
+        let output = base + operands.len() as u32;
         let (module, operation) = name.split_once('/').unwrap();
         nodes.push(NodeDeclaration {
             node,
@@ -119,8 +133,8 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
                 contract,
                 requirement: None,
             }),
-            input_bindings: base..base + 2,
-            output_bindings: base + 2..base + 3,
+            input_bindings: base..output,
+            output_bindings: output..output + 1,
         });
         slots.push(SlotDeclaration {
             slot: target,
@@ -132,7 +146,7 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
             },
             initializer: None,
         });
-        bindings.extend(operands.into_iter().enumerate().map(|(port, input)| {
+        bindings.extend(operands.iter().copied().enumerate().map(|(port, input)| {
             BindingDeclaration::Input {
                 id: BindingId::new(base + port as u32),
                 node,
@@ -141,21 +155,21 @@ fn direct_artifact(catalog: &FunctionCatalog) -> ProgramArtifact {
             }
         }));
         bindings.push(BindingDeclaration::Output {
-            id: BindingId::new(base + 2),
+            id: BindingId::new(output),
             node,
             port_ordinal: 0,
             target,
         });
     }
     let output = OutputId::new(0);
-    let source = CellSlotId::new(5);
+    let source = CellSlotId::new(slots.len() as u32);
     slots.push(SlotDeclaration {
         slot: source,
         schema,
         role: SlotRole::Output,
         producer: ProducerReference::Output {
             output,
-            source: ArtifactSource::Slot(CellSlotId::new(4)),
+            source: ArtifactSource::Slot(CellSlotId::new(source.get() - 1)),
         },
         initializer: None,
     });
@@ -337,4 +351,78 @@ fn public_compact_policy_configures_existing_entry() {
     assert_eq!(report["compile_workers"], 0);
     assert_eq!(report["object_attempts"][0]["direct_entry_literals"], false);
     assert_eq!(report["configuration"]["typed_policy"]["workers"], "serial");
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn explicit_feedback_opt_out_preserves_connected_terminal_and_object() {
+    use mech_gpu::native_artifact::{
+        NativeCompilationReport, NativeCompilerConfiguration,
+        emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    // Compose a direct rank-one update, transposed product and two adds.
+    // The checked document frontend inserts finite guards between operators
+    // and intentionally does not qualify for this contiguous region.
+    let [sample, _] = artifacts("A<[f64]>\n").0;
+    let catalog = mech_stdlib::source_catalog();
+    let schema = sample
+        .schemas()
+        .get(sample.inputs()[0].schema)
+        .unwrap()
+        .clone();
+    let original = direct_chain(
+        &catalog,
+        schema,
+        ["matrix", "left", "right", "input", "bias", "offset"],
+        [
+            ("matrix/transpose", &[2]),
+            ("matrix/matmul", &[1, 6]),
+            ("math/add", &[0, 7]),
+            ("matrix/transpose", &[8]),
+            ("matrix/matmul", &[9, 3]),
+            ("math/add", &[10, 4]),
+            ("math/add", &[11, 5]),
+        ],
+    );
+
+    let encoded = encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(&encoded).unwrap();
+    for artifact in [&original, &decoded] {
+        let compile = |setting: Option<&str>| {
+            let config = NativeCompilerConfiguration::capture(
+                setting.map(|value| ("MECH_COMPACT_HISTORY_FEEDBACK".into(), value.into())),
+            )
+            .with_matrix_input_shapes(artifact.inputs().iter().map(|input| {
+                let shape = if input.name == "matrix" {
+                    [8, 8]
+                } else {
+                    [8, 1]
+                };
+                (input.name.to_string(), shape)
+            }));
+            let mut report = NativeCompilationReport::default();
+            let (bytes, plan) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                artifact,
+                &catalog,
+                &config,
+                false,
+                Some(&mut report),
+            )
+            .unwrap();
+            let request = report.json(&plan)["configuration"]["raw_settings_sha256"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            (request, plan, bytes)
+        };
+        let (default_id, default_plan, default_bytes) = compile(None);
+        let (opt_out_id, opt_out_plan, opt_out_bytes) = compile(Some("0"));
+        assert!(default_plan["connected_product_terminal"].is_object());
+        assert_ne!(default_id, opt_out_id);
+        assert_eq!(default_plan, opt_out_plan);
+        assert!(
+            default_bytes == opt_out_bytes,
+            "changed connected-terminal object"
+        );
+    }
 }

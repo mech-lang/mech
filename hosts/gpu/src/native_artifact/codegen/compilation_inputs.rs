@@ -72,8 +72,21 @@ impl CompilationInputs {
     }
 
     #[cfg(feature = "canonical-native-program")]
+    const HISTORY_FEEDBACK: &str = "MECH_COMPACT_HISTORY_FEEDBACK";
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn history_feedback(&self) -> bool {
+        self.var_os(Self::HISTORY_FEEDBACK).is_some_and(|v| v == "1")
+    }
+
+    #[cfg(feature = "canonical-native-program")]
     pub fn has_diagnostic_environment(&self) -> bool {
-        self.raw_settings.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+        // An explicit feedback opt-out affects request identity only. Other
+        // compact settings can be presence switches, even with a zero value.
+        self.raw_settings.iter().any(|(key, value)| {
+            key.as_encoded_bytes().starts_with(b"MECH_COMPACT_")
+                && !(key == Self::HISTORY_FEEDBACK && value == "0")
+        })
     }
 
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
@@ -167,6 +180,32 @@ mod tests {
         assert_eq!(original, report(b.clone(), a).0);
         assert_ne!(original, report(("a".to_owned(), [3, 2]), b).0);
         assert_ne!(original, inputs.settings_report().0);
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    #[test]
+    fn explicitly_disabled_feedback_keeps_request_identity_without_selecting_diagnostics() {
+        let key = CompilationInputs::HISTORY_FEEDBACK;
+        let absent = CompilationInputs::capture([]);
+        let disabled = CompilationInputs::capture([(key.into(), "0".into())]);
+        let enabled = CompilationInputs::capture([(key.into(), "1".into())]);
+        assert!(!absent.history_feedback());
+        assert!(!absent.has_diagnostic_environment());
+        assert!(!disabled.history_feedback());
+        assert!(!disabled.has_diagnostic_environment());
+        assert_ne!(absent.settings_report().0, disabled.settings_report().0);
+        assert!(enabled.history_feedback());
+        assert!(enabled.has_diagnostic_environment());
+        assert_ne!(enabled.settings_report().0, disabled.settings_report().0);
+
+        let malformed = CompilationInputs::capture([(key.into(), "invalid".into())]);
+        assert!(!malformed.history_feedback());
+        assert!(malformed.has_diagnostic_environment());
+        let other = CompilationInputs::capture([
+            (key.into(), "0".into()),
+            ("MECH_COMPACT_BRANCH_ON_ZERO".into(), "0".into()),
+        ]);
+        assert!(other.has_diagnostic_environment());
     }
 
     #[test]
