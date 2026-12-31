@@ -4,6 +4,102 @@
     {
       "directive": "allow",
       "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "hosts/gpu/tests/support/compact_runtime_import.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "hosts/gpu/tests/support/compact_runtime_import.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when adapter layouts generate the exact set of payload variants.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "generated layouts construct only the scalar and matrix variants present in this object"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when adapter layouts generate the exact set of payload variants.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "generated layouts construct only the scalar and matrix variants present in this object"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
       "expiry_condition": "Remove when scalar-profile coverage uses generated per-feature helpers without unselected macros.",
       "introduced_release": "0.4.0",
       "lint": "unused_macros",
@@ -961,7 +1057,7 @@
       ],
       "owner": "Pinned Cranelift/regalloc2 upstream policy",
       "path": "vendor/cranelift-codegen/src/context.rs",
-      "sha256": "e693bf7b36b5c23ed679c2822e72ce36db0f193a278df2d702bd6a2e211ee075"
+      "sha256": "bba00dace79befda820c47ac9eb962db4dc79aee70e16045f06738b6e01fb093"
     },
     {
       "attributes": [
@@ -1115,7 +1211,7 @@
       ],
       "owner": "Pinned Cranelift/regalloc2 upstream policy",
       "path": "vendor/cranelift-codegen-meta/src/shared/instructions.rs",
-      "sha256": "f175a549ef5e3a4c30c07c9aa23f7092f5313573ea067eaf9300bede316b23a3"
+      "sha256": "6515304a5210c4a6b1e3a3710812f0838694ea501cd27d3f16fa4be7227d2fa8"
     }
   ]
 }

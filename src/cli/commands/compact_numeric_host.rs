@@ -1,10 +1,12 @@
 //! Standalone closed numeric application linked by mech build.
-#![allow(dead_code, unused_imports)]
+#[allow(dead_code, reason = "standalone objects use only the runtime services selected by their plans")]
+#[allow(unused_imports, reason = "standalone objects use a subset of the shared runtime reexports")]
 mod compact_runtime;
 use compact_runtime::{Heap, NativeStatus, OwnerStorage};
 use std::{collections::BTreeMap, ffi::c_void, hint::black_box, time::Instant};
 
 #[derive(Clone, Copy)]
+#[allow(dead_code, reason = "generated layouts construct only the scalar and matrix variants present in this object")]
 enum Kind {
     Matrix,
     F64,
