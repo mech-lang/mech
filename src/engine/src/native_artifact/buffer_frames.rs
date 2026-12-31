@@ -423,7 +423,7 @@ fn composition_shape_matches(
                 },
             ) if ak == bk
                 && a.len() == b.len()
-                && a.iter().zip(b).all(|(a, b)| a.name == b.name) =>
+                && a.iter().zip(b.iter()).all(|(a, b)| a.name == b.name) =>
             {
                 let Some(payloads) = a
                     .iter()
