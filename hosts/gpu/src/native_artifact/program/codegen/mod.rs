@@ -93,6 +93,7 @@ pub(in crate::native_artifact) mod numeric_map;
 mod numeric_map_dots;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact::program) use numeric_map_dots::cells::runs::{PeriodicShape, RangeRuns, Repeated, bands};
+#[cfg(feature = "canonical-native-program")]
 pub(super) use numeric_map_dots::emit_ordered_square_fold;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact::program) use numeric_map_dots::row_selection::copy_rows as copy_diagonal_rows;
