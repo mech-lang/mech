@@ -31,11 +31,20 @@ editor / interactive input  SyntaxSnapshot, revisions, diagnostics
 ```
 
 The engine owns source semantics. Its canonical source frontend consumes a
-strictly valid typed document and constructs the semantic forms used by
-`SourceProgram`, `ProgramArtifact`, Type System v1, and memory planning.
+strictly valid document. Draft 16 applies to retained documents, files, inline
+source and interactive edits. Linked modules carry type evidence during
+specialization. The compiler emits the selected operations and their checks
+in `ProgramArtifact`. The wire format contains no executable source terms.
 
-The runtime owns activation, state, scheduling, resources, effects, and host
-interfaces. It does not interpret concrete syntax.
+The runtime owns activation, state, scheduling, resources, effects and host
+interfaces. Both source and decoded artifacts enter the same resident
+coordinator. Each activating host supplies its own authority. The CLI can
+stop after compilation or activate that checked product. Backend selection
+and graph optimizations cannot select different source rules.
+
+The language oracle and its in-memory provider simulator belong to engine
+unit tests. The [release checks](type-system-draft16.md#verification) exercise
+the production graph, including failure, retry and replacement.
 
 2. Prohibited boundaries
 -------------------------------------------------------------------------------

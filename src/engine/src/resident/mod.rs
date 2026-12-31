@@ -36,6 +36,21 @@ pub(crate) mod native_factory_linkage;
 pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+pub use numeric::draft16::{ResidentBackend, admit_float_lanes};
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+pub use numeric::graph_backend::{GraphNumericBackend, GraphNumericStats};
+#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+#[doc(hidden)]
+pub mod collection_reductions;
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
@@ -48,9 +63,6 @@ pub(crate) mod sequence_sort;
 pub(crate) mod set;
 #[cfg(all(feature = "resident-artifact", feature = "convert"))]
 pub(crate) mod set_conversion;
-#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-#[doc(hidden)]
-pub mod collection_reductions;
 #[cfg(any(feature = "resident-artifact", feature = "native-artifact"))]
 pub(crate) mod structural_values;
 #[cfg(all(feature = "resident-artifact", feature = "table"))]
@@ -76,14 +88,20 @@ pub(crate) use kernel::*;
 pub(crate) use workspace::*;
 
 #[cfg(feature = "resident-artifact")]
+pub use crate::resident_value_adapter::{OpaqueOutput, PublishedValue};
+#[cfg(feature = "resident-recovery")]
+#[doc(hidden)]
+pub use general::ResidentCheckpoint;
+#[cfg(feature = "resident-artifact")]
 pub use general::{
     ActivationFacts, CapturedSignalInput, CapturedValueInput, ConcreteExecutionCase,
-    OperationUnavailableForTarget, PreparedResidentTurn, ReactiveInstance, ResidentActivationError,
-    ResidentActivationOptions, ResidentContinuationScheduler, ResidentContinuationWakeup,
-    ResidentExecutionError, ResidentExternalAdmission, ResidentExternalPublicationAuthority,
-    ResidentIntegrityMode, ResidentTurnSummary, ResidentValueBorrow, StateMigrationMapping,
-    activate, activate_with_options, canonical_resource_activation_required,
-    canonical_resource_effect_order, preflight_resident_target,
+    OperationUnavailableForTarget, PreparedCallbackSelection, PreparedResidentTurn,
+    ReactiveInstance, ResidentActivationError, ResidentActivationOptions,
+    ResidentContinuationScheduler, ResidentContinuationWakeup, ResidentExecutionError,
+    ResidentExternalAdmission, ResidentExternalPublicationAuthority, ResidentIntegrityMode,
+    ResidentTurnSummary, ResidentValueBorrow, StateMigrationMapping, activate,
+    activate_with_options, canonical_resource_activation_required, canonical_resource_effect_order,
+    preflight_resident_target,
 };
 
 #[cfg(feature = "resident-artifact")]
@@ -91,7 +109,7 @@ pub use general::{
 pub use general::{
     ActivatedInput, ActivatedInputSource, ActivatedPlan, ActivatedTurnStep,
     PreparedResidentActivation, ResidentActivationPreflight, ResidentStructuralProbe,
-    preflight_activation, prepare_resident_activation,
+    ResidentTurnRoots, preflight_activation, prepare_resident_activation,
 };
 
 #[cfg(all(
@@ -103,3 +121,10 @@ pub use general::{
 mod canonical_text_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "resident-artifact")]
+mod filter_reservation;
+#[cfg(all(feature = "runtime_bench_probes", feature = "resident-artifact"))]
+pub mod turn_profile;
+#[cfg(feature = "resident-artifact")]
+pub use filter_reservation::{FilterStats, with_filter_options, with_filter_reservation};

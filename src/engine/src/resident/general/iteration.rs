@@ -5,14 +5,14 @@ use super::*;
 
 pub(super) const CARRIER_LOCAL: u32 = u32::MAX;
 
-type LocalDefinition = (bool, bool, u32, u32, SchemaId);
+use super::comprehension::{LocalDefinition, LocalStorage};
 
 pub(super) fn all_local_definitions(control: &crate::IterationDeclaration) -> Vec<LocalDefinition> {
     // This is a private layout identity for an implicit canonical parameter,
     // outside the artifact's bounded dense operation-local identity range.
     let mut output = vec![(
         false,
-        true,
+        LocalStorage::Binding,
         control.body.id.0,
         CARRIER_LOCAL,
         control.carrier,
@@ -20,14 +20,15 @@ pub(super) fn all_local_definitions(control: &crate::IterationDeclaration) -> Ve
     for operation in &control.body.operations {
         output.push((
             false,
-            false,
+            LocalStorage::for_body(&operation.body),
             control.body.id.0,
             operation.node,
             operation.schema,
         ));
         match &operation.body {
-            crate::ControlOperationBody::Operation { .. } | crate::ControlOperationBody::Assert => {
-            }
+            crate::ControlOperationBody::Operation { .. }
+            | crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_) => {}
             crate::ControlOperationBody::Match(nested) => {
                 output.extend(comprehension::all_match_local_definitions(nested))
             }

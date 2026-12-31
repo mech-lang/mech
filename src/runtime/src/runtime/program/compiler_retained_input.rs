@@ -100,6 +100,7 @@ impl ProgramCompilerView<'_> {
             .any(|source| {
                 source.canonical_uri == canonical_uri
                     && source.document.shares_parse_with(document)
+                    && source.document.ieee_intermediates() == document.ieee_intermediates()
                     && source.document.nominal_origin() == document.nominal_origin()
                     && source.document.nominal_package_id() == document.nominal_package_id()
             })

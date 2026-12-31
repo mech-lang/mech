@@ -39,6 +39,8 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "canonical-native", feature = "native-build"))]
 mod application_manifest;
 mod batched;
+#[cfg(feature = "draft16-native")]
+pub mod draft16_native;
 #[cfg(feature = "canonical-native-runtime")]
 pub mod native_artifact;
 pub use batched::*;
@@ -59,6 +61,9 @@ mod execution_plan;
 pub use execution_plan::*;
 mod memory;
 pub use memory::*;
+#[cfg(feature = "draft16-gpu")]
+pub mod draft16_gpu;
+
 pub const WORKGROUP_SIZE: u32 = 64;
 
 #[cfg(all(test, feature = "native"))]
@@ -164,11 +169,13 @@ pub struct ElementwiseKernel {
 pub struct ResidentCpuSession<'a> {
     program: &'a ElementwiseKernel,
     slots: BTreeMap<CellSlotId, Vec<f32>>,
+    pending: BTreeMap<CellSlotId, Vec<f32>>,
 }
 
 pub struct OwnedResidentCpuSession {
     program: ElementwiseKernel,
     slots: BTreeMap<CellSlotId, Vec<f32>>,
+    pending: BTreeMap<CellSlotId, Vec<f32>>,
 }
 
 impl ElementwiseKernel {
@@ -336,6 +343,18 @@ impl ElementwiseKernel {
         self.dispatch_elements.div_ceil(u64::from(WORKGROUP_SIZE)) as u32
     }
 
+    fn finite_checks(&self) -> impl Iterator<Item = CellSlotId> + '_ {
+        let ComputeKernel::Elementwise(ir) = self.compute.kernel() else {
+            unreachable!("elementwise kernel has no elementwise program")
+        };
+        ir.instructions
+            .iter()
+            .filter_map(|instruction| match instruction {
+                ElementwiseInstruction::RequireFinite { output, .. } => Some(*output),
+                _ => None,
+            })
+    }
+
     fn generate_wgsl(&self) -> String {
         let mut shader = String::from("// Generated from a typed Mech ComputeProgram.\n");
         for binding in &self.bindings {
@@ -352,6 +371,15 @@ impl ElementwiseKernel {
                 binding.binding
             ));
         }
+        // All lanes belong to one transaction. The lowest failed operation
+        // code wins, independent of the device's workgroup scheduling order.
+        let checked = self.finite_checks().next().is_some();
+        if checked {
+            shader.push_str(&format!(
+                "@group(0) @binding({}) var<storage, read_write> integrity_fault: array<atomic<u32>>;\n",
+                self.bindings.len()
+            ));
+        }
         shader.push_str(&format!(
             "\n@compute @workgroup_size({WORKGROUP_SIZE})\nfn main(@builtin(global_invocation_id) gid: vec3<u32>) {{\n  let index = gid.x;\n  if (index >= {}u) {{ return; }}\n",
             self.dispatch_elements
@@ -359,8 +387,21 @@ impl ElementwiseKernel {
         let ComputeKernel::Elementwise(ir) = self.compute.kernel() else {
             unreachable!("elementwise GPU program contains a fixed-shape kernel")
         };
+        let mut code = 0_u32;
         for instruction in &ir.instructions {
             match instruction {
+                ElementwiseInstruction::RequireFinite {
+                    input,
+                    output,
+                    elements,
+                } => {
+                    code += 1;
+                    let slot = output.get();
+                    let source = self.wgsl_source(*input, *elements);
+                    shader.push_str(&format!(
+                        "  var slot_{slot} = 0.0;\n  if (index < {elements}u) {{\n    slot_{slot} = {source};\n    if ((bitcast<u32>(slot_{slot}) & 0x7f800000u) == 0x7f800000u) {{\n      atomicStore(&integrity_fault[0], 1u);\n      atomicMin(&integrity_fault[1], {code}u);\n      return;\n    }}\n  }}\n"
+                    ));
+                }
                 ElementwiseInstruction::Apply {
                     operation,
                     inputs,
@@ -503,6 +544,7 @@ impl ElementwiseKernel {
         Ok(ResidentCpuSession {
             program: self,
             slots,
+            pending: BTreeMap::new(),
         })
     }
 
@@ -514,6 +556,7 @@ impl ElementwiseKernel {
         Ok(OwnedResidentCpuSession {
             program: self,
             slots,
+            pending: BTreeMap::new(),
         })
     }
 
@@ -566,8 +609,30 @@ impl ElementwiseKernel {
         Ok(())
     }
 
+    fn dispatch_cpu_turns(
+        &self,
+        turns: u32,
+        slots: &mut BTreeMap<CellSlotId, Vec<f32>>,
+        pending: &mut BTreeMap<CellSlotId, Vec<f32>>,
+    ) -> Result<(), CpuExecutionError> {
+        if turns == 0 {
+            return Err(CpuExecutionError::ZeroTurns);
+        }
+        for _ in 0..turns {
+            // Do not expose an early output (or an input alias) if a later
+            // check fails. Keep new input samples available for a retry.
+            if let Err(error) = self.execute_cpu_turn(slots, pending) {
+                pending.retain(|slot, _| self.input_slots.contains_key(slot));
+                return Err(error);
+            }
+            slots.append(pending);
+        }
+        Ok(())
+    }
+
     fn execute_cpu_turn(
         &self,
+        committed: &BTreeMap<CellSlotId, Vec<f32>>,
         slots: &mut BTreeMap<CellSlotId, Vec<f32>>,
     ) -> Result<(), CpuExecutionError> {
         let ComputeKernel::Elementwise(ir) = self.compute.kernel() else {
@@ -576,7 +641,7 @@ impl ElementwiseKernel {
         for instruction in &ir.instructions {
             let mut values = Vec::with_capacity(instruction.elements() as usize);
             instruction.evaluate_into(&mut values, |source, index, elements| {
-                cpu_source_value(source, index, elements, slots, &self.constants)
+                cpu_source_value(source, index, elements, slots, committed, &self.constants)
             })?;
             slots.insert(instruction.output(), values);
         }
@@ -591,6 +656,7 @@ impl ElementwiseKernel {
                             index,
                             state.elements as usize,
                             slots,
+                            committed,
                             &self.constants,
                         )
                     })
@@ -662,17 +728,12 @@ impl ResidentCpuSession<'_> {
         &mut self,
         inputs: &BTreeMap<String, Vec<f32>>,
     ) -> Result<(), CpuExecutionError> {
-        self.program.update_cpu_inputs(&mut self.slots, inputs)
+        self.program.update_cpu_inputs(&mut self.pending, inputs)
     }
 
     pub fn dispatch_turns(&mut self, turns: u32) -> Result<(), CpuExecutionError> {
-        if turns == 0 {
-            return Err(CpuExecutionError::ZeroTurns);
-        }
-        for _ in 0..turns {
-            self.program.execute_cpu_turn(&mut self.slots)?;
-        }
-        Ok(())
+        self.program
+            .dispatch_cpu_turns(turns, &mut self.slots, &mut self.pending)
     }
 
     pub fn outputs(&self) -> Result<BTreeMap<String, Vec<f32>>, CpuExecutionError> {
@@ -693,17 +754,12 @@ impl OwnedResidentCpuSession {
         &mut self,
         inputs: &BTreeMap<String, Vec<f32>>,
     ) -> Result<(), CpuExecutionError> {
-        self.program.update_cpu_inputs(&mut self.slots, inputs)
+        self.program.update_cpu_inputs(&mut self.pending, inputs)
     }
 
     pub fn dispatch_turns(&mut self, turns: u32) -> Result<(), CpuExecutionError> {
-        if turns == 0 {
-            return Err(CpuExecutionError::ZeroTurns);
-        }
-        for _ in 0..turns {
-            self.program.execute_cpu_turn(&mut self.slots)?;
-        }
-        Ok(())
+        self.program
+            .dispatch_cpu_turns(turns, &mut self.slots, &mut self.pending)
     }
 
     pub fn outputs(&self) -> Result<BTreeMap<String, Vec<f32>>, CpuExecutionError> {
@@ -717,6 +773,7 @@ impl OwnedResidentCpuSession {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CpuExecutionError {
+    NonFinite(mech_compute::NonFiniteElement),
     ZeroTurns,
     MissingInput {
         name: String,
@@ -751,6 +808,12 @@ impl fmt::Display for CpuExecutionError {
 }
 
 impl Error for CpuExecutionError {}
+
+impl From<mech_compute::NonFiniteElement> for CpuExecutionError {
+    fn from(error: mech_compute::NonFiniteElement) -> Self {
+        Self::NonFinite(error)
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ComputeLowerer;
@@ -909,6 +972,8 @@ impl<'a> Compiler<'a> {
             .iter()
             .map(|output| output.elements)
             .chain(self.state_slots.values().map(|state| state.elements))
+            // An unobserved result may still fail beyond the last output lane.
+            .chain(self.operations.iter().map(ElementwiseInstruction::elements))
             .max()
             .unwrap_or(1);
         let states = self
@@ -1255,6 +1320,9 @@ impl<'a> Compiler<'a> {
             }
             let output_dimensions = self.slot_dimensions(outputs[0]);
             let shapes_compatible = match lowering {
+                ElementwiseLowering::RequireFinite => {
+                    self.source_dimensions(inputs[0]).as_ref() == Some(&output_dimensions)
+                }
                 ElementwiseLowering::Concatenate(axis) => mech_compute::concatenate_shapes(
                     axis,
                     &inputs
@@ -1291,14 +1359,18 @@ impl<'a> Compiler<'a> {
                 ElementwiseLowering::Concatenate(_) => inputs
                     .iter()
                     .find(|source| self.derived_source_requires_materialization(**source)),
-                ElementwiseLowering::Apply(_) => inputs.iter().find(|source| {
-                    self.derived_broadcast_requires_materialization(**source, output_elements)
-                }),
+                ElementwiseLowering::RequireFinite | ElementwiseLowering::Apply(_) => {
+                    inputs.iter().find(|source| {
+                        self.derived_broadcast_requires_materialization(**source, output_elements)
+                    })
+                }
             };
             if let Some(source) = source_requiring_materialization {
                 let reason = match lowering {
                     ElementwiseLowering::Concatenate(_) => "indexed concatenation assembly",
-                    ElementwiseLowering::Apply(_) => "remapped broadcasting",
+                    ElementwiseLowering::RequireFinite | ElementwiseLowering::Apply(_) => {
+                        "remapped broadcasting"
+                    }
                 };
                 self.reject(
                     GpuDiagnosticCode::DerivedBroadcastRequiresMaterialization,
@@ -1336,6 +1408,11 @@ impl<'a> Compiler<'a> {
                         columns,
                     }
                 }
+                ElementwiseLowering::RequireFinite => ElementwiseInstruction::RequireFinite {
+                    input: inputs[0],
+                    output: outputs[0],
+                    elements: output_elements,
+                },
                 ElementwiseLowering::Apply(operation) => ElementwiseInstruction::Apply {
                     operation,
                     inputs: inputs.into_boxed_slice(),
@@ -2005,22 +2082,15 @@ fn block_broadcast_dimensions(input: &[u64], output: &[u64]) -> bool {
     expanded
 }
 
+fn finite_constraint_name(slot: CellSlotId) -> String {
+    format!("nonfinite arithmetic result at slot {}", slot.get())
+}
+
 fn format_wgsl_f32(value: f32) -> String {
-    if value.is_nan() {
-        return "bitcast<f32>(0x7fc00000u)".to_owned();
-    }
-    if value == f32::INFINITY {
-        return "bitcast<f32>(0x7f800000u)".to_owned();
-    }
-    if value == f32::NEG_INFINITY {
-        return "bitcast<f32>(0xff800000u)".to_owned();
-    }
-    let formatted = value.to_string();
-    if formatted.contains(['.', 'e', 'E']) {
-        formatted
-    } else {
-        format!("{formatted}.0")
-    }
+    // The source compiler already rounded this constant. A shortest decimal
+    // (for example 3.4028235e38) may exceed WGSL's abstract-float conversion
+    // range even when it would round to a finite f32. Carry the bits directly.
+    format!("bitcast<f32>(0x{:08x}u)", value.to_bits())
 }
 
 fn cpu_source_value(
@@ -2028,6 +2098,7 @@ fn cpu_source_value(
     index: usize,
     consumer_elements: usize,
     slots: &BTreeMap<CellSlotId, Vec<f32>>,
+    committed: &BTreeMap<CellSlotId, Vec<f32>>,
     constants: &BTreeMap<mech_core::ConstantId, Vec<f32>>,
 ) -> Result<f32, CpuExecutionError> {
     match source {
@@ -2044,6 +2115,7 @@ fn cpu_source_value(
         ArtifactSource::Slot(slot) => {
             let values = slots
                 .get(&slot)
+                .or_else(|| committed.get(&slot))
                 .ok_or(CpuExecutionError::MissingSlot { slot })?;
             let source_index = broadcast_index(values.len(), index, consumer_elements);
             values
@@ -2070,6 +2142,38 @@ fn broadcast_index(source_elements: usize, index: usize, consumer_elements: usiz
 mod tests {
     use super::*;
     use mech_core::ConstantId;
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn shader_constants_retain_the_selected_binary32_bits() {
+        // WGSL type-checks a decimal as an abstract float before narrowing.
+        // A shortest round-trip decimal can exceed the largest finite f32.
+        for bits in [
+            0x7f7fffff, 0xff7fffff, 0x3f800001, 0x3dcccccd, 0, 0x80000000, 1, 0x80000001,
+            0x007fffff, 0x00800000,
+        ] {
+            let literal = format_wgsl_f32(f32::from_bits(bits));
+            let source = format!("fn value() -> f32 {{ return {literal}; }}");
+            let module = wgpu::naga::front::wgsl::parse_str(&source)
+                .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+            use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+            Validator::new(ValidationFlags::all(), Capabilities::empty())
+                .validate(&module)
+                .unwrap();
+            let encoded = match literal.strip_prefix("bitcast<f32>(0x") {
+                Some(word) => u32::from_str_radix(word.strip_suffix("u)").unwrap(), 16).unwrap(),
+                None => {
+                    let value = literal.parse::<f64>().unwrap();
+                    assert!(
+                        value.abs() <= f64::from(f32::MAX),
+                        "{literal} is outside binary32"
+                    );
+                    (value as f32).to_bits()
+                }
+            };
+            assert_eq!(encoded, bits);
+        }
+    }
 
     fn concat_program(
         axis: ConcatenationAxis,

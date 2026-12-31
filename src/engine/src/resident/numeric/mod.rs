@@ -1,9 +1,14 @@
 mod aggregate_access;
 mod borrowed_numeric;
 use borrowed_numeric::BorrowedNumericOperand;
+mod checked_boundary;
 mod compact_range;
 mod compact_string_access;
 mod direct_float_binary;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(super) mod draft16;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(super) mod graph_backend;
 pub mod linkage_factories;
 mod nested_assignment;
 mod packed_indexed_assign;
@@ -12,13 +17,13 @@ mod packed_snapshot_output;
 mod packed_snapshot_output_tests;
 #[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
 pub(in crate::resident) use packed_indexed_assign::canonical_index as canonical_matrix_index;
+mod dense_solve;
 mod promoted_assignment;
 pub(in crate::resident) mod scalar_sum;
 mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
 mod selection_address;
-mod dense_solve;
 mod selector_range;
 pub(super) use selector_range::{
     bind_selector_range_exclusive, bind_selector_range_inclusive,
@@ -61,7 +66,6 @@ pub(in crate::resident) fn available_scalar_index(
 ) -> Result<usize, ResidentKernelError> {
     access_index(&ValueData::U64(index), available)
 }
-
 
 fn snapshot_clone_cost(
     meter: &mut super::budget::ResidentBudgetMeter,
@@ -438,6 +442,8 @@ pub(super) enum SemanticArithmetic {
     Divide = 3,
     Remainder = 4,
     Power = 5,
+    Minimum = 6,
+    Maximum = 7,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -716,6 +722,8 @@ impl SemanticArithmetic {
             3 => Self::Divide,
             4 => Self::Remainder,
             5 => Self::Power,
+            6 => Self::Minimum,
+            7 => Self::Maximum,
             _ => return None,
         })
     }
@@ -793,6 +801,10 @@ impl SemanticComparison {
 pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     // ProgramArtifact nodes carry semantic identities. These factories select
     // the resident implementation from the resolved contract and layouts.
+    linkage_factories::NUMERIC_IEEE_ADD.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_SUB.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_MUL.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_DIV.install(builder)?;
     linkage_factories::NUMERIC_MATH_ADD.install(builder)?;
     linkage_factories::NUMERIC_MATH_ADD_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_MATH_DIV_ASSIGN.install(builder)?;
@@ -880,6 +892,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_COMPARE_LTE.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_GT.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_GTE.install(builder)?;
+    linkage_factories::NUMERIC_COMPARE_MIN.install(builder)?;
+    linkage_factories::NUMERIC_COMPARE_MAX.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_SEQ.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_SNEQ.install(builder)?;
     #[cfg(any(
@@ -936,6 +950,17 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_MATRIX_DOT.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_SOLVE.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_TRANSPOSE.install(builder)?;
+    linkage_factories::NUMERIC_REQUIRE_FINITE.install(builder)?;
+    linkage_factories::NUMERIC_REQUIRE_WHOLE.install(builder)?;
+    linkage_factories::NUMERIC_RESCALE_U16.install(builder)?;
+    linkage_factories::NUMERIC_MATRIX_EXTENT.install(builder)?;
+    linkage_factories::NUMERIC_RESCALE_F64.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_RATIO.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_PRODUCT.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_COMPARE.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_INTEGER.install(builder)?;
+    #[cfg(feature = "quantity-arithmetic")]
+    linkage_factories::install_complex(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_WHOLE_VALUE.install(builder)?;
     #[cfg(any(
@@ -1542,7 +1567,12 @@ fn bind_hold_state(
     if !schema_compatible {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    if input.kind != request.output.kind || input.shape != request.output.shape {
+    if input.kind != request.output.kind
+        || input.shape != request.output.shape
+        || (input.kind == ResidentValueKind::Snapshot && input_schema.key() != output_schema.key())
+    {
+        // Even two snapshot ports may bind different free axes. Rebind
+        // their actual extents rather than copying another schema's value.
         // A state whose closed initializer resolves aggregate dimensions only
         // during activation is snapshot-backed. Its turn candidate may still
         // have a fixed dense layout, so publish that single matrix through the
@@ -2070,6 +2100,98 @@ fn bind_binary_float_snapshot(
     }
 }
 
+// The ordinary f64 leaves already implement IEEE arithmetic. Retain the
+// operation's policy for scoped executors, which otherwise impose their own
+// finite checks. A separate core/require-finite node still checks its input.
+struct IeeeIntermediates;
+
+pub(super) fn ieee_arithmetic(module: &[String], name: &str) -> Option<SemanticArithmetic> {
+    if module != ["core"] {
+        return None;
+    }
+    Some(match name {
+        "ieee-add" => SemanticArithmetic::Add,
+        "ieee-sub" => SemanticArithmetic::Subtract,
+        "ieee-mul" => SemanticArithmetic::Multiply,
+        "ieee-div" => SemanticArithmetic::Divide,
+        _ => return None,
+    })
+}
+
+fn bind_ieee(
+    request: &ResidentKernelBindRequest<'_>,
+    arithmetic: SemanticArithmetic,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    use super::native_semantics::{NativeScalarOp, certify};
+    let [left, right] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    let dimensions = |port: &mech_core::ResidentPortLayout| {
+        let (element, shape) = comparison_logical_layout(request, port)?;
+        if element != &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+            || (port.kind != ResidentValueKind::Snapshot && port.shape != shape)
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        Ok((shape.rows as usize, shape.columns as usize))
+    };
+    let lhs = dimensions(left)?;
+    let rhs = dimensions(right)?;
+    let result = dimensions(&request.output)?;
+    let matrix = |port: &mech_core::ResidentPortLayout| {
+        request
+            .schemas
+            .get(port.schema_id)
+            .is_some_and(|schema| matches!(schema.body(), SchemaBody::Matrix { .. }))
+    };
+    if matrix(&request.output) != (matrix(left) || matrix(right)) {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    // Dynamic snapshots establish their live broadcast in snapshot_numeric_binary.
+    if left.activation_fixed_shape
+        && right.activation_fixed_shape
+        && request.output.activation_fixed_shape
+        && snapshot_broadcast_dimensions(lhs, rhs).ok() != Some(result)
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    let (executor, native): (mech_core::ResidentKernelExecutor, _) = match arithmetic {
+        SemanticArithmetic::Add => (add, NativeScalarOp::F64Add),
+        SemanticArithmetic::Subtract => (subtract, NativeScalarOp::F64Sub),
+        SemanticArithmetic::Multiply => (multiply, NativeScalarOp::F64Mul),
+        SemanticArithmetic::Divide => (divide, NativeScalarOp::F64Div),
+        _ => return Err(ResidentKernelBindError::InvalidParameters),
+    };
+    let kernel = bind_binary(request, executor)
+        .or_else(|_| bind_snapshot_numeric_binary(request, arithmetic))?
+        .with_retained_state(Arc::new(IeeeIntermediates));
+    Ok(certify(request, kernel, native))
+}
+
+fn bind_ieee_add(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Add)
+}
+
+fn bind_ieee_sub(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Subtract)
+}
+
+fn bind_ieee_mul(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Multiply)
+}
+
+fn bind_ieee_div(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Divide)
+}
+
 fn bind_sub(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
@@ -2110,6 +2232,18 @@ fn bind_mul(
     })
 }
 
+fn bind_minimum(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_snapshot_numeric_binary(request, SemanticArithmetic::Minimum)
+}
+
+fn bind_maximum(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_snapshot_numeric_binary(request, SemanticArithmetic::Maximum)
+}
+
 fn bind_semantic_mul(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
@@ -2139,53 +2273,147 @@ fn bind_remainder(
         .or_else(|_| bind_snapshot_numeric_binary(request, SemanticArithmetic::Remainder))
 }
 
+pub(super) fn bind_semantic_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Equal)
+}
+
+pub(super) fn bind_semantic_not_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::NotEqual)
+}
+
+fn bind_semantic_less(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Less)
+}
+
+fn bind_semantic_less_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::LessEqual)
+}
+
+fn bind_semantic_greater(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::Greater)
+}
+
+fn bind_semantic_greater_equal(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_semantic_comparison(request, SemanticComparison::GreaterEqual)
+}
+
+/// Choose representation once for every comparison. Dense indices use the
+/// exact same ordinal operation as indices read through a snapshot.
+fn bind_semantic_comparison(
+    request: &ResidentKernelBindRequest<'_>,
+    comparison: SemanticComparison,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    use ResidentValueKind as K;
+    use SemanticComparison as C;
+    let [left, right] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    if (left.kind, right.kind) == (K::F64, K::F64) {
+        return bind_f64_comparison(request, comparison);
+    }
+    if comparison.is_equality()
+        && request.inputs.iter().all(|input| {
+            request
+                .schemas
+                .get(input.schema_id)
+                .is_some_and(|schema| schema.body() == &SchemaBody::String)
+        })
+    {
+        return match comparison {
+            C::Equal => super::text::bind_string_equal(request),
+            _ => super::text::bind_string_not_equal(request),
+        };
+    }
+    if left.kind != K::Snapshot && right.kind != K::Snapshot {
+        return bind_dense_comparison(request, comparison);
+    }
+    let result = bind_snapshot_comparison(request, comparison);
+    if left.kind != K::Snapshot || right.kind != K::Snapshot {
+        return result;
+    }
+    match comparison {
+        C::Equal => result.or_else(|_| bind_snapshot_equality(request, snapshot_equal)),
+        C::NotEqual => result.or_else(|_| bind_snapshot_equality(request, snapshot_not_equal)),
+        _ => result,
+    }
+}
+
 fn bind_f64_comparison(
     request: &ResidentKernelBindRequest<'_>,
-    executor: mech_core::ResidentKernelExecutor,
+    comparison: SemanticComparison,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    validate_full_write(
-        request,
-        2,
-        ShapeRule::Declared,
-        ChangeDetectionPolicy::ExactScalar,
-    )?;
+    use super::native_semantics::NativeScalarOp as Op;
+    use SemanticComparison as C;
+    use mech_core::ResidentKernelExecutor as Executor;
+    let (scalar, vector, op): (Executor, Executor, Op) = match comparison {
+        C::Equal => (f64_equal, f64_vector_equal, Op::F64Eq),
+        C::NotEqual => (f64_not_equal, f64_vector_not_equal, Op::F64Ne),
+        C::Less => (f64_less, f64_vector_less, Op::F64Lt),
+        C::LessEqual => (f64_less_equal, f64_vector_less_equal, Op::F64Le),
+        C::Greater => (f64_greater, f64_vector_greater, Op::F64Gt),
+        C::GreaterEqual => (f64_greater_equal, f64_vector_greater_equal, Op::F64Ge),
+    };
+    let ResolvedOperationContract::Declared(contract) = request.contract else {
+        return Err(ResidentKernelBindError::UnsupportedContract);
+    };
+    let [output] = contract.outputs.as_ref() else {
+        return Err(ResidentKernelBindError::UnsupportedContract);
+    };
+    validate_full_write(request, 2, ShapeRule::Declared, output.change_detection)?;
     require_kind(
         request,
         &[ResidentValueKind::F64, ResidentValueKind::F64],
         ResidentValueKind::Bool,
     )?;
-    if request
-        .inputs
-        .iter()
-        .any(|input| input.shape != ResidentShape::SCALAR)
-        || request.output.shape != ResidentShape::SCALAR
-    {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
+    match output.change_detection {
+        ChangeDetectionPolicy::ExactScalar => {
+            if request
+                .inputs
+                .iter()
+                .any(|input| input.shape != ResidentShape::SCALAR)
+                || request.output.shape != ResidentShape::SCALAR
+            {
+                return Err(ResidentKernelBindError::UnsupportedLayout);
+            }
+            Ok(super::native_semantics::certify(
+                request,
+                bound(scalar, Vec::new())?,
+                op,
+            ))
+        }
+        ChangeDetectionPolicy::KernelReported => {
+            let shape = request.output.shape;
+            shape
+                .len()
+                .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+            let mode = |input: &mech_core::ResidentPortLayout| {
+                binary_broadcast_mode(input.shape, shape)
+                    .ok_or(ResidentKernelBindError::UnsupportedLayout)
+            };
+            bound(
+                vector,
+                vec![
+                    shape.rows as u64,
+                    shape.columns as u64,
+                    mode(&request.inputs[0])?,
+                    mode(&request.inputs[1])?,
+                ],
+            )
+        }
+        _ => Err(ResidentKernelBindError::UnsupportedContract),
     }
-    bound(executor, Vec::<u64>::new().into_boxed_slice())
-}
-
-fn bind_f64_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Eq,
-        )
-    })
-}
-
-pub(super) fn bind_semantic_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_equal(request)
-        .or_else(|_| bind_f64_vector_equal(request))
-        .or_else(|_| super::text::bind_string_equal(request))
-        .or_else(|_| bind_dense_comparison(request, SemanticComparison::Equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Equal))
-        .or_else(|_| bind_snapshot_equality(request, snapshot_equal))
 }
 
 fn comparison_logical_layout<'a>(
@@ -2302,14 +2530,8 @@ fn bind_dense_comparison(
     }
     let (left_element, left_shape) = comparison_logical_layout(request, left)?;
     let (right_element, right_shape) = comparison_logical_layout(request, right)?;
-    let kind_matches_schema = matches!(
-        (left.kind, left_element),
-        (ResidentValueKind::Bool, SchemaBody::Bool)
-            | (ResidentValueKind::Index, SchemaBody::Index)
-            | (ResidentValueKind::String, SchemaBody::String)
-    );
     if left_element != right_element
-        || !kind_matches_schema
+        || !dense_kind_matches_schema_body(left.kind, left_element)
         || left.shape != left_shape
         || right.shape != right_shape
     {
@@ -2413,16 +2635,7 @@ fn bind_snapshot_comparison(
     let dense = |port: &mech_core::ResidentPortLayout,
                  element: &SchemaBody,
                  logical_shape: ResidentShape| {
-        port.shape == logical_shape
-            && matches!(
-                (port.kind, element),
-                (
-                    ResidentValueKind::F64,
-                    SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-                ) | (ResidentValueKind::Bool, SchemaBody::Bool)
-                    | (ResidentValueKind::Index, SchemaBody::Index)
-                    | (ResidentValueKind::String, SchemaBody::String)
-            )
+        port.shape == logical_shape && dense_kind_matches_schema_body(port.kind, element)
     };
     let left_snapshot =
         left.kind == ResidentValueKind::Snapshot && left.shape == ResidentShape::SCALAR;
@@ -2572,159 +2785,6 @@ fn bind_snapshot_equality(
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(executor, Vec::<u64>::new())?.with_snapshot_schemas(request.schemas.clone()))
-}
-
-pub(super) fn bind_semantic_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_not_equal(request)
-        .or_else(|_| bind_f64_vector_not_equal(request))
-        .or_else(|_| super::text::bind_string_not_equal(request))
-        .or_else(|_| bind_dense_comparison(request, SemanticComparison::NotEqual))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::NotEqual))
-        .or_else(|_| bind_snapshot_equality(request, snapshot_not_equal))
-}
-
-fn bind_f64_vector_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_vector_comparison(request, f64_vector_equal)
-}
-
-fn bind_f64_vector_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_vector_comparison(request, f64_vector_not_equal)
-}
-
-fn bind_f64_vector_comparison(
-    request: &ResidentKernelBindRequest<'_>,
-    executor: mech_core::ResidentKernelExecutor,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    validate_full_write(
-        request,
-        2,
-        ShapeRule::Declared,
-        ChangeDetectionPolicy::KernelReported,
-    )?;
-    require_kind(
-        request,
-        &[ResidentValueKind::F64, ResidentValueKind::F64],
-        ResidentValueKind::Bool,
-    )?;
-    request
-        .output
-        .shape
-        .len()
-        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
-    let modes = request
-        .inputs
-        .iter()
-        .map(|input| binary_broadcast_mode(input.shape, request.output.shape))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
-    bound(
-        executor,
-        vec![
-            request.output.shape.rows as u64,
-            request.output.shape.columns as u64,
-            modes[0],
-            modes[1],
-        ]
-        .into_boxed_slice(),
-    )
-}
-
-fn bind_f64_not_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_not_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Ne,
-        )
-    })
-}
-
-fn bind_f64_less(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_less).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Lt,
-        )
-    })
-}
-
-fn bind_semantic_less(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_less(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_less))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Less))
-}
-
-fn bind_f64_less_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_less_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Le,
-        )
-    })
-}
-
-fn bind_semantic_less_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_less_equal(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_less_equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::LessEqual))
-}
-
-fn bind_f64_greater(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_greater).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Gt,
-        )
-    })
-}
-
-fn bind_semantic_greater(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_greater(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_greater))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::Greater))
-}
-
-fn bind_f64_greater_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_comparison(request, f64_greater_equal).map(|kernel| {
-        super::native_semantics::certify(
-            request,
-            kernel,
-            super::native_semantics::NativeScalarOp::F64Ge,
-        )
-    })
-}
-
-fn bind_semantic_greater_equal(
-    request: &ResidentKernelBindRequest<'_>,
-) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_f64_greater_equal(request)
-        .or_else(|_| bind_f64_vector_comparison(request, f64_vector_greater_equal))
-        .or_else(|_| bind_snapshot_comparison(request, SemanticComparison::GreaterEqual))
 }
 
 fn bind_bool_binary(
@@ -3201,10 +3261,15 @@ pub(super) fn snapshot_arithmetic_element_supported(
                     | SchemaBody::SignedInteger(_)
                     | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
                     | SchemaBody::Complex(FloatWidth::W32)
-            ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+            ) || (cfg!(feature = "quantity-arithmetic")
+                && matches!(element, SchemaBody::Rational64))
                 || (cfg!(feature = "c64")
                     && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
         }
+        SemanticArithmetic::Minimum | SemanticArithmetic::Maximum => matches!(
+            element,
+            SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+        ),
         SemanticArithmetic::Remainder => matches!(
             element,
             SchemaBody::UnsignedInteger(_)
@@ -3218,7 +3283,8 @@ pub(super) fn snapshot_arithmetic_element_supported(
                     | SchemaBody::SignedInteger(_)
                     | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
                     | SchemaBody::Complex(FloatWidth::W32)
-            ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+            ) || (cfg!(feature = "quantity-arithmetic")
+                && matches!(element, SchemaBody::Rational64))
                 || (cfg!(feature = "c64")
                     && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
         }
@@ -3253,9 +3319,9 @@ pub(super) fn snapshot_fixed_element_encoded_bytes(element: &SchemaBody) -> Opti
     }
 }
 
-// Each checked rational multiplication can invoke rational_gcd three times.
+// Each multiplication reduces the full-width product once.
 // Euclid's algorithm needs at most 184 modulus steps for u128 inputs; this
-// power-of-two allowance also covers the fixed cross-cancellation arithmetic.
+// power-of-two allowance also covers the fixed arithmetic and validation.
 const RATIONAL_MULTIPLY_COMPUTE_WORK: usize = 1_024;
 const RATIONAL_POWER_ELEMENT_COMPUTE_WORK: usize = 126 * RATIONAL_MULTIPLY_COMPUTE_WORK;
 
@@ -3292,7 +3358,9 @@ pub(super) fn snapshot_power_compute_work(
         SchemaBody::SignedInteger(IntegerWidth::W32) => 61,
         SchemaBody::SignedInteger(IntegerWidth::W64) => 125,
         SchemaBody::SignedInteger(IntegerWidth::W128) => 253,
-        SchemaBody::Rational64 if cfg!(feature = "r64") => RATIONAL_POWER_ELEMENT_COMPUTE_WORK,
+        SchemaBody::Rational64 if cfg!(feature = "quantity-arithmetic") => {
+            RATIONAL_POWER_ELEMENT_COMPUTE_WORK
+        }
         SchemaBody::Complex(FloatWidth::W32) => 152,
         SchemaBody::Complex(FloatWidth::W64) if cfg!(feature = "c64") => 1_077,
         _ => 0,
@@ -3303,7 +3371,7 @@ pub(super) fn snapshot_power_compute_work(
 }
 
 // A rational matrix reduction performs one multiplication and one addition
-// per term. Together they can call rational_gcd nine times, and Euclid's
+// per term. Their reduction and denominator alignment use Euclid's
 // algorithm can take 184 modulus steps for consecutive u128 Fibonacci values.
 // Keep fixed arithmetic inside the same conservative power-of-two allowance.
 const RATIONAL_REDUCTION_TERM_COMPUTE_WORK: usize = 2_048;
@@ -3316,11 +3384,12 @@ pub(super) fn snapshot_reduction_compute_work(
         SchemaBody::Matrix { element, .. } => element.as_ref(),
         scalar => scalar,
     };
-    let work_per_term = if cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64) {
-        RATIONAL_REDUCTION_TERM_COMPUTE_WORK
-    } else {
-        2
-    };
+    let work_per_term =
+        if cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64) {
+            RATIONAL_REDUCTION_TERM_COMPUTE_WORK
+        } else {
+            2
+        };
     terms
         .checked_mul(work_per_term)
         .ok_or(ResidentKernelError::InvalidShape)
@@ -3333,7 +3402,7 @@ pub(super) fn snapshot_negate_element_supported(element: &SchemaBody) -> bool {
         SchemaBody::SignedInteger(_)
             | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
             | SchemaBody::Complex(FloatWidth::W32)
-    ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+    ) || (cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64))
         || (cfg!(feature = "c64") && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
 }
 
@@ -3345,7 +3414,7 @@ pub(super) fn snapshot_abs_element_supported(element: &SchemaBody) -> bool {
             | SchemaBody::SignedInteger(_)
             | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
             | SchemaBody::Complex(FloatWidth::W32)
-    ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+    ) || (cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64))
         || (cfg!(feature = "c64") && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
 }
 
@@ -3373,6 +3442,22 @@ fn snapshot_output_metadata(request: &ResidentKernelBindRequest<'_>) -> Resident
         exact_cardinality: None,
         maximum_cardinality: None,
     }
+}
+
+/// A proven scalar result may expose a refinement without changing the
+/// physical operation. Check the complete port schemas so that a 1x1
+/// matrix or a differently refined input cannot impersonate the base kind.
+/// Snapshot finalization still validates the produced value.
+fn refined_scalar_result(
+    request: &ResidentKernelBindRequest<'_>,
+    output_element: &SchemaBody,
+) -> bool {
+    matches!(output_element, SchemaBody::IntegerInterval(interval)
+        if interval.is_valid()
+            && request.schemas.get(request.output.schema_id)
+                .is_some_and(|s| s.body() == output_element)
+            && request.inputs.iter().all(|p| request.schemas.get(p.schema_id)
+                .is_some_and(|s| s.body() == &interval.base_body())))
 }
 
 fn bind_snapshot_numeric_binary(
@@ -3416,7 +3501,7 @@ fn bind_snapshot_numeric_binary(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    let rational_power = cfg!(feature = "r64")
+    let rational_power = cfg!(feature = "quantity-arithmetic")
         && arithmetic == SemanticArithmetic::Power
         && left_shape == ResidentShape::SCALAR
         && right_shape == ResidentShape::SCALAR
@@ -3424,9 +3509,9 @@ fn bind_snapshot_numeric_binary(
         && left_element == &SchemaBody::Rational64
         && right_element == &SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
         && output_element == &SchemaBody::Rational64;
-    // Checked interval addition preserves the whole scalar schema. Inspect
-    // the ports' schemas, not just their element kinds: a 1x1 matrix is still
-    // outside this scalar contract. Other arithmetic keeps its existing kinds.
+    let refined_result = !matches!(arithmetic, SemanticArithmetic::Power)
+        && refined_scalar_result(request, output_element);
+    // The existing same-interval addition contract is a separate case.
     let scalar_interval_add = arithmetic == SemanticArithmetic::Add
         && matches!(output_element, SchemaBody::IntegerInterval(interval) if interval.is_valid())
         && [left, right, &request.output].iter().all(|port| {
@@ -3436,6 +3521,7 @@ fn bind_snapshot_numeric_binary(
                 .is_some_and(|schema| schema.body() == output_element)
         });
     if !rational_power
+        && !refined_result
         && !scalar_interval_add
         && (left_element != right_element
             || left_element != output_element
@@ -3528,7 +3614,12 @@ fn bind_snapshot_numeric_binary(
         {
             super::native_semantics::NativeScalarOp::U64Power
         }
-        (_, SemanticArithmetic::Power) => return Ok(kernel),
+        (
+            _,
+            SemanticArithmetic::Power | SemanticArithmetic::Minimum | SemanticArithmetic::Maximum,
+        ) => {
+            return Ok(kernel);
+        }
     };
     Ok(super::native_semantics::certify(request, kernel, op))
 }
@@ -3554,9 +3645,9 @@ fn bind_snapshot_numeric_negate(
     }
     let (input_element, input_shape) = comparison_logical_layout(request, input)?;
     let (output_element, output_shape) = comparison_logical_layout(request, &request.output)?;
-    if input_element != output_element
-        || input_shape != output_shape
-        || !snapshot_negate_element_supported(output_element)
+    if input_shape != output_shape
+        || !snapshot_negate_element_supported(input_element)
+        || (input_element != output_element && !refined_scalar_result(request, output_element))
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -3946,7 +4037,7 @@ pub(super) fn matrix_sum_element_supported(body: &SchemaBody) -> bool {
         | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64) => {
             true
         }
-        SchemaBody::Rational64 => cfg!(feature = "r64"),
+        SchemaBody::Rational64 => cfg!(feature = "quantity-arithmetic"),
         SchemaBody::Complex(mech_core::FloatWidth::W32) => true,
         SchemaBody::Complex(mech_core::FloatWidth::W64) => cfg!(feature = "c64"),
         _ => false,
@@ -4398,15 +4489,74 @@ fn bind_compound_selection<const MODE: u8, const OPERATION: u64>(
     Ok(kernel.with_retained_state(Arc::new(plan)))
 }
 
-fn compound_f64(arithmetic: SemanticArithmetic, left: f64, right: f64) -> f64 {
-    match arithmetic {
+// Each visit to a selected cell is an independent checked operation.
+// A later visit to the same destination must never see a failed result.
+fn compound_f64(
+    arithmetic: SemanticArithmetic,
+    left: f64,
+    right: f64,
+) -> Result<f64, ResidentKernelError> {
+    let next = match arithmetic {
         SemanticArithmetic::Add => left + right,
         SemanticArithmetic::Subtract => left - right,
         SemanticArithmetic::Multiply => left * right,
         SemanticArithmetic::Divide => left / right,
         SemanticArithmetic::Remainder => left % right,
         SemanticArithmetic::Power => left.powf(right),
+        SemanticArithmetic::Minimum | SemanticArithmetic::Maximum => {
+            return Err(ResidentKernelError::InvalidInput);
+        }
+    };
+    next.is_finite()
+        .then_some(next)
+        .ok_or(ResidentKernelError::Arithmetic)
+}
+
+fn checked_update(value: ValueDataDraft) -> Result<ValueDataDraft, ResidentKernelError> {
+    let finite = match &value {
+        ValueDataDraft::F32(v) => v.to_f32().is_finite(),
+        ValueDataDraft::F64(v) => v.to_f64().is_finite(),
+        ValueDataDraft::Complex32(v) => {
+            v.real().to_f32().is_finite() && v.imaginary().to_f32().is_finite()
+        }
+        ValueDataDraft::Complex64(v) => {
+            v.real().to_f64().is_finite() && v.imaginary().to_f64().is_finite()
+        }
+        _ => true,
+    };
+    finite
+        .then_some(value)
+        .ok_or(ResidentKernelError::Arithmetic)
+}
+
+// A repeated selection reads the preceding converted version. Validate
+// every intermediate write, even when that lane is replaced again.
+fn checked_assignment_cast(
+    value: ValueDataDraft,
+    step: &mech_core::ConversionStep,
+) -> Result<ValueDataDraft, ResidentKernelError> {
+    if let mech_core::ConversionStep::Scalar(mech_core::ScalarConversion::Builtin {
+        source,
+        target,
+        ..
+    }) = step
+        && crate::numeric_store::requires_whole(&source.schema_body(), &target.schema_body())
+        && !crate::numeric_store::whole(&value)
+    {
+        return Err(ResidentKernelError::Arithmetic);
     }
+    checked_update(
+        mech_core::execute_conversion_draft(value, step)
+            .map_err(|_| ResidentKernelError::Arithmetic)?,
+    )
+}
+
+fn compound_snapshot(
+    operation: SemanticArithmetic,
+    left: ValueDataDraft,
+    right: ValueDataDraft,
+) -> Result<ValueDataDraft, ResidentKernelError> {
+    checked_update(numeric_arithmetic(operation, left, right)?)
 }
 
 pub(super) fn bind_indexed_assign(
@@ -4474,8 +4624,10 @@ pub(super) fn bind_map_contains_key(
     // Selector materialization, key comparisons, and Bool publication are
     // all admitted by map_contains_key. Retain that accounting after binding
     // the output so lookups can be repeated inside a comprehension.
-    Ok(crate::resident::set::membership_output::bind(kernel, request)
-        .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered))
+    Ok(
+        crate::resident::set::membership_output::bind(kernel, request)
+            .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered),
+    )
 }
 
 #[cfg(feature = "map_ops")]
@@ -5955,7 +6107,7 @@ pub(super) fn n_choose_k_element_supported(body: &SchemaBody) -> bool {
         | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64) => {
             true
         }
-        SchemaBody::Rational64 => cfg!(feature = "r64"),
+        SchemaBody::Rational64 => cfg!(feature = "quantity-arithmetic"),
         SchemaBody::Complex(mech_core::FloatWidth::W64) => cfg!(feature = "c64"),
         _ => false,
     }
@@ -6083,19 +6235,7 @@ fn bind_snapshot_n_choose_k_matrix(
     .with_snapshot_schemas(request.schemas.clone()))
 }
 
-pub(super) fn checked_combination_count(n: usize, k: usize) -> Option<usize> {
-    if k > n {
-        return None;
-    }
-    let k = k.min(n - k);
-    let mut result = 1_u128;
-    for divisor in 1..=k {
-        result = result
-            .checked_mul((n - k + divisor) as u128)?
-            .checked_div(divisor as u128)?;
-    }
-    usize::try_from(result).ok()
-}
+pub(super) use crate::combinations::checked_combination_count;
 
 fn validate_dense_gather(
     request: &ResidentKernelBindRequest<'_>,
@@ -6458,11 +6598,41 @@ fn gather_rectangle(
     Ok(changed)
 }
 
+// Selecting the varying axis of a string vector is a linear gather.
+// Keep both singleton axes explicit so a rectangle cannot be flattened.
+fn bind_string_vector_access(
+    request: &ResidentKernelBindRequest<'_>,
+    mode: ResolvedSelectionMode,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    let [source, _] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    for port in [source, &request.output] {
+        if port.kind != ResidentValueKind::String
+            || !matches!(request.schemas.get(port.schema_id).map(|s| s.body()),
+                Some(SchemaBody::Matrix { element, .. }) if element.as_ref() == &SchemaBody::String)
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        let (rows, columns) = declared_matrix_dimensions(request, port)?;
+        if port.shape != resident_shape_from_dimensions(rows, columns)?
+            || !matches!(
+                (mode, rows, columns),
+                (ResolvedSelectionMode::Columns, 1, _) | (ResolvedSelectionMode::Rows, _, 1)
+            )
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+    }
+    super::text::bind_string_gather(request)
+}
+
 fn bind_semantic_rows_access(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_row_all_columns(request)
         .or_else(|_| bind_rows_all_columns(request))
+        .or_else(|_| bind_string_vector_access(request, ResolvedSelectionMode::Rows))
         .or_else(|_| bind_snapshot_access_mode(request, Some(ResolvedSelectionMode::Rows)))
 }
 
@@ -6471,6 +6641,7 @@ fn bind_semantic_columns_access(
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_all_rows_column(request)
         .or_else(|_| bind_all_rows_columns(request))
+        .or_else(|_| bind_string_vector_access(request, ResolvedSelectionMode::Columns))
         .or_else(|_| bind_snapshot_access_mode(request, Some(ResolvedSelectionMode::Columns)))
 }
 
@@ -7042,7 +7213,8 @@ fn bind_matmul(
                 vec![
                     u64::from(request.output.shape.rows),
                     u64::from(request.output.shape.columns),
-                ].into_boxed_slice(),
+                ]
+                .into_boxed_slice(),
             )?
             .with_snapshot_schemas(request.schemas.clone()))
         }
@@ -7065,7 +7237,7 @@ pub(super) fn matrix_product_element_supported(body: &SchemaBody) -> bool {
             | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64)
             | SchemaBody::Complex(mech_core::FloatWidth::W32)
     ) || (cfg!(feature = "c64") && matches!(body, SchemaBody::Complex(mech_core::FloatWidth::W64)))
-        || (cfg!(feature = "r64") && matches!(body, SchemaBody::Rational64))
+        || (cfg!(feature = "quantity-arithmetic") && matches!(body, SchemaBody::Rational64))
 }
 
 fn bind_matrix_dot(
@@ -8843,9 +9015,9 @@ fn indexed_assign(
                 let incoming = source[source_index(ordinal, position)];
                 let next = kernel
                     .retained_state::<SemanticArithmetic>()
-                    .map_or(incoming, |arithmetic| {
+                    .map_or(Ok(incoming), |arithmetic| {
                         compound_f64(*arithmetic, output[position], incoming)
-                    });
+                    })?;
                 changed |= output[position].to_bits() != next.to_bits();
                 output[position] = next;
                 Ok::<(), ResidentKernelError>(())
@@ -9431,7 +9603,7 @@ fn indexed_assign_snapshot_dense(
         let incoming = source.draft_at(source_index(ordinal, position)?)?;
         next[destination] = match kernel.retained_state::<SemanticArithmetic>() {
             Some(arithmetic) => {
-                numeric_arithmetic(*arithmetic, next[destination].clone(), incoming)?
+                compound_snapshot(*arithmetic, next[destination].clone(), incoming)?
             }
             None => incoming,
         };
@@ -9722,7 +9894,7 @@ fn indexed_assign_snapshot(
         let incoming = source[source_index].clone();
         next[destination] = match kernel.retained_state::<SemanticArithmetic>() {
             Some(arithmetic) => {
-                numeric_arithmetic(*arithmetic, next[destination].clone(), incoming)?
+                compound_snapshot(*arithmetic, next[destination].clone(), incoming)?
             }
             None => incoming,
         };
@@ -10717,9 +10889,9 @@ fn indexed_assign_matrix_selection(
                 plan,
                 |left, right| left.to_bits() != right.to_bits(),
                 |left, right| {
-                    Ok(plan
-                        .arithmetic
-                        .map_or(*right, |arithmetic| compound_f64(arithmetic, *left, *right)))
+                    plan.arithmetic.map_or(Ok(*right), |arithmetic| {
+                        compound_f64(arithmetic, *left, *right)
+                    })
                 },
             )
         }
@@ -10780,7 +10952,7 @@ fn indexed_assign_matrix_selection(
                     let incoming = source.draft_at(source_index)?;
                     next[destination] = match plan.arithmetic {
                         Some(arithmetic) => {
-                            numeric_arithmetic(arithmetic, next[destination].clone(), incoming)?
+                            compound_snapshot(arithmetic, next[destination].clone(), incoming)?
                         }
                         None => incoming,
                     };
@@ -10871,7 +11043,7 @@ fn indexed_assign_matrix_selection(
                         .clone();
                     next[destination] = match plan.arithmetic {
                         Some(arithmetic) => {
-                            numeric_arithmetic(arithmetic, next[destination].clone(), incoming)?
+                            compound_snapshot(arithmetic, next[destination].clone(), incoming)?
                         }
                         None => incoming,
                     };
@@ -12298,6 +12470,16 @@ fn binary_f64(
     output: ResidentValueMut<'_>,
     operation: impl Fn(f64, f64) -> f64,
 ) -> Result<bool, ResidentKernelError> {
+    binary_f64_leaf(kernel, inputs, output, None, operation)
+}
+
+fn binary_f64_leaf(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+    _arithmetic: Option<SemanticArithmetic>,
+    operation: impl Fn(f64, f64) -> f64,
+) -> Result<bool, ResidentKernelError> {
     if inputs.len() != 2 {
         return Err(ResidentKernelError::InvalidInput);
     }
@@ -12332,11 +12514,22 @@ fn binary_f64(
     }
     validate_binary_broadcast_input(left, *left_mode, rows, columns)?;
     validate_binary_broadcast_input(right, *right_mode, rows, columns)?;
-    Ok(replace_f64(output, |index| {
-        operation(
+    let pair = |index| {
+        (
             binary_broadcast_value(left, *left_mode, index, rows),
             binary_broadcast_value(right, *right_mode, index, rows),
         )
+    };
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    if let Some(op) = _arithmetic
+        && let Some(values) =
+            graph_backend::dispatch(kernel, op, output_len, |index| Ok(pair(index)))?
+    {
+        return Ok(replace_f64(output, |index| values[index]));
+    }
+    Ok(replace_f64(output, |index| {
+        let (left, right) = pair(index);
+        operation(left, right)
     }))
 }
 
@@ -12386,7 +12579,13 @@ fn subtract(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left - right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Subtract),
+        |left, right| left - right,
+    )
 }
 
 fn add(
@@ -12394,7 +12593,13 @@ fn add(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left + right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Add),
+        |left, right| left + right,
+    )
 }
 
 fn multiply(
@@ -12402,7 +12607,13 @@ fn multiply(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left * right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Multiply),
+        |left, right| left * right,
+    )
 }
 
 fn divide(
@@ -12410,7 +12621,13 @@ fn divide(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left / right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Divide),
+        |left, right| left / right,
+    )
 }
 
 fn remainder(
@@ -16435,14 +16652,23 @@ fn sequence_for_each_access_index(
             Ok(())
         }
         values => {
-            mech_core::visit_canonical_positional_sequence(values, upper, visit).map_err(|error| {
-                match error {
-                    mech_core::CanonicalSelectorVisitError::Selector(_) => {
-                        ResidentKernelError::InvalidInput
-                    }
-                    mech_core::CanonicalSelectorVisitError::Visitor(error) => error,
-                }
-            })
+            for offset in 0..values.len() {
+                let index =
+                    mech_core::selector::canonical_positional_index_at(values, offset, upper)
+                        .or_else(|error| match error {
+                            // Only numeric lanes can be out of range. Preserve the
+                            // scalar diagnostic without materializing the selector.
+                            mech_core::selector::CanonicalSelectorError::OutOfRange => {
+                                let lane = values
+                                    .value_at(offset)
+                                    .ok_or(ResidentKernelError::InvalidInput)?;
+                                access_index(&lane, upper)
+                            }
+                            _ => Err(ResidentKernelError::InvalidInput),
+                        })?;
+                visit(index)?;
+            }
+            Ok(())
         }
     }
 }
@@ -16868,11 +17094,17 @@ pub(crate) fn resident_value_snapshot_materialization_cost(
     })
 }
 
-pub(in crate::resident) fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
+pub(in crate::resident) fn access_index(
+    data: &ValueData,
+    upper: usize,
+) -> Result<usize, ResidentKernelError> {
     let ordinal = mech_core::selector::signed_positional_ordinal(data)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
     mech_core::selector::relative_positional_index(ordinal, upper).map_err(|_| {
-        ResidentKernelError::IndexOutOfRange { index: ordinal.unsigned_abs(), upper_bound: upper as u64 }
+        ResidentKernelError::IndexOutOfRange {
+            index: ordinal.unsigned_abs(),
+            upper_bound: upper as u64,
+        }
     })
 }
 
@@ -18837,7 +19069,8 @@ fn matrix_multiply_snapshot_f64(
         return Err(ResidentKernelError::InvalidInput);
     };
     let output = f64_output(output)?;
-    let checked_product = |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
+    let checked_product =
+        |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
     let output_len = checked_product(rows, columns)?;
     if left.len() != checked_product(rows, inner)?
         || right.len() != checked_product(inner, columns)?
@@ -18845,11 +19078,18 @@ fn matrix_multiply_snapshot_f64(
     {
         return Err(ResidentKernelError::InvalidShape);
     }
-    let inputs_len = left.len().checked_add(right.len()).ok_or(ResidentKernelError::InvalidShape)?;
+    let inputs_len = left
+        .len()
+        .checked_add(right.len())
+        .ok_or(ResidentKernelError::InvalidShape)?;
     let terms = checked_product(output_len, inner)?;
     let compute = snapshot_reduction_compute_work(lhs_schema.body(), terms)?;
     preflight_snapshot_dense_f64_output(
-        schemas, &[lhs, rhs], inputs_len, output_len, compute.saturating_sub(output_len),
+        schemas,
+        &[lhs, rhs],
+        inputs_len,
+        output_len,
+        compute.saturating_sub(output_len),
     )?;
     Ok(replace_f64(output, |index| {
         let row = index % rows;
@@ -18858,7 +19098,8 @@ fn matrix_multiply_snapshot_f64(
             inner,
             |offset| left[row * inner + offset].to_f64(),
             |offset| right[offset * columns + column].to_f64(),
-        ).fold(0.0, |sum, value| sum + value)
+        )
+        .fold(0.0, |sum, value| sum + value)
     }))
 }
 
@@ -18902,7 +19143,14 @@ pub(in crate::resident) fn native_product_geometry(
 
 /// Current row-major broadcast geometry shared with the native matrix emitter.
 /// This computes no value and grants no execution or allocation permission.
-#[cfg(all(feature = "native-artifact", any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")))]
+#[cfg(all(
+    feature = "native-artifact",
+    any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    )
+))]
 pub(in crate::resident) fn native_binary_geometry(
     left: (usize, usize),
     right: (usize, usize),
@@ -18955,18 +19203,44 @@ fn snapshot_arithmetic_storage_geometry(
     output_elements: usize,
     output_element: &SchemaBody,
 ) -> Result<(u64, u64, u64), ResidentKernelError> {
+    // A fixed-field tuple (for example a complex rational) has one
+    // nested draft per field. It is not a packed scalar sequence.
+    let (slots, width) = match output_element {
+        SchemaBody::Tuple(fields) => {
+            let fields_width = fields.iter().try_fold(0usize, |total, field| {
+                total
+                    .checked_add(
+                        snapshot_fixed_element_encoded_bytes(field)
+                            .ok_or(ResidentKernelError::InvalidOutput)?,
+                    )
+                    .ok_or(ResidentKernelError::InvalidShape)
+            })?;
+            (
+                fields
+                    .len()
+                    .checked_add(1)
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                fields_width,
+            )
+        }
+        scalar => (
+            1,
+            snapshot_fixed_element_encoded_bytes(scalar)
+                .ok_or(ResidentKernelError::InvalidOutput)?,
+        ),
+    };
+    let output_slots = output_elements
+        .checked_mul(slots)
+        .ok_or(ResidentKernelError::InvalidShape)?;
     let draft_elements = input_elements
-        .checked_add(output_elements)
+        .checked_add(output_slots)
         .ok_or(ResidentKernelError::InvalidShape)?;
     let drafts = core::alloc::Layout::array::<ValueDataDraft>(draft_elements)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
-    let output = core::alloc::Layout::array::<ValueDataDraft>(output_elements)
+    let output = core::alloc::Layout::array::<ValueDataDraft>(output_slots)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
     let encoded = output_elements
-        .checked_mul(
-            snapshot_fixed_element_encoded_bytes(output_element)
-                .ok_or(ResidentKernelError::InvalidOutput)?,
-        )
+        .checked_mul(width)
         .ok_or(ResidentKernelError::InvalidShape)?;
     // The packed sequence/encoding must fit Rust's real allocation layout as
     // well as usize/u64 arithmetic. Never let elision make a formerly
@@ -19021,6 +19295,16 @@ mod arithmetic_storage_geometry_tests {
         assert_eq!(drafts, 5 * core::mem::size_of::<ValueDataDraft>() as u64);
         assert_eq!(output, 3 * core::mem::size_of::<ValueDataDraft>() as u64);
         assert_eq!(encoded, 24);
+
+        let pair = SchemaBody::Tuple(Box::new([SchemaBody::Rational64, SchemaBody::Rational64]));
+        let (drafts, output, encoded) = snapshot_arithmetic_storage_geometry(2, 3, &pair).unwrap();
+        assert_eq!(drafts, 11 * core::mem::size_of::<ValueDataDraft>() as u64);
+        assert_eq!(output, 9 * core::mem::size_of::<ValueDataDraft>() as u64);
+        assert_eq!(encoded, 96);
+        assert_eq!(
+            snapshot_arithmetic_storage_geometry(0, largest, &pair),
+            Err(ResidentKernelError::InvalidShape)
+        );
     }
 }
 
@@ -19158,9 +19442,18 @@ fn preflight_snapshot_arithmetic_with_input_work(
     };
     let (draft_bytes, output_bytes, output_encoded_bytes) =
         snapshot_arithmetic_storage_geometry(input_elements, output_elements, output_element)?;
+    let output_nodes = if let SchemaBody::Tuple(fields) = output_element {
+        // Tuple elements retain their children, unlike packed scalars.
+        let nested = output_elements
+            .checked_mul(fields.len() + 1)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        super::budget::checked_u64(nested)?
+            .checked_add(output_nodes)
+            .ok_or(ResidentKernelError::InvalidShape)?
+    } else {
+        output_nodes
+    };
     let output_footprint = ValueFootprint {
-        // Fixed-width primitive matrices encode as the packed element
-        // population; wrapper and packed-sequence visits use node_count.
         encoded_bytes: output_encoded_bytes,
         retained_bytes: output_bytes,
         node_count: output_nodes,
@@ -19270,6 +19563,70 @@ fn preflight_snapshot_dense_f64_output(
     Ok(())
 }
 
+// A port carries either a dense column-major slice with a bound extent or
+// one snapshot with its own current axes. Only borrow lanes after admission.
+struct NumericInput<'a> {
+    view: ResidentValueRef<'a>,
+    value: Option<&'a mech_core::Value>,
+    schema: Option<&'a mech_core::Schema>,
+    dimensions: (usize, usize),
+    len: usize,
+}
+
+impl<'a> NumericInput<'a> {
+    fn resolve(
+        schemas: &'a mech_core::SchemaTable,
+        view: ResidentValueRef<'a>,
+        snapshot: bool,
+        rows: u64,
+        columns: u64,
+    ) -> Result<Self, ResidentKernelError> {
+        let (value, schema, dimensions, len) = match (view, snapshot) {
+            (ResidentValueRef::Snapshot([Some(value)]), true) => {
+                let schema = value
+                    .validate_against(schemas)
+                    .map_err(|_| ResidentKernelError::InvalidInput)?;
+                let dims = snapshot_value_dimensions(value, schema.body())?;
+                let len = match value.data() {
+                    ValueData::Matrix(matrix) => matrix.elements().len(),
+                    _ => 1,
+                };
+                (Some(value), Some(schema), dims, len)
+            }
+            (ResidentValueRef::F64(xs), false) => {
+                let rows = usize::try_from(rows).map_err(|_| ResidentKernelError::InvalidShape)?;
+                let columns =
+                    usize::try_from(columns).map_err(|_| ResidentKernelError::InvalidShape)?;
+                (None, None, (rows, columns), xs.len())
+            }
+            _ => return Err(ResidentKernelError::InvalidInput),
+        };
+        if dimensions.0.checked_mul(dimensions.1) != Some(len) {
+            return Err(ResidentKernelError::InvalidShape);
+        }
+        Ok(Self {
+            view,
+            value,
+            schema,
+            dimensions,
+            len,
+        })
+    }
+
+    fn mode(&self, rows: usize, columns: usize) -> Result<u64, ResidentKernelError> {
+        let mode = binary_broadcast_mode(
+            resident_shape_for_dimensions(self.dimensions.0, self.dimensions.1)?,
+            resident_shape_for_dimensions(rows, columns)?,
+        )
+        .ok_or(ResidentKernelError::InvalidShape)?;
+        validate_binary_broadcast_len(self.len, mode, rows, columns)?;
+        Ok(mode)
+    }
+
+    fn borrow(&self) -> Result<BorrowedNumericOperand<'a>, ResidentKernelError> {
+        BorrowedNumericOperand::new(self.value, self.schema, self.view, self.dimensions)
+    }
+}
 fn snapshot_numeric_binary(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -19306,81 +19663,32 @@ fn snapshot_numeric_binary(
     let left_snapshot = flag(*left_snapshot)?;
     let right_snapshot = flag(*right_snapshot)?;
     let snapshot_output = flag(*snapshot_output)?;
-    let snapshot_value = |input, expected| match (input, expected) {
-        (ResidentValueRef::Snapshot([Some(value)]), true) => Ok(Some(value)),
-        (ResidentValueRef::Snapshot(_), _) | (_, true) => Err(ResidentKernelError::InvalidInput),
-        (_, false) => Ok(None),
-    };
-    let left = snapshot_value(left_input, left_snapshot)?;
-    let right = snapshot_value(right_input, right_snapshot)?;
     let schemas = kernel
         .snapshot_schemas()
         .ok_or(ResidentKernelError::InvalidOutput)?;
-    let left_schema = left
-        .map(|value| {
-            value
-                .validate_against(schemas)
-                .map_err(|_| ResidentKernelError::InvalidInput)
-        })
-        .transpose()?;
-    let right_schema = right
-        .map(|value| {
-            value
-                .validate_against(schemas)
-                .map_err(|_| ResidentKernelError::InvalidInput)
-        })
-        .transpose()?;
-    let left_dimensions = match (left, left_schema) {
-        (Some(value), Some(schema)) => snapshot_numeric_dimensions(value, schema.body())?,
-        (None, None) => (
-            usize::try_from(*bound_left_rows).map_err(|_| ResidentKernelError::InvalidShape)?,
-            usize::try_from(*bound_left_columns).map_err(|_| ResidentKernelError::InvalidShape)?,
-        ),
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    let right_dimensions = match (right, right_schema) {
-        (Some(value), Some(schema)) => snapshot_numeric_dimensions(value, schema.body())?,
-        (None, None) => (
-            usize::try_from(*bound_right_rows).map_err(|_| ResidentKernelError::InvalidShape)?,
-            usize::try_from(*bound_right_columns).map_err(|_| ResidentKernelError::InvalidShape)?,
-        ),
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    let (rows, columns) = snapshot_broadcast_dimensions(left_dimensions, right_dimensions)?;
+    let lhs = NumericInput::resolve(
+        schemas,
+        left_input,
+        left_snapshot,
+        *bound_left_rows,
+        *bound_left_columns,
+    )?;
+    let rhs = NumericInput::resolve(
+        schemas,
+        right_input,
+        right_snapshot,
+        *bound_right_rows,
+        *bound_right_columns,
+    )?;
+    let (left, right) = (lhs.value, rhs.value);
+    let (left_schema, right_schema) = (lhs.schema, rhs.schema);
+    let (left_len, right_len) = (lhs.len, rhs.len);
+    let (rows, columns) = snapshot_broadcast_dimensions(lhs.dimensions, rhs.dimensions)?;
     let output_len = rows
         .checked_mul(columns)
         .ok_or(ResidentKernelError::InvalidShape)?;
-    let logical_output = resident_shape_for_dimensions(rows, columns)?;
-    let left_mode = binary_broadcast_mode(
-        resident_shape_for_dimensions(left_dimensions.0, left_dimensions.1)?,
-        logical_output,
-    )
-    .ok_or(ResidentKernelError::InvalidShape)?;
-    let right_mode = binary_broadcast_mode(
-        resident_shape_for_dimensions(right_dimensions.0, right_dimensions.1)?,
-        logical_output,
-    )
-    .ok_or(ResidentKernelError::InvalidShape)?;
-    let left_len = left.map_or_else(
-        || {
-            left_dimensions
-                .0
-                .checked_mul(left_dimensions.1)
-                .ok_or(ResidentKernelError::InvalidShape)
-        },
-        snapshot_numeric_element_count,
-    )?;
-    let right_len = right.map_or_else(
-        || {
-            right_dimensions
-                .0
-                .checked_mul(right_dimensions.1)
-                .ok_or(ResidentKernelError::InvalidShape)
-        },
-        snapshot_numeric_element_count,
-    )?;
-    validate_binary_broadcast_len(left_len, left_mode, rows, columns)?;
-    validate_binary_broadcast_len(right_len, right_mode, rows, columns)?;
+    let left_mode = lhs.mode(rows, columns)?;
+    let right_mode = rhs.mode(rows, columns)?;
     let output_shape = snapshot_output
         .then(|| resolved_snapshot_numeric_output_shape(kernel, rows, columns))
         .transpose()?;
@@ -19446,15 +19754,50 @@ fn snapshot_numeric_binary(
         }
         (None, None, _) => return Err(ResidentKernelError::InvalidInput),
     }
-    let left = BorrowedNumericOperand::new(left, left_schema, left_input, left_dimensions)?;
-    let right = BorrowedNumericOperand::new(right, right_schema, right_input, right_dimensions)?;
-    let apply = |row, column| {
+    let left = lhs.borrow()?;
+    let right = rhs.borrow()?;
+    let operands = |row, column| {
         let left = left.at(snapshot_binary_broadcast_index(
             left_mode, row, column, columns,
         ))?;
         let right = right.at(snapshot_binary_broadcast_index(
             right_mode, row, column, columns,
         ))?;
+        Ok::<_, ResidentKernelError>((left, right))
+    };
+    // The binder accepts a mix of dense column-major and canonical
+    // row-major storage. BorrowedNumericOperand addresses both by row and
+    // column. Gather in snapshot order and reuse the usual output writer.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    let dispatched = if !rational_power
+        && [left_schema, right_schema]
+            .into_iter()
+            .flatten()
+            .all(|schema| {
+                matches!(
+                    comparison_element_body(schema.body()),
+                    SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                )
+            }) {
+        graph_backend::dispatch(kernel, arithmetic, output_len, |index| {
+            let (ValueDataDraft::F64(a), ValueDataDraft::F64(b)) =
+                operands(index / columns, index % columns)?
+            else {
+                return Err(ResidentKernelError::InvalidInput);
+            };
+            Ok((a.to_f64(), b.to_f64()))
+        })?
+    } else {
+        None
+    };
+    let apply = |row, column| {
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if let Some(values) = &dispatched {
+            return Ok(ValueDataDraft::F64(F64Bits::from_f64(
+                values[row * columns + column],
+            )));
+        }
+        let (left, right) = operands(row, column)?;
         if rational_power {
             numeric_rational_power(left, right)
         } else {
@@ -19486,7 +19829,10 @@ fn snapshot_numeric_binary(
         }
     }
     if let Some(shape) = &output_shape {
-        if !rational_power
+        let direct = !rational_power;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        let direct = direct && dispatched.is_none();
+        if direct
             && let Some(next) = direct_float_binary::try_construct(
                 kernel, shape, rows, columns, arithmetic, &left, left_mode, &right, right_mode,
             )
@@ -19731,84 +20077,51 @@ fn numeric_one(body: &SchemaBody) -> Result<ValueDataDraft, ResidentKernelError>
     }
 }
 
+// Keep representation matching identical for partial arithmetic and total
+// integer comparisons. No intermediate floating representation is involved.
 macro_rules! checked_numeric_binary {
     ($left:expr, $right:expr, $method:ident) => {
+        checked_numeric_binary!($left, $right, |a, b| a.$method(b))
+    };
+    ($left:expr, $right:expr, |$a:ident, $b:ident| $operation:expr) => {
+        checked_numeric_binary!(@apply $left, $right, |$a, $b| $operation;
+            U8, U16, U32, U64, U128, I8, I16, I32, I64, I128)
+    };
+    (@apply $left:expr, $right:expr, |$a:ident, $b:ident| $operation:expr; $($lane:ident),+) => {
         match ($left, $right) {
-            (ValueDataDraft::U8(left), ValueDataDraft::U8(right)) => {
-                left.$method(right).map(ValueDataDraft::U8)
-            }
-            (ValueDataDraft::U16(left), ValueDataDraft::U16(right)) => {
-                left.$method(right).map(ValueDataDraft::U16)
-            }
-            (ValueDataDraft::U32(left), ValueDataDraft::U32(right)) => {
-                left.$method(right).map(ValueDataDraft::U32)
-            }
-            (ValueDataDraft::U64(left), ValueDataDraft::U64(right)) => {
-                left.$method(right).map(ValueDataDraft::U64)
-            }
-            (ValueDataDraft::U128(left), ValueDataDraft::U128(right)) => {
-                left.$method(right).map(ValueDataDraft::U128)
-            }
-            (ValueDataDraft::I8(left), ValueDataDraft::I8(right)) => {
-                left.$method(right).map(ValueDataDraft::I8)
-            }
-            (ValueDataDraft::I16(left), ValueDataDraft::I16(right)) => {
-                left.$method(right).map(ValueDataDraft::I16)
-            }
-            (ValueDataDraft::I32(left), ValueDataDraft::I32(right)) => {
-                left.$method(right).map(ValueDataDraft::I32)
-            }
-            (ValueDataDraft::I64(left), ValueDataDraft::I64(right)) => {
-                left.$method(right).map(ValueDataDraft::I64)
-            }
-            (ValueDataDraft::I128(left), ValueDataDraft::I128(right)) => {
-                left.$method(right).map(ValueDataDraft::I128)
-            }
+            $((ValueDataDraft::$lane($a), ValueDataDraft::$lane($b)) => {
+                ($operation).map(ValueDataDraft::$lane)
+            })+
             _ => None,
         }
     };
 }
 
-#[cfg(feature = "r64")]
+// The checked quantity planner uses the snapshot pair directly, including
+// for exact results of integer quantity division. Its arithmetic, admission
+// and budget rules must be available together, even in a host that omits
+// the managed rational value API.
+#[cfg(feature = "quantity-arithmetic")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CanonicalRational {
     numerator: i64,
     denominator: u64,
 }
 
-#[cfg(feature = "r64")]
-fn rational_gcd(mut left: u128, mut right: u128) -> u128 {
-    while right != 0 {
-        let remainder = left % right;
-        left = right;
-        right = remainder;
-    }
-    left
-}
-
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 impl CanonicalRational {
     fn from_sign_magnitude(
         negative: bool,
         magnitude: u128,
         denominator: u128,
     ) -> Result<Self, ResidentKernelError> {
-        if denominator == 0 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        let divisor = rational_gcd(magnitude, denominator);
-        let magnitude = magnitude / divisor;
-        let denominator =
-            u64::try_from(denominator / divisor).map_err(|_| ResidentKernelError::Arithmetic)?;
-        let numerator = if negative && magnitude != 0 {
-            if magnitude == 1_u128 << 63 {
-                i64::MIN
-            } else {
-                -i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?
-            }
-        } else {
-            i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?
-        };
+        let (numerator, denominator) = mech_core::type_system::conversion::ratio::rational64(
+            negative,
+            [magnitude],
+            [denominator],
+            0,
+        )
+        .ok_or(ResidentKernelError::Arithmetic)?;
         Ok(Self {
             numerator,
             denominator,
@@ -19829,7 +20142,10 @@ impl CanonicalRational {
             subtract,
         )
         .ok_or(ResidentKernelError::Arithmetic)?;
-        Ok(Self { numerator, denominator })
+        Ok(Self {
+            numerator,
+            denominator,
+        })
     }
 
     fn checked_add(self, right: Self) -> Result<Self, ResidentKernelError> {
@@ -19840,50 +20156,25 @@ impl CanonicalRational {
         self.combine(right, true)
     }
 
+    // Each factor fits u64. Multiplying in u128 is exact even for the
+    // full snapshot range. Reduce once before checking the result kind.
     fn checked_mul(self, right: Self) -> Result<Self, ResidentKernelError> {
-        let (left_negative, mut left_magnitude) = self.sign_magnitude();
-        let (right_negative, mut right_magnitude) = right.sign_magnitude();
-        let mut left_denominator = u128::from(self.denominator);
-        let mut right_denominator = u128::from(right.denominator);
-        let left_divisor = rational_gcd(left_magnitude, right_denominator);
-        left_magnitude /= left_divisor;
-        right_denominator /= left_divisor;
-        let right_divisor = rational_gcd(right_magnitude, left_denominator);
-        right_magnitude /= right_divisor;
-        left_denominator /= right_divisor;
+        let (ls, l) = self.sign_magnitude();
+        let (rs, r) = right.sign_magnitude();
         Self::from_sign_magnitude(
-            left_negative ^ right_negative,
-            left_magnitude
-                .checked_mul(right_magnitude)
-                .ok_or(ResidentKernelError::Arithmetic)?,
-            left_denominator
-                .checked_mul(right_denominator)
-                .ok_or(ResidentKernelError::Arithmetic)?,
+            ls ^ rs,
+            l * r,
+            u128::from(self.denominator) * u128::from(right.denominator),
         )
     }
 
     fn checked_div(self, right: Self) -> Result<Self, ResidentKernelError> {
-        let (left_negative, mut left_magnitude) = self.sign_magnitude();
-        let (right_negative, mut right_magnitude) = right.sign_magnitude();
-        if right_magnitude == 0 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        let mut left_denominator = u128::from(self.denominator);
-        let mut right_denominator = u128::from(right.denominator);
-        let numerator_divisor = rational_gcd(left_magnitude, right_magnitude);
-        left_magnitude /= numerator_divisor;
-        right_magnitude /= numerator_divisor;
-        let denominator_divisor = rational_gcd(right_denominator, left_denominator);
-        right_denominator /= denominator_divisor;
-        left_denominator /= denominator_divisor;
+        let (ls, l) = self.sign_magnitude();
+        let (rs, r) = right.sign_magnitude();
         Self::from_sign_magnitude(
-            left_negative ^ right_negative,
-            left_magnitude
-                .checked_mul(right_denominator)
-                .ok_or(ResidentKernelError::Arithmetic)?,
-            left_denominator
-                .checked_mul(right_magnitude)
-                .ok_or(ResidentKernelError::Arithmetic)?,
+            ls ^ rs,
+            l * u128::from(right.denominator),
+            u128::from(self.denominator) * r,
         )
     }
 
@@ -19906,7 +20197,7 @@ impl CanonicalRational {
     }
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn rational_from_draft(value: ValueDataDraft) -> Result<CanonicalRational, ResidentKernelError> {
     let ValueDataDraft::Rational64 {
         numerator,
@@ -19915,17 +20206,17 @@ fn rational_from_draft(value: ValueDataDraft) -> Result<CanonicalRational, Resid
     else {
         return Err(ResidentKernelError::InvalidInput);
     };
-    if denominator == 0 {
-        return Err(ResidentKernelError::InvalidInput);
-    }
-    CanonicalRational::from_sign_magnitude(
-        numerator < 0,
-        u128::from(numerator.unsigned_abs()),
-        u128::from(denominator),
-    )
+    // Older snapshots can hold an unsigned denominator. They may still
+    // participate in cancellation. Only the reduced result can be stored.
+    mech_core::snapshot::Rational64Value::new(numerator, denominator)
+        .map_err(|_| ResidentKernelError::InvalidInput)?;
+    Ok(CanonicalRational {
+        numerator,
+        denominator,
+    })
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn rational_to_draft(value: CanonicalRational) -> Result<ValueDataDraft, ResidentKernelError> {
     Ok(ValueDataDraft::Rational64 {
         numerator: value.numerator,
@@ -20332,7 +20623,7 @@ fn numeric_multiply(
                 complex32_multiply(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(product.0, product.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_mul(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20364,7 +20655,7 @@ fn numeric_add(
             let right = complex32_from_draft(right)?;
             Ok(complex32_to_draft(left.0 + right.0, left.1 + right.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_add(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20395,7 +20686,7 @@ fn numeric_subtract(
             let right = complex32_from_draft(right)?;
             Ok(complex32_to_draft(left.0 - right.0, left.1 - right.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_sub(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20426,7 +20717,7 @@ fn numeric_divide(
                 complex32_divide(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(quotient.0, quotient.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_div(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20535,7 +20826,7 @@ fn numeric_power(
             let value = complex64_power(complex64_parts(left)?, complex64_parts(right)?);
             Ok(complex64_from_parts(value.0, value.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let ValueDataDraft::Rational64 {
                 numerator,
@@ -20905,7 +21196,7 @@ fn complex64_power(base: (f64, f64), exponent: (f64, f64)) -> (f64, f64) {
     )
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn numeric_rational_power_with_exponent(
     left: ValueDataDraft,
     exponent: i64,
@@ -20931,7 +21222,7 @@ fn numeric_rational_power_with_exponent(
     rational_to_draft(result)
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn numeric_rational_power_impl(
     left: ValueDataDraft,
     right: ValueDataDraft,
@@ -20946,11 +21237,11 @@ pub(super) fn numeric_rational_power(
     left: ValueDataDraft,
     right: ValueDataDraft,
 ) -> Result<ValueDataDraft, ResidentKernelError> {
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     {
         return numeric_rational_power_impl(left, right);
     }
-    #[cfg(not(feature = "r64"))]
+    #[cfg(not(feature = "quantity-arithmetic"))]
     {
         let _ = (left, right);
         Err(ResidentKernelError::InvalidInput)
@@ -20969,6 +21260,10 @@ pub(super) fn numeric_arithmetic(
         SemanticArithmetic::Divide => numeric_divide(left, right),
         SemanticArithmetic::Remainder => numeric_remainder(left, right),
         SemanticArithmetic::Power => numeric_power(left, right),
+        SemanticArithmetic::Minimum => checked_numeric_binary!(left, right, |a, b| Some(a.min(b)))
+            .ok_or(ResidentKernelError::InvalidInput),
+        SemanticArithmetic::Maximum => checked_numeric_binary!(left, right, |a, b| Some(a.max(b)))
+            .ok_or(ResidentKernelError::InvalidInput),
     }
 }
 
@@ -20995,7 +21290,7 @@ pub(super) fn numeric_negate(value: ValueDataDraft) -> Result<ValueDataDraft, Re
             let value = complex32_from_draft(value)?;
             complex32_to_draft(-value.0, -value.1)
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         value @ ValueDataDraft::Rational64 { .. } => {
             rational_to_draft(rational_from_draft(value)?.checked_neg()?)?
         }
@@ -21033,7 +21328,7 @@ pub(super) fn numeric_abs(value: ValueDataDraft) -> Result<ValueDataDraft, Resid
             let value = complex32_from_draft(value)?;
             complex32_to_draft(libm::hypotf(value.0, value.1), 0.0)
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         value @ ValueDataDraft::Rational64 { .. } => {
             rational_to_draft(rational_from_draft(value)?.checked_abs()?)?
         }
@@ -21528,10 +21823,12 @@ fn solve_dense<T: dense_solve::ResidentSolveFloat>(
     rows: usize,
     right_columns: usize,
 ) -> Result<Vec<T>, ResidentKernelError> {
-    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(|error| match error {
-        dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
-        dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
-    })
+    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(
+        |error| match error {
+            dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
+            dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
+        },
+    )
 }
 
 pub(super) fn canonical_matrix_solve_draft_values(
@@ -23550,21 +23847,23 @@ mod tests {
             ),
         })
         .unwrap();
-        let source_value = [Some(
-            ValueDraft {
-                schema: source,
-                shape_values: vec![2].into_boxed_slice(),
-                data: ValueDataDraft::Matrix(
-                    [1.5, 2.5, 3.5, 4.5]
-                        .into_iter()
-                        .map(|value| ValueDataDraft::F64(F64Bits::from_f64(value)))
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                ),
-            }
-            .finalize(&SnapshotValidationContext::new(&schemas))
-            .unwrap(),
-        )];
+        let source_value = |values: [f64; 4]| {
+            [Some(
+                ValueDraft {
+                    schema: source,
+                    shape_values: vec![2].into_boxed_slice(),
+                    data: ValueDataDraft::Matrix(
+                        values
+                            .into_iter()
+                            .map(|value| ValueDataDraft::F64(F64Bits::from_f64(value)))
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice(),
+                    ),
+                }
+                .finalize(&SnapshotValidationContext::new(&schemas))
+                .unwrap(),
+            )]
+        };
         let selector_value = [Some(
             ValueDraft {
                 schema: selector,
@@ -23580,10 +23879,6 @@ mod tests {
             .finalize(&SnapshotValidationContext::new(&schemas))
             .unwrap(),
         )];
-        let inputs = [
-            ResidentValueRef::Snapshot(&source_value),
-            ResidentValueRef::Snapshot(&selector_value),
-        ];
         let mut output = [Some(test_value(
             &schemas,
             base,
@@ -23595,10 +23890,23 @@ mod tests {
                     .into_boxed_slice(),
             ),
         ))];
-        assert_eq!(
-            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output),),
-            Ok(true),
-        );
+        let update = |values, output: &mut [_]| {
+            let source = source_value(values);
+            let inputs = [
+                ResidentValueRef::Snapshot(&source),
+                ResidentValueRef::Snapshot(&selector_value),
+            ];
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(output))
+        };
+        let original = output[0].as_ref().unwrap().frozen_storage_identity();
+        for invalid in [[1.5, 2.5, 3.5, 4.5], [1.0, 2.0, 3.0, 4.5]] {
+            assert_eq!(
+                update(invalid, &mut output),
+                Err(ResidentKernelError::Arithmetic)
+            );
+            assert!(original.matches(output[0].as_ref().unwrap()));
+        }
+        assert_eq!(update([1.0, 2.0, 3.0, 4.0], &mut output), Ok(true));
         let ValueData::Matrix(values) = output[0].as_ref().unwrap().data() else {
             panic!("promoted rows must preserve the complete matrix")
         };
@@ -23671,11 +23979,6 @@ mod tests {
                     .collect(),
             ),
         ))];
-        let source_value = [2.5];
-        let inputs = [
-            ResidentValueRef::F64(&source_value),
-            ResidentValueRef::Snapshot(&mask_value),
-        ];
         let mut output = [Some(test_value(
             &schemas,
             *target,
@@ -23686,10 +23989,20 @@ mod tests {
                     .collect(),
             ),
         ))];
+        let update = |delta, output: &mut [_]| {
+            let inputs = [
+                ResidentValueRef::F64(&[delta]),
+                ResidentValueRef::Snapshot(&mask_value),
+            ];
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(output))
+        };
+        let original = output[0].as_ref().unwrap().frozen_storage_identity();
         assert_eq!(
-            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
-            Ok(true),
+            update(2.5, &mut output),
+            Err(ResidentKernelError::Arithmetic)
         );
+        assert!(original.matches(output[0].as_ref().unwrap()));
+        assert_eq!(update(2.0, &mut output), Ok(true));
         let ValueData::Matrix(matrix) = output[0].as_ref().unwrap().data() else {
             panic!("expected complete promoted matrix")
         };
@@ -24218,6 +24531,85 @@ mod tests {
     }
 
     #[test]
+    fn negation_accepts_only_the_scalar_base_of_a_refined_output() {
+        let base = SchemaBody::SignedInteger(IntegerWidth::W8);
+        let interval = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Signed {
+            width: IntegerWidth::W8,
+            lower: -2,
+            upper: 3,
+            upper_inclusive: true,
+        });
+        let matrix = |element| SchemaBody::Matrix {
+            element: Box::new(element),
+            dimensions: vec![mech_core::DimensionExpr::Constant(1); 2].into_boxed_slice(),
+        };
+        let (schemas, ids) = test_schema_table([
+            base.clone(),
+            interval.clone(),
+            matrix(base),
+            matrix(interval),
+            SchemaBody::SignedInteger(IntegerWidth::W16),
+            SchemaBody::UnsignedInteger(IntegerWidth::W8),
+        ]);
+        let bind = |input, output| {
+            let contract = test_contract(
+                &[input],
+                output,
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::SameAsInput { input: 0 },
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                if output == ids[3] {
+                    ChangeDetectionPolicy::KernelReported
+                } else {
+                    ChangeDetectionPolicy::ExactScalar
+                },
+            );
+            let port = |id| {
+                test_layout(
+                    &schemas,
+                    id,
+                    ResidentValueKind::Snapshot,
+                    ResidentShape::SCALAR,
+                )
+            };
+            bind_negate(&ResidentKernelBindRequest {
+                contract: &contract,
+                schemas: &schemas,
+                inputs: &[port(input)],
+                output: port(output),
+            })
+        };
+        for (input, output) in [(1, 1), (2, 1), (0, 3), (4, 1), (5, 1)] {
+            assert!(matches!(
+                bind(ids[input], ids[output]),
+                Err(ResidentKernelBindError::UnsupportedLayout)
+            ));
+        }
+        let kernel = bind(ids[0], ids[1]).unwrap();
+        let mut output = [None];
+        for (x, expected) in [
+            (-3, Ok(true)),
+            (-4, Err(ResidentKernelError::InvalidOutput)),
+            (i8::MIN, Err(ResidentKernelError::Arithmetic)),
+        ] {
+            let value = [Some(test_value(&schemas, ids[0], ValueDataDraft::I8(x)))];
+            let inputs = [ResidentValueRef::Snapshot(&value)];
+            assert_eq!(
+                kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
+                expected
+            );
+            let result = output[0].as_ref().unwrap();
+            assert_eq!(result.schema(), ids[1]);
+            assert_eq!(
+                result.canonical_data_draft().unwrap(),
+                ValueDataDraft::I8(3)
+            );
+        }
+    }
+
+    #[test]
     fn interval_addition_binding_requires_identical_scalar_intervals() {
         let interval = |width, lower, upper, upper_inclusive| {
             SchemaBody::IntegerInterval(mech_core::IntegerInterval::Unsigned {
@@ -24274,6 +24666,16 @@ mod tests {
             )
             .is_ok()
         );
+        let base = SchemaBody::UnsignedInteger(IntegerWidth::W8);
+        for arithmetic in [
+            SemanticArithmetic::Add,
+            SemanticArithmetic::Subtract,
+            SemanticArithmetic::Multiply,
+            SemanticArithmetic::Divide,
+            SemanticArithmetic::Remainder,
+        ] {
+            assert!(bind([base.clone(), base.clone(), exact.clone()], arithmetic).is_ok());
+        }
         for arithmetic in [
             SemanticArithmetic::Subtract,
             SemanticArithmetic::Multiply,
@@ -24332,16 +24734,33 @@ mod tests {
                 ),
             >,
         ) {
-            let (schemas, ids) = test_schema_table([SchemaBody::IntegerInterval(interval)]);
+            let turns: Vec<_> = turns.into_iter().collect();
+            check_operands(interval, &turns, SchemaBody::IntegerInterval(interval));
+            check_operands(interval, &turns, interval.base_body());
+        }
+
+        fn check_operands(
+            interval: IntegerInterval,
+            turns: &[(
+                ValueDataDraft,
+                ValueDataDraft,
+                Result<ValueDataDraft, ResidentKernelError>,
+            )],
+            source: SchemaBody,
+        ) {
+            let (schemas, ids) = test_schema_table([SchemaBody::IntegerInterval(interval), source]);
+            let operand = ids[1];
             let schema = ids[0];
-            let layout = test_layout(
-                &schemas,
-                schema,
-                ResidentValueKind::Snapshot,
-                ResidentShape::SCALAR,
-            );
+            let layout = |schema| {
+                test_layout(
+                    &schemas,
+                    schema,
+                    ResidentValueKind::Snapshot,
+                    ResidentShape::SCALAR,
+                )
+            };
             let contract = test_contract(
-                &[schema, schema],
+                &[operand, operand],
                 schema,
                 OutputConstruction::FullWrite {
                     shape: ShapeRule::Declared,
@@ -24353,14 +24772,14 @@ mod tests {
             let kernel = bind_add(&ResidentKernelBindRequest {
                 contract: &contract,
                 schemas: &schemas,
-                inputs: &[layout.clone(), layout.clone()],
-                output: layout,
+                inputs: &[layout(operand), layout(operand)],
+                output: layout(schema),
             })
             .unwrap();
             let mut output = [None];
-            for (left, right, expected) in turns {
-                let left = [Some(test_value(&schemas, schema, left))];
-                let right = [Some(test_value(&schemas, schema, right))];
+            for (left, right, expected) in turns.iter().cloned() {
+                let left = [Some(test_value(&schemas, operand, left))];
+                let right = [Some(test_value(&schemas, operand, right))];
                 let inputs = [
                     ResidentValueRef::Snapshot(&left),
                     ResidentValueRef::Snapshot(&right),
@@ -24638,6 +25057,121 @@ mod tests {
         );
         assert_eq!(column_output, [3.0, 7.0]);
         assert_eq!(row_output, [4.0, 6.0]);
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[test]
+    fn ieee_broadcasts_keep_geometry_and_explicit_finite_checks() {
+        use crate::resident::{GraphNumericBackend, ResidentBackend};
+        use mech_core::{DimensionExpr::Constant, FloatWidth};
+        let matrix = |rows, cols, width| SchemaBody::Matrix {
+            element: Box::new(SchemaBody::FloatingPoint(width)),
+            dimensions: Box::new([Constant(rows), Constant(cols)]),
+        };
+        let (schemas, ids) = test_schema_table([
+            matrix(2, 1, FloatWidth::W64),
+            matrix(1, 3, FloatWidth::W64),
+            matrix(2, 3, FloatWidth::W64),
+            matrix(2, 1, FloatWidth::W32),
+        ]);
+        let dense = |index: usize, rows, columns| {
+            test_layout(
+                &schemas,
+                ids[index],
+                ResidentValueKind::F64,
+                ResidentShape { rows, columns },
+            )
+        };
+        let snapshot = |index: usize| {
+            test_layout(
+                &schemas,
+                ids[index],
+                ResidentValueKind::Snapshot,
+                ResidentShape::SCALAR,
+            )
+        };
+        let bind = |left: mech_core::ResidentPortLayout, output: mech_core::ResidentPortLayout| {
+            let contract = test_contract(
+                &[left.schema_id, ids[1]],
+                output.schema_id,
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::Declared,
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                ChangeDetectionPolicy::KernelReported,
+            );
+            bind_ieee_div(&ResidentKernelBindRequest {
+                schemas: &schemas,
+                contract: &contract,
+                inputs: &[left, dense(1, 1, 3)],
+                output,
+            })
+        };
+        let output = dense(2, 2, 3);
+        assert!(bind(snapshot(3), output.clone()).is_err());
+        assert!(bind(dense(0, 2, 1), dense(1, 1, 3)).is_err());
+        let finite = checked_boundary::bind_finite(&ResidentKernelBindRequest {
+            schemas: &schemas,
+            contract: &test_contract(
+                &[ids[2]],
+                ids[2],
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::SameAsInput { input: 0 },
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                ChangeDetectionPolicy::KernelReported,
+            ),
+            inputs: std::slice::from_ref(&output),
+            output: output.clone(),
+        })
+        .unwrap();
+        let column = [1., -1.];
+        let stored = [Some(test_value(
+            &schemas,
+            ids[0],
+            ValueDataDraft::Matrix(
+                column
+                    .map(|x| ValueDataDraft::F64(F64Bits::from_f64(x)))
+                    .into(),
+            ),
+        ))];
+        let expected = [0., -0., f64::NEG_INFINITY, f64::INFINITY, 0.5, -0.5];
+        for (layout, left) in [
+            (dense(0, 2, 1), ResidentValueRef::F64(&column)),
+            (snapshot(0), ResidentValueRef::Snapshot(&stored)),
+        ] {
+            let div = bind(layout, output.clone()).unwrap();
+            let args = Inputs(&[left, ResidentValueRef::F64(&[f64::INFINITY, -0., 2.])]);
+            for optimized in [false, true] {
+                for graph in [
+                    GraphNumericBackend::new(None, optimized, optimized),
+                    GraphNumericBackend::new(
+                        Some(Box::new(ResidentBackend::default())),
+                        optimized,
+                        optimized,
+                    ),
+                ] {
+                    graph.with(|| {
+                        let mut values = [0.; 6];
+                        div.execute(&args, ResidentValueMut::F64(&mut values))
+                            .unwrap();
+                        assert_eq!(values.map(f64::to_bits), expected.map(f64::to_bits));
+                        assert_eq!(graph.stats().calls, [0, 0, 0, 1]);
+                        let mut prior = [17.; 6];
+                        assert_eq!(
+                            finite.execute(
+                                &Inputs(&[ResidentValueRef::F64(&values)]),
+                                ResidentValueMut::F64(&mut prior)
+                            ),
+                            Err(ResidentKernelError::Arithmetic)
+                        );
+                        assert_eq!(prior, [17.; 6]);
+                    });
+                }
+            }
+        }
     }
 
     #[test]
@@ -25749,6 +26283,32 @@ mod tests {
     }
 
     #[test]
+    fn integer_extrema_keep_exact_representations() {
+        use SemanticArithmetic::{Maximum, Minimum};
+        use ValueDataDraft::{I128, U8, U64};
+        for (lo, hi) in [
+            (U8(0), U8(255)),
+            (U64(u64::MAX - 1), U64(u64::MAX)),
+            (I128(i128::MIN), I128(i128::MAX)),
+        ] {
+            for (a, b) in [(&lo, &hi), (&hi, &lo)] {
+                assert_eq!(
+                    numeric_arithmetic(Minimum, a.clone(), b.clone()),
+                    Ok(lo.clone())
+                );
+                assert_eq!(
+                    numeric_arithmetic(Maximum, a.clone(), b.clone()),
+                    Ok(hi.clone())
+                );
+            }
+        }
+        assert_eq!(
+            numeric_arithmetic(Maximum, I128(-1), U64(1)),
+            Err(ResidentKernelError::InvalidInput)
+        );
+    }
+
+    #[test]
     fn snapshot_u64_matrix_ordering_broadcasts_into_column_major_output() {
         let mut builder = mech_core::SchemaTableBuilder::new();
         let scalar_handle = builder
@@ -26639,7 +27199,7 @@ mod tests {
             );
         }
 
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         {
             let rational = |numerator, denominator| ValueDataDraft::Rational64 {
                 numerator,
@@ -26655,7 +27215,15 @@ mod tests {
             );
             assert_eq!(
                 numeric_multiply(rational(1, 1_u64 << 63), rational(1, 1)),
-                Ok(rational(1, 1_u64 << 63))
+                Err(ResidentKernelError::Arithmetic)
+            );
+            assert_eq!(
+                numeric_multiply(rational(1, 1_u64 << 63), rational(2, 1)),
+                Ok(rational(1, 1_u64 << 62))
+            );
+            assert_eq!(
+                numeric_divide(rational(1, 1_u64 << 62), rational(2, 1)),
+                Err(ResidentKernelError::Arithmetic)
             );
             assert_eq!(
                 numeric_add(rational(1, 1_u64 << 63), rational(1, 1_u64 << 63),),
@@ -27769,14 +28337,14 @@ mod tests {
             ),
             Ok(253)
         );
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         assert_eq!(
             snapshot_power_compute_work(SemanticArithmetic::Power, &SchemaBody::Rational64, 1,),
             Ok(RATIONAL_POWER_ELEMENT_COMPUTE_WORK)
         );
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
     fn rational_powers_charge_euclidean_work_before_execution() {
         let (schemas, ids) = test_schema_table([
@@ -27952,9 +28520,9 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
-    fn rational_matrix_product_preserves_full_u64_denominators() {
+    fn rational_matrix_product_accepts_wide_inputs_but_checks_the_reduced_result() {
         let matrix_body = SchemaBody::Matrix {
             element: Box::new(SchemaBody::Rational64),
             dimensions: vec![
@@ -28007,7 +28575,21 @@ mod tests {
             ResidentValueRef::Snapshot(&left),
             ResidentValueRef::Snapshot(&right),
         ];
+        // The wire format admits this input. Multiplication by one
+        // leaves its denominator out of range for a Draft 16 result.
         let mut output = [None];
+        assert_eq!(
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
+            Err(ResidentKernelError::Arithmetic),
+        );
+        assert!(output[0].is_none());
+
+        // Cancellation must precede the bound check.
+        let twice = [Some(matrix(2, 1))];
+        let inputs = [
+            ResidentValueRef::Snapshot(&left),
+            ResidentValueRef::Snapshot(&twice),
+        ];
         assert_eq!(
             kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
             Ok(true),
@@ -28017,14 +28599,14 @@ mod tests {
             ValueDataDraft::Matrix(
                 vec![ValueDataDraft::Rational64 {
                     numerator: 1,
-                    denominator: 1_u64 << 63,
+                    denominator: 1_u64 << 62,
                 }]
                 .into_boxed_slice(),
             ),
         );
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
     fn rational_matrix_reductions_charge_euclidean_work_before_execution() {
         assert_eq!(
@@ -32792,7 +33374,7 @@ mod tests {
                     payload: None,
                 })
                 .collect::<Vec<_>>()
-                .into_boxed_slice(),
+                .into(),
         };
         let (schemas, ids) = test_schema_table([enum_body, SchemaBody::Bool]);
         let [enumeration, boolean] = ids.as_slice() else {

@@ -1,0 +1,5 @@
+~count<u64> := 0u64
+~> tick { count += 1u64 }
+doubled<u64> := count * 2u64
+row := [count doubled]
+row

@@ -3,9 +3,7 @@ use std::sync::{Arc, Mutex};
 
 #[cfg(feature = "matrix")]
 use mech_core::ValueCell;
-#[cfg(any(feature = "f32", feature = "f64", feature = "matrix"))]
-use mech_core::ValueData;
-use mech_core::{MResult, MechError, MechErrorKind, Value};
+use mech_core::{MResult, MechError, MechErrorKind, Value, ValueData};
 #[cfg(feature = "matrix")]
 use mech_core::{SchemaBody, snapshot::SequenceView, structures::Matrix as ValueMatrix};
 
@@ -49,6 +47,12 @@ pub enum RuntimeHostInputValue {
     F32(f32),
     F64(f64),
     Index(usize),
+    /// Detached row-major integer samples. Zero-width rows are valid.
+    U16Matrix {
+        rows: usize,
+        columns: usize,
+        values: Vec<u16>,
+    },
     BoolMatrix {
         rows: usize,
         columns: usize,
@@ -86,6 +90,26 @@ impl RuntimeHostInputValue {
                 "RuntimeHostInputValueUnsupported",
                 "string host input values require the `string` feature",
             )))
+        }
+    }
+
+    // Detached snapshots can preserve arbitrary bit patterns. A sample must
+    // be admissible before it replaces an earlier packet in the queue.
+    pub(crate) fn validate_finite(&self) -> MResult<()> {
+        let finite = match self {
+            Self::F32(x) => x.is_finite(),
+            Self::F64(x) => x.is_finite(),
+            Self::F32Matrix { values, .. } => values.iter().all(|x| x.is_finite()),
+            Self::F64Matrix { values, .. } => values.iter().all(|x| x.is_finite()),
+            _ => true,
+        };
+        if finite {
+            Ok(())
+        } else {
+            Err(input_error(
+                "RuntimeHostInputValueInvalid",
+                "host input contains a non-finite floating-point component",
+            ))
         }
     }
 
@@ -167,6 +191,14 @@ impl RuntimeHostInputValue {
                 ));
             }
             RuntimeHostInputValue::Index(value) => scalar::index(value),
+            #[cfg(all(feature = "matrix", feature = "u16"))]
+            RuntimeHostInputValue::U16Matrix {
+                rows,
+                columns,
+                values,
+            } => u16_matrix_input(rows, columns, values),
+            #[cfg(not(all(feature = "matrix", feature = "u16")))]
+            RuntimeHostInputValue::U16Matrix { .. } => Err(unsupported_host_input("u16 matrix")),
             #[cfg(feature = "matrix")]
             RuntimeHostInputValue::BoolMatrix {
                 rows,
@@ -223,9 +255,21 @@ impl RuntimeHostInputValue {
         }
     }
 
-    /// Detaches a canonical numeric scalar or matrix for host input queues.
+    /// Detaches a canonical numeric or index scalar or matrix for host input queues.
     pub fn from_numeric_value(value: &Value) -> MResult<Self> {
+        fn index(value: u64) -> MResult<usize> {
+            usize::try_from(value)
+                .ok()
+                .filter(|n| *n != 0)
+                .ok_or_else(|| {
+                    input_error(
+                        "RuntimeNumericValueUnsupported",
+                        "index does not fit the one-based host index range",
+                    )
+                })
+        }
         match value.data() {
+            ValueData::Index(value) => index(*value).map(Self::Index),
             #[cfg(feature = "f32")]
             ValueData::F32(value) => Ok(Self::F32(value.to_f32())),
             #[cfg(feature = "f64")]
@@ -277,6 +321,17 @@ impl RuntimeHostInputValue {
                         )
                     })?;
                 match matrix.elements() {
+                    SequenceView::Index(values) => Ok(Self::IndexMatrix {
+                        rows,
+                        columns,
+                        values: values.iter().copied().map(index).collect::<MResult<_>>()?,
+                    }),
+                    #[cfg(feature = "u16")]
+                    SequenceView::U16(values) => Ok(Self::U16Matrix {
+                        rows,
+                        columns,
+                        values: values.to_vec(),
+                    }),
                     #[cfg(feature = "f32")]
                     SequenceView::F32(values) => Ok(Self::F32Matrix {
                         rows,
@@ -328,6 +383,50 @@ fn unsupported_host_input(name: &str) -> MechError {
         "RuntimeHostInputValueUnsupported",
         format!("{name} host input values require the corresponding runtime feature"),
     )
+}
+
+/// Transfer the packet buffer directly into a canonical row-major snapshot.
+/// A live width of zero must survive ingress as an observed empty row.
+#[cfg(all(feature = "matrix", feature = "u16"))]
+fn u16_matrix_input(rows: usize, columns: usize, values: Vec<u16>) -> MResult<Value> {
+    use mech_core::{
+        DimensionExpr, IntegerWidth, SchemaDraft, SchemaTableBuilder, ValueCellSnapshotFailure,
+        snapshot::UnsignedMatrixBuffer,
+    };
+    if rows.checked_mul(columns) != Some(values.len()) {
+        return Err(input_error(
+            "RuntimeHostInputMatrixInvalid",
+            "u16 host input dimensions must match the cell count without overflow",
+        ));
+    }
+    let mut builder = SchemaTableBuilder::new();
+    let handle = builder.insert(
+        SchemaDraft {
+            dimension_parameters: Box::new([]),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W16)),
+                dimensions: Box::new([
+                    DimensionExpr::Constant(rows as u64),
+                    DimensionExpr::Constant(columns as u64),
+                ]),
+            },
+        }
+        .finalize()?,
+    )?;
+    let built = builder.finish()?;
+    let id = built.resolve(handle)?;
+    let shape = built
+        .table
+        .get(id)
+        .expect("inserted matrix schema")
+        .instantiate_shape(Box::new([]))?;
+    Value::from_unsigned_matrix_buffer(
+        id,
+        shape,
+        UnsignedMatrixBuffer::U16(values),
+        Arc::new(built.table),
+    )
+    .map_err(|error| MechError::new(ValueCellSnapshotFailure { error }, None))
 }
 
 #[cfg(feature = "matrix")]
@@ -407,10 +506,12 @@ fn validate_matrix_input(rows: usize, columns: usize, value_count: usize) -> MRe
             "host input matrix dimensions overflow",
         )
     })?;
-    if rows == 0 || columns == 0 || expected != value_count {
+    // A delivered 1 x 0 row has a shape and zero elements. Missing
+    // packets never reach this conversion.
+    if rows == 0 || (columns == 0 && rows != 1) || expected != value_count {
         return Err(input_error(
             "RuntimeHostInputMatrixInvalid",
-            "host input matrix dimensions must be nonzero and match the value count",
+            "host input needs positive dimensions or one empty row and a matching value count",
         ));
     }
     Ok(())
@@ -449,6 +550,8 @@ pub struct RuntimeHostInputUpdate {
 pub struct RuntimeHostInput {
     pub updates: Vec<RuntimeHostInputUpdate>,
     coalescing_group: Option<RuntimeHostInputCoalescingGroup>,
+    // Keep provenance outside both the numeric value and the routing key.
+    pub(crate) sample_versions: std::collections::BTreeMap<RuntimeHostInputSource, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -462,6 +565,7 @@ impl RuntimeHostInput {
         let input = Self {
             updates,
             coalescing_group: None,
+            sample_versions: Default::default(),
         };
         input.validate()?;
         Ok(input)
@@ -471,7 +575,27 @@ impl RuntimeHostInput {
         Self {
             updates: vec![RuntimeHostInputUpdate { source, value }],
             coalescing_group: None,
+            sample_versions: Default::default(),
         }
+    }
+
+    /// Attach the driver's version to one exact source in this packet.
+    /// A coalescing group or wall-clock timestamp is insufficient.
+    pub fn with_sample_version(
+        mut self,
+        source: RuntimeHostInputSource,
+        version: u64,
+    ) -> MResult<Self> {
+        if version == 0
+            || !self.updates.iter().any(|u| u.source == source)
+            || self.sample_versions.insert(source, version).is_some()
+        {
+            return Err(input_error(
+                "InvalidSampleVersion",
+                "a sample version requires one matching packet source and a positive version",
+            ));
+        }
+        Ok(self)
     }
 
     /// Keep packets with the same group eligible for latest-value coalescing,
@@ -507,8 +631,19 @@ impl RuntimeHostInput {
                 "host input packet must contain at least one update",
             ));
         }
+        if self
+            .sample_versions
+            .keys()
+            .any(|source| !self.updates.iter().any(|u| &u.source == source))
+        {
+            return Err(input_error(
+                "InvalidSampleVersion",
+                "sample version has no matching packet source",
+            ));
+        }
         let mut sources = HashSet::with_capacity(self.updates.len());
         for update in &self.updates {
+            update.value.validate_finite()?;
             if !sources.insert(update.source.clone()) {
                 return Err(input_error(
                     "RuntimeHostInputDuplicateSource",
@@ -838,6 +973,28 @@ mod tests {
         );
     }
 
+    #[cfg(all(feature = "matrix", feature = "u16"))]
+    #[test]
+    fn packed_u16_inputs_keep_empty_rows_and_validate_cardinality() {
+        let packet = |rows, columns, values| RuntimeHostInputValue::U16Matrix {
+            rows,
+            columns,
+            values,
+        };
+        for input in [
+            packet(1, 0, vec![]),
+            packet(2, 3, vec![0, u16::MAX, 3, 4, 5, 6]),
+        ] {
+            let value = input.clone().into_value().unwrap();
+            assert_eq!(
+                RuntimeHostInputValue::from_numeric_value(&value).unwrap(),
+                input
+            );
+        }
+        assert!(packet(1, 3, vec![1, 2]).into_value().is_err());
+        assert!(packet(usize::MAX, 2, vec![]).into_value().is_err());
+    }
+
     #[test]
     fn detached_indexes_are_one_based() {
         assert!(RuntimeHostInputValue::Index(0).into_value().is_err());
@@ -850,7 +1007,21 @@ mod tests {
             .into_value()
             .is_err()
         );
-        assert!(RuntimeHostInputValue::Index(1).into_value().is_ok());
+        for input in [
+            RuntimeHostInputValue::Index(1),
+            #[cfg(feature = "matrix")]
+            RuntimeHostInputValue::IndexMatrix {
+                rows: 2,
+                columns: 3,
+                values: vec![1, 2, 3, 4, 5, 6],
+            },
+        ] {
+            let value = input.clone().into_value().unwrap();
+            assert_eq!(
+                RuntimeHostInputValue::from_numeric_value(&value).unwrap(),
+                input
+            );
+        }
     }
 
     #[test]

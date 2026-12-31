@@ -369,7 +369,7 @@ macro_rules! scalar_runtime_type {
 scalar_runtime_type!(u8, U8, "u8");
 scalar_runtime_type!(u16, U16, "u16");
 scalar_runtime_type!(u32, U32, "u32");
-scalar_runtime_type!(u64, U64, "u64");
+scalar_runtime_type!(u64, U64, "word-ports");
 scalar_runtime_type!(u128, U128, "u128");
 scalar_runtime_type!(i8, I8, "i8");
 scalar_runtime_type!(i16, I16, "i16");

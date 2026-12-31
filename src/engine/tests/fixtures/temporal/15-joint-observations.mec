@@ -1,0 +1,10 @@
+fuse(x<f64 ~ {:fresh(gps), :fresh(imu)}>) => <f64 ~ {:fresh(imu), :fresh(gps)}> := x.
+@feed := sensor://flight/events{:read(row<f64>), :read(accel<f64>)}
+~total<f64> := 0
+~> both {
+  fix := @feed/row
+  delta := @feed/accel
+  total = fuse(fix + delta)
+}
+answer<f64 ~ :on(both)> := total
+answer

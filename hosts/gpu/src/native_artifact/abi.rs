@@ -24,6 +24,9 @@ pub(in crate::native_artifact) const fn primitive_work(op: NativeScalarOp) -> u6
         // At most 64 exponent bits. Each bit uses fewer than 32 CLIF actions,
         // including both checked products. Retain normal fixed overhead too.
         NativeScalarOp::U64Power => 256 + 64 * 32,
+        // 117 product bits plus up to 64 leading fractional positions
+        // and 53 result bits. Include the guard/sticky step in the overhead.
+        NativeScalarOp::F64Rescale => 256 + 234 * 32,
         NativeScalarOp::U16Add
         | NativeScalarOp::U16Sub
         | NativeScalarOp::U16Mul
@@ -100,6 +103,8 @@ pub(in crate::native_artifact) const fn primitive_work(op: NativeScalarOp) -> u6
         | NativeScalarOp::F64Div
         | NativeScalarOp::F64Neg
         | NativeScalarOp::F64Sqrt
+        | NativeScalarOp::F64RequireFinite
+        | NativeScalarOp::F64RequireWhole
         | NativeScalarOp::F64Eq
         | NativeScalarOp::F64Ne
         | NativeScalarOp::F64Lt

@@ -1,4 +1,4 @@
-#![cfg(feature = "source")]
+#![cfg(feature = "semantic-compiler")]
 
 use mech_core::{BindingId, CellSlotId, ConstantId, InputId, NodeId, OutputId, SchemaBody};
 use mech_engine::*;
@@ -1308,7 +1308,23 @@ fn local_operations_have_capability_witnesses_and_report_the_enclosing_owner() {
         ResidentActivationOptions::default(),
     )
     .unwrap();
-    assert_eq!(witness.concrete_cases.len(), 3);
+    // The logical guard and both additions need witnesses. Each live
+    // floating-point result also carries a finite check owned by the match.
+    let checks = witness
+        .concrete_cases
+        .iter()
+        .filter(|case| case.operation.canonical_name() == "core/require-finite")
+        .count();
+    assert_eq!(checks, 2);
+    assert_eq!(witness.concrete_cases.len() - checks, 3);
+    assert_eq!(
+        witness
+            .concrete_cases
+            .iter()
+            .filter(|case| case.operation.canonical_name() == "logic/not")
+            .count(),
+        1
+    );
     assert!(
         witness
             .concrete_cases
@@ -1536,9 +1552,30 @@ fn unfinished_control_forms_are_explicit_source_errors() {
     }
 }
 
+fn compile_document(source: &str) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    let parsed = mech_syntax::document::parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x4d41544348), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let document = mech_syntax::document::DocumentSyntax::cast(parsed.syntax()).unwrap();
+    CanonicalSourceFrontend.compile(&document)
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_long_blocks_keep_local_slots_outside_the_artifact_schedule() {
+    check_long_block(|source| compile_document(source).unwrap());
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn long_blocks_keep_local_slots_outside_the_artifact_schedule() {
+    check_long_block(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_long_block(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_engine::resident::{
         ActivationFacts, CapturedSignalInput, ResidentValueBorrow, activate,
     };
@@ -1558,7 +1595,8 @@ fn long_blocks_keep_local_slots_outside_the_artifact_schedule() {
         &ActivationFacts::default(),
     )
     .unwrap();
-    assert_eq!(instance.plan.steps.len(), 81);
+    // One enclosing match, one add and one finite check per local result.
+    assert_eq!(instance.plan.steps.len(), 1 + 2 * 80);
     let slots = instance
         .plan
         .inputs
@@ -1591,6 +1629,19 @@ fn long_blocks_keep_local_slots_outside_the_artifact_schedule() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn numeric_match_roundtrips_and_uses_literal_binding_guard_and_wildcard_on_each_turn() {
+    check_numeric_match_roundtrips_signed_patterns(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_numeric_match_roundtrips_signed_patterns() {
+    check_numeric_match_roundtrips_signed_patterns(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_numeric_match_roundtrips_signed_patterns(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, ValueData};
     use mech_engine::resident::{ActivationFacts, CapturedSignalInput, activate};
     let compiled = compile(
@@ -1692,6 +1743,21 @@ fn compound_match_results_reuse_managed_construction_across_branch_switches() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn compound_match_keeps_failing_siblings_lazy_and_publication_atomic() {
+    check_live_index_is_lazy_and_failure_preserves_publication(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_live_index_is_lazy_and_failure_preserves_publication() {
+    check_live_index_is_lazy_and_failure_preserves_publication(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_live_index_is_lazy_and_failure_preserves_publication(
+    compile: fn(&str) -> CanonicalSourceProgram,
+) {
     use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, ValueDataDraft};
     use mech_engine::resident::{ActivationFacts, CapturedSignalInput, activate};
     let artifact =
@@ -1753,6 +1819,8 @@ fn compound_match_keeps_failing_siblings_lazy_and_publication_atomic() {
         expected(1.0, true)
     );
     instance.turn(&inputs(&[0], &[1.0])).unwrap();
+    // Live floating selectors use the canonical truncation toward zero.
+    instance.turn(&inputs(&[0], &[1.5])).unwrap();
     let epoch = instance.published_epoch();
     assert_eq!(
         instance
@@ -1762,8 +1830,13 @@ fn compound_match_keeps_failing_siblings_lazy_and_publication_atomic() {
             .unwrap(),
         expected(1.0, false)
     );
-    assert!(instance.turn(&inputs(&[0], &[3.0])).is_err());
-    assert_eq!(instance.published_epoch(), epoch);
+    for invalid in [&[3.0], &[0.0], &[0.5], &[f64::NAN], &[f64::INFINITY]] {
+        assert!(
+            instance.turn(&inputs(&[0], invalid)).is_err(),
+            "{invalid:?}"
+        );
+        assert_eq!(instance.published_epoch(), epoch);
+    }
     assert_eq!(
         instance
             .copied_output(0)
@@ -1799,6 +1872,19 @@ fn compound_match_keeps_failing_siblings_lazy_and_publication_atomic() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn closed_match_values_use_existing_matrix_record_string_and_snapshot_layouts() {
+    check_match_preserves_whole_values(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_match_preserves_whole_values() {
+    check_match_preserves_whole_values(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_match_preserves_whole_values(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_core::snapshot::NamedValueDraft;
     use mech_core::{
         FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, ValueDataDraft as Data,
@@ -1972,6 +2058,27 @@ fn comprehension_match_comprehension_maps_inner_operation_contract() {
 
 #[test]
 fn comprehension_rejects_suspend_hidden_in_a_nested_match() {
+    check_comprehension_checks_nested_match_effects(compile);
+}
+
+#[test]
+fn document_comprehension_checks_nested_match_effects() {
+    // A computed leading source still runs in its caller.
+    let computed = compile_document("[item | item <- [signal<f64> + 1]]").unwrap();
+    let nodes = &computed.program().nodes;
+    assert!(matches!(
+        nodes.last().unwrap().body,
+        SourceNodeBody::Comprehension(_)
+    ));
+    assert!(nodes.len() > 1);
+    computed.compile_artifact().unwrap();
+
+    check_comprehension_checks_nested_match_effects(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+fn check_comprehension_checks_nested_match_effects(compile: fn(&str) -> CanonicalSourceProgram) {
     let program = compile("[(item ? | value => value) | item <- [1]]");
     let mut graph = program.program().clone();
     let SourceNodeBody::Comprehension(root) = &mut graph.nodes[0].body else {
@@ -2070,6 +2177,19 @@ fn artifact_rejects_suspend_hidden_in_a_nested_match() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn nested_capability_witnesses_preserve_constant_and_local_selector_provenance() {
+    check_local_index_preserves_selector_provenance(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_local_index_preserves_selector_provenance() {
+    check_local_index_preserves_selector_provenance(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_local_index_preserves_selector_provenance(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_engine::resident::{
         ActivationFacts, ResidentActivationOptions, preflight_resident_target,
     };
@@ -2128,8 +2248,12 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         let mut sections = sections.clone();
         let mut graph: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
         let outer = &mut graph["nodes"][0]["body"]["Match"]["arms"][0]["body"];
-        let nested = &mut outer["operations"][1]["body"]["Match"];
+        // The inner match consumes the checked sum. Both blocks contain
+        // an addition followed by a distinct finite check.
+        assert_eq!(outer["operations"].as_array().unwrap().len(), 3);
+        let nested = &mut outer["operations"][2]["body"]["Match"];
         let body = &mut nested["arms"][0]["body"];
+        assert_eq!(body["operations"].as_array().unwrap().len(), 2);
         match mutation {
             0 => body["id"] = serde_json::json!(0),
             1 => body["yield_value"] = serde_json::json!({"Local":{"block":0,"node":0}}),
@@ -2149,7 +2273,7 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         );
     }
     let exact = ArtifactDecodeLimits {
-        max_control_operations: 3,
+        max_control_operations: 5,
         max_control_blocks: 2,
         ..ArtifactDecodeLimits::default()
     };
@@ -2158,7 +2282,7 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         decode_program_artifact_sections_with_limits(
             &sections,
             ArtifactDecodeLimits {
-                max_control_operations: 2,
+                max_control_operations: 4,
                 ..exact
             }
         )
@@ -2174,6 +2298,22 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn document_nested_control_depth_is_checked_at_the_source_boundary() {
+    let mut source = "1".to_owned();
+    for _ in 0..MAX_CONTROL_DEPTH {
+        source = format!("signal<f64> ? | * => ({source})");
+    }
+    let program = compile_document(&source).unwrap();
+    let artifact = program.compile_artifact().unwrap();
+    let sections = encode_program_artifact_sections(&artifact).unwrap();
+    decode_program_artifact_sections(&sections).unwrap();
+    let deeper = format!("signal<f64> ? | * => ({source})");
+    let error = compile_document(&deeper).err().expect("excessive nesting");
+    assert_eq!(error.code, "source-semantics/control-depth-limit");
+    assert_eq!(error.anchor.document, DocumentId(0x4d41544348));
 }
 
 #[test]
@@ -2256,6 +2396,28 @@ fn nested_control_depth_is_bounded_before_artifact_mapping_and_wire_allocation()
 
 #[test]
 fn nested_comprehension_depth_is_bounded_before_contract_mapping() {
+    check_nested_comprehension_depth(compile, |parsed| {
+        CanonicalSourceFrontend.compile_expression(&find(parsed).unwrap())
+    });
+}
+
+#[test]
+fn document_comprehension_checks_the_full_depth_before_mapping() {
+    check_nested_comprehension_depth(
+        |source| compile_document(source).unwrap(),
+        |parsed| {
+            CanonicalSourceFrontend
+                .compile(&mech_syntax::document::DocumentSyntax::cast(parsed).unwrap())
+        },
+    );
+}
+
+fn check_nested_comprehension_depth(
+    compile: fn(&str) -> CanonicalSourceProgram,
+    compile_nested: fn(
+        mech_syntax::document::SyntaxNode,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError>,
+) {
     let program = compile("[item | item <- [1]]");
     let mut graph = program.program().clone();
     let schema = graph.outputs[0].schema;
@@ -2302,11 +2464,7 @@ fn nested_comprehension_depth_is_bounded_before_contract_mapping() {
     );
     assert!(parsed.is_strictly_clean());
     assert_eq!(
-        CanonicalSourceFrontend
-            .compile_expression(&find(parsed.syntax()).unwrap())
-            .err()
-            .unwrap()
-            .code,
+        compile_nested(parsed.syntax()).err().unwrap().code,
         "source-semantics/control-depth-limit"
     );
 }
@@ -2400,6 +2558,17 @@ fn nested_match_failure_is_lazy_and_cannot_publish_a_partial_outer_value() {
 
 #[test]
 fn exact_scalar_pattern_schemas_are_artifact_semantics() {
+    check_scalar_match_retains_exact_schemas(compile);
+}
+
+#[test]
+fn document_scalar_match_retains_exact_schemas() {
+    check_scalar_match_retains_exact_schemas(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+fn check_scalar_match_retains_exact_schemas(compile: fn(&str) -> CanonicalSourceProgram) {
     for source in [
         "x<u8> ? | 1u8 => 2u8 | y => y",
         "x<ix> ? | 1<ix> => 2<ix> | y => y",
@@ -2415,6 +2584,26 @@ fn exact_scalar_pattern_schemas_are_artifact_semantics() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn wildcard_matches_do_not_impose_a_scalar_type_on_unused_scrutinees() {
+    check_wildcard_accepts_unconstrained_inputs(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_wildcard_accepts_unconstrained_inputs() {
+    assert_eq!(
+        compile_document("x<*> ? | y => y | * => 0")
+            .err()
+            .unwrap()
+            .code,
+        "source-semantics/unsupported-match"
+    );
+    check_wildcard_accepts_unconstrained_inputs(|source| {
+        compile_document(source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    });
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_wildcard_accepts_unconstrained_inputs(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, ValueData};
     use mech_engine::resident::{ActivationFacts, CapturedSignalInput, activate};
     compile("x ? | *, true => 1 | * => 2")

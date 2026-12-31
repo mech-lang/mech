@@ -1,5 +1,6 @@
 use super::*;
 use crate::resident::budget::{self, PreparedKernel, ResidentBudgetMeter};
+use crate::resident::filter_reservation;
 use crate::resident::general::{
     ActivatedCollectionStep, ActivatedComprehensionNode, ActivatedPatternBinding,
     ActivatedPatternValue,
@@ -3559,12 +3560,7 @@ pub(in crate::resident::general) fn dense_collection_offset(
 ) -> Option<usize> {
     let columns = region.shape.columns as usize;
     let rows = region.shape.rows as usize;
-    if columns == 0 {
-        return None;
-    }
-    (ordinal % columns)
-        .checked_mul(rows)?
-        .checked_add(ordinal / columns)
+    crate::artifact::collection_offset(rows, columns, ordinal)
 }
 
 fn collection_item_footprint(
@@ -4934,6 +4930,46 @@ fn draft_capacity_overlap_bytes(
         .ok_or(ResidentKernelError::InvalidShape)
 }
 
+/// One candidate per generator element, and at most one ordinary scalar
+/// yield per candidate. Filters can only decrease the realized length.
+/// Re-establish this proof on the current node after decoding, without
+/// depending on a source name, nominal unit or previous turn's width.
+fn scalar_filter_policy(
+    control: &ActivatedComprehensionNode,
+    schemas: &SchemaTable,
+) -> Option<bool> {
+    let enabled = filter_reservation::policy()?;
+    let [
+        ActivatedCollectionStep::Generator { source_schema, .. },
+        rest @ ..,
+    ] = control.steps.as_ref()
+    else {
+        return None;
+    };
+    if control.kind != crate::ComprehensionKind::Matrix
+        || !matches!(
+            schemas.get(*source_schema)?.body(),
+            SchemaBody::Matrix { .. }
+        )
+        || !matches!(
+            schemas.get(control.yield_schema)?.body(),
+            SchemaBody::UnsignedInteger(_)
+                | SchemaBody::SignedInteger(_)
+                | SchemaBody::FloatingPoint(_)
+                | SchemaBody::Bool
+        )
+        || !rest
+            .iter()
+            .any(|s| matches!(s, ActivatedCollectionStep::Filter(_)))
+        || rest
+            .iter()
+            .any(|s| matches!(s, ActivatedCollectionStep::Generator { .. }))
+    {
+        return None;
+    }
+    Some(enabled)
+}
+
 fn comprehension_nested_live_demand(
     count: usize,
     current_capacity: usize,
@@ -5903,6 +5939,84 @@ fn measure_owned_canonical_value_footprint(
     )
 }
 
+impl ReactiveInstance {
+    // Both exact-size reductions and bounded filters produce one immutable
+    // buffer. For a filter this accounts for all spare capacity, even when
+    // the realized width is zero. Only that realized width is published.
+    fn admit_packed_row(
+        &self,
+        control: &ActivatedComprehensionNode,
+        schemas: &Arc<SchemaTable>,
+        previous: ValueFootprint,
+        meter: &mut ResidentBudgetMeter,
+        live_bytes: u64,
+        live_nodes: u64,
+        len: usize,
+        footprint: ValueFootprint,
+    ) -> Result<(), ResidentKernelError> {
+        let schema = schemas
+            .get(control.output_schema)
+            .ok_or(ResidentKernelError::InvalidOutput)?;
+        let shape_parameters = schema.dimension_parameters().len();
+        let target = if control.write.storage == ResidentStorageClass::Constant {
+            &self.activation
+        } else {
+            &self.workspace.scratch
+        };
+        let count = budget::checked_u64(len)?;
+        budget::check_output_element_count(count)?;
+        let shape_workspace = schema_shape_resolution_workspace(schema, shape_parameters)?;
+        let owner = budget::checked_cost_sum(&[
+            footprint.retained_bytes,
+            Value::canonical_owner_allocation_bytes(),
+            Value::memory_budget_claim_metadata_bytes(),
+        ])?;
+        if let ResidentValueRef::Snapshot([Some(current)]) = target.read(control.write.region) {
+            let equality = budget::projected_language_equality_work(
+                schemas,
+                current,
+                previous,
+                control.output_schema,
+                shape_parameters,
+                footprint,
+            )?;
+            meter.charge_comparison_work(equality)?;
+        }
+        // One packed allocation becomes the immutable result. Allow a
+        // second buffer for an allocator rounding an exact reservation.
+        // Captures, locals, any old publication and shape work coexist.
+        let measured = meter.estimate();
+        let temporary = budget::checked_cost_sum(&[
+            measured.temporary_bytes(),
+            live_bytes,
+            shape_workspace,
+            owner,
+            footprint.retained_bytes,
+        ])?;
+        let nodes = budget::checked_cost_sum(&[
+            measured.retained_nodes(),
+            live_nodes,
+            footprint.node_count,
+            2,
+        ])?;
+        let work = budget::checked_cost_sum(&[measured.compute_work(), shape_workspace, owner])?;
+        PreparedKernel::new(
+            (),
+            budget::resident_cost! {
+                output_elements: count, output_bytes: owner, temporary_bytes: temporary,
+                retained_nodes: nodes, compute_work: work, ..measured
+            },
+        )
+        .admit_packed_matrix(budget::PublishedOutputFootprint {
+            elements: count,
+            retained_bytes: owner,
+            retained_nodes: footprint.node_count,
+        })?
+        .into_plan();
+        Ok(())
+    }
+}
+
 #[cfg(feature = "pure_text")]
 impl ReactiveInstance {
     fn reduce_collection(
@@ -5971,63 +6085,11 @@ impl ReactiveInstance {
             return Ok(None);
         }
         let shape_parameters = schema.dimension_parameters().len();
-        let target = if control.write.storage == ResidentStorageClass::Constant {
-            &self.activation
-        } else {
-            &self.workspace.scratch
-        };
         let prepare = |len: usize, footprint: ValueFootprint, meter: &mut ResidentBudgetMeter| {
+            self.admit_packed_row(
+                control, schemas, previous, meter, live_bytes, live_nodes, len, footprint,
+            )?;
             let count = budget::checked_u64(len)?;
-            budget::check_output_element_count(count)?;
-            let shape_workspace = schema_shape_resolution_workspace(schema, shape_parameters)?;
-            let owner = budget::checked_cost_sum(&[
-                footprint.retained_bytes,
-                Value::canonical_owner_allocation_bytes(),
-                Value::memory_budget_claim_metadata_bytes(),
-            ])?;
-            if let ResidentValueRef::Snapshot([Some(current)]) = target.read(control.write.region) {
-                let equality = budget::projected_language_equality_work(
-                    schemas,
-                    current,
-                    previous,
-                    control.output_schema,
-                    shape_parameters,
-                    footprint,
-                )?;
-                meter.charge_comparison_work(equality)?;
-            }
-            // One packed allocation becomes the immutable result. Allow a
-            // second buffer for an allocator rounding an exact reservation.
-            // Captures, locals, any old publication and shape work coexist.
-            let measured = meter.estimate();
-            let temporary = budget::checked_cost_sum(&[
-                measured.temporary_bytes(),
-                live_bytes,
-                shape_workspace,
-                owner,
-                footprint.retained_bytes,
-            ])?;
-            let nodes = budget::checked_cost_sum(&[
-                measured.retained_nodes(),
-                live_nodes,
-                footprint.node_count,
-                2,
-            ])?;
-            let work =
-                budget::checked_cost_sum(&[measured.compute_work(), shape_workspace, owner])?;
-            PreparedKernel::new(
-                (),
-                budget::resident_cost! {
-                    output_elements: count, output_bytes: owner, temporary_bytes: temporary,
-                    retained_nodes: nodes, compute_work: work, ..measured
-                },
-            )
-            .admit_packed_matrix(budget::PublishedOutputFootprint {
-                elements: count,
-                retained_bytes: owner,
-                retained_nodes: footprint.node_count,
-            })?
-            .into_plan();
             completed_matrix_shape(
                 schema,
                 element_type.clone(),
@@ -7183,8 +7245,18 @@ impl ReactiveInstance {
                 None
             };
         let mut touched_local_end = 0;
+        let packed = control.packed_filter.filter(|_| {
+            filter_reservation::packed_enabled()
+                && budget::packed_filter_policy()
+                && self.memory_budget().is_none_or(|budget| {
+                    budget.limit_bytes() == u64::MAX && budget.limit_nodes() == u64::MAX
+                })
+        });
         #[cfg(feature = "pure_text")]
-        if let Some(reduction) = &control.collection_reduction {
+        let reduction_selected = control.collection_reduction.is_some();
+        #[cfg(not(feature = "pure_text"))]
+        let reduction_selected = false;
+        if packed.is_some() || reduction_selected {
             let locals = self
                 .comprehension_live_local_footprint(&control.locals, None, &schemas, &mut meter)
                 .map_err(fail)?;
@@ -7201,18 +7273,66 @@ impl ReactiveInstance {
                 locals.node_count,
             ])
             .map_err(fail)?;
-            if let Some(value) = self
-                .reduce_collection(
+            if let Some(filter) = packed
+                && let Some(ResidentValueRef::Snapshot([Some(source)])) =
+                    self.read_location(filter.source, working)
+                && let Some(schema) = schemas.get(control.output_schema)
+                && let Some(xs) = filter.input(source, schema)
+                && xs.len() as u64 <= budget::ResidentExecutionLimits::current().output_elements
+            {
+                let n = budget::checked_u64(xs.len()).map_err(fail)?;
+                let footprint = mech_core::snapshot::prospective_unsigned_matrix_footprint(
+                    n,
+                    schema.dimension_parameters().len(),
+                    filter.width,
+                )
+                .map_err(|_| fail(ResidentKernelError::InvalidShape))?;
+                // Prepay visits, guards, checked products, writes and growth.
+                meter
+                    .charge_compute_work(budget::checked_cost_product(&[n, 6]).map_err(fail)?)
+                    .map_err(fail)?;
+                meter.charge_comparison_work(n).map_err(fail)?;
+                self.admit_packed_row(
                     control,
-                    reduction,
-                    working,
                     &schemas,
                     published_output_footprint,
                     &mut meter,
                     live_bytes,
                     live_nodes,
+                    xs.len(),
+                    footprint,
                 )
-                .map_err(fail)?
+                .map_err(fail)?;
+                let output = filter.run(xs).map_err(fail)?;
+                let k = budget::checked_u64(output.elements().len()).map_err(fail)?;
+                let shape = schema
+                    .instantiate_shape(Box::new([k]))
+                    .map_err(|_| fail(ResidentKernelError::InvalidShape))?;
+                let value = Value::from_unsigned_matrix_buffer(
+                    control.output_schema,
+                    shape,
+                    output,
+                    Arc::clone(&schemas),
+                )
+                .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
+                return self
+                    .publish_collection_snapshot(index, control, &schemas, value)
+                    .map_err(fail);
+            }
+            #[cfg(feature = "pure_text")]
+            if let Some(reduction) = &control.collection_reduction
+                && let Some(value) = self
+                    .reduce_collection(
+                        control,
+                        reduction,
+                        working,
+                        &schemas,
+                        published_output_footprint,
+                        &mut meter,
+                        live_bytes,
+                        live_nodes,
+                    )
+                    .map_err(fail)?
             {
                 return self
                     .publish_collection_snapshot(index, control, &schemas, value)
@@ -8727,6 +8847,35 @@ impl ReactiveInstance {
                         .ok_or_else(|| fail(ResidentKernelError::InvalidOutput))?
                         .dimension_parameters()
                         .len();
+                    let policy = (position == 0)
+                        .then(|| scalar_filter_policy(control, schemas))
+                        .flatten();
+                    let mut filter = policy.map(|_| filter_reservation::FilterStats::default());
+                    // This reservation holds drafts only. The actual number
+                    // of output elements remains zero until the first yield.
+                    // If the optional capacity cannot be admitted, retain the
+                    // ordinary per-yield admission and allocation path.
+                    if policy == Some(true)
+                        && count > 0
+                        && let Some(bytes) = live_context_bytes
+                            .checked_add(captured_total.retained_bytes)
+                            .and_then(|n| n.checked_add(inherited_live_bytes))
+                        && admit_output(
+                            0,
+                            count,
+                            *footprint,
+                            retained_shape_parameter_count,
+                            bytes,
+                            ValueFootprint::zero(),
+                            *meter,
+                        )
+                        .is_ok()
+                        && values.try_reserve_exact(count).is_ok()
+                    {
+                        let stats = filter.as_mut().expect("filter policy");
+                        stats.reservations = 1;
+                        stats.reserved_elements = count as u64;
+                    }
                     let mut graphemes = owned_text
                         .as_ref()
                         .map(|(text, _)| grapheme::Graphemes::from_usvs(text).iter());
@@ -8745,6 +8894,10 @@ impl ReactiveInstance {
                         meter.charge_compute_work(1).map_err(fail)?;
                         let mut iteration_end = usize::try_from(*binding_end)
                             .map_err(|_| fail(ResidentKernelError::InvalidShape))?;
+                        let capacity = values.capacity();
+                        if let Some(stats) = &mut filter {
+                            stats.visited += 1;
+                        }
                         let matched = if let Some(text) = grapheme {
                             if matches!(pattern, crate::CollectionPattern::Wildcard) {
                                 true
@@ -8779,6 +8932,18 @@ impl ReactiveInstance {
                         } else if let Some((element_schema, element, element_shape_values)) =
                             &element
                         {
+                            // Pattern binding charges retained elements. Any
+                            // spare reservation stays live until the next yield.
+                            let binding_context = if policy == Some(true) {
+                                live_context_bytes
+                                    .checked_add(
+                                        draft_capacity_overlap_bytes(values.len(), capacity)
+                                            .map_err(fail)?,
+                                    )
+                                    .ok_or_else(|| fail(ResidentKernelError::InvalidShape))?
+                            } else {
+                                live_context_bytes
+                            };
                             self.match_collection_pattern(
                                 control.artifact_node,
                                 &control.locals,
@@ -8796,7 +8961,7 @@ impl ReactiveInstance {
                                 retained_shape_parameter_count,
                                 schemas,
                                 projections,
-                                live_context_bytes,
+                                binding_context,
                                 working,
                                 meter,
                             )?
@@ -8829,6 +8994,14 @@ impl ReactiveInstance {
                                 inherited_live_nodes,
                             )?;
                         }
+                        if let Some(stats) = &mut filter {
+                            if values.capacity() > capacity {
+                                stats.growths += 1;
+                                stats.growth_slots =
+                                    stats.growth_slots.saturating_add(stats.emitted);
+                            }
+                            stats.emitted = values.len() as u64;
+                        }
                         // A later operation or generator can still own its
                         // previous iteration's payload. Release the whole
                         // lexical suffix before the next element; only the
@@ -8845,6 +9018,9 @@ impl ReactiveInstance {
                         ordinal = ordinal
                             .checked_add(1)
                             .ok_or_else(|| fail(ResidentKernelError::InvalidShape))?;
+                    }
+                    if let Some(stats) = filter {
+                        filter_reservation::record(stats);
                     }
                     drop(graphemes);
                     drop(owned_text);
@@ -9339,8 +9515,7 @@ mod tests {
                                 name: "small".to_owned(),
                                 payload: None,
                             },
-                        ]
-                        .into_boxed_slice(),
+                        ].into(),
                     },
                 }
                 .finalize()
@@ -10169,8 +10344,7 @@ mod tests {
                     ]
                     .into_boxed_slice(),
                 }),
-            }]
-            .into_boxed_slice(),
+            }].into(),
         };
         let mut builder = SchemaTableBuilder::new();
         let enumeration = builder
@@ -10218,8 +10392,7 @@ mod tests {
             variants: vec![mech_core::EnumVariantSchema {
                 name: "wrapped".to_owned(),
                 payload: Some(SchemaBody::Dynamic),
-            }]
-            .into_boxed_slice(),
+            }].into(),
         };
         let schema = |body| {
             SchemaDraft {

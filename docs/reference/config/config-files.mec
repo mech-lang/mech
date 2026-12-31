@@ -38,6 +38,17 @@ mech run path/to/project
 
 When a single project directory is supplied, Mech loads that directory's config and uses configured paths when the command does not provide explicit source paths.
 
+Set a project default for source arithmetic in `mech.mcfg`.
+
+```mech
+config := {compiler: {float-intermediates: "ieee"}}
+```
+
+This allows nonfinite binary64 arithmetic intermediates. Published values
+must still be finite. Omit the field or set it to `"checked"` to check
+each operation. An explicit `--float-intermediates` flag takes precedence.
+Changing this field leaves the arithmetic of existing bytecode intact.
+
 3. Path resolution
 -------------------------------------------------------------------------------
 

@@ -332,6 +332,12 @@ pub(crate) struct RuntimeRegionRecord {
     pub(crate) slot: Option<crate::PlannedSlotKind>,
 }
 
+impl RuntimeRegionRecord {
+    pub(super) fn reuses_storage(&self) -> bool {
+        self.reuse_group.is_some()
+    }
+}
+
 /// Preallocated logical-byte initialization authority for one realized host
 /// region. Device and indirect payload records retain their backend/builder
 /// authority and use the prefix-only form (an empty bitset).
@@ -2895,7 +2901,12 @@ impl MemoryDomain {
                 return Err(MemoryRuntimeError::DomainClosed);
             }
             let record = state.record_mut(handle)?;
-            if record.state != OwnedAllocationState::Live || record.device_owner_pins != 0 {
+            // A submitted reader may outlive the original device owner.
+            // Its allocation identity stays reserved until the last completion.
+            if record.state != OwnedAllocationState::Live
+                || record.device_owner_pins != 0
+                || record.submission_pins != 0
+            {
                 return Err(MemoryRuntimeError::InvalidLifetimeTransition {
                     object: Some(object.object()),
                     from: "unavailable device record",

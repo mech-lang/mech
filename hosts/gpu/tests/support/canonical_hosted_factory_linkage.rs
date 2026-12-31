@@ -284,7 +284,13 @@ fn generated_launcher_references_individual_factories_and_pins_profile() {
         let metadata: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(metadata["mode"], "artifact-selected");
         assert_eq!(metadata["selection_basis"], "native-image-libraries");
-        assert_eq!(profile.operations().len(), 20);
+        // The checked frequency calculation converts counts to f64. Its
+        // finite-result check needs a factory in both compiled images.
+        assert_eq!(profile.operations().len(), 21);
+        assert!(profile.operations().iter().any(|operation| {
+            operation.module_path.as_ref() == ["core"]
+                && operation.operation_name == "require-finite"
+        }));
         for unused in [
             "NUMERIC_MATH_ADD",
             "NUMERIC_MATH_SUB",

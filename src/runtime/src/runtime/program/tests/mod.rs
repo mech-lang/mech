@@ -30,6 +30,8 @@ use crate::{
 
 use super::*;
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+mod graph_loading;
 mod projection_refresh;
 mod published_inputs;
 
@@ -112,9 +114,14 @@ fn canonical_f64_matrix(value: &Value) -> Vec<f64> {
 struct MutableResidentCapability {
     capability: BasicCapability,
     enabled: Arc<AtomicBool>,
+    finite: Arc<AtomicBool>,
 }
 
 impl Capability for MutableResidentCapability {
+    fn max_uses(&self) -> Option<u64> {
+        self.finite.load(Ordering::SeqCst).then_some(5)
+    }
+
     fn id(&self) -> CapabilityId {
         self.capability.id()
     }
@@ -156,6 +163,7 @@ fn replace_with_mutable_capability(
         .grant_capability(Arc::new(MutableResidentCapability {
             capability: BasicCapability::from_keys(replacement, subject, resource, operations),
             enabled: enabled.clone(),
+            finite: Arc::default(),
         }))
         .unwrap();
     enabled
@@ -2306,6 +2314,36 @@ fn compiled_conversion_executes_after_bytecode_round_trip() {
     }
 }
 
+#[cfg(feature = "compiler")]
+#[test]
+fn checked_document_constraints_guard_publication_and_lexical_assertions_guard_execution() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_source("d<m> := 1\nsafe! := false\nd")
+        .unwrap();
+    assert_eq!(product.artifact().constraints().len(), 1);
+    let mut rt = runtime();
+    assert!(
+        rt.load_bytecode_program(
+            product.bytecode(),
+            crate::ResidentDurabilityPolicy::Volatile
+        )
+        .is_err()
+    );
+    assert_eq!(rt.program_route(), RuntimeProgramRoute::None);
+    let error = compiler
+        .compile_source("d<m> := 1\n~> tick { safe! := false }\nd")
+        .unwrap_err();
+    assert!(
+        error.display_message().contains("invariant safe failed"),
+        "{error:?}"
+    );
+    assert!(compiler.compile_source("d<m> := 1\nsafe! := d\nd").is_err());
+}
+
 #[test]
 fn integrity_constraints_match_across_source_and_bytecode_resident_admission() {
     const PASSING: &str = "x := 1.0\nsafe! := x <= 2.0";
@@ -2461,29 +2499,55 @@ empty
 }
 
 #[test]
-fn live_comprehension_membership_is_rejected_before_resident_activation() {
+fn live_comprehension_membership_tracks_each_committed_version() {
     const FILTER: &str = r#"
 ~gate := 0.0
+gate = 1.0 - gate
 samples := 1..=3
 values := [sample | sample <- samples, gate > 0.0]
 values
 "#;
     const GENERATOR: &str = r#"
 ~samples := [1.0 2.0 3.0]
+samples[2] += 1.0
 values := [sample | sample <- samples]
 values
 "#;
-
-    for (qualifier, source) in [("filter", FILTER), ("generator", GENERATOR)] {
-        let error = runtime()
-            .load_source_program(source, crate::ResidentDurabilityPolicy::Volatile)
-            .unwrap_err();
-        let failure = error.kind_as::<ResidentRouteFailure>().unwrap();
-        assert!(
-            failure.class == ResidentRouteFailureClass::SemanticUnsupported
-                && failure.reason.contains("UnsupportedControlLayout"),
-            "live {qualifier} membership must fail explicitly instead of freezing its initial cardinality: {error:?}",
-        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let durability = crate::ResidentDurabilityPolicy::Volatile;
+    for (source, expected) in [
+        (FILTER, [vec![1., 2., 3.], vec![], vec![1., 2., 3.]]),
+        (
+            GENERATOR,
+            [vec![1., 3., 3.], vec![1., 4., 3.], vec![1., 5., 3.]],
+        ),
+    ] {
+        let compiled = compiler.compile_source(source).unwrap();
+        for decoded in [false, true] {
+            let mut rt = runtime();
+            let load = if decoded {
+                rt.load_bytecode_program(compiled.bytecode(), durability)
+            } else {
+                rt.load_source_program(source, durability)
+            }
+            .unwrap();
+            assert_eq!(load.route, RuntimeProgramRoute::ResidentPure);
+            for (step, row) in expected.iter().enumerate() {
+                if step != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                let result = rt.program_output_value().unwrap().unwrap();
+                assert_eq!(canonical_matrix_shape(result.value()), (1, row.len()));
+                assert_eq!(
+                    canonical_f64_matrix(result.value()),
+                    *row,
+                    "{source}, step {step}, decoded {decoded}"
+                );
+            }
+        }
     }
 }
 
@@ -3382,11 +3446,193 @@ fn transitive_explicit_root_reuses_one_live_graph_in_caller_order() {
 }
 
 #[test]
+fn ordered_expression_matches_guard_the_first_and_last_graph_edge() {
+    let catalog = mech_stdlib::source_catalog();
+    let group = "group-start(sources<[u64]>, i<u64>, end<u64>) => new<bool> :=\n  new := ((i == 1) ∨ (i == end))? | true => true | false => sources[i] != sources[i - 1].";
+    for prefix in ["", "tag<m> := 1\n"] {
+        let compile = |body: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string("first.mec", format!("{prefix}seed := 41\n"))
+                .with_string("second.mec", format!("{body}\n"));
+            RuntimeBuilder::new()
+                .function_catalog(Arc::clone(&catalog))
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_roots(
+                    &[
+                        SourceRequest::new("first.mec"),
+                        SourceRequest::new("second.mec"),
+                    ],
+                    ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                )
+        };
+        let check = |source: &str, expected: ValueDataDraft| {
+            let product = compile(source)
+                .unwrap_or_else(|e| panic!("{prefix}{source}: {}", e.kind_message()));
+            let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x839, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                assert_eq!(
+                    instance
+                        .copied_output(1)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    expected,
+                    "{prefix}{source}"
+                );
+            }
+        };
+        for (index, expected) in [(1, true), (2, false), (3, true), (4, true)] {
+            check(
+                &format!("{group}\ngroup-start([3u64; 3u64; 5u64],{index}u64,4u64)"),
+                ValueDataDraft::Bool(expected),
+            );
+        }
+        for arms in [
+            "| true => 18446744073709551615 | false => 0u64",
+            "| false => 0u64 | true => 18446744073709551615",
+        ] {
+            check(
+                &format!("flag := true\nx := (flag)? {arms}.\nx"),
+                ValueDataDraft::U64(u64::MAX),
+            );
+        }
+        assert!(compile("flag := true\nx := (flag)? | true => 0.0 | false => 0u64.\nx").is_err());
+        for (choice, width) in [("true", 2), ("false", 3)] {
+            check(
+                &format!(
+                    "choose(x<[f64]:1,2>,y<[f64]:1,3>,direct<bool>) => <[f64]:1,*> := (direct)? | true => x | false => y.\nrow := choose([1.0 2.0],[3.0 4.0 5.0],{choice})\nrow_length == {width}u64"
+                ),
+                ValueDataDraft::Bool(true),
+            );
+        }
+        check(
+            "flag := false\nx := (flag,true)? | (true,*) => 1u64 | (*,true) => 2u64 | * => 3u64.\nx",
+            ValueDataDraft::U64(2),
+        );
+        let product = compile(&format!(
+            "{group}\nchoice := sample + 0.0\nindex := (choice == 0.0)? | true => 1u64 | false => 5u64.\ngroup-start([3u64; 3u64; 5u64],index,4u64)"
+        )).unwrap_or_else(|e| panic!("{prefix}{}",e.kind_message()));
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x83a, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            let slot = instance.plan.inputs[0].slot;
+            for sample in [0., 1., 1., 0.] {
+                let turn = instance.turn(&[mech_engine::resident::CapturedSignalInput {
+                    slot,
+                    value: mech_core::ResidentValueRef::F64(&[sample]),
+                }]);
+                assert_eq!(turn.is_ok(), sample == 0., "{prefix}{sample}");
+                assert_eq!(
+                    instance
+                        .copied_output(1)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::Bool(true)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_roots_infer_live_inputs_only_from_lexical_peers() {
+    let catalog = mech_stdlib::source_catalog();
+    for expression in ["value * 2.0", "2.0 * value"] {
+        let source = format!("answer := {expression}\n");
+        let mut resolver = InMemorySourceResolver::new();
+        resolver.insert_string("live.mec", &source).unwrap();
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        for product in [
+            compiler.compile_source(&source).unwrap(),
+            compiler
+                .compile_canonical_root(SourceRequest::new("live.mec"))
+                .unwrap(),
+        ] {
+            let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                assert_eq!(artifact.inputs().len(), 1);
+                assert_eq!(
+                    artifact.inputs()[0].name,
+                    mech_engine::encode_source_input_name("value")
+                );
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x835, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                let slot = instance.plan.inputs[0].slot;
+                for sample in [1.5, -3.25] {
+                    instance
+                        .turn(&[mech_engine::resident::CapturedSignalInput {
+                            slot,
+                            value: mech_core::ResidentValueRef::F64(&[sample]),
+                        }])
+                        .unwrap();
+                    assert_eq!(
+                        canonical_f64(&instance.copied_output(0).unwrap()),
+                        sample * 2.
+                    );
+                }
+            }
+        }
+        // A detached planning request may retain only explicitly requested ports.
+        assert!(
+            compiler
+                .compile_document_artifact_with_inputs(
+                    &canonical_planning_test_document(&source),
+                    &BTreeMap::new(),
+                    &BTreeSet::new(),
+                )
+                .is_err()
+        );
+        for bad in [
+            "answer := later * 2.0\nlater := 1.5",
+            "answer := left * right",
+            "answer := dep/private * 2.0",
+            "f(x<f64>) => <f64> := hidden * x.\nf(2.0)",
+        ] {
+            assert!(compiler.compile_source(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[test]
 fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_hidden_dependency_locals(prefix);
+    }
+}
+
+fn check_hidden_dependency_locals(prefix: &str) {
     let catalog = mech_stdlib::source_catalog();
     let compile = |second: &str| {
         let mut resolver = InMemorySourceResolver::new();
-        resolver.insert_string("first.mec", "seed := 41\n").unwrap();
+        resolver
+            .insert_string("first.mec", format!("{prefix}seed := 41\n"))
+            .unwrap();
         resolver
             .insert_string(
                 "dep.mec",
@@ -3421,12 +3667,61 @@ fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
         assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.0);
         assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 42.0);
     }
-    let unexported = compile("+> ./dep.mec\nanswer := secret + 1\nanswer\n").unwrap();
-    assert_eq!(
-        unexported.artifact().inputs().len(),
-        1,
-        "an unexported dependency local remains a free source input"
-    );
+    for expression in ["secret + 1", "1 + secret", "outside + 1", "1 + outside"] {
+        let body = format!("+> ./dep.mec\nanswer := {expression}\nanswer\n");
+        let product = compile(&body).unwrap_or_else(|e| panic!("{prefix}{body}: {e:?}"));
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            assert_eq!(
+                artifact.inputs().len(),
+                1,
+                "an unexported dependency local remains a free source input"
+            );
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x834, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            let slot = instance.plan.inputs[0].slot;
+            for sample in [20., 3.] {
+                instance
+                    .turn(&[mech_engine::resident::CapturedSignalInput {
+                        slot,
+                        value: mech_core::ResidentValueRef::F64(&[sample]),
+                    }])
+                    .unwrap();
+                assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.0);
+                assert_eq!(
+                    canonical_f64(&instance.copied_output(1).unwrap()),
+                    sample + 1.
+                );
+            }
+        }
+    }
+    for body in [
+        "left := zeta + 1\nright := alpha + 2\nanswer := left + right + zeta",
+        "answer := zeta + (alpha + 1)",
+        "answer := zeta + (alpha + (zeta + 1))",
+        "answer := zeta + (1 + alpha)",
+    ] {
+        let pair = compile(&format!("+> ./dep.mec\n{body}\nanswer\n")).unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(pair.bytecode()).unwrap();
+        for artifact in [pair.artifact(), &decoded] {
+            assert_eq!(
+                artifact
+                    .inputs()
+                    .iter()
+                    .map(|slot| slot.name.as_str())
+                    .collect::<Vec<_>>(),
+                ["zeta", "alpha"].map(mech_engine::encode_source_input_name),
+                "{prefix}{body}"
+            );
+        }
+    }
+    assert!(compile("+> ./dep.mec\nanswer := dep/secret + 1\nanswer\n").is_err());
+    assert!(compile("+> ./dep.mec\nbad(x<f64>) => <f64> := secret + x.\nbad(1.0)\n").is_err());
 }
 
 #[test]
@@ -3616,11 +3911,17 @@ fn transitive_explicit_provider_is_planned_and_read_once_per_turn() {
 
 #[test]
 fn rejected_later_ordered_root_leaves_no_host_effect_and_compiler_is_reusable() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_ordered_root_effects(prefix);
+    }
+}
+
+fn check_ordered_root_effects(prefix: &str) {
     let mut resolver = InMemorySourceResolver::new();
     resolver
         .insert_string(
             "first.mec",
-            "@clock := test://clock/tick{:read(delta-seconds)}\n@scene := scene://orbit/frame{:write(points)}\nvalue := @clock/delta-seconds\n@scene/points <- [value; value]\n<+ value\nvalue\n",
+            format!("{prefix}@clock := test://clock/tick{{:read(delta-seconds)}}\n@scene := scene://orbit/frame{{:write(points)}}\nvalue := @clock/delta-seconds\n@scene/points <- [value; value]\n<+ value\nvalue\n"),
         )
         .unwrap();
     resolver
@@ -3658,17 +3959,16 @@ fn rejected_later_ordered_root_leaves_no_host_effect_and_compiler_is_reusable() 
     };
     let options = || ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
     let mut compiler = build(resolver.clone(), Arc::clone(&reads), Arc::clone(&trace));
-    assert!(
-        compiler
-            .compile_canonical_roots(
-                &[
-                    SourceRequest::new("first.mec"),
-                    SourceRequest::new("bad.mec"),
-                ],
-                options(),
-            )
-            .is_err()
-    );
+    let rejected = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("bad.mec"),
+            ],
+            options(),
+        )
+        .expect_err("missing import in later root");
+    assert!(rejected.kind_message().contains("missing"), "{rejected:?}");
     assert_eq!(reads.load(Ordering::SeqCst), 0);
     let rejected = trace.lock().unwrap();
     assert_eq!(rejected.preparations, 0);
@@ -4755,8 +5055,16 @@ selected
 
 #[test]
 fn capture_only_update_is_retained_by_the_next_explicit_snapshot_step() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_capture_and_replay(prefix);
+    }
+}
+
+fn check_capture_and_replay(prefix: &str) {
     let (mut runtime, _) = independent_canonical_external_runtime_with_source(
-        r#"
+        &[
+            prefix,
+            r#"
 @slow := test://clock/slow{:read(delta-seconds)}
 observed := @slow/delta-seconds
 trigger := true
@@ -4764,6 +5072,8 @@ trigger := true
 ~> trigger { selected = observed }
 selected
 "#,
+        ]
+        .concat(),
     );
     runtime
         .ingress()
@@ -8124,6 +8434,96 @@ fn canonical_planning_test_document(source: &str) -> crate::SourceDocument {
     .unwrap()
 }
 
+fn assert_live_port(artifact: &mech_engine::ProgramArtifact, expected: f32) {
+    assert_eq!(artifact.inputs().len(), 1);
+    assert_eq!(
+        artifact.inputs()[0].name,
+        mech_engine::encode_source_input_name("port")
+    );
+    let catalog = mech_stdlib::source_native_plan_catalog();
+    let mut live = mech_engine::resident::activate(
+        mech_core::ReactiveInstanceId::new(809, 0),
+        artifact,
+        &catalog,
+        &mech_engine::resident::ActivationFacts::default(),
+    )
+    .unwrap();
+    let input = live.plan.inputs[0].clone();
+    let changed = RuntimeHostInputValue::F32(50.0)
+        .into_value()
+        .unwrap()
+        .rebind(input.schema, &input.shape, artifact.schemas())
+        .unwrap();
+    let prepared = live
+        .prepare_turn_values(&[mech_engine::__resident::CapturedValueInput {
+            slot: input.slot,
+            value: &changed,
+        }])
+        .unwrap();
+    assert!(
+        matches!(prepared.copied_output(0).unwrap().data(), ValueData::F32(value) if value.to_f32() == expected)
+    );
+    prepared.abort();
+}
+
+#[test]
+fn canonical_host_input_can_be_live_without_an_alias() {
+    let document = canonical_planning_test_document("next := port + 2f32\nnext\n");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(40.0))]);
+    let external = BTreeSet::from(["port".to_owned()]);
+    let (product, initializers) = compiler
+        .compile_document_artifact_with_input_initializers(&document, &supplied, &external)
+        .unwrap();
+    assert_eq!(initializers, supplied);
+    assert_live_port(product.artifact(), 52.0);
+    let bytes = mech_engine::encode_program_artifact_sections(product.artifact()).unwrap();
+    let decoded = mech_engine::decode_program_artifact_sections(&bytes).unwrap();
+    assert_live_port(&decoded, 52.0);
+
+    // Projection still requires a source or a host initializer and a live edge.
+    let unused = canonical_planning_test_document("next := 2f32\nnext\n");
+    for (source, values) in [(&unused, &supplied), (&document, &BTreeMap::new())] {
+        let err = compiler
+            .compile_document_artifact_with_input_initializers(source, values, &external)
+            .unwrap_err();
+        assert!(err.display_message().contains("port"), "{err:?}");
+    }
+
+    let chained = canonical_planning_test_document("offset := port + 2f32\nport + offset\n");
+    let (_, defaults) = compiler
+        .compile_document_artifact_with_input_initializers(
+            &chained,
+            &supplied,
+            &BTreeSet::from(["port".to_owned(), "offset".to_owned()]),
+        )
+        .unwrap();
+    assert_eq!(defaults["port"], RuntimeHostInputValue::F32(40.0));
+    assert_eq!(defaults["offset"], RuntimeHostInputValue::F32(42.0));
+}
+
+#[test]
+fn canonical_host_default_does_not_replace_a_live_divisor() {
+    let document = canonical_planning_test_document("port := 0f32\nnext := 25f32 / port\nnext\n");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::new();
+    let external = BTreeSet::from(["port".to_owned()]);
+    let (product, initializers) = compiler
+        .compile_document_artifact_with_input_initializers(&document, &supplied, &external)
+        .unwrap();
+    assert_eq!(
+        initializers,
+        BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(0.0))])
+    );
+    assert_live_port(product.artifact(), 0.5);
+}
+
 #[test]
 fn canonical_planning_values_remain_constants_and_live_defaults_are_detached() {
     let document =
@@ -8141,35 +8541,7 @@ fn canonical_planning_values_remain_constants_and_live_defaults_are_detached() {
         initializers,
         BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(40.0))])
     );
-    assert_eq!(product.artifact().inputs().len(), 1);
-    assert_eq!(
-        product.artifact().inputs()[0].name,
-        mech_engine::encode_source_input_name("port")
-    );
-    let catalog = mech_stdlib::source_native_plan_catalog();
-    let mut live = mech_engine::resident::activate(
-        mech_core::ReactiveInstanceId::new(809, 0),
-        product.artifact(),
-        &catalog,
-        &mech_engine::resident::ActivationFacts::default(),
-    )
-    .unwrap();
-    let input = live.plan.inputs[0].clone();
-    let changed = RuntimeHostInputValue::F32(50.0)
-        .into_value()
-        .unwrap()
-        .rebind(input.schema, &input.shape, product.artifact().schemas())
-        .unwrap();
-    let prepared = live
-        .prepare_turn_values(&[mech_engine::__resident::CapturedValueInput {
-            slot: input.slot,
-            value: &changed,
-        }])
-        .unwrap();
-    assert!(
-        matches!(prepared.copied_output(0).unwrap().data(), ValueData::F32(value) if value.to_f32() == 52.0)
-    );
-    prepared.abort();
+    assert_live_port(product.artifact(), 52.0);
     let constants = compiler
         .compile_document_artifact_with_inputs(&document, &supplied, &BTreeSet::new())
         .unwrap();
@@ -8495,45 +8867,97 @@ fn canonical_static_symbol_result_does_not_alias_the_implicit_result() {
     );
 }
 
+#[cfg(feature = "compiler")]
+#[test]
+fn checked_functions_distinguish_missing_locals_from_live_module_values() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    for (prelude, diagnostic) in [
+        ("before := hidden<f32>", "undeclared local hidden"),
+        ("~hidden := 1f32", "unknown name hidden"),
+    ] {
+        let source = format!("d<m> := 1\n{prelude}\nwrong(x<f32>) => <f32> := hidden.\nd");
+        let error = compiler
+            .compile_source(&source)
+            .unwrap_err()
+            .display_message();
+        assert!(error.contains(diagnostic), "{error}");
+        assert!(
+            error.contains("Pass live values and contexts explicitly"),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn canonical_functions_capture_lexical_bindings_without_inheriting_caller_locals() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .build_compiler()
         .unwrap();
-    for prelude in ["hidden := 42f32", "hidden := input<f32>"] {
-        let document = canonical_planning_test_document(&format!(
-            "{prelude}\nwrong(value<f32>) = result<f32> :=\n  result := hidden.\n\nanswer := wrong(1f32)\n",
-        ));
-        let product = compiler.compile_document(&document).unwrap();
-        if prelude.contains("input<f32>") {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for prelude in ["hidden := input<f32>", "hidden := input<f32> + 1f32"] {
+            let document = canonical_planning_test_document(&format!(
+                "{prefix}{prelude}\nwrong(value<f32>) = result<f32> :=\n  result := hidden.\n\nanswer := wrong(1f32)\n",
+            ));
+            let error = compiler
+                .compile_document(&document)
+                .unwrap_err()
+                .display_message();
             assert!(
-                product
-                    .artifact()
-                    .inputs()
-                    .iter()
-                    .any(|input| input.name == mech_engine::encode_source_input_name("input")),
-                "{:?}",
-                product.artifact().inputs()
+                error.contains("hidden")
+                    && error.contains("Pass live values and contexts explicitly"),
+                "{error}"
             );
-            assert_eq!(
-                compiler
-                    .evaluate_static_document_symbols_with_inputs(
-                        &document,
-                        &BTreeMap::from([("input".to_owned(), RuntimeHostInputValue::F32(42.0))]),
-                        &["answer"],
-                    )
-                    .unwrap(),
-                BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(42.0))])
-            );
-        } else {
-            assert_eq!(
-                compiler
-                    .evaluate_static_document_symbols(&document, &["answer"])
-                    .unwrap(),
-                BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(42.0))])
+            let error = compiler
+                .evaluate_static_document_symbols_with_inputs(
+                    &document,
+                    &BTreeMap::from([("input".to_owned(), RuntimeHostInputValue::F32(42.0))]),
+                    &["answer"],
+                )
+                .unwrap_err()
+                .display_message();
+            assert!(
+                error.contains("hidden")
+                    && error.contains("Pass live values and contexts explicitly"),
+                "{error}"
             );
         }
+        let document = canonical_planning_test_document(&format!(
+            "{prefix}hidden := input<f32>\nidentity(value<f32>) = result<f32> :=\n  result := value.\n\nanswer := identity(hidden)\n",
+        ));
+        let product = compiler.compile_document(&document).unwrap();
+        assert!(
+            product
+                .artifact()
+                .inputs()
+                .iter()
+                .any(|input| input.name == mech_engine::encode_source_input_name("input")),
+            "{:?}",
+            product.artifact().inputs()
+        );
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols_with_inputs(
+                    &document,
+                    &BTreeMap::from([("input".to_owned(), RuntimeHostInputValue::F32(42.0))]),
+                    &["answer"],
+                )
+                .unwrap(),
+            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(42.0))])
+        );
+        let closed = canonical_planning_test_document(&format!(
+            "{prefix}hidden := 42f32\nread(value<f32>) = result<f32> :=\n  result := hidden.\n\nanswer := read(1f32)\n",
+        ));
+        assert!(compiler.compile_document(&closed).is_ok());
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols(&closed, &["answer"])
+                .unwrap(),
+            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(42.0))])
+        );
     }
     let document = canonical_planning_test_document(
         "hidden := [42f32]\nwrong(value<f32>) = result<f32> :=\n  result := hidden[1].\n\nanswer := wrong(1f32)\n",
@@ -8560,14 +8984,35 @@ fn canonical_functions_capture_lexical_bindings_without_inheriting_caller_locals
 }
 
 #[test]
-fn canonical_functions_admit_configured_resource_inputs_on_first_use() {
+fn implicit_context_reads_never_plan_a_sample() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for tail in ["answer := 42.0", "answer := sample()"] {
+        let document = canonical_planning_test_document(&format!(
+            "@clock := timer://clock/tick{{:read(tick)}}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\n{tail}\n"
+        ));
+        let error = compiler
+            .compile_document(&document)
+            .err()
+            .expect("implicit read must be rejected");
+        assert!(
+            format!("{error:?}").contains("implicit-context-capture"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn canonical_functions_admit_explicit_samples_on_first_use() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .resource_provider(Box::new(ProductTimerProvider))
         .build_compiler()
         .unwrap();
     let document = canonical_planning_test_document(
-        "@clock := timer://clock/tick{:read(tick)}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\nanswer := sample()\n",
+        "@clock := timer://clock/tick{:read(tick)}\nsample(value<f64>) = result<f64> :=\n  result := value.\n\nanswer := sample(@clock/tick)\n",
     );
     let product = compiler.compile_document(&document).unwrap();
     assert!(product.artifact().requirements().iter().any(|(_, requirement)| matches!(requirement,
@@ -8603,6 +9048,49 @@ fn canonical_resource_defaults_do_not_create_unselected_live_observations() {
         let has_clock = product.artifact().requirements().iter().any(|(_, requirement)| matches!(requirement,
             mech_core::ApplicationRequirement::Resource(request) if request.base_uri == "timer://clock/tick"));
         assert_eq!(has_clock, tail.contains('@'));
+    }
+}
+
+#[test]
+fn tuple_occurrence_annotations_do_not_declare_host_inputs() {
+    // Both occurrences refer to the same locals. Only the initializer
+    // introduces an input, even when the two uses request different kinds.
+    let document = canonical_planning_test_document(
+        "(a, b) := (port<f32>, 2f32)\nwide := a<f64> + b<f64>\nanswer := wide<f32> + a<f32> + b<f32>\nanswer\n",
+    );
+    let catalog = mech_stdlib::source_native_plan_catalog();
+    let direct = mech_engine::CanonicalSourceFrontend
+        .compile_document_with_catalog(&document.document(), Arc::clone(&catalog))
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(catalog)
+        .build_compiler()
+        .unwrap();
+    let product = compiler.compile_document(&document).unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [&direct, product.artifact(), &decoded] {
+        assert_live_port(artifact, 104.0);
+    }
+}
+
+#[test]
+fn tuple_destructure_keeps_its_bindings_with_an_unrelated_quantity() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "d<m> := 1\n"] {
+        let document = canonical_planning_test_document(&format!(
+            "{prefix}(a, b) := (1f32, 2f32)\nanswer := a + b\n"
+        ));
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols(&document, &["answer"])
+                .unwrap(),
+            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(3.0))])
+        );
     }
 }
 
@@ -8934,15 +9422,38 @@ fn canonical_resource_planning_closes_provider_matrix_shapes() {
         };
         let planned = supplied.clone().into_value().unwrap();
         assert!(!planned.shape().parameter_values().is_empty());
+        let key = planned.schema_key();
+        let source = "@provider := test://typed/value{:read(matrix)}\nanswer := @provider/matrix\n";
         let mut compiler = RuntimeBuilder::new()
             .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .source_resolver(
+                InMemorySourceResolver::new()
+                    .with_string("sample.mec", format!("{source}answer\n"))
+                    .with_string("constant.mec", "other := 2u64\nother\n"),
+            )
             .resource_provider(Box::new(TypedObservationProvider { planned }))
             .build_compiler()
             .unwrap();
-        let document = canonical_planning_test_document(
-            "@provider := test://typed/value{:read(matrix)}\nanswer := @provider/matrix\n",
-        );
+        let document = canonical_planning_test_document(source);
         compiler.compile_document(&document).unwrap();
+        let linked = compiler
+            .compile_canonical_roots(
+                &[
+                    SourceRequest::new("sample.mec"),
+                    SourceRequest::new("constant.mec"),
+                ],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(linked.bytecode()).unwrap();
+        for artifact in [linked.artifact(), &decoded] {
+            let [sample, other] = artifact.outputs() else {
+                panic!("expected two ordered roots")
+            };
+            assert_eq!(sample.name, "answer");
+            assert_eq!(other.name, "other");
+            assert_eq!(artifact.schemas().get(sample.schema).unwrap().key(), key);
+        }
         assert_eq!(
             compiler
                 .evaluate_static_document_symbols(&document, &["answer"])
@@ -8993,32 +9504,83 @@ fn canonical_static_projection_preserves_independent_integrity_constraints() {
 }
 
 #[test]
+fn canonical_static_projection_preserves_index_storage() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let document = canonical_planning_test_document(&format!("{prefix}answer := port\n"));
+        for input in [
+            RuntimeHostInputValue::Index(7),
+            RuntimeHostInputValue::IndexMatrix {
+                rows: 2,
+                columns: 2,
+                values: vec![1, 2, 3, 4],
+            },
+        ] {
+            let values = BTreeMap::from([("port".to_owned(), input.clone())]);
+            let result = compiler
+                .evaluate_static_document_symbols_with_inputs(&document, &values, &["answer"])
+                .unwrap();
+            assert_eq!(result, BTreeMap::from([("answer".to_owned(), input)]));
+        }
+    }
+}
+
+#[test]
+fn canonical_static_projection_validates_every_annotated_input_occurrence() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F64(40.0))]);
+    let document = canonical_planning_test_document(
+        "tag<m> := 1\nunused := missing<f64> + 1.0\nanswer := port<f64> + 2.0\n",
+    );
+    assert_eq!(
+        compiler
+            .evaluate_static_document_symbols_with_inputs(&document, &supplied, &["answer"])
+            .unwrap(),
+        BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(42.0))])
+    );
+    let conflict =
+        canonical_planning_test_document("tag<m> := 1\nfirst := port<f64>\nanswer := port<bool>\n");
+    let error = compiler
+        .evaluate_static_document_symbols_with_inputs(&conflict, &supplied, &["answer"])
+        .unwrap_err();
+    assert!(format!("{error:?}").contains("source-semantics/conflicting-input-kind"));
+}
+
+#[test]
 fn canonical_static_projection_drops_unrelated_unbound_inputs() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .build_compiler()
         .unwrap();
-    for expression in ["42.0", "used<f64>", "used<f64> + 2.0"] {
-        let document = canonical_planning_test_document(&format!(
-            "other := unused<f64> + 1.0\nanswer := {expression}\n"
-        ));
-        let inputs = if expression == "42.0" {
-            BTreeMap::new()
-        } else {
-            BTreeMap::from([("used".to_owned(), RuntimeHostInputValue::F64(40.0))])
-        };
-        let result = compiler
-            .evaluate_static_document_symbols_with_inputs(&document, &inputs, &["answer"])
-            .unwrap();
-        let expected = if expression == "used<f64>" {
-            40.0
-        } else {
-            42.0
-        };
-        assert_eq!(
-            result,
-            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(expected))])
-        );
+    for prefix in ["", "tag<m> := 1\n"] {
+        for expression in ["42.0", "used<f64>", "used<f64> + 2.0"] {
+            let document = canonical_planning_test_document(&format!(
+                "{prefix}other := unused<f64> + 1.0\nanswer := {expression}\n"
+            ));
+            let inputs = if expression == "42.0" {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([("used".to_owned(), RuntimeHostInputValue::F64(40.0))])
+            };
+            let result = compiler
+                .evaluate_static_document_symbols_with_inputs(&document, &inputs, &["answer"])
+                .unwrap();
+            let expected = if expression == "used<f64>" {
+                40.0
+            } else {
+                42.0
+            };
+            assert_eq!(
+                result,
+                BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(expected))])
+            );
+        }
     }
     let document =
         canonical_planning_test_document("answer := 42.0\nsafe! := checked<f64> > 0.0\n");
@@ -9031,9 +9593,14 @@ fn canonical_static_projection_drops_unrelated_unbound_inputs() {
 
 #[test]
 fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
-    for (tail, observed) in [("answer := 42.0", false), ("answer := sample()", true)] {
+    for (tail, observed) in [
+        ("answer := 42.0", false),
+        ("answer := sample(@clock/tick)", true),
+        ("tag<m> := 1\nanswer := 42.0", false),
+        ("tag<m> := 1\nanswer := sample(@clock/tick)", true),
+    ] {
         let source = format!(
-            "@clock := timer://clock/tick{{:read(tick)}}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\n{tail}\n"
+            "@clock := timer://clock/tick{{:read(tick)}}\nsample(value<f64>) = result<f64> :=\n  result := value.\n\n{tail}\n"
         );
         let document = canonical_planning_test_document(&source);
         let mut resolver = InMemorySourceResolver::new();
@@ -9053,6 +9620,139 @@ fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
             let has_resource = product.artifact().requirements().iter().any(|(_, requirement)| matches!(requirement,
                 mech_core::ApplicationRequirement::Resource(request) if request.base_uri == "timer://clock/tick"));
             assert_eq!(has_resource, observed);
+        }
+    }
+}
+
+#[test]
+fn interactive_plan_preserves_resolved_module_names_without_granting_file_imports() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let declared = BTreeSet::from(["known".to_owned()]);
+    let document = canonical_planning_test_document("+> known\n42.0");
+    compiler
+        .plan_interactive_document(&document, &declared)
+        .unwrap();
+    let detached = canonical_planning_test_document("+> ./known.mec\n42.0");
+    assert!(
+        compiler
+            .plan_interactive_document(&detached, &declared)
+            .is_err()
+    );
+}
+
+#[test]
+fn inline_and_rooted_interactive_artifacts_retain_the_same_prefix_result() {
+    check_interactive_prefix("first := 41.0\nfirst\n");
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    check_interactive_prefix("distance<m> := 1\nfirst := 41.0\nfirst\n");
+}
+
+fn check_interactive_prefix(prefix: &str) {
+    let source = format!("{prefix}later := first + 1.0\nlater\n");
+    let document = canonical_planning_test_document(&source);
+    let mut resolver = InMemorySourceResolver::new();
+    resolver
+        .insert_canonical_string("main.mec", &source)
+        .unwrap();
+    let root = crate::SourceResolver::resolve(&resolver, &SourceRequest::new("main.mec"))
+        .unwrap()
+        .unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap()
+        .with_retained_result_boundary(mech_syntax::document::TextSize(prefix.len() as u32));
+
+    let check = |code: &[u8]| {
+        let mut accepted = runtime();
+        accepted
+            .load_bytecode_program(code, crate::ResidentDurabilityPolicy::Volatile)
+            .unwrap();
+        for (name, expected) in [("document:captured-result", 41.0), ("result", 42.0)] {
+            let id = accepted
+                .published_outputs()
+                .into_iter()
+                .find_map(|(id, label)| (label == name).then_some(id))
+                .unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(
+                canonical_f64(accepted.output_value(id).unwrap().unwrap().value()),
+                expected
+            );
+        }
+    };
+    check(
+        compiler
+            .compile_interactive_document(&document)
+            .unwrap()
+            .bytecode(),
+    );
+    check(
+        compiler
+            .compile_canonical_interactive_root(SourceRequest::new("main.mec"))
+            .unwrap()
+            .bytecode(),
+    );
+    for plan in [
+        compiler
+            .plan_interactive_document(&document, &BTreeSet::new())
+            .unwrap(),
+        compiler
+            .plan_canonical_interactive_resolved_root(root)
+            .unwrap(),
+    ] {
+        let artifact = plan.compile_artifact().unwrap();
+        check(&encode_program_artifact_bytecode_v1(&artifact).unwrap());
+    }
+    let ordinary = compiler.compile_document(&document).unwrap();
+    assert!(
+        !ordinary
+            .artifact()
+            .outputs()
+            .iter()
+            .any(|output| output.name == "document:captured-result")
+    );
+}
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn interactive_prefix_keeps_the_opaque_identity_on_its_own_result() {
+    for (start, end, sealed) in [("month(6)", "42.0", 0), ("41.0", "month(7)", 1)] {
+        let prefix = format!("<month> ::= <u8:1..=12>\nfirst := {start}\nfirst\n");
+        let source = format!("{prefix}later := {end}\nlater\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .build_compiler()
+            .unwrap()
+            .with_retained_result_boundary(mech_syntax::document::TextSize(prefix.len() as u32));
+        let product = compiler
+            .compile_interactive_document(&canonical_planning_test_document(&source))
+            .unwrap();
+        let mut accepted = runtime();
+        accepted
+            .load_bytecode_program(
+                product.bytecode(),
+                crate::ResidentDurabilityPolicy::Volatile,
+            )
+            .unwrap();
+        for (index, name) in ["document:captured-result", "result"]
+            .into_iter()
+            .enumerate()
+        {
+            let artifact = product.artifact();
+            let output = artifact.outputs().iter().find(|o| o.name == name).unwrap();
+            let key = artifact.opaque_output_key(output.output);
+            assert_eq!(key.is_some(), index == sealed);
+            let id = accepted
+                .published_outputs()
+                .into_iter()
+                .find_map(|(id, label)| (label == name).then_some(id))
+                .unwrap();
+            let value = accepted.output_value(id).unwrap().unwrap();
+            assert_eq!(value.opaque_identity(), key);
         }
     }
 }
@@ -9226,6 +9926,49 @@ fn canonical_dependency_exports_keep_input_free_activations_dormant() {
             .unwrap(),
         ValueDataDraft::U64(0)
     );
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn value_dependency_checks_handlers_without_advancing_them() {
+    for event in ["tick", "trigger"] {
+        let source = format!(
+            "tag<m> := 1\ntrigger := true\n~value := 7u64\n<+ value\n~> {event} {{ value = value + 1u64 }}\nvalue"
+        );
+        let compile = |source: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string("dep.mec", source)
+                .with_string("main.mec", "+> ./dep.mec\nanswer := dep/value\nanswer");
+            RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_native_plan_catalog())
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_root(SourceRequest::new("main.mec"))
+        };
+        let product = compile(&source).unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut rt = runtime();
+            rt.load_compiled_program(artifact.clone(), crate::ResidentDurabilityPolicy::Volatile)
+                .unwrap();
+            for _ in 0..2 {
+                assert_eq!(
+                    rt.output_value(mech_core::OutputId::new(0))
+                        .unwrap()
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(7)
+                );
+                rt.step_active_program().unwrap();
+            }
+        }
+        // Dormancy changes evaluation time, never declaration checking.
+        let bad = source.replace("value + 1u64", "value + 1<s>");
+        assert!(compile(&bad).is_err());
+    }
 }
 
 #[test]
@@ -9463,6 +10206,21 @@ fn canonical_interactive_resource_planning_does_not_execute_host_effects() {
         .build_compiler()
         .unwrap();
     let source = "@clock := test://clock/tick{:read(delta-seconds)}\n@scene := scene://orbit/frame{:write(points)}\nanswer := @clock/delta-seconds\n@scene/points <- [answer; answer]\n";
+    let detached = canonical_planning_test_document(&format!("+> ./dep.mec\n{source}"));
+    for result in [
+        compiler.compile_document(&detached),
+        compiler.compile_interactive_document(&detached),
+    ] {
+        let error = result.err().expect("value imports require a rooted source");
+        assert!(
+            error
+                .kind_message()
+                .contains("requires rooted source compilation")
+        );
+    }
+    assert_eq!(plans.load(Ordering::SeqCst), 0);
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+
     let document = canonical_planning_test_document(source);
     for product in [
         compiler.compile_document(&document).unwrap(),
@@ -9557,6 +10315,266 @@ fn canonical_missing_provider_keeps_the_public_route_failure_class() {
     );
 }
 
+fn assert_ordered_quantities(
+    paths: [&str; 2],
+    first: &str,
+    second: &str,
+    expected: [(&str, f64); 2],
+) {
+    let catalog = mech_stdlib::source_catalog();
+    let resolver = InMemorySourceResolver::new()
+        .with_string(paths[0], first)
+        .with_string(paths[1], second)
+        .with_string(
+            "./measures.mec",
+            "seed<m> := 5\nmeasure() => <cm> := seed.\n<+ measure\n",
+        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_canonical_roots(
+            &paths.map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let keys = expected.map(|(source, _)| {
+        let reference = compiler.compile_canonical_source(source).unwrap();
+        let graph = reference.artifact();
+        graph.slot_unit_key(graph.outputs()[0].source)
+    });
+    assert!(keys[1].is_some());
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        assert_eq!(artifact.outputs().len(), 2);
+        assert!(artifact.inputs().is_empty());
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x839, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        for (i, name) in ["seed", "answer"].into_iter().enumerate() {
+            let output = &artifact.outputs()[i];
+            assert_eq!(output.name, name);
+            assert_eq!(artifact.slot_unit_key(output.source), keys[i]);
+            assert_eq!(
+                canonical_f64(&instance.copied_output(i).unwrap()),
+                expected[i].1
+            );
+        }
+    }
+}
+
+fn ordered_callback_product(
+    first: &str,
+    second: &str,
+) -> MResult<mech_engine::ProgramCompilationProduct> {
+    RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(
+            InMemorySourceResolver::new()
+                .with_string("first.mec", first)
+                .with_string("second.mec", second),
+        )
+        .build_compiler()?
+        .compile_canonical_roots(
+            &["first.mec", "second.mec"].map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+}
+
+#[test]
+fn ordered_callbacks_publish_results_without_leaking_callable_authority() {
+    let catalog = mech_stdlib::source_catalog();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let first =
+            format!("{prefix}inc(x<f64>) => <f64> := x + 1.\nsaved := inc\nseed := saved(40.0)");
+        let product = ordered_callback_product(&first, "answer := seed + 1.0").unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            assert!(artifact.inputs().is_empty());
+            assert_eq!(artifact.outputs().len(), 2);
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x84b, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.);
+            assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 42.);
+        }
+        for second in ["answer := saved(1.0)", "answer := inc(1.0)"] {
+            assert!(
+                ordered_callback_product(&first, second).is_err(),
+                "{second}"
+            );
+        }
+    }
+    let published = "tag<m> := 1\ninc(x<f64>) => <f64> := x + 1.\nsaved := inc\nsaved";
+    let error = ordered_callback_product(published, "answer := 1.0").unwrap_err();
+    assert!(error.display_message().contains("callback"), "{error:?}");
+}
+
+#[test]
+fn ordered_callbacks_keep_the_selector_and_its_original_replacement_contract() {
+    let first = "inc(x<m>) => <m> := x + 1<m>.\ntwice(x<m>) => <m> := x * 2.\n<+ inc\n<+ twice\n~slot<m => m> := inc\nsaved := slot\nseed := saved(2<m>)";
+    let second = "other(x<m>) => <m> := x * 3.\n<+ other\nanswer<cm> := seed";
+    let product = ordered_callback_product(first, second).unwrap();
+    let catalog = mech_stdlib::source_catalog();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x84c, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 300.);
+        instance.select_callback("slot", "first", "twice").unwrap();
+        assert!(instance.select_callback("slot", "second", "other").is_err());
+        instance.turn(&[]).unwrap();
+        assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 400.);
+    }
+    assert!(ordered_callback_product(first, "answer := slot(1<m>)").is_err());
+}
+
+#[test]
+fn ordered_quantities_keep_the_prior_binding_and_its_dimension() {
+    assert_ordered_quantities(
+        ["first.mec", "second.mec"],
+        "seed<m> := 3\n",
+        "answer<cm> := seed\n",
+        [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_capture_earlier_closed_values_in_their_defining_scope() {
+    assert_ordered_quantities(
+        ["first.mec", "second.mec"],
+        "seed<m> := 3\n",
+        "measure() => <cm> := seed.\nanswer := measure()\n",
+        [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+    );
+    // The first root has its own tuple and both roots define a producer
+    // at index zero. The imported function also owns a separate seed.
+    assert_ordered_quantities(
+        ["z.mec", "a.mec"],
+        "(step, bias) := (1<m>, 2<m>)\nseed := step + bias\n",
+        "+> measures/{measure}\nspan := seed + step + bias\nmine() => <cm> := span.\nanswer := measure() + mine()\n",
+        [("x<m> := 3", 3.), ("x<cm> := 1100", 1100.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_follow_closed_captures_through_two_predecessors() {
+    let catalog = mech_stdlib::source_catalog();
+    // All three producers use local statement zero. Lexical order differs
+    // from the order of the modules in the linked program's map.
+    let resolver = InMemorySourceResolver::new()
+        .with_string("z.mec", "seed<m> := 3\n")
+        .with_string("a.mec", "span := seed + 2<m>\n")
+        .with_string(
+            "middle.mec",
+            "measure() => <cm> := seed + span.\nanswer := measure()\n",
+        );
+    let product = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap()
+        .compile_canonical_roots(
+            &["z.mec", "a.mec", "middle.mec"].map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x84a, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        for (index, value) in [3., 5., 800.].into_iter().enumerate() {
+            assert_eq!(
+                canonical_f64(&instance.copied_output(index).unwrap()),
+                value
+            );
+        }
+    }
+}
+
+#[test]
+fn ordered_quantities_deny_capturing_an_earlier_live_value() {
+    for first in ["~seed<m> := 3\n", "~state<m> := 3\nseed := state\n"] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("first.mec", first)
+            .with_string(
+                "second.mec",
+                "measure() => <cm> := seed.\nanswer := measure()\n",
+            );
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let error = compiler
+            .compile_canonical_roots(
+                &["first.mec", "second.mec"].map(SourceRequest::new),
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .err()
+            .expect("only a closed initializer can be captured");
+        assert!(
+            error.display_message().contains("unknown name seed"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn ordered_quantities_distinguish_paths_that_share_a_module_stem() {
+    for paths in [["a/demo.mec", "b/demo.mec"], ["a/1.mec", "b/2.mec"]] {
+        assert_ordered_quantities(
+            paths,
+            "seed<m> := 3\n",
+            "answer<cm> := seed\n",
+            [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+        );
+    }
+    // The import owns the public module name, even when a root shares it.
+    assert_ordered_quantities(
+        ["measures.mec", "second.mec"],
+        "seed := 3\n",
+        "+> measures/{measure}\nanswer := measure()\n",
+        [("x := 3", 3.), ("x<cm> := 500", 500.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_resolve_hidden_function_in_its_defining_scope() {
+    // Neither root contains a unit annotation. The imported function must
+    // capture the dependency's seed without publishing it or replacing ours.
+    assert_ordered_quantities(
+        ["first.mec", "second.mec"],
+        "seed := 3\n",
+        "+> measures/{measure}\nanswer := measure()\n",
+        [("x := 3", 3.), ("x<cm> := 500", 500.)],
+    );
+}
+
 #[test]
 fn canonical_ordered_roots_share_prior_definitions_and_reject_invalid_edges() {
     let catalog = mech_stdlib::source_catalog();
@@ -9630,6 +10648,50 @@ fn canonical_ordered_roots_share_prior_definitions_and_reject_invalid_edges() {
                 )
                 .is_err()
         );
+    }
+}
+
+#[test]
+fn ordered_quantities_share_a_live_edge_across_turns() {
+    let catalog = mech_stdlib::source_catalog();
+    let resolver = InMemorySourceResolver::new()
+        .with_string(
+            "first.mec",
+            "~total<m> := 0\ntotal += 1<m>\ndistance := total",
+        )
+        .with_string("second.mec", "answer<cm> := distance");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("second.mec"),
+            ],
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        assert!(artifact.inputs().is_empty());
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x83a, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        for meters in [1., 2.] {
+            instance.turn(&[]).unwrap();
+            assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), meters);
+            assert_eq!(
+                canonical_f64(&instance.copied_output(1).unwrap()),
+                100. * meters
+            );
+        }
     }
 }
 
@@ -9944,3 +11006,108 @@ fn rooted_runtime_source_limit_rejection_leaves_the_runtime_usable() {
 }
 
 mod resource_input_schema;
+
+#[test]
+fn presentation_precedes_interactive_symbols_and_only_prompts_publish_invariant_values() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let document = canonical_planning_test_document("~~~mech\nx := 42\n~~~\nsafe! := x > 0\nx\n");
+    for interactive in [false, true] {
+        let product = if interactive {
+            compiler.compile_interactive_document(&document)
+        } else {
+            compiler.compile_document(&document)
+        }
+        .unwrap();
+        let outputs = product.artifact().outputs();
+        assert_eq!(product.artifact().constraints().len(), 1);
+        assert_eq!(outputs[0].name, "result");
+        let fence = if interactive {
+            assert_eq!(outputs[1].name, "safe!");
+            assert_eq!(
+                outputs[3]
+                    .interactive_binding
+                    .as_ref()
+                    .unwrap()
+                    .lexical_name,
+                "ans"
+            );
+            assert_eq!(
+                outputs[4]
+                    .interactive_binding
+                    .as_ref()
+                    .unwrap()
+                    .lexical_name,
+                "x"
+            );
+            2
+        } else {
+            assert_eq!(outputs.len(), 2);
+            1
+        };
+        assert!(outputs[fence].name.starts_with("document:fence:"));
+    }
+}
+
+#[test]
+fn checked_matrix_axis_updates_keep_repeated_occurrences_in_source_and_bytecode() {
+    for (update, expected) in [
+        (
+            "a[[1 1],:] += [10.0 20.0;30.0 40.0]",
+            [41.0, 62.0, 3.0, 4.0],
+        ),
+        ("a[:,[2 2]] -= [1.0 2.0;3.0 4.0]", [1.0, -1.0, 3.0, -3.0]),
+        // A full-sized replacement is positional. A smaller one follows
+        // the selected coordinates.
+        (
+            "a[[2 1],[1 2]] = [10.0 20.0;30.0 40.0]",
+            [10.0, 20.0, 30.0, 40.0],
+        ),
+        ("a[[2 1],2] = [10.0;30.0]", [1.0, 30.0, 3.0, 10.0]),
+        ("a[2,1] += 7.0", [1.0, 2.0, 10.0, 4.0]),
+        ("a[:,2] += 1.0", [1.0, 3.0, 3.0, 5.0]),
+        ("a[[1 1],:] *= [2.0 2.0;3.0 3.0]", [6.0, 12.0, 3.0, 4.0]),
+    ] {
+        let source = format!("tag<m> := 1\n~a := [1.0 2.0;3.0 4.0]\n{update}\na\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build_compiler()
+            .unwrap();
+        let compiled = compiler.compile_source(&source).unwrap();
+        let mut first = runtime();
+        let mut second = runtime();
+        let policy = crate::ResidentDurabilityPolicy::Volatile;
+        let live = first.load_source_program(&source, policy).unwrap();
+        let decoded = second
+            .load_bytecode_program(compiled.bytecode(), policy)
+            .unwrap();
+        for loaded in [live, decoded] {
+            assert_eq!(canonical_matrix_shape(loaded.initial_value.value()), (2, 2));
+            assert_eq!(
+                canonical_f64_matrix(loaded.initial_value.value()),
+                expected,
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn paired_matrix_compound_update_rounds_at_each_repeated_store() {
+    let source = "tag<m> := 1\n~a := [16777216f32 0f32;0f32 0f32]\na[[1 1],:] += [1f64 1f64;1f64 1f64]\nout<f64> := a[1,1]\nout\n";
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let compiled = compiler.compile_source(source).unwrap();
+    let policy = crate::ResidentDurabilityPolicy::Volatile;
+    let live = runtime().load_source_program(source, policy).unwrap();
+    let decoded = runtime()
+        .load_bytecode_program(compiled.bytecode(), policy)
+        .unwrap();
+    for loaded in [live, decoded] {
+        assert_eq!(canonical_f64(loaded.initial_value.value()), 16_777_216.0);
+    }
+}

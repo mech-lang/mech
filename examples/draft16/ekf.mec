@@ -1,0 +1,134 @@
++> math
+
+<angle> ::= <dimension>
+<rad> ::= <unit(angle)>
+<speed> := <m / s>
+<yaw-rate> := <rad / s>
+<area> := <m * m>
+<cross> := <m * rad>
+<angular-variance> := <rad * rad>
+<det-unit> := <area * angular-variance>
+
+dt<s> := 0.05
+speed-noise<speed * speed> := 0.04
+yaw-noise<yaw-rate * yaw-rate> := 0.0025
+range-noise<area> := 0.25
+bearing-noise<angular-variance> := 0.0009
+
+-- Each covariance entry carries the product of its two coordinate units.
+-- The fixed prior is positive definite. The posterior guards check positive
+-- diagonal entries only. They cannot validate an arbitrary restored covariance.
+~sample<u64> := 1
+~x<m> := 2
+~y<m> := 1
+~heading<rad> := 0.15
+~pxx<area> := 1
+~pxy<area> := 0
+~pxh<cross> := 0
+~pyy<area> := 1
+~pyh<cross> := 0
+~phh<angular-variance> := 0.05
+
+-- The demo cycles through the first three deterministic synthetic frames.
+-- The live driver supplies the same four measurements and landmark coordinates
+-- in one complete packet. Both use the step following the sample update.
+frames := | speed<speed> yaw<yaw-rate> distance<m> bearing<rad> | 0.084 -0.003 25.322214628642485 -0.6157442429611856 | 0.08430228783097803 -0.002855742616206945 25.31983421084112 -0.6156049438475275 | 0.08459709920937049 -0.002708987635980948 25.317395362450082 -0.6154731992601223 |
+landmark-x<m> := 25
+landmark-y<m> := -10
+
+~> tick {
+  speed-now := frames[sample].speed
+  yaw-now := frames[sample].yaw
+  measured-range := frames[sample].distance
+  measured-bearing := frames[sample].bearing
+  sample = sample % 3 + 1
+
+  -- Predict the pose. Trig functions take the count of radians.
+  c := math/cos(heading / 1<rad>)
+  s := math/sin(heading / 1<rad>)
+  predicted-x := x + speed-now * c * dt
+  predicted-y := y + speed-now * s * dt
+  predicted-h := heading + yaw-now * dt
+
+  -- Predict covariance F P F' + G Q G'. Only six entries are independent.
+  fx := (0 - speed-now * s * dt) / 1<rad>
+  fy := speed-now * c * dt / 1<rad>
+  gx := c * dt
+  gy := s * dt
+  xx := pxx + fx * pxh + (pxh + fx * phh) * fx + gx * speed-noise * gx
+  xy := pxy + fx * pyh + (pxh + fx * phh) * fy + gx * speed-noise * gy
+  xh := pxh + fx * phh
+  yy := pyy + fy * pyh + (pyh + fy * phh) * fy + gy * speed-noise * gy
+  yh := pyh + fy * phh
+  hh := phh + dt * yaw-noise * dt
+
+  -- Predict the range and relative bearing of the fixed landmark.
+  dx := landmark-x - predicted-x
+  dy := landmark-y - predicted-y
+  q := dx * dx + dy * dy
+  sanity! := true
+  separated! := q > 1e-12<area>
+  distance := math/sqrt(q / 1<area>) * 1<m>
+  bearing := math/atan2(dy / 1<m>, dx / 1<m>) * 1<rad> - predicted-h
+  residual-r := measured-range - distance
+  residual-b := measured-bearing - bearing
+
+  -- H has rows r and b. Form W = P H' and S = H W + R.
+  rx := 0 - dx / distance
+  ry := 0 - dy / distance
+  bx := dy * 1<rad> / q
+  by := 0 - dx * 1<rad> / q
+  wxr := xx * rx + xy * ry
+  wyr := xy * rx + yy * ry
+  whr := xh * rx + yh * ry
+  wxb := xx * bx + xy * by - xh
+  wyb := xy * bx + yy * by - yh
+  whb := xh * bx + yh * by - hh
+  rr := rx * wxr + ry * wyr + range-noise
+  rb := rx * wxb + ry * wyb
+  bb := bx * wxb + by * wyb - whb + bearing-noise
+  det := rr * bb - rb * rb
+
+  -- K = W S^-1. Cross gains convert meters to radians or vice versa.
+  invertible! := math/abs(det / 1<det-unit>) * 1<det-unit> > 1e-12<det-unit>
+  kxr := (wxr * bb - wxb * rb) / det
+  kyr := (wyr * bb - wyb * rb) / det
+  khr := (whr * bb - whb * rb) / det
+  kxb := (wxb * rr - wxr * rb) / det
+  kyb := (wyb * rr - wyr * rb) / det
+  khb := (whb * rr - whr * rb) / det
+  x = predicted-x + (kxr * residual-r + kxb * residual-b)
+  y = predicted-y + (kyr * residual-r + kyb * residual-b)
+  heading = predicted-h + (khr * residual-r + khb * residual-b)
+
+  -- Joseph update with A = I - K H and J = A P.
+  axx := 1 - (kxr * rx + kxb * bx)
+  axy := 0 - (kxr * ry + kxb * by)
+  axh := kxb
+  ayx := 0 - (kyr * rx + kyb * bx)
+  ayy := 1 - (kyr * ry + kyb * by)
+  ayh := kyb
+  ahx := 0 - (khr * rx + khb * bx)
+  ahy := 0 - (khr * ry + khb * by)
+  ahh := 1 + khb
+  jxx := axx * xx + axy * xy + axh * xh
+  jxy := axx * xy + axy * yy + axh * yh
+  jxh := axx * xh + axy * yh + axh * hh
+  jyx := ayx * xx + ayy * xy + ayh * xh
+  jyy := ayx * xy + ayy * yy + ayh * yh
+  jyh := ayx * xh + ayy * yh + ayh * hh
+  jhx := ahx * xx + ahy * xy + ahh * xh
+  jhy := ahx * xy + ahy * yy + ahh * yh
+  jhh := ahx * xh + ahy * yh + ahh * hh
+  pxx = jxx * axx + jxy * axy + jxh * axh + kxr * range-noise * kxr + kxb * bearing-noise * kxb
+  pxy = jxx * ayx + jxy * ayy + jxh * ayh + kxr * range-noise * kyr + kxb * bearing-noise * kyb
+  pxh = jxx * ahx + jxy * ahy + jxh * ahh + kxr * range-noise * khr + kxb * bearing-noise * khb
+  pyy = jyx * ayx + jyy * ayy + jyh * ayh + kyr * range-noise * kyr + kyb * bearing-noise * kyb
+  pyh = jyx * ahx + jyy * ahy + jyh * ahh + kyr * range-noise * khr + kyb * bearing-noise * khb
+  phh = jhx * ahx + jhy * ahy + jhh * ahh + khr * range-noise * khr + khb * bearing-noise * khb
+  positive-x! := pxx > 0<area>
+  positive-y! := pyy > 0<area>
+  positive-heading! := phh > 0<angular-variance>
+}
+
+[x y]

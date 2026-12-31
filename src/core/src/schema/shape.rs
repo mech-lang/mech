@@ -229,7 +229,7 @@ fn evaluate_body_extents(body: &SchemaBody, values: &[u64]) -> Result<(), Semant
     match body {
         SchemaBody::IntegerInterval(_) => {}
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 if let Some(payload) = &variant.payload {
                     evaluate_body_extents(payload, values)?;
                 }

@@ -65,7 +65,7 @@ pub(super) fn bind(
         }
         scalar => (scalar, Some((1, 1))),
     };
-    let rational_power = cfg!(feature = "r64")
+    let rational_power = cfg!(feature = "quantity-arithmetic")
         && arithmetic == SemanticArithmetic::Power
         && destination.as_ref() == &SchemaBody::Rational64
         && incoming == &SchemaBody::SignedInteger(mech_core::IntegerWidth::W32);
@@ -405,10 +405,9 @@ fn execute(
         let value = if plan.rational_power {
             numeric_rational_power(left, right)?
         } else {
-            numeric_arithmetic(plan.arithmetic, left, right)?
+            compound_snapshot(plan.arithmetic, left, right)?
         };
-        next[destination] = execute_conversion_draft(value, &plan.assign.step)
-            .map_err(|_| ResidentKernelError::Arithmetic)?;
+        next[destination] = checked_assignment_cast(value, &plan.assign.step)?;
     }
     let next = finalize_snapshot_data_for_shape_with_work_budget(
         kernel,

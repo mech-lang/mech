@@ -376,6 +376,22 @@ impl MechRuntime {
     }
 
     #[cfg(feature = "resident-routing")]
+    /// Logical effects staged during the last resident execution attempt,
+    /// before any abort or provider delivery.
+    pub fn resident_staged_effect_count(&self) -> Option<usize> {
+        self.resident_artifact_and_instance()
+            .map(|(_, instance)| instance.last_staged_effect_count())
+    }
+
+    /// Payload buffers or snapshot references released by the last aborted
+    /// attempt. A successful attempt reports zero.
+    #[cfg(feature = "resident-routing")]
+    pub fn resident_discarded_effect_payloads(&self) -> Option<usize> {
+        self.resident_artifact_and_instance()
+            .map(|(_, instance)| instance.last_discarded_effect_payloads())
+    }
+
+    #[cfg(feature = "resident-routing")]
     fn resident_artifact_and_instance(
         &self,
     ) -> Option<(
@@ -854,6 +870,9 @@ fn state_initializers_semantically_equal(
     )>,
     cache: &mut std::collections::BTreeMap<(ArtifactSource, ArtifactSource), bool>,
 ) -> bool {
+    if !source_artifact.same_state_contract(source.slot, target_artifact, target.slot) {
+        return false;
+    }
     let source = match source.initializer {
         Some(InitializerReference::Constant(constant)) => ArtifactSource::Constant(constant),
         Some(InitializerReference::Activation(slot)) => ArtifactSource::Slot(slot),
@@ -1159,6 +1178,134 @@ mod tests {
                 ArtifactSource::Slot(_) | ArtifactSource::Constant(_) => None,
             })
             .unwrap_or_else(|| panic!("state binding {name}"))
+    }
+
+    #[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+    #[test]
+    fn event_state_migration_requires_matching_units_and_explicit_row_axes() {
+        use mech_engine::{
+            decode_program_artifact_bytecode_v1, encode_program_artifact_bytecode_v1,
+        };
+        #[derive(Debug)]
+        struct Feed;
+        impl crate::RuntimeResourceProvider for Feed {
+            fn scheme(&self) -> &str {
+                "sensor"
+            }
+            fn base_uris(&self) -> Vec<String> {
+                vec!["sensor://flight/events".into()]
+            }
+            fn semantic_read_contract(
+                &self,
+            ) -> Option<&'static mech_core::OperationContractDeclaration> {
+                Some(crate::resource_observation_contract())
+            }
+            fn read(
+                &self,
+                _: crate::RuntimeResourceReadRequest,
+            ) -> mech_core::MResult<mech_core::Value> {
+                panic!("a migration comparison must not sample the provider")
+            }
+        }
+        let source = "@feed := sensor://flight/events{:read(row<[u16]:1,*>)}\n\
+                      ~current<[mm_u16]:1,*> := []\n\
+                      ~> gps {\n  raw := @feed/row\n  current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]\n}\n";
+        let mut compiler = crate::RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(Feed))
+            .build_compiler()
+            .unwrap();
+        let mut compile = |source: &str| {
+            compiler
+                .compile_source_artifact(source)
+                .map(|p| p.artifact().clone())
+        };
+        let mm = compile(source).unwrap();
+        let cm = compile(&source.replace("mm_u16", "cm_u16")).unwrap();
+        let seconds = compile(&source.replace("mm_u16", "s_u16")).unwrap();
+        let same = compile(&source.replace("30000u16", "20000u16")).unwrap();
+        let decode = |a: &ProgramArtifact| {
+            let bytes = encode_program_artifact_bytecode_v1(a).unwrap();
+            let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            assert_eq!(decoded.revision(), a.revision());
+            decoded
+        };
+        assert_ne!(mm.revision(), cm.revision());
+        for a in [&mm, &decode(&mm)] {
+            let from = named_state(a, "current");
+            assert!(a.state_unit_key(from).is_some());
+            for (edit, compatible) in [(&same, true), (&cm, false), (&seconds, false)] {
+                for b in [edit, &decode(edit)] {
+                    let to = named_state(b, "current");
+                    let mappings = compatible_state_mappings(a, b, &Default::default());
+                    assert_eq!(
+                        mappings.iter().any(|m| m.source == from && m.target == to),
+                        compatible
+                    );
+                }
+            }
+        }
+        // Previously the packet emitter could only represent a row and
+        // refused all other shapes. Check the actual axes on both sides
+        // of the filter, including every fixed axis next to a wildcard.
+        use mech_core::{DimensionExpr, DimensionParameterId, SchemaBody};
+        let any = DimensionExpr::Parameter(DimensionParameterId::new(0));
+        let second = DimensionExpr::Parameter(DimensionParameterId::new(1));
+        let row = [DimensionExpr::Constant(1), any.clone()];
+        let axes = |a: &ProgramArtifact, input: bool| {
+            let schema = if input {
+                a.slots().iter().find(|slot| {
+                    matches!(slot.producer, mech_engine::ProducerReference::NodeOutput { node, .. }
+                        if a.nodes()[node.get() as usize].as_operation().is_some_and(|n| n.requirement.is_some()))
+                }).expect("provider observation").schema
+            } else {
+                a.slots()[named_state(a, "current").get() as usize].schema
+            };
+            let SchemaBody::Matrix { dimensions, .. } = a.schemas().get(schema).unwrap().body()
+            else {
+                panic!("missing matrix schema")
+            };
+            dimensions.to_vec()
+        };
+        for (shape, expected) in [
+            ("", [any.clone(), second.clone()]),
+            (":*,*", [any.clone(), second]),
+            (":*,1", [any.clone(), DimensionExpr::Constant(1)]),
+            (":2,*", [DimensionExpr::Constant(2), any]),
+        ] {
+            let input = compile(&source.replace("[u16]:1,*", &format!("[u16]{shape}"))).unwrap();
+            for a in [&input, &decode(&input)] {
+                assert_eq!(axes(a, true), expected);
+                assert_eq!(axes(a, false), row);
+            }
+            let edited = source.replace("[mm_u16]:1,*", &format!("[mm_u16]{shape}"));
+            if matches!(shape, ":*,1" | ":2,*") {
+                let e = compile(&edited).unwrap_err();
+                assert!(e.kind_message().contains("shape mismatch"), "{e:?}");
+            } else {
+                let state = compile(&edited).unwrap();
+                for a in [&state, &decode(&state)] {
+                    assert_eq!(axes(a, true), row);
+                    assert_eq!(axes(a, false), expected);
+                    let mappings = compatible_state_mappings(&mm, a, &Default::default());
+                    assert!(
+                        !mappings
+                            .iter()
+                            .any(|m| m.target == named_state(a, "current"))
+                    );
+                }
+            }
+        }
+        for element in ["u16", "mm_u16"] {
+            let edited = source.replace(&format!("[{element}]:1,*"), &format!("[{element}]:*"));
+            let e = compile(&edited).unwrap_err();
+            let reason = if element == "u16" {
+                "matrix-observation-rank"
+            } else {
+                "shape mismatch"
+            };
+            assert!(e.kind_message().contains(reason), "{e:?}");
+        }
     }
 
     #[test]

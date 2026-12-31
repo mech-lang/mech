@@ -43,6 +43,12 @@ thread_local! {
 mod output_tests;
 
 pub(super) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+    builder.insert_resident_factory(
+        ["convert"],
+        "checked-map",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        |request| bind_collection(request, Form::CheckedMap),
+    )?;
     #[cfg(any(
         feature = "pure_text",
         feature = "map_ops",
@@ -80,20 +86,20 @@ pub(crate) fn conversion_plan(
     source: &Schema,
     target: &Schema,
 ) -> Result<ConversionPlan, ResidentKernelBindError> {
-    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_set)
+    collection_conversion_plan(source, target, Form::Set)
 }
 
 pub(crate) fn map_conversion_plan(
     source: &Schema,
     target: &Schema,
 ) -> Result<ConversionPlan, ResidentKernelBindError> {
-    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_map)
+    collection_conversion_plan(source, target, Form::Map)
 }
 
 fn collection_conversion_plan(
     source: &Schema,
     target: &Schema,
-    selected: fn(&ConversionStep) -> bool,
+    form: Form,
 ) -> Result<ConversionPlan, ResidentKernelBindError> {
     fn resolved(schema: &Schema) -> Result<ResolvedType, ResidentKernelBindError> {
         let parameters = schema
@@ -111,9 +117,17 @@ fn collection_conversion_plan(
         ResolvedType::from_schema_body(schema.body(), &parameters)
             .map_err(|_| ResidentKernelBindError::UnsupportedLayout)
     }
-    let conversion = plan_explicit_cast(&resolved(source)?, &resolved(target)?)
-        .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    if !selected(&conversion.step) {
+    let (source, target) = (resolved(source)?, resolved(target)?);
+    let conversion = match form {
+        Form::CheckedMap => plan_checked_store(&source, &target),
+        _ => plan_explicit_cast(&source, &target),
+    }
+    .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
+    let selected = match form {
+        Form::Map | Form::CheckedMap => conversion.step.contains_matrix_to_map(),
+        _ => conversion.step.contains_matrix_to_set(),
+    };
+    if !selected {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(conversion)
@@ -142,6 +156,7 @@ pub(super) fn bind_joined_graphemes(
 enum Form {
     Set,
     Map,
+    CheckedMap,
     #[cfg(feature = "pure_text")]
     JoinedGraphemes,
 }
@@ -156,7 +171,11 @@ fn bind_collection(
     let ResolvedOperationContract::Declared(actual) = request.contract else {
         return Err(ResidentKernelBindError::UnsupportedContract);
     };
-    let operation = if form == Form::Map { "convert/map" } else { "convert/set" };
+    let operation = match form {
+        Form::Map => "convert/map",
+        Form::CheckedMap => "convert/checked-map",
+        _ => "convert/set",
+    };
     let expected = maintained_operation_contract(operation, 1, false).unwrap();
     let inputs = expected
         .inputs
@@ -188,7 +207,7 @@ fn bind_collection(
     #[cfg(feature = "pure_text")]
     {
         let joined = form == Form::JoinedGraphemes;
-        if form != Form::Map && source.body() == &SchemaBody::String {
+        if !matches!(form, Form::Map | Form::CheckedMap) && source.body() == &SchemaBody::String {
             return graphemes::bind(request, target, joined);
         }
         if joined {
@@ -230,10 +249,10 @@ fn bind_collection(
                 .into_boxed_slice(),
         )
         .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    let conversion = if form == Form::Map {
-        map_conversion_plan(source, target)?
-    } else {
-        conversion_plan(source, target)?
+    let conversion = match form {
+        Form::Map => map_conversion_plan(source, target)?,
+        Form::CheckedMap => collection_conversion_plan(source, target, form)?,
+        _ => conversion_plan(source, target)?,
     };
     let metadata = conversion_schema_staging_bound(source, target)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;

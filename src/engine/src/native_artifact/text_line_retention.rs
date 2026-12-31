@@ -725,6 +725,6 @@ pub(in crate::native_artifact) fn derive(
         .collect()
 }
 
-#[cfg(all(test, feature = "source", feature = "semantic-compiler"))]
+#[cfg(all(test, feature = "semantic-compiler"))]
 #[path = "text_line_retention_tests.rs"]
 mod tests;

@@ -13,21 +13,29 @@ use mech_engine::__resident_ekf::{
 };
 use mech_runtime::__resident_recording::{LedgerSequence, ResidentTurnRecorder, TurnFailurePhase};
 
+#[path = "../../engine/tests/support/ekf_failure.rs"]
+mod ekf_failure;
+
 const INPUT: [f64; 4] = [1.0, 0.1, 24.0, -0.6];
 const ARTIFACT_SOURCE: &str =
     include_str!("../../../tests/architecture/resident-activation/ekf-source-v1.mec");
 
 fn artifact_instance() -> ReactiveInstance {
+    artifact_instance_with_motion_failure().0
+}
+
+fn artifact_instance_with_motion_failure() -> (ReactiveInstance, ArtifactExecutionError) {
     let mut services = FrozenEkfCompilationServices::default();
     let compilation = compile_frozen_ekf_source(ARTIFACT_SOURCE, &mut services).unwrap();
     let catalog = frozen_ekf_compiler_catalog().unwrap();
-    activate(
+    let instance = activate(
         ReactiveInstanceId::new(0, 0),
         &compilation.source_artifact,
         &catalog,
         &ActivationFacts::default(),
     )
-    .unwrap()
+    .unwrap();
+    (instance, ekf_failure::motion_failure(&compilation))
 }
 
 fn artifact_state(instance: &ReactiveInstance) -> [u64; 12] {
@@ -229,8 +237,8 @@ fn artifact_admission_capacity_is_taken_before_candidate_execution() {
 
 #[test]
 fn rejected_artifact_execution_appends_without_publication() {
-    let mut instance = artifact_instance();
-    let mut recorder = ResidentTurnRecorder::new(1, 0).unwrap();
+    let (mut instance, motion_failure) = artifact_instance_with_motion_failure();
+    let mut recorder = ResidentTurnRecorder::new(2, 0).unwrap();
     let initial = artifact_state(&instance);
     let permit = recorder.take_admission_permit(0).unwrap();
     let mut invalid = INPUT;
@@ -242,6 +250,7 @@ fn rejected_artifact_execution_appends_without_publication() {
         }
         Err(failure) => failure,
     };
+    assert_eq!(failure, motion_failure);
     recorder
         .prepare_artifact_rejected(permit, instance.published_epoch().get(), failure)
         .unwrap()
@@ -251,7 +260,27 @@ fn rejected_artifact_execution_appends_without_publication() {
     assert_eq!(recorder.recorded_ledger_len(), 1);
     let record = recorder.inspect_last().unwrap();
     assert!(!record.accepted);
+    assert_eq!(record.failure_phase, Some(TurnFailurePhase::Execution));
+    assert_eq!(record.failure_kind, Some("ResidentKernel"));
+
+    // A finite frame reaches the separate Bool assertion after the guards.
+    let permit = recorder.take_admission_permit(1).unwrap();
+    let failure = ekf_failure::reject_predicate(&mut instance, |instance| {
+        prepare_artifact(instance, &INPUT)
+            .err()
+            .expect("false predicate must reject")
+    });
+    recorder
+        .prepare_artifact_rejected(permit, instance.published_epoch().get(), failure)
+        .unwrap()
+        .append();
+    assert_eq!(instance.published_epoch().get(), 0);
+    assert_eq!(artifact_state(&instance), initial);
+    assert_eq!(recorder.recorded_ledger_len(), 2);
+    let record = recorder.inspect_last().unwrap();
+    assert!(!record.accepted);
     assert_eq!(record.failure_phase, Some(TurnFailurePhase::Integrity));
+    assert_eq!(record.failure_kind, Some("ResidentIntegrity"));
 }
 
 #[test]

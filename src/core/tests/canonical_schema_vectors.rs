@@ -123,7 +123,7 @@ fn schema_body(value: &Value) -> Result<SchemaBody, &'static str> {
                     })
                 })
                 .collect::<Result<Vec<_>, &'static str>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         "Option" => SchemaBody::Option(Box::new(schema_body(required(value, "element"))?)),
         "Tuple" => SchemaBody::Tuple(

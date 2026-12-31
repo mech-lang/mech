@@ -125,6 +125,11 @@ impl CanonicalArtifactWriter {
                 self.u8(*ancestor);
             }
             super::ControlOperationBody::Assert => self.u8(8),
+            super::ControlOperationBody::RequireCurrent(id) => {
+                self.u8(9);
+                self.string(&id.0);
+                self.string(&id.1);
+            }
 
             super::ControlOperationBody::Suspend => self.u8(4),
             super::ControlOperationBody::Publish => self.u8(5),
@@ -449,6 +454,10 @@ pub(super) fn program_revision(
         constraints: &draft.constraints,
         compute_regions: &draft.compute_regions,
         source_nominal_declarations: &[],
+        sample_producers: &Default::default(),
+        slot_units: &Default::default(),
+        opaque_outputs: &Default::default(),
+        callback_selectors: &Default::default(),
     })
 }
 
@@ -469,6 +478,10 @@ pub(super) fn program_artifact_revision(
         constraints: artifact.constraints(),
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
+        sample_producers: artifact.sample_producers(),
+        slot_units: artifact.slot_units(),
+        opaque_outputs: artifact.opaque_outputs(),
+        callback_selectors: artifact.callback_selectors(),
     })
 }
 
@@ -485,6 +498,10 @@ struct RevisionData<'a> {
     constraints: &'a [super::IntegrityConstraintDeclaration],
     compute_regions: &'a [super::ComputeRegionDeclaration],
     source_nominal_declarations: &'a [SourceNominalDeclaration],
+    sample_producers: &'a super::model::SampleProducers,
+    slot_units: &'a super::model::SlotUnitKeys,
+    opaque_outputs: &'a super::model::OpaqueOutputs,
+    callback_selectors: &'a super::model::CallbackSelectors,
 }
 
 fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildError> {
@@ -601,6 +618,28 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
             super::ExecutableNodeBody::Match(control) => {
                 writer.u8(1);
                 writer.match_declaration(control);
+            }
+            super::ExecutableNodeBody::Trigger(tree) => {
+                use super::TriggerOp::*;
+                writer.u8(7);
+                writer.u64(tree.len() as u64);
+                for step in tree {
+                    match step {
+                        Input { label, producer } => {
+                            writer.u8(0);
+                            writer.string(label);
+                            writer.string(&producer.0);
+                            writer.string(&producer.1);
+                        }
+                        Tick => writer.u8(1),
+                        And => writer.u8(2),
+                        Or => writer.u8(3),
+                        Rendezvous(n) => {
+                            writer.u8(4);
+                            writer.u16(*n);
+                        }
+                    }
+                }
             }
             super::ExecutableNodeBody::Activation(control) => {
                 writer.u8(4);
@@ -752,6 +791,81 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.string(segment);
             }
             writer.u32(declaration.schema.get());
+        }
+    }
+
+    if !draft.sample_producers.is_empty() {
+        writer.bytes(b"observation-producers-v1");
+        writer.u64(draft.sample_producers.len() as u64);
+        for (slot, requirement) in draft.sample_producers {
+            writer.u32(slot.get());
+            writer.string(&requirement.producer.0);
+            writer.string(&requirement.producer.1);
+        }
+        for (slot, requirement) in draft.sample_producers {
+            if requirement.at_use {
+                writer.bytes(b"observation-at-use-v1");
+                writer.u32(slot.get());
+            }
+            if let Some((module, activation)) = &requirement.activation {
+                writer.bytes(b"observation-activation-v1");
+                writer.u32(slot.get());
+                writer.string(module);
+                writer.string(activation);
+            }
+            for (module, activation) in &requirement.compositions {
+                writer.bytes(b"observation-composition-v1");
+                writer.u32(slot.get());
+                writer.string(module);
+                writer.string(activation);
+            }
+        }
+    }
+
+    if !draft.callback_selectors.is_empty() {
+        writer.bytes(b"callback-selectors-v1");
+        writer.u64(draft.callback_selectors.len() as u64);
+        for (slot, selector) in draft.callback_selectors {
+            writer.u32(slot.get());
+            writer.string(&selector.name);
+            writer.bytes(&selector.contract);
+            writer.u64(selector.targets.len() as u64);
+            for target in &selector.targets {
+                writer.u8(u8::from(target.is_some()));
+                if let Some((module, name)) = target {
+                    writer.string(module);
+                    writer.string(name);
+                }
+            }
+        }
+    }
+
+    if !draft.opaque_outputs.is_empty() {
+        writer.bytes(b"opaque-outputs-v1");
+        writer.u64(draft.opaque_outputs.len() as u64);
+        for (output, key) in draft.opaque_outputs {
+            writer.u32(output.get());
+            writer.bytes(key);
+        }
+    }
+
+    if !draft.slot_units.is_empty() {
+        let opaque = draft
+            .slot_units
+            .values()
+            .any(|v| matches!(v, super::SemanticIdentity::Opaque(_)));
+        writer.bytes(if opaque {
+            b"state-units-v2"
+        } else {
+            b"state-units-v1"
+        });
+        writer.u64(draft.slot_units.len() as u64);
+        for (slot, key) in draft.slot_units {
+            writer.u32(slot.get());
+            if opaque {
+                writer.u8(u8::from(matches!(key, super::SemanticIdentity::Opaque(_))));
+            }
+            writer.bytes(&key.key());
         }
     }
 

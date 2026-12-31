@@ -68,6 +68,7 @@ impl SemanticBuilder {
                 operation: operation.clone(),
                 contract: Some(contract.clone()),
                 requirement: None,
+                facts: Default::default(),
             };
             head.inputs = vec![rewrite.text, rewrite.order];
             replacements.insert(rewrite.positions, None);

@@ -4149,3 +4149,6 @@ fn resident_projection_revokes_managed_initialization_before_mutable_access() {
         Err(MemoryRuntimeError::UninitializedAccess { .. })
     ));
 }
+
+#[path = "support/reader_lifetimes.rs"]
+mod reader_lifetimes;

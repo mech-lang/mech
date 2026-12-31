@@ -188,6 +188,16 @@ impl Continuation {
             }
             match frame {
                 Frame::Enter(rule) => {
+                    if !final_input
+                        && parser.is_eof()
+                        && matches!(
+                            rule,
+                            rules::MODULE_IMPORT_NAME_SEGMENT | rules::MODULE_IMPORT_ALIAS_SEGMENT
+                        )
+                    {
+                        self.push(Frame::Enter(rule));
+                        return Progress::NeedInput;
+                    }
                     let checkpoint = parser.checkpoint();
                     parser.state.rules.push_canonical(rule);
                     self.push(Frame::Exit(checkpoint));
@@ -195,12 +205,30 @@ impl Continuation {
                         rules::MODULE_IMPORT_NAME_SEGMENT => self.sequence(
                             parser,
                             SyntaxKind::ModuleImportNameSegment,
-                            &[Op::Rule(rules::IDENTIFIER_PATH_SEGMENT)],
+                            if parser.cursor().starts_with("<") || parser.cursor().starts_with("⟨")
+                            {
+                                &[
+                                    Op::Rule(rules::LEFT_ANGLE),
+                                    Op::Rule(rules::IDENTIFIER_PATH_SEGMENT),
+                                    Op::Rule(rules::RIGHT_ANGLE),
+                                ]
+                            } else {
+                                &[Op::Rule(rules::IDENTIFIER_PATH_SEGMENT)]
+                            },
                         ),
                         rules::MODULE_IMPORT_ALIAS_SEGMENT => self.sequence(
                             parser,
                             SyntaxKind::ModuleImportAliasSegment,
-                            &[Op::Rule(rules::IDENTIFIER_PATH_SEGMENT)],
+                            if parser.cursor().starts_with("<") || parser.cursor().starts_with("⟨")
+                            {
+                                &[
+                                    Op::Rule(rules::LEFT_ANGLE),
+                                    Op::Rule(rules::IDENTIFIER_PATH_SEGMENT),
+                                    Op::Rule(rules::RIGHT_ANGLE),
+                                ]
+                            } else {
+                                &[Op::Rule(rules::IDENTIFIER_PATH_SEGMENT)]
+                            },
                         ),
                         rules::MODULE_ROOT => self.sequence(
                             parser,

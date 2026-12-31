@@ -9,10 +9,14 @@ mod closed_comprehension;
 mod closed_set_conversion_tests;
 #[cfg(feature = "pure_text")]
 mod collection_reductions;
-#[cfg(feature = "pure_text")]
-mod observed_text;
 mod comprehension;
 mod execution;
+mod trigger;
+pub use trigger::ActivatedTrigger;
+mod intent_bounds;
+#[cfg(feature = "pure_text")]
+mod observed_text;
+mod packed_filter;
 
 // Emergency limit shared by the resident and native call frame implementations.
 pub(crate) const MAX_RESIDENT_RECURSION_DEPTH: usize = 24;
@@ -196,6 +200,9 @@ pub struct ActivatedExternalNode {
     pub requirement: ApplicationRequirementId,
     pub interaction: ExternalInteraction,
     pub payload: ResidentReadLocation,
+    pub guard: Option<ResidentReadLocation>,
+    /// For a participating input, payload points to the scratch result.
+    pub consumes: bool,
     pub captured_payload: ResidentRegion,
     pub effect_ordinal: u32,
     pub payload_schema: SchemaId,
@@ -287,6 +294,29 @@ pub struct ActivatedMatchNode {
     pub capture_sources: Box<[ResidentReadLocation]>,
 }
 
+impl ActivatedMatchNode {
+    /// The publication path can materialize a snapshot from dense lanes.
+    /// All other copies require matching physical layouts, even when the
+    /// declared schemas or logical shapes agree.
+    fn bind_arms(&mut self, arms: Box<[ActivatedMatchArm]>) -> Result<(), ResidentActivationError> {
+        let target = self.write.region;
+        for arm in &arms {
+            let source = arm.body.yield_value.region();
+            if target.kind != ResidentValueKind::Snapshot
+                && (target.kind != source.kind
+                    || target.len != source.len
+                    || target.shape != source.shape)
+            {
+                return Err(ResidentActivationError::UnsupportedControlLayout {
+                    node: self.artifact_node,
+                });
+            }
+        }
+        self.arms = arms;
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ActivatedIterationCount {
     Literal(u64),
@@ -338,6 +368,7 @@ pub struct ActivatedAssertion {
     pub block: crate::ControlBlockId,
     pub local: u32,
     pub condition: ResidentReadLocation,
+    pub(crate) current: Option<CellSlotId>,
     pub write: ResidentWriteLocation,
 }
 
@@ -346,6 +377,7 @@ pub enum ActivatedTurnStep {
     Assert(ActivatedAssertion),
     Iteration(std::sync::Arc<ActivatedIterationNode>),
     Match(ActivatedMatchNode),
+    Trigger(std::sync::Arc<ActivatedTrigger>),
     Recur(ActivatedRecursiveCall),
     Suspend(ActivatedSuspension),
     Publish(ActivatedPublication),
@@ -391,6 +423,7 @@ impl ActivatedTurnStep {
             Self::Assert(node) => node.artifact_node,
             Self::Kernel(node) => node.artifact_node,
             Self::Match(node) => node.artifact_node,
+            Self::Trigger(node) => node.node,
             Self::Iteration(node) => node.artifact_node,
             Self::Recur(node) => node.artifact_node,
             Self::Suspend(node) => node.artifact_node,
@@ -468,6 +501,7 @@ pub enum ActivatedInputSource {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActivatedOutput {
+    opaque_kind: Option<[u8; 32]>,
     pub slot: SlotIndex,
     pub schema: SchemaId,
     pub schema_key: SchemaKey,
@@ -508,7 +542,8 @@ fn read_location_depends_on_match(
             ActivatedTurnStep::Recur(node) => Some(node.write),
             ActivatedTurnStep::Comprehension(node) => Some(node.write),
             ActivatedTurnStep::Iteration(node) => Some(node.write),
-            ActivatedTurnStep::External(_)
+            ActivatedTurnStep::Trigger(_)
+            | ActivatedTurnStep::External(_)
             | ActivatedTurnStep::Suspend(_)
             | ActivatedTurnStep::Publish(_) => None,
         };
@@ -577,6 +612,7 @@ pub struct ActivatedPlan {
     pub slots: Box<[ResolvedSlot]>,
     pub steps: Box<[ActivatedTurnStep]>,
     external_step_count: usize,
+    intent_bounds: intent_bounds::IntentBounds,
     has_suspending_matches: bool,
     pure_kernel_steps: Option<Box<[ActivatedKernelNode]>>,
     pub reads: Box<[ResidentReadLocation]>,
@@ -590,6 +626,11 @@ pub struct ActivatedPlan {
     /// Artifact input slots that schedule a turn. Inputs used only as
     /// activation captures are retained as sampled values instead.
     pub turn_trigger_inputs: Box<[CellSlotId]>,
+    /// A driven observation can remain absent when every activation using
+    /// it is dormant. Each of those activations must include it as a root.
+    trigger_scoped_inputs: Box<[CellSlotId]>,
+    reductions: trigger::Reductions,
+    live_sample_inputs: Box<[(CellSlotId, bool)]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
     activation_turn_inputs: Box<
@@ -612,11 +653,31 @@ pub struct ActivatedPlan {
     pub(crate) structural_projections: execution::StructuralProjectionTable,
     pub(crate) constant_regions: Box<[ResidentRegion]>,
     pub(crate) state_slots: Box<[CellSlotId]>,
+    slot_units: crate::artifact::SlotUnitKeys,
+    callback_selectors: crate::artifact::CallbackSelectors,
     pub(crate) rmw_state_slots: Box<[CellSlotId]>,
     pub(crate) state_hash_seed: u64,
 }
 
 impl ActivatedPlan {
+    fn staged_site(&self, index: ActivatedNodeIndex) -> &ActivatedExternalNode {
+        let ActivatedTurnStep::External(site) = &self.steps[index.get() as usize] else {
+            unreachable!("only external steps can append an effect intent")
+        };
+        site
+    }
+
+    // Both reactivation and migration between live instances must retain
+    // semantic units even when the storage layouts happen to be identical.
+    fn can_migrate(&self, target: &ResolvedSlot, prior: &Self, source: &ResolvedSlot) -> bool {
+        target.role == source.role
+            && target.schema_key == source.schema_key
+            && target.shape == source.shape
+            && self.slot_units.get(&target.artifact_id) == prior.slot_units.get(&source.artifact_id)
+            && self.callback_selectors.get(&target.artifact_id)
+                == prior.callback_selectors.get(&source.artifact_id)
+    }
+
     pub fn schemas(&self) -> &mech_core::SchemaTable {
         &self.schemas
     }
@@ -646,16 +707,65 @@ impl ActivatedPlan {
         !self.activation_turn_inputs.is_empty()
     }
 
+    /// This port may be absent even when every other trigger fires.
+    pub fn is_isolated_trigger_input(&self, slot: CellSlotId) -> bool {
+        self.can_omit_trigger_input(slot, |id| id != slot)
+    }
+
+    /// Check the entire trigger group. For example, a packet carrying
+    /// elapsed time alone is not a dormant GPS packet if it also needs a row.
+    pub fn can_omit_trigger_input(
+        &self,
+        slot: CellSlotId,
+        active: impl Fn(CellSlotId) -> bool,
+    ) -> bool {
+        self.trigger_scoped_inputs.contains(&slot)
+            && !self
+                .activation_turn_inputs
+                .iter()
+                .any(|(node, group, _, _)| {
+                    !self.reductions.handlers.contains_key(&node.get())
+                        && group.contains(&slot)
+                        && group.iter().copied().any(&active)
+                })
+    }
+
+    /// Existing activation roots for checking live obligations against the
+    /// same input set used by resident scheduling. Captures are not roots.
+    pub fn activation_input_groups(&self) -> impl Iterator<Item = &[CellSlotId]> {
+        self.activation_turn_inputs
+            .iter()
+            .map(|(_, roots, _, _)| roots.as_ref())
+    }
+
+    /// Explicit steps can also wake an input-bearing tree containing tick.
+    pub fn accepts_explicit_step(&self) -> bool {
+        self.reductions.explicit_tick || self.has_input_free_activation_roots()
+    }
+
     pub fn has_input_free_activation_roots(&self) -> bool {
         self.activation_turn_inputs
             .iter()
-            .any(|(_, inputs, _, _)| inputs.is_empty())
+            .any(|(node, inputs, _, _)| {
+                inputs.is_empty() && !self.reductions.handlers.contains_key(&node.get())
+            })
     }
 
     pub(crate) fn has_observation_inputs(&self) -> bool {
         self.inputs
             .iter()
             .any(|input| matches!(input.source, ActivatedInputSource::Observation { .. }))
+    }
+
+    /// Logical intent and record maxima. Physical site ordinals remain stable.
+    pub fn intent_bound(&self) -> usize {
+        self.intent_bounds.total
+    }
+    pub fn ordinary_record_bound(&self) -> usize {
+        self.intent_bounds.ordinary
+    }
+    pub fn transactional_record_bound(&self) -> usize {
+        self.intent_bounds.transactional
     }
 
     pub fn external_effect_count(&self) -> usize {
@@ -1114,20 +1224,16 @@ impl TypedResidentArena {
         Ok(())
     }
 
-    pub(crate) fn discard_payload_write(&mut self, region: ResidentRegion) {
+    pub(crate) fn discard_payload_write(&mut self, region: ResidentRegion) -> usize {
         if !super::budget::payload::is_payload(region.kind) {
-            return;
+            return 0;
         }
         if let Some(owner) = self.payload_budget.clone() {
             owner
                 .discard(region, self.write(region))
-                .expect("resident payload ownership must balance during candidate abort");
+                .expect("resident payload ownership must balance during candidate abort")
         } else {
-            match self.write(region) {
-                ResidentValueMut::String(values) => values.fill_with(String::new),
-                ResidentValueMut::Snapshot(values) => values.fill(None),
-                _ => unreachable!("payload kind checked above"),
-            }
+            super::budget::payload::release_payloads(self.write(region))
         }
     }
 
@@ -1359,11 +1465,28 @@ impl StateArena {
 
     fn initialize_from_arena(
         &mut self,
-        slot: CellSlotId,
+        slot: &ResolvedSlot,
         source: &TypedResidentArena,
         source_region: ResidentRegion,
     ) -> Result<(), ResidentActivationError> {
-        let target = self.version(slot).region;
+        let target = self.version(slot.artifact_id).region;
+        // A closed comprehension publishes a canonical snapshot even when
+        // the state has fixed axes and dense storage. Check its full shape
+        // before converting canonical row order to the resident layout.
+        if source_region.kind == ResidentValueKind::Snapshot
+            && target.kind != ResidentValueKind::Snapshot
+        {
+            let ResidentValueRef::Snapshot([Some(value)]) = source.read(source_region) else {
+                return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+            };
+            if value.schema_key() != slot.schema_key || value.shape() != &slot.shape {
+                return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+            }
+            return self.initialize(slot.artifact_id, value);
+        }
+        if target.kind != source_region.kind || target.shape != source_region.shape {
+            return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+        }
         self.buffers[0]
             .copy_region_from(target, source, source_region)
             .map_err(|error| ResidentActivationError::MemoryRuntime { error })
@@ -1401,6 +1524,14 @@ impl StateArena {
 
 #[derive(Debug)]
 pub struct TurnWorkspace {
+    // Only protected observation slots participate. Never capture this
+    // attempt's claims in a continuation or a published value.
+    trigger_attempt: trigger::Attempt,
+    // Sparse packets can leave stale bytes in the reusable input arena.
+    // A slot is readable only if the coordinator supplied it for this turn.
+    absent_inputs: Vec<(ResidentRegion, SlotIndex)>,
+    attempt_samples: Vec<(CellSlotId, bool)>,
+    sample_checks: usize,
     pub(crate) input: TypedResidentArena,
     pub(crate) scratch: TypedResidentArena,
     pub(crate) dirty_bits: Box<[u64]>,
@@ -1410,7 +1541,9 @@ pub struct TurnWorkspace {
     pub(crate) all_outputs_initialized: bool,
     pub(crate) touched_slots: Vec<SlotIndex>,
     pub(crate) changed_slots: Vec<SlotIndex>,
-    pub(crate) effect_intents: Vec<ResidentEffectIntent>,
+    pub(crate) effect_intents: Vec<ActivatedNodeIndex>,
+    pub(crate) discarded_effect_payloads: usize,
+    pub(crate) staged_this_attempt: usize,
     pub(crate) effect_payloads: TypedResidentArena,
     pub(crate) rmw_previous: TypedResidentArena,
     state_f64_arena_by_slot: Box<[u8]>,
@@ -1454,6 +1587,15 @@ impl TurnWorkspace {
                 ResidentStorageClass::Scratch,
                 memory,
             )?,
+            trigger_attempt: trigger::Attempt::new(&plan.reductions),
+            absent_inputs: Vec::with_capacity(plan.trigger_scoped_inputs.len()),
+            attempt_samples: Vec::with_capacity(
+                plan.live_sample_inputs
+                    .iter()
+                    .filter(|(_, deferred)| *deferred)
+                    .count(),
+            ),
+            sample_checks: 0,
             dirty_bits: vec![0; words].into_boxed_slice(),
             suppressed_activation_bits: vec![0; words].into_boxed_slice(),
             executed_bits: vec![0; words].into_boxed_slice(),
@@ -1461,12 +1603,9 @@ impl TurnWorkspace {
             all_outputs_initialized: false,
             touched_slots: Vec::with_capacity(plan.state_slots.len()),
             changed_slots: Vec::with_capacity(plan.state_slots.len()),
-            effect_intents: Vec::with_capacity(
-                plan.steps
-                    .iter()
-                    .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
-                    .count(),
-            ),
+            staged_this_attempt: 0,
+            discarded_effect_payloads: 0,
+            effect_intents: Vec::with_capacity(plan.intent_bound()),
             effect_payloads: TypedResidentArena::allocate_from_plan_buffer(
                 &plan.memory_plan,
                 ResidentStorageClass::Scratch,
@@ -1536,6 +1675,8 @@ pub struct StateMigrationMapping {
 
 #[derive(Clone, Copy, Debug)]
 pub enum ResidentValueBorrow<'a> {
+    /// Only the checked identity crosses a borrowed output boundary.
+    Opaque { key: [u8; 32] },
     Bool {
         shape: ResidentShape,
         values: &'a [u8],
@@ -1561,6 +1702,7 @@ pub enum ResidentValueBorrow<'a> {
 impl ResidentValueBorrow<'_> {
     pub fn len(&self) -> usize {
         match self {
+            Self::Opaque { .. } => 1,
             Self::Bool { values, .. } => values.len(),
             Self::Index { values, .. } => values.len(),
             Self::F64 { values, .. } => values.len(),
@@ -1586,8 +1728,10 @@ pub struct ReactiveInstance {
     next_epoch: Option<InstanceEpoch>,
     candidate_active: bool,
     candidate_epoch: Option<InstanceEpoch>,
+    pending_arrivals: Vec<Option<Value>>,
     continuations: Vec<Option<ResidentContinuation>>,
-    ready_continuations: std::collections::VecDeque<ActivatedNodeIndex>,
+    // Stamp only published frames. Aborts leave the old frame and token intact.
+    ready_continuations: VecDeque<(ActivatedNodeIndex, InstanceEpoch)>,
     published_continuations: Box<[u64]>,
     completed_continuation_roots: Box<[u64]>,
     output_ready: Box<[bool]>,
@@ -1597,16 +1741,27 @@ pub struct ReactiveInstance {
 }
 
 /// Scheduler token for one coalesced, generation-bound FSM continuation.
-/// Tokens become stale when an instance is reset or reactivated.
+/// Tokens expire on reset, reactivation or replacement of the saved frame,
+/// including a new suspension at the same node in the same plan.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ResidentContinuationWakeup {
     instance: ReactiveInstanceId,
     plan_generation: PlanGeneration,
     layout_generation: LayoutGeneration,
     continuation: ActivatedNodeIndex,
+    frame_epoch: InstanceEpoch,
 }
 
 impl ResidentContinuationWakeup {
+    /// Compare scheduling roots across yields. Reusing a root does not
+    /// authorize resuming its successor with the previous frame's token.
+    pub fn same_root(self, other: Self) -> bool {
+        self.instance == other.instance
+            && self.plan_generation == other.plan_generation
+            && self.layout_generation == other.layout_generation
+            && self.continuation == other.continuation
+    }
+
     pub const fn instance(self) -> ReactiveInstanceId {
         self.instance
     }
@@ -1680,6 +1835,38 @@ impl ResidentContinuationScheduler {
 #[doc(hidden)]
 pub unsafe trait ResidentExternalPublicationAuthority {}
 
+/// Only the inactive selector lane is written. A failed checkpoint must
+/// leave readers and the next turn on the previously committed target.
+#[doc(hidden)]
+#[must_use]
+pub struct PreparedCallbackSelection<'a> {
+    instance: &'a mut ReactiveInstance,
+    slot: CellSlotId,
+    rollback: Option<[Option<InstanceEpoch>; 2]>,
+}
+
+impl PreparedCallbackSelection<'_> {
+    pub fn commit(mut self) {
+        self.rollback = None;
+    }
+
+    #[cfg(feature = "resident-recovery")]
+    pub fn checkpoint(
+        &self,
+        authority: &impl ResidentExternalPublicationAuthority,
+    ) -> mech_core::MResult<ResidentCheckpoint> {
+        self.instance.checkpoint_published(authority)
+    }
+}
+
+impl Drop for PreparedCallbackSelection<'_> {
+    fn drop(&mut self) {
+        if let Some(epochs) = self.rollback {
+            self.instance.state.version_mut(self.slot).epochs = epochs;
+        }
+    }
+}
+
 impl ReactiveInstance {
     pub(crate) fn memory_budget(&self) -> Option<mech_core::ManagedMemoryBudget> {
         self._managed_memory.domain().memory_budget()
@@ -1719,26 +1906,46 @@ impl ReactiveInstance {
         self.ready_continuations.len()
     }
 
+    fn ready_continuation_node(&self) -> Option<ActivatedNodeIndex> {
+        self.ready_continuations.front().map(|&(node, _)| node)
+    }
+
     pub fn continuation_wakeup(&self) -> Option<ResidentContinuationWakeup> {
         self.ready_continuations
             .front()
             .copied()
-            .map(|continuation| ResidentContinuationWakeup {
+            .map(|(continuation, frame_epoch)| ResidentContinuationWakeup {
                 instance: self.id,
                 plan_generation: self.plan.plan_generation,
                 layout_generation: self.plan.layout_generation,
                 continuation,
+                frame_epoch,
             })
     }
 
     pub fn accepts_continuation_wakeup(&self, wakeup: ResidentContinuationWakeup) -> bool {
-        wakeup.instance == self.id
-            && wakeup.plan_generation == self.plan.plan_generation
-            && wakeup.layout_generation == self.plan.layout_generation
-            && self.ready_continuations.front() == Some(&wakeup.continuation)
+        self.continuation_wakeup() == Some(wakeup)
     }
 
     pub(crate) fn output_borrow_at(
+        &self,
+        output: usize,
+        epoch: InstanceEpoch,
+    ) -> Option<ResidentValueBorrow<'_>> {
+        let value = self.physical_output_at(output, epoch)?;
+        if let Some(key) = self.opaque_output_key(output) {
+            if !matches!(value, ResidentValueBorrow::Snapshot { values: [None], .. }) {
+                return Some(ResidentValueBorrow::Opaque { key });
+            }
+        }
+        Some(value)
+    }
+
+    pub(crate) fn opaque_output_key(&self, index: usize) -> Option<[u8; 32]> {
+        self.plan.outputs.get(index)?.opaque_kind
+    }
+
+    pub(crate) fn physical_output_at(
         &self,
         output: usize,
         epoch: InstanceEpoch,
@@ -1770,10 +1977,74 @@ impl ReactiveInstance {
         })
     }
 
+    /// Install an already compiled, compatible exported target between
+    /// turns. The next activation reads the selector as ordinary state.
+    /// Prepare the inactive lane first, just as in compatible migration.
+    pub fn select_callback(
+        &mut self,
+        name: &str,
+        module: &str,
+        export: &str,
+    ) -> Result<(), ResidentActivationError> {
+        self.prepare_callback_selection(name, module, export)?
+            .commit();
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn prepare_callback_selection(
+        &mut self,
+        name: &str,
+        module: &str,
+        export: &str,
+    ) -> Result<PreparedCallbackSelection<'_>, ResidentActivationError> {
+        if self.candidate_active {
+            return Err(ResidentActivationError::ActiveCandidate);
+        }
+        if self.has_suspended_continuation() {
+            return Err(ResidentActivationError::SuspendedContinuationMigration);
+        }
+        let (&slot, selector) = self
+            .plan
+            .callback_selectors
+            .iter()
+            .find(|(_, s)| s.name == name)
+            .ok_or(ResidentActivationError::InvalidStateMigration)?;
+        let target = selector
+            .targets
+            .iter()
+            .position(|entry| {
+                entry
+                    .as_ref()
+                    .is_some_and(|(home, item)| home == module && item == export)
+            })
+            .ok_or(ResidentActivationError::IncompatibleState { slot })?;
+        let region = self.state.version(slot).region;
+        let epoch = self.published_epoch();
+        let next = 1 - self.state.published_buffer(slot, epoch);
+        let ResidentValueMut::Index([tag]) = self.state.buffers[next].write(region) else {
+            return Err(ResidentActivationError::InvalidStateMigration);
+        };
+        *tag = target as u64 + 1;
+        let mut epochs = [None, None];
+        epochs[next] = Some(epoch);
+        let prior = std::mem::replace(&mut self.state.version_mut(slot).epochs, epochs);
+        Ok(PreparedCallbackSelection {
+            instance: self,
+            slot,
+            rollback: Some(prior),
+        })
+    }
+
     pub fn state_borrow(&self, slot: CellSlotId) -> Option<ResidentValueBorrow<'_>> {
         let resolved = self.plan.slots.get(slot.get() as usize)?;
         if resolved.role != SlotRole::State {
             return None;
+        }
+        if let Some(&crate::artifact::SemanticIdentity::Opaque(key)) =
+            self.plan.slot_units.get(&slot)
+        {
+            return Some(ResidentValueBorrow::Opaque { key });
         }
         let value = self.state.read_published(slot, self.published_epoch());
         Some(match value {
@@ -1836,10 +2107,8 @@ impl ReactiveInstance {
             let Some(source_slot) = source.plan.slots.get(mapping.source.get() as usize) else {
                 return Err(ResidentActivationError::InvalidStateMigration);
             };
-            if target.role != source_slot.role
-                || !matches!(target.role, SlotRole::State | SlotRole::Output)
-                || target.schema_key != source_slot.schema_key
-                || target.shape != source_slot.shape
+            if !matches!(target.role, SlotRole::State | SlotRole::Output)
+                || !self.plan.can_migrate(target, &source.plan, source_slot)
             {
                 return Err(ResidentActivationError::IncompatibleState {
                     slot: mapping.target,
@@ -1856,6 +2125,13 @@ impl ReactiveInstance {
                 .copy_region_from(target, &source.state.buffers[source_buffer], source_region)
                 .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
         }
+        let mappings = state_map.iter().map(|m| (m.target, m.source)).collect();
+        let arrivals = self.migrated_arrivals(
+            source,
+            &mappings,
+            StateMigrationPolicy::PreserveCompatibleResetIncompatible,
+        )?;
+        self.pending_arrivals = arrivals;
         // Every payload copy and ownership transfer has succeeded. Publish
         // only the prepared existing state regions; no fallible work follows.
         for mapping in state_map {
@@ -1902,7 +2178,8 @@ impl ReactiveInstance {
         if self.candidate_active {
             return Err(ResidentActivationError::ActiveCandidate);
         }
-        if artifact.revision() == self.plan.program_revision
+        if state_map.is_empty()
+            && artifact.revision() == self.plan.program_revision
             && activation_facts_fingerprint(facts) == self.plan.activation_facts_fingerprint
         {
             return Ok(());
@@ -1976,11 +2253,7 @@ impl ReactiveInstance {
                 self.plan
                     .slots
                     .get(source_id.get() as usize)
-                    .filter(|source| {
-                        source.role == SlotRole::State
-                            && source.schema_key == target.schema_key
-                            && source.shape == target.shape
-                    })
+                    .filter(|source| replacement.plan.can_migrate(target, &self.plan, source))
             });
             if let Some(source) = compatible {
                 replacement.state.install_migrated(
@@ -1996,6 +2269,7 @@ impl ReactiveInstance {
                 });
             }
         }
+        replacement.pending_arrivals = replacement.migrated_arrivals(self, &mappings, migration)?;
         replacement.plan.plan_generation = next_plan;
         replacement.plan.layout_generation = next_layout;
         replacement
@@ -2077,6 +2351,13 @@ pub enum ResidentActivationError {
     ActivationKernel {
         node: NodeId,
     },
+    /// A selected block failed an assertion before the first publication.
+    /// Keep the same occurrence identity as a failure on a later turn.
+    LexicalIntegrity {
+        node: NodeId,
+        block: crate::ControlBlockId,
+        local: u32,
+    },
     ActivationKernelExecution {
         node: NodeId,
         error: ResidentKernelError,
@@ -2091,6 +2372,9 @@ pub enum ResidentActivationError {
         output: usize,
     },
     OutputUnavailable {
+        output: usize,
+    },
+    OpaqueOutput {
         output: usize,
     },
     ActiveCandidate,
@@ -2182,9 +2466,7 @@ pub fn preflight_activation(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    let layout = build_layout(
-        artifact, &facts, &classification, &schedule.positions,
-    )?;
+    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -2245,7 +2527,10 @@ impl PreparedResidentActivation<'_> {
         &self.plan
     }
 
-    pub fn realize(self, id: ReactiveInstanceId) -> Result<ReactiveInstance, ResidentActivationError> {
+    pub fn realize(
+        self,
+        id: ReactiveInstanceId,
+    ) -> Result<ReactiveInstance, ResidentActivationError> {
         if self.limits != ResidentExecutionLimits::current() {
             return Err(ResidentActivationError::PreparedActivationLimitsChanged);
         }
@@ -2287,6 +2572,7 @@ fn resident_activation_error_node(
         | ResidentActivationError::InvalidExternalNode { node }
         | ResidentActivationError::MissingResidentFactory { node }
         | ResidentActivationError::KernelBind { node, .. }
+        | ResidentActivationError::LexicalIntegrity { node, .. }
         | ResidentActivationError::ActivationKernel { node }
         | ResidentActivationError::ActivationKernelExecution { node, .. }
         | ResidentActivationError::InvalidDependency { node } => Some(*node),
@@ -2496,6 +2782,7 @@ fn append_comprehension_execution_cases(
                 )?;
             }
             crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_)
             | crate::ControlOperationBody::Recur(_)
             | crate::ControlOperationBody::Suspend
             | crate::ControlOperationBody::Publish => {}
@@ -2585,7 +2872,8 @@ fn append_iteration_execution_cases(
                     targets: ExecutionTargetSet::RESIDENT_CPU,
                 });
             }
-            crate::ControlOperationBody::Assert => {}
+            crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_) => {}
             crate::ControlOperationBody::Recur(_)
             | crate::ControlOperationBody::Suspend
             | crate::ControlOperationBody::Publish => {
@@ -2676,6 +2964,7 @@ fn append_match_execution_cases(
                     )?;
                 }
                 crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_)
                 | crate::ControlOperationBody::Recur(_)
                 | crate::ControlOperationBody::Suspend
                 | crate::ControlOperationBody::Publish => {}
@@ -2753,9 +3042,7 @@ fn activate_internal(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    let layout = build_layout(
-        artifact, &facts, &classification, &schedule.positions,
-    )?;
+    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -2837,6 +3124,7 @@ fn realize_resident_plan(
     let continuation_words = plan.steps.len().div_ceil(64);
     let mut instance = ReactiveInstance {
         id,
+        pending_arrivals: vec![None; plan.reductions.retained.len()],
         plan,
         activation,
         state,
@@ -2863,6 +3151,9 @@ fn realize_resident_plan(
                 .map_err(|error| match error {
                     ResidentExecutionError::MemoryRuntime { error } => {
                         ResidentActivationError::MemoryRuntime { error }
+                    }
+                    ResidentExecutionError::LexicalIntegrity { node, block, local } => {
+                        ResidentActivationError::LexicalIntegrity { node, block, local }
                     }
                     _ => ResidentActivationError::ActivationKernel { node },
                 })?;
@@ -2906,11 +3197,9 @@ fn realize_resident_plan(
                         },
                     );
                 }
-                instance.state.initialize_from_arena(
-                    slot.artifact_id,
-                    &instance.activation,
-                    source.region,
-                )?;
+                instance
+                    .state
+                    .initialize_from_arena(slot, &instance.activation, source.region)?;
             }
             None => {
                 return Err(ResidentActivationError::MissingStateInitializer {
@@ -2929,7 +3218,7 @@ fn realize_resident_plan(
             instance.state.initialize(materialization.target, value)?;
         } else if let ResidentReadLocation::Constant(source) = materialization.source {
             instance.state.initialize_from_arena(
-                materialization.target,
+                &instance.plan.slots[materialization.target.get() as usize],
                 &instance.activation,
                 source,
             )?;
@@ -3302,7 +3591,10 @@ fn classify_nodes(
             // Activation scopes are turn owners even when their trigger and
             // captures are closed. Loading may allocate their lexical control
             // but must never execute the scope body.
-            if matches!(&node.body, crate::ExecutableNodeBody::Activation(_)) {
+            if matches!(
+                &node.body,
+                crate::ExecutableNodeBody::Activation(_) | crate::ExecutableNodeBody::Trigger(_)
+            ) {
                 continue;
             }
             if matches!(
@@ -3446,9 +3738,10 @@ fn classify_nodes(
                 }
             }
             NodeClass::External => {
-                if contract.inputs.len() != 1
-                    || !contract.outputs.is_empty()
-                    || !node.output_bindings.is_empty()
+                let replies = usize::from(node.operation.is_consuming_input());
+                if contract.inputs.len() != 1 + usize::from(node.operation.is_guarded_write())
+                    || contract.outputs.len() != replies
+                    || node.output_bindings.len() != replies
                     || node.requirement.is_none()
                 {
                     return Err(ResidentActivationError::InvalidExternalNode { node: node.node });
@@ -3516,6 +3809,21 @@ fn node_output_requires_runtime_control_shape(artifact: &ProgramArtifact, node: 
         })
 }
 
+/// A snapshot holds its current geometry. The empty (or nonempty) row in
+/// a state initializer seeds the first publication only. Reusing that width
+/// for later assignments or their consumers would turn a filter's first
+/// result into an accidental shape restriction. Immutable constants remain
+/// activation-fixed even when their backing uses the same schema.
+fn snapshot_state_has_live_axes(artifact: &ProgramArtifact, schema: SchemaId) -> bool {
+    artifact.schemas().get(schema).is_some_and(|schema| {
+        matches!(schema.body(), SchemaBody::Matrix { .. })
+            && schema
+                .dimension_parameters()
+                .iter()
+                .any(|p| p.lifetime() == DimensionLifetime::Turn)
+    })
+}
+
 fn source_has_activation_shape_fact(
     artifact: &ProgramArtifact,
     source: ArtifactSource,
@@ -3526,6 +3834,9 @@ fn source_has_activation_shape_fact(
     };
     let declaration = &artifact.slots()[slot.get() as usize];
     if declaration.role == SlotRole::State {
+        if snapshot_state_has_live_axes(artifact, declaration.schema) {
+            return false;
+        }
         return match declaration.initializer {
             Some(InitializerReference::Constant(_)) => true,
             Some(InitializerReference::Activation(source)) => {
@@ -4733,6 +5044,7 @@ fn closed_arithmetic_compute_work(
 
 #[derive(Clone, Copy)]
 enum ClosedUnaryNumericOperation {
+    RequireFinite,
     Negate,
     Absolute,
     Float(super::numeric::SemanticFloatUnary),
@@ -4741,12 +5053,18 @@ enum ClosedUnaryNumericOperation {
 #[derive(Clone, Copy)]
 enum ClosedBinaryNumericOperation {
     Arithmetic(super::numeric::SemanticArithmetic),
+    Ieee(super::numeric::SemanticArithmetic),
     Float(super::numeric::SemanticFloatBinary),
 }
 
 fn closed_binary_numeric_operation(
     operation: &OperationReference,
 ) -> Option<ClosedBinaryNumericOperation> {
+    if let Some(op) =
+        super::numeric::ieee_arithmetic(&operation.module_path, &operation.operation_name)
+    {
+        return Some(ClosedBinaryNumericOperation::Ieee(op));
+    }
     if operation.module_path.as_ref() == ["math"] {
         let arithmetic = match operation.operation_name.as_str() {
             "add" => Some(super::numeric::SemanticArithmetic::Add),
@@ -4761,6 +5079,14 @@ fn closed_binary_numeric_operation(
             return Some(ClosedBinaryNumericOperation::Arithmetic(arithmetic));
         }
     }
+    if operation.module_path.as_ref() == ["compare"] {
+        let arithmetic = match operation.operation_name.as_str() {
+            "min" => super::numeric::SemanticArithmetic::Minimum,
+            "max" => super::numeric::SemanticArithmetic::Maximum,
+            _ => return None,
+        };
+        return Some(ClosedBinaryNumericOperation::Arithmetic(arithmetic));
+    }
     super::numeric::semantic_float_binary_operation(
         operation.module_path.as_ref(),
         operation.operation_name.as_str(),
@@ -4771,6 +5097,9 @@ fn closed_binary_numeric_operation(
 fn closed_unary_numeric_operation(
     operation: &OperationReference,
 ) -> Option<ClosedUnaryNumericOperation> {
+    if operation.is_finite_check() {
+        return Some(ClosedUnaryNumericOperation::RequireFinite);
+    }
     if operation.module_path.as_ref() == ["math"] {
         match operation.operation_name.as_str() {
             "neg" => return Some(ClosedUnaryNumericOperation::Negate),
@@ -4888,8 +5217,8 @@ fn closed_set_relation_operation(operation: &OperationReference) -> Option<SetVa
     Some(match operation.operation_name.as_str() {
         "disjoint" => SetValueRelation::Disjoint,
         "equals" => SetValueRelation::Equal,
-        "not_equals" => SetValueRelation::NotEqual,
-        "proper_subset" => SetValueRelation::ProperSubset,
+        "not-equals" => SetValueRelation::NotEqual,
+        "proper-subset" => SetValueRelation::ProperSubset,
         "proper-superset" => SetValueRelation::ProperSuperset,
         "subset" => SetValueRelation::Subset,
         "superset" => SetValueRelation::Superset,
@@ -5578,7 +5907,35 @@ fn closed_producer_disposition(
             "histogram" | "keys" | "values" | "new" | "insert" | "contains-key"
         )
         || operation.module_path.as_ref() == ["number"]
-            && matches!(operation.operation_name.as_str(), "format" | "parse-u64")
+            && matches!(
+                operation.operation_name.as_str(),
+                "format" | "format-radix" | "parse-u64"
+            )
+        || operation.module_path.as_ref() == ["core"]
+            && matches!(
+                operation.operation_name.as_str(),
+                "rescale-u16"
+                    | "rescale-f64"
+                    | "matrix-extent"
+                    | "complex-add"
+                    | "complex-subtract"
+                    | "complex-product"
+                    | "complex-ratio"
+                    | "complex-convert"
+                    | "complex-equal"
+                    | "complex-not-equal"
+                    | "complex-real"
+                    | "complex-imag"
+                    | "complex-conj"
+                    | "complex-abs2"
+                    | "quantity-ratio"
+                    | "quantity-product"
+                    | "quantity-compare"
+                    | "quantity-key"
+                    | "quantity-power"
+                    | "quantity-integer"
+                    | "require-whole"
+            )
         || operation.module_path.as_ref() == ["sequence"]
             && matches!(
                 operation.operation_name.as_str(),
@@ -5594,22 +5951,31 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["text"]
             && matches!(
                 operation.operation_name.as_str(),
-                "join" | "lines" | "joined-length" | "joined-first-position"
+                "join"
+                    | "lines"
+                    | "joined-length"
+                    | "joined-first-position"
+                    | "byte-length"
+                    | "replace"
+                    | "split"
+                    | "split-once"
             )
         || operation.module_path.as_ref() == ["access"]
             && matches!(
                 operation.operation_name.as_str(),
-                "selector-range-exclusive"
+                "coordinate-indices"
+                    | "selector-range-exclusive"
                     | "selector-range-exclusive-increment"
                     | "selector-range-inclusive"
                     | "selector-range-inclusive-increment"
             )
         || operation.module_path.as_ref() == ["convert"]
-            && operation.operation_name == "joined-graphemes"
-        || operation.module_path.as_ref() == ["stats"]
-            && operation.operation_name == "sum"
-        || operation.module_path.as_ref() == ["table"]
-            && operation.operation_name == "sort-indices"
+            && matches!(
+                operation.operation_name.as_str(),
+                "joined-graphemes" | "map" | "checked-map"
+            )
+        || operation.module_path.as_ref() == ["stats"] && operation.operation_name == "sum"
+        || operation.module_path.as_ref() == ["table"] && operation.operation_name == "sort-indices"
     {
         return Some(ClosedProducerDisposition::DeferredPureValue);
     }
@@ -8871,7 +9237,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     SchemaBody::Matrix { element, .. } => element.as_ref(),
                     body => body,
                 };
-                let rational_power = cfg!(feature = "r64")
+                let rational_power = cfg!(feature = "quantity-arithmetic")
                     && matches!(
                         numeric,
                         ClosedBinaryNumericOperation::Arithmetic(
@@ -8884,6 +9250,16 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     && right.element == SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
                     && target_element == &SchemaBody::Rational64;
                 let supported = match numeric {
+                    ClosedBinaryNumericOperation::Ieee(_) => {
+                        // Activation analysis uses the same raw f64 leaf as
+                        // execution. Explicit finite guards remain separate.
+                        let matrix = |body: &SchemaBody| matches!(body, SchemaBody::Matrix { .. });
+                        target_element == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                            && left.element == *target_element
+                            && right.element == *target_element
+                            && matrix(target_schema.body())
+                                == (matrix(&left.schema) || matrix(&right.schema))
+                    }
                     ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
                         rational_power
                             || (left.element == *target_element
@@ -8914,7 +9290,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                             || closed_operand_resident_kind(artifact, &right, facts)?
                                 == ResidentValueKind::Snapshot);
                 let compute_work = match numeric {
-                    ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
+                    ClosedBinaryNumericOperation::Arithmetic(arithmetic)
+                    | ClosedBinaryNumericOperation::Ieee(arithmetic) => {
                         let Some(work) =
                             closed_arithmetic_compute_work(arithmetic, target_element, count)
                         else {
@@ -8990,7 +9367,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                                     right_values[right_index].clone(),
                                 )
                             }
-                            ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
+                            ClosedBinaryNumericOperation::Arithmetic(arithmetic)
+                            | ClosedBinaryNumericOperation::Ieee(arithmetic) => {
                                 super::numeric::numeric_arithmetic(
                                     arithmetic,
                                     left_values[left_index].clone(),
@@ -9098,7 +9476,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     ClosedUnaryNumericOperation::Absolute => {
                         super::numeric::snapshot_abs_element_supported(target_element)
                     }
-                    ClosedUnaryNumericOperation::Float(_) => matches!(
+                    ClosedUnaryNumericOperation::RequireFinite
+                    | ClosedUnaryNumericOperation::Float(_) => matches!(
                         target_element,
                         SchemaBody::FloatingPoint(
                             mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64
@@ -9159,6 +9538,13 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                             super::numeric::numeric_negate(value)
                         }
                         ClosedUnaryNumericOperation::Absolute => super::numeric::numeric_abs(value),
+                        // The guard remains in the graph. Only a successful
+                        // lane can establish a downstream shape or mask fact.
+                        ClosedUnaryNumericOperation::RequireFinite => match &value {
+                            ValueDataDraft::F32(x) if x.to_f32().is_finite() => Ok(value),
+                            ValueDataDraft::F64(x) if x.to_f64().is_finite() => Ok(value),
+                            _ => Err(ResidentKernelError::Arithmetic),
+                        },
                         ClosedUnaryNumericOperation::Float(operation) => {
                             if snapshot_numeric_semantics {
                                 super::numeric::numeric_float_unary_snapshot(operation, value)
@@ -9263,6 +9649,21 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                         target_schema,
                         &[(target_schema.body(), actual)],
                         None,
+                    )
+                    .map_err(|_| ResidentActivationError::UnresolvedShape { slot })?
+                } else if source_kind == ResidentValueKind::Snapshot
+                    && !target_schema.dimension_parameters().is_empty()
+                    && matches!(
+                        payload.as_ref(),
+                        SchemaBody::Tuple(_) | SchemaBody::Record(_)
+                    )
+                {
+                    super::composite::payload_shape(
+                        target_schema,
+                        payload,
+                        &supplied_target_shape,
+                        source_schema,
+                        source.value.shape(),
                     )
                     .map_err(|_| ResidentActivationError::UnresolvedShape { slot })?
                 } else {
@@ -11523,10 +11924,37 @@ fn complete_activation_shape_facts_with_analysis(
             facts.slot_shape_seeds.entry(output).or_insert(seed);
             facts.resident_snapshot_slots.insert(output);
         }
+        // A whole-value assignment into turn-shaped matrix storage must
+        // reify both extents, including on the initial activation. Its dense
+        // source can have a different, permanently fixed layout.
+        if node.operation.module_path.as_ref() == ["core"]
+            && node.operation.operation_name == "assign"
+            && snapshot_state_has_live_axes(
+                artifact,
+                artifact.slots()[output.get() as usize].schema,
+            )
+        {
+            facts.resident_snapshot_slots.insert(output);
+        }
+        // Even with known axes, a comprehension publishes a snapshot.
+        // Unary kernels, all-elements selection and combinations preserve
+        // that storage contract. Knowing the number of combinations does
+        // not turn a snapshot input into dense lanes.
         if node.operation.module_path.as_ref() == ["logic"]
-            || (node.operation.module_path.as_ref() == ["core"]
-                && node.operation.operation_name == "assign"
-                && matches!(output_schema.body(), SchemaBody::Matrix { .. }))
+            || (node.operation.module_path.as_ref() == ["matrix"]
+                && matches!(
+                    node.operation.operation_name.as_str(),
+                    "transpose" | "horzcat" | "vertcat"
+                ))
+            || (matches!(output_schema.body(), SchemaBody::Matrix { .. })
+                && (closed_unary_numeric_operation(node.operation).is_some()
+                    || closed_n_choose_k_operation(node.operation)
+                    || (matches!(
+                        closed_matrix_access_operation(node.operation),
+                        Some(ClosedMatrixAccessOperation::Range)
+                    ) && node.input_bindings.len() == 1)
+                    || (node.operation.module_path.as_ref() == ["core"]
+                        && node.operation.operation_name == "assign")))
         {
             let inputs = node_inputs(artifact, node.node)?;
             if inputs.iter().any(|source| match source {
@@ -11766,6 +12194,16 @@ fn complete_activation_shape_facts_with_analysis(
                 .copied()
                 .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
             if !source_has_activation_shape_fact(artifact, source, &facts) {
+                // With the identical schema, SameAsInput also preserves
+                // the source's activation-lived parameters. A mixed shape
+                // is still just a seed, never a fixed layout for later turns.
+                if let ArtifactSource::Slot(slot) = forwarded_output_source(artifact, source)?
+                    && artifact.slots()[slot.get() as usize].schema
+                        == artifact.slots()[output.get() as usize].schema
+                    && let Some(seed) = facts.slot_shape_seeds.get(&slot).cloned()
+                {
+                    facts.slot_shape_seeds.entry(output).or_insert(seed);
+                }
                 continue;
             }
             let extents = source_extents(artifact, source, &facts)?;
@@ -12563,7 +13001,8 @@ fn build_layout(
             _ => continue,
         };
         let mut ordinal = 0usize;
-        for (pattern_binding, turn_shaped_binding, block, local, schema_id) in local_definitions {
+        for (pattern_binding, storage, block, local, schema_id) in local_definitions {
+            let turn_shaped_binding = storage != comprehension::LocalStorage::Derived;
             let slot = CellSlotId(
                 u32::try_from(slot_layouts.len())
                     .map_err(|_| ResidentActivationError::RegionSizeOverflow)?,
@@ -12593,22 +13032,23 @@ fn build_layout(
                 .dimension_parameters()
                 .iter()
                 .any(|parameter| parameter.lifetime() == DimensionLifetime::Turn);
-            let (kind, resident_shape) =
-                if variable_dense_matrix && (turn_shaped_binding || turn_shaped_schema) {
-                    // A turn-shaped binding or operation local carries its live
-                    // extent in the canonical snapshot; the scratch arena itself
-                    // remains one fixed snapshot lane.
-                    (ResidentValueKind::Snapshot, ResidentShape::SCALAR)
-                } else {
-                    schema_layout(
-                        artifact,
-                        schema_id,
-                        &shape,
-                        has_fixed_shape,
-                        None,
-                        Some(facts),
-                    )?
-                };
+            let (kind, resident_shape) = if storage == comprehension::LocalStorage::Collection
+                || (variable_dense_matrix && (turn_shaped_binding || turn_shaped_schema))
+            {
+                // A turn-shaped binding or operation local carries its live
+                // extent in the canonical snapshot; the scratch arena itself
+                // remains one fixed snapshot lane.
+                (ResidentValueKind::Snapshot, ResidentShape::SCALAR)
+            } else {
+                schema_layout(
+                    artifact,
+                    schema_id,
+                    &shape,
+                    has_fixed_shape,
+                    None,
+                    Some(facts),
+                )?
+            };
             let len = resident_shape
                 .len()
                 .ok_or(ResidentActivationError::RegionSizeOverflow)?;
@@ -12876,6 +13316,9 @@ fn slot_has_activation_fixed_shape(
     // aggregate shape only while activation executes, so those states retain
     // the canonical value (and its shape) in snapshot storage.
     if declaration.role == SlotRole::State {
+        if snapshot_state_has_live_axes(artifact, declaration.schema) {
+            return false;
+        }
         return match declaration.initializer {
             Some(InitializerReference::Constant(_)) => true,
             Some(InitializerReference::Activation(source)) => {
@@ -13112,6 +13555,43 @@ fn evaluate_dimension(
     }
 }
 
+// The operation name binds the slot signature, ordered effects and value
+// port types. A resident factory with only the same spelling is insufficient.
+fn checked_host_binding(operation: &crate::OperationReference, catalog: &FunctionCatalog) -> bool {
+    if operation.module_path.as_ref() != [crate::artifact::HOST_CALLBACK_MODULE] {
+        return true;
+    }
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    {
+        catalog
+            .resident_factory(&operation.module_path, &operation.operation_name)
+            .and_then(|entry| entry.lowering_witness::<crate::draft16::HostCallback>())
+            .is_some_and(|host| host.operation == operation.canonical_name())
+    }
+    #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
+    {
+        let _ = catalog;
+        false
+    }
+}
+
+impl ProgramArtifact {
+    /// Check all linked targets before any provider is asked for live shapes.
+    pub fn check_host_callbacks(&self, catalog: &FunctionCatalog) -> Result<(), String> {
+        if !self.callback_selectors().is_empty() {
+            for op in self.kernel_operation_references() {
+                if !checked_host_binding(&op, catalog) {
+                    return Err(format!(
+                        "missing verified host callback contract for {}",
+                        op.canonical_name()
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 fn bind_resident_operation(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
@@ -13194,6 +13674,12 @@ fn bind_operation_for_target(
                 error: ResidentKernelBindError::InvalidParameters,
             })
         })?;
+    if !checked_host_binding(operation, catalog) {
+        return Err(ResidentActivationError::KernelBind {
+            node: node_id,
+            error: ResidentKernelBindError::UnsupportedContract,
+        });
+    }
     let resident_entry =
         catalog.resident_factory(&operation.module_path, &operation.operation_name);
     let resident_operation = resident_entry.map_or_else(
@@ -13358,6 +13844,13 @@ fn build_plan(
         mut topology,
     } = schedule;
     let mut effect_ordinal = 0_u32;
+    let mut reductions = trigger::Reductions::default();
+    let input_slots = layout
+        .slots
+        .iter()
+        .filter(|slot| slot.storage == ResidentStorageClass::Input)
+        .map(|slot| slot.artifact_id)
+        .collect::<BTreeSet<_>>();
     let activation_control = |node: &&crate::NodeDeclaration| {
         classes[node.node.get() as usize] == NodeClass::Activation && node.as_operation().is_none()
     };
@@ -13383,6 +13876,12 @@ fn build_plan(
                     body: ActivatedOnceBody::Control(index),
                 });
             }
+        }
+        if let crate::ExecutableNodeBody::Trigger(tree) = &node.body {
+            reductions.nodes.push(steps.len() as u32);
+            let trigger = reductions.add(artifact, node.node, tree, &layout, &input_slots)?;
+            steps.push(ActivatedTurnStep::Trigger(std::sync::Arc::new(trigger)));
+            continue;
         }
         if let crate::ExecutableNodeBody::Iteration(control) = &node.body {
             let sources = node_inputs(artifact, node.node)?;
@@ -13428,6 +13927,7 @@ fn build_plan(
                     steps: Box::new([]),
                     locals: Box::new([]),
                     schema_reads: Box::new([]),
+                    packed_filter: None,
                     #[cfg(feature = "pure_text")]
                     collection_reduction: None,
                     invariant_text_sources: Box::new([]),
@@ -13473,9 +13973,30 @@ fn build_plan(
             unreachable!()
         };
         if class == NodeClass::External {
-            let [source] = input_sources.as_slice() else {
-                return Err(ResidentActivationError::InvalidExternalNode { node: node.node });
+            let consumes = node.operation.is_consuming_input();
+            let (source, predicate) = match input_sources.as_slice() {
+                [predicate] if consumes => (
+                    ArtifactSource::Slot(node_output_slot(artifact, node.node)?),
+                    Some(*predicate),
+                ),
+                [source] if !node.operation.is_guarded_write() => (*source, None),
+                [source, predicate] if node.operation.is_guarded_write() => {
+                    (*source, Some(*predicate))
+                }
+                _ => return Err(ResidentActivationError::InvalidExternalNode { node: node.node }),
             };
+            let source = &source;
+            let guard = predicate
+                .map(|predicate| {
+                    let guard = resolve_read(&layout, predicate)?;
+                    if guard.region().kind != ResidentValueKind::Bool || guard.region().len != 1 {
+                        return Err(ResidentActivationError::InvalidExternalNode {
+                            node: node.node,
+                        });
+                    }
+                    Ok(guard)
+                })
+                .transpose()?;
             let requirement = node
                 .requirement
                 .ok_or(ResidentActivationError::InvalidExternalNode { node: node.node })?;
@@ -13508,6 +14029,8 @@ fn build_plan(
                 requirement,
                 interaction: contract.interaction.clone(),
                 payload,
+                guard,
+                consumes,
                 captured_payload,
                 effect_ordinal,
                 payload_schema: payload_layout.schema_id,
@@ -13681,6 +14204,7 @@ fn build_plan(
                     &mut reads,
                     &mut control_calls,
                 )?;
+            let packed_filter = packed_filter::select(control, artifact, &instructions, &steps);
             #[cfg(feature = "pure_text")]
             let reduction =
                 collection_reductions::select(control, catalog, artifact, &instructions, &steps);
@@ -13692,6 +14216,7 @@ fn build_plan(
             {
                 prepared.collection_reduction = reduction;
             }
+            prepared.packed_filter = packed_filter;
             prepared.steps = instructions;
             prepared.locals = local_regions;
             prepared.schema_reads = schema_reads;
@@ -13740,7 +14265,7 @@ fn build_plan(
         else {
             unreachable!()
         };
-        matched.arms = arms;
+        matched.bind_arms(arms)?;
     }
     let mut pending = activation_steps
         .into_iter()
@@ -13782,10 +14307,7 @@ fn build_plan(
         })
         .collect::<Vec<_>>()
         .into_boxed_slice();
-    let input_slots = inputs
-        .iter()
-        .map(|input| input.artifact_slot)
-        .collect::<BTreeSet<_>>();
+
     let mut consumers = BTreeMap::<CellSlotId, Vec<(NodeId, usize)>>::new();
     for node in artifact.nodes() {
         for (ordinal, source) in control_input_sources(artifact, node.node)?
@@ -13908,7 +14430,9 @@ fn build_plan(
         crate::ExecutableNodeBody::Match(_)
         | crate::ExecutableNodeBody::Comprehension(_)
         | crate::ExecutableNodeBody::Iteration(_) => true,
-        crate::ExecutableNodeBody::Activation(_) | crate::ExecutableNodeBody::Fsm(_) => false,
+        crate::ExecutableNodeBody::Trigger(_)
+        | crate::ExecutableNodeBody::Activation(_)
+        | crate::ExecutableNodeBody::Fsm(_) => false,
     };
     // Pure nodes used only to compute an activation capture belong to that
     // capture's sampled dependency cone. Host updates may refresh their input
@@ -13957,54 +14481,10 @@ fn build_plan(
             break;
         }
     }
-    for node in artifact.nodes() {
-        if node_is_pure(node)
-            || classes[node.node.get() as usize] == NodeClass::Observation
-            || sampled_nodes.contains_key(&node.node)
-        {
-            continue;
-        }
-        // Outputless effects are scheduling roots, not value producers. They
-        // cannot form a capture-only derived-value cone.
-        if node.output_bindings.is_empty() {
-            continue;
-        }
-        let output = node_output_slot(artifact, node.node)?;
-        if published.contains(&output)
-            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
-        {
-            continue;
-        }
-        let uses = consumers.get(&output).map(Vec::as_slice).unwrap_or(&[]);
-        if !uses.is_empty()
-            && uses.iter().all(|(consumer, ordinal)| {
-                activation_sample_edge(*consumer, *ordinal) || sampled_nodes.contains_key(consumer)
-            })
-        {
-            return Err(ResidentActivationError::InvalidDependency { node: node.node });
-        }
-    }
-    let turn_trigger_inputs = inputs
-        .iter()
-        .filter(|input| {
-            if published.contains(&input.artifact_slot) {
-                return true;
-            }
-            let uses = consumers
-                .get(&input.artifact_slot)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            uses.is_empty()
-                || !uses.iter().all(|(consumer, ordinal)| {
-                    activation_sample_edge(*consumer, *ordinal)
-                        || sampled_nodes.contains_key(consumer)
-                })
-        })
-        .map(|input| input.artifact_slot)
-        .collect::<Vec<_>>()
-        .into_boxed_slice();
-    let mut activation_turn_inputs = Vec::new();
-    let mut activation_update_owners = BTreeMap::<u32, NodeId>::new();
+    // This set schedules activation work and validates values crossing
+    // an ordered region. A compound handler also needs its root decision
+    // before any captures, user stores or effects can run.
+    let mut triggers = BTreeMap::new();
     for node in artifact.nodes() {
         let crate::ExecutableNodeBody::Activation(control) = &node.body else {
             continue;
@@ -14031,6 +14511,206 @@ fn build_plan(
             &mut BTreeSet::new(),
             &mut dependencies,
         )?;
+        if let ArtifactSource::Slot(slot) = source
+            && let Some(&root) = reductions.outputs.get(&slot)
+        {
+            let index = artifact_to_activated[node.node.get() as usize]
+                .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
+            reductions.handlers.insert(index.get(), root);
+        }
+        triggers.insert(node.node, dependencies);
+    }
+    for node in artifact.nodes() {
+        if node_is_pure(node)
+            || classes[node.node.get() as usize] == NodeClass::Observation
+            || sampled_nodes.contains_key(&node.node)
+        {
+            continue;
+        }
+        // Outputless effects are scheduling roots, not value producers. They
+        // cannot form a capture-only derived-value cone.
+        if node.output_bindings.is_empty() {
+            continue;
+        }
+        let output = node_output_slot(artifact, node.node)?;
+        if published.contains(&output)
+            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
+        {
+            continue;
+        }
+        let uses = consumers.get(&output).map(Vec::as_slice).unwrap_or(&[]);
+        if !uses.is_empty()
+            && uses.iter().all(|(consumer, ordinal)| {
+                activation_sample_edge(*consumer, *ordinal) || sampled_nodes.contains_key(consumer)
+            })
+        {
+            // Two segments of one activation can exchange locals across a
+            // deferred send. The producer remains an ordered activation, not
+            // a sampled pure operation. Every possible reader must run on
+            // exactly the same turns, including transitive projections.
+            // A consuming site is also an ordered producer. Its only input
+            // is the guard issued by the owning activation. The site itself
+            // must not become a second activation root.
+            let mut owner = node.node;
+            if node
+                .as_operation()
+                .is_some_and(|op| op.operation.is_consuming_input())
+            {
+                let [gate] = node_inputs(artifact, node.node)?[..] else {
+                    return Err(ResidentActivationError::InvalidDependency { node: node.node });
+                };
+                if let ArtifactSource::Slot(slot) = forwarded_output_source(artifact, gate)?
+                    && let ProducerReference::NodeOutput {
+                        node: activation, ..
+                    } = artifact.slots()[slot.get() as usize].producer
+                {
+                    owner = activation;
+                }
+            }
+            if let Some(trigger) = triggers.get(&owner)
+                && uses.iter().all(|(consumer, ordinal)| {
+                    if activation_sample_edge(*consumer, *ordinal) {
+                        triggers.get(consumer) == Some(trigger)
+                    } else {
+                        sampled_nodes.get(consumer).is_some_and(|owners| {
+                            !owners.is_empty()
+                                && owners
+                                    .iter()
+                                    .all(|owner| triggers.get(owner) == Some(trigger))
+                        })
+                    }
+                })
+            {
+                continue;
+            }
+            return Err(ResidentActivationError::InvalidDependency { node: node.node });
+        }
+    }
+    let turn_trigger_inputs = inputs
+        .iter()
+        .filter(|input| {
+            if published.contains(&input.artifact_slot) {
+                return true;
+            }
+            let uses = consumers
+                .get(&input.artifact_slot)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            uses.is_empty()
+                || !uses.iter().all(|(consumer, ordinal)| {
+                    activation_sample_edge(*consumer, *ordinal)
+                        || sampled_nodes.contains_key(consumer)
+                })
+        })
+        .map(|input| input.artifact_slot)
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    // A dormant packet can have several input ports. Schedule only the
+    // structural work preparing its trigger with the activation. Compute
+    // backwards from the existing roots so finite checks before the pack
+    // have the same owners. Never move a published or unrelated operation.
+    for node in artifact.nodes().iter().rev() {
+        let Some(op) = node.as_operation() else {
+            continue;
+        };
+        let operation = op.operation;
+        if !node_is_pure(node)
+            || sampled_nodes.contains_key(&node.node)
+            || !(matches!(
+                closed_unary_numeric_operation(operation),
+                Some(ClosedUnaryNumericOperation::RequireFinite)
+            ) || (operation.module_path.as_ref() == ["core"]
+                && operation.operation_name == "composite-pack"))
+        {
+            continue;
+        }
+        let output = node_output_slot(artifact, node.node)?;
+        if published.contains(&output)
+            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
+        {
+            continue;
+        }
+        let mut owners = BTreeSet::new();
+        let Some(uses) = consumers.get(&output) else {
+            continue;
+        };
+        // A numeric admission check belongs to its own occurrence, even
+        // when an enclosing conjunction or rendezvous does not fire.
+        if !uses.is_empty()
+            && uses
+                .iter()
+                .all(|(owner, _)| reductions.leaves.contains_key(owner))
+        {
+            let mut roots = BTreeSet::new();
+            collect_resident_input_dependencies(
+                artifact,
+                ArtifactSource::Slot(output),
+                &input_slots,
+                &mut BTreeSet::new(),
+                &mut roots,
+            )?;
+            let index = artifact_to_activated[node.node.get() as usize]
+                .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
+            reductions.prerequisites.insert(index.get(), roots.clone());
+            reductions.leaves.insert(node.node, roots);
+            continue;
+        }
+        if uses.iter().all(|(owner, _)| {
+            if triggers.contains_key(owner) {
+                owners.insert(*owner);
+                true
+            } else if let Some(nested) = sampled_nodes.get(owner) {
+                owners.extend(nested.iter().copied());
+                true
+            } else {
+                false
+            }
+        }) && !owners.is_empty()
+        {
+            sampled_nodes.insert(node.node, owners);
+        }
+    }
+    // Missing inputs are permissible only when *every* consumer is
+    // controlled by an activation whose trigger includes this input.
+    let mut trigger_scoped_inputs = Vec::new();
+    for input in &inputs {
+        let slot = input.artifact_slot;
+        if !matches!(input.source, ActivatedInputSource::Observation { .. })
+            || published.contains(&slot)
+            || !turn_trigger_inputs.contains(&slot)
+        {
+            continue;
+        }
+        let owns = |node: &NodeId| {
+            triggers
+                .get(node)
+                .is_some_and(|roots| roots.contains(&slot))
+                || reductions
+                    .leaves
+                    .get(node)
+                    .is_some_and(|roots| roots.contains(&slot))
+        };
+        if consumers.get(&slot).is_some_and(|uses| {
+            !uses.is_empty()
+                && uses.iter().all(|(id, _)| {
+                    owns(id)
+                        || sampled_nodes
+                            .get(id)
+                            .is_some_and(|owners| !owners.is_empty() && owners.iter().all(owns))
+                })
+        }) {
+            trigger_scoped_inputs.push(slot);
+        }
+    }
+    let mut activation_turn_inputs = Vec::new();
+    let has_suspending_matches = steps
+        .iter()
+        .any(|step| matches!(step, ActivatedTurnStep::Match(node) if node.continuation));
+    let mut activation_update_owners = BTreeMap::<u32, NodeId>::new();
+    for node in artifact.nodes() {
+        let Some(dependencies) = triggers.get(&node.node) else {
+            continue;
+        };
         let activated = artifact_to_activated[node.node.get() as usize]
             .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
         let is_state_writer = |candidate: ActivatedNodeIndex| {
@@ -14094,17 +14774,38 @@ fn build_plan(
             .filter(|candidate| protected[candidate.get() as usize])
             .collect::<Vec<_>>();
         for update in &update_nodes {
-            if activation_update_owners
-                .insert(update.get(), node.node)
-                .is_some_and(|owner| owner != node.node)
+            let Some(owner) = activation_update_owners.insert(update.get(), node.node) else {
+                continue;
+            };
+            // Separate ordered blocks may compute the predicate and the
+            // payload of one deferred send. The scheduler enables the same
+            // step bit for both, exactly once, iff the trigger sets agree.
+            // A continuation can reopen only part of a cone. Keep unique
+            // ownership there, and for all state and publication steps.
+            if owner != node.node
+                && (has_suspending_matches
+                    || triggers.get(&owner) != Some(dependencies)
+                    || !matches!(&steps[update.get() as usize], ActivatedTurnStep::External(site) if site.guard.is_some()))
             {
                 return Err(ResidentActivationError::InvalidDependency { node: node.node });
             }
         }
+        reductions.bind_owner(
+            activated.get(),
+            update_nodes
+                .iter()
+                .copied()
+                .chain([activated])
+                .filter(|&id| is_state_writer(id))
+                .filter_map(|id| {
+                    node_output_slot(artifact, steps[id.get() as usize].artifact_node()).ok()
+                }),
+        );
         activation_turn_inputs.push((
             activated,
             dependencies
-                .into_iter()
+                .iter()
+                .copied()
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
             sampled_nodes
@@ -14123,6 +14824,7 @@ fn build_plan(
             let slot = &layout.slots[output.source.get() as usize];
             debug_assert_eq!(slot.storage, ResidentStorageClass::State);
             ActivatedOutput {
+                opaque_kind: artifact.opaque_output_key(output.output),
                 slot: slot.physical_index,
                 schema: slot.schema,
                 schema_key: slot.schema_key,
@@ -14245,13 +14947,11 @@ fn build_plan(
         .collect::<Vec<_>>()
         .into_boxed_slice();
     let f64_read_tape = build_f64_read_tape(&reads);
+    let intent_bounds = intent_bounds::derive(artifact, &positions, &steps)?;
     let external_step_count = steps
         .iter()
         .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
         .count();
-    let has_suspending_matches = steps
-        .iter()
-        .any(|step| matches!(step, ActivatedTurnStep::Match(node) if node.continuation));
     let pure_kernel_steps = steps
         .iter()
         .all(|step| matches!(step, ActivatedTurnStep::Kernel(_)))
@@ -14263,7 +14963,8 @@ fn build_plan(
                         unreachable!("assertion is not a library kernel")
                     }
                     ActivatedTurnStep::Kernel(node) => node.clone(),
-                    ActivatedTurnStep::External(_)
+                    ActivatedTurnStep::Trigger(_)
+                    | ActivatedTurnStep::External(_)
                     | ActivatedTurnStep::Match(_)
                     | ActivatedTurnStep::Recur(_)
                     | ActivatedTurnStep::Suspend(_)
@@ -14320,6 +15021,7 @@ fn build_plan(
         .map_err(|error| ResidentActivationError::ResidentMemoryPlanRejected { error })?;
     ensure_resident_plan_admitted(&layout.memory_plan)?;
     let structural_match = steps.iter().find_map(|step| match step {
+        ActivatedTurnStep::Trigger(trigger) if trigger.retains() => Some(trigger.node),
         ActivatedTurnStep::Assert(_) => None,
         ActivatedTurnStep::Match(control) => control
             .arms
@@ -14337,6 +15039,7 @@ fn build_plan(
         | ActivatedTurnStep::Recur(_)
         | ActivatedTurnStep::Suspend(_)
         | ActivatedTurnStep::Publish(_)
+        | ActivatedTurnStep::Trigger(_)
         | ActivatedTurnStep::External(_) => None,
     });
     let mut structural_metadata = mech_core::ResourceDemand::default();
@@ -14363,6 +15066,11 @@ fn build_plan(
         )
     };
     for step in &mut steps {
+        if let ActivatedTurnStep::Trigger(trigger) = step {
+            reductions
+                .retain_children(&schemas, trigger)
+                .ok_or(ResidentActivationError::InvalidDependency { node: trigger.node })?;
+        }
         if let ActivatedTurnStep::Match(matched) = step {
             matched.structural_source = execution::comprehension_execution::PlanPatternSource::new(
                 matched.scrutinee_schema,
@@ -14419,6 +15127,7 @@ fn build_plan(
         slots: layout.slots,
         steps: steps.into_boxed_slice(),
         external_step_count,
+        intent_bounds,
         has_suspending_matches,
         pure_kernel_steps,
         reads: reads.into_boxed_slice(),
@@ -14430,6 +15139,13 @@ fn build_plan(
         topology,
         inputs,
         turn_trigger_inputs,
+        reductions,
+        trigger_scoped_inputs: trigger_scoped_inputs.into_boxed_slice(),
+        live_sample_inputs: artifact
+            .sample_producers()
+            .iter()
+            .map(|(&slot, requirement)| (slot, requirement.at_use))
+            .collect(),
         activation_turn_inputs: activation_turn_inputs.into_boxed_slice(),
         outputs,
         output_materializations,
@@ -14440,6 +15156,8 @@ fn build_plan(
         structural_projections,
         constant_regions: layout.constant_regions,
         state_slots,
+        slot_units: artifact.slot_units().clone(),
+        callback_selectors: artifact.callback_selectors().clone(),
         rmw_state_slots,
         state_hash_seed,
     };
@@ -17473,8 +18191,8 @@ mod shape_fact_tests {
         for (relation_name, expected) in [
             ("disjoint", false),
             ("equals", true),
-            ("not_equals", false),
-            ("proper_subset", false),
+            ("not-equals", false),
+            ("proper-subset", false),
             ("proper-superset", false),
             ("subset", true),
             ("superset", true),
@@ -20266,8 +20984,7 @@ mod shape_fact_tests {
                         variants: vec![mech_core::EnumVariantSchema {
                             name: "value".to_owned(),
                             payload: Some(SchemaBody::FloatingPoint(FloatWidth::W64)),
-                        }]
-                        .into_boxed_slice(),
+                        }].into(),
                     },
                 }
                 .finalize()
@@ -22689,6 +23406,10 @@ mod shape_fact_tests {
             (&["set"], "difference"),
             (&["set"], "symmetric-difference"),
             (&["set"], "size"),
+            (&["core"], "ieee-add"),
+            (&["core"], "ieee-sub"),
+            (&["core"], "ieee-mul"),
+            (&["core"], "ieee-div"),
             (&["math"], "add"),
             (&["math"], "sub"),
             (&["math"], "mul"),
@@ -22751,8 +23472,8 @@ mod shape_fact_tests {
             (&["access"], "rectangle"),
             (&["set"], "disjoint"),
             (&["set"], "equals"),
-            (&["set"], "not_equals"),
-            (&["set"], "proper_subset"),
+            (&["set"], "not-equals"),
+            (&["set"], "proper-subset"),
             (&["set"], "proper-superset"),
             (&["set"], "subset"),
             (&["set"], "superset"),
@@ -24585,6 +25306,22 @@ fn activate_match_pattern(
     })
 }
 
+fn current_sample_slot(
+    artifact: &ProgramArtifact,
+    owner: NodeId,
+    body: &crate::ControlOperationBody,
+) -> Result<Option<CellSlotId>, ResidentActivationError> {
+    let crate::ControlOperationBody::RequireCurrent(id) = body else {
+        return Ok(None);
+    };
+    artifact
+        .sample_producers()
+        .iter()
+        .find(|(_, r)| r.at_use && &r.producer == id.as_ref())
+        .map(|(&slot, _)| Some(slot))
+        .ok_or(ResidentActivationError::InvalidExternalNode { node: owner })
+}
+
 fn bind_match_arms(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
@@ -24916,11 +25653,13 @@ fn bind_control_block(
         } = &operation.body
         else {
             match &operation.body {
-                crate::ControlOperationBody::Assert => {
+                crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_) => {
                     steps.push(ActivatedTurnStep::Assert(ActivatedAssertion {
                         artifact_node: owner,
                         block: block.id,
                         local: operation.node,
+                        current: current_sample_slot(artifact, owner, &operation.body)?,
                         condition: input_reads[0],
                         write: ResidentWriteLocation {
                             slot: output_slot,
@@ -24959,7 +25698,7 @@ fn bind_control_block(
                     let ActivatedTurnStep::Match(prepared) = &mut steps[index as usize] else {
                         unreachable!()
                     };
-                    prepared.arms = arms;
+                    prepared.bind_arms(arms)?;
                 }
                 crate::ControlOperationBody::Iteration(nested) => {
                     let prepared = iteration::prepare(
@@ -25013,6 +25752,7 @@ fn bind_control_block(
                             steps: Box::new([]),
                             locals: Box::new([]),
                             schema_reads: Box::new([]),
+                            packed_filter: None,
                             #[cfg(feature = "pure_text")]
                             collection_reduction: None,
                             invariant_text_sources: Box::new([]),
@@ -25040,6 +25780,8 @@ fn bind_control_block(
                         reads,
                         calls,
                     )?;
+                    let packed_filter =
+                        packed_filter::select(nested, artifact, &nested_steps, steps);
                     #[cfg(feature = "pure_text")]
                     let reduction = collection_reductions::select(
                         nested,
@@ -25058,6 +25800,7 @@ fn bind_control_block(
                     {
                         prepared.collection_reduction = reduction;
                     }
+                    prepared.packed_filter = packed_filter;
                     prepared.steps = nested_steps;
                     prepared.locals = nested_locals;
                     prepared.schema_reads = nested_schema_reads;

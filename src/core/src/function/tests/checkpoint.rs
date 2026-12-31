@@ -3,12 +3,11 @@ use super::super::MechFunctionCompiler;
 use super::super::{
     ActivationRegistrationScope, FunctionInvocation, MechFunctionImpl,
     PatternActivationRegistration, Plan, ReactiveDependency, ReactiveDependencyKind,
-    ReactiveNodeKind, ReactivePlan, ReactivePlanFunction, ReactiveTurnState,
-    reactive_function_identity,
+    ReactiveNodeKind, ReactivePlan, ReactivePlanFunction, reactive_function_identity,
 };
-#[cfg(feature = "f64")]
-use super::support::reg;
 use super::support::{TestFunction, index};
+#[cfg(feature = "f64")]
+use super::{super::ReactiveTurnState, support::reg};
 #[cfg(feature = "semantic-compiler")]
 use crate::{BytecodeCompilerContext, Register};
 use crate::{CanonicalCellId, MResult, ValueCell};

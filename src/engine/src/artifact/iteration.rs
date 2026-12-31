@@ -40,7 +40,7 @@ pub struct IterationDeclaration<C = OperationContractId> {
     pub body: ControlBlock<C>,
 }
 
-fn scalar(body: &SchemaBody) -> bool {
+pub(crate) fn is_iteration_scalar(body: &SchemaBody) -> bool {
     matches!(
         body,
         SchemaBody::Bool
@@ -52,25 +52,27 @@ fn scalar(body: &SchemaBody) -> bool {
     )
 }
 
-/// This bounded iteration slice owns exact primitive scalar values and flat
-/// rank-two primitive matrices. Dynamic/structured carriers are unsupported.
-/// Turn axes vary only through the checked actual-value boundary.
-pub(crate) fn is_iteration_carrier_schema(schema: &Schema) -> bool {
-    match schema.body() {
-        body if scalar(body) => schema.dimension_parameters().is_empty(),
+// A whole-value iteration can carry a canonical structured snapshot. Its
+// components have the same leaf restrictions as individual carriers.
+// Elementwise iteration still requires a scalar body.
+fn supported_body(body: &SchemaBody) -> bool {
+    match body {
         SchemaBody::Matrix {
             element,
             dimensions,
-        } => {
-            dimensions.len() == 2
-                && scalar(element)
-                && schema
-                    .dimension_parameters()
-                    .iter()
-                    .all(|parameter| parameter.lifetime() == DimensionLifetime::Turn)
-        }
-        _ => false,
+        } => dimensions.len() == 2 && is_iteration_scalar(element),
+        SchemaBody::Record(fields) => fields.iter().all(|field| supported_body(&field.schema)),
+        SchemaBody::Tuple(items) => items.iter().all(supported_body),
+        SchemaBody::Option(payload) => supported_body(payload),
+        _ => is_iteration_scalar(body),
     }
+}
+
+pub(crate) fn is_iteration_carrier_schema(schema: &Schema) -> bool {
+    supported_body(schema.body())
+        && schema.dimension_parameters().iter().all(|parameter| {
+            !is_iteration_scalar(schema.body()) && parameter.lifetime() == DimensionLifetime::Turn
+        })
 }
 
 /// Metadata compatibility is deliberately weaker than geometry equality.
@@ -97,7 +99,9 @@ pub(crate) fn iteration_carrier_compatible(actual: &Schema, carrier: &Schema) ->
                     _ => true,
                 })
         }
-        (actual, carrier) => actual == carrier,
+        // Nested dimensions belong to the entire product. Require their
+        // declarations and identities as well as the field layout to agree.
+        _ => actual == carrier,
     }
 }
 
@@ -115,7 +119,7 @@ impl<C> IterationDeclaration<C> {
             .operations
             .iter()
             .any(|operation| match &operation.body {
-                ControlOperationBody::Assert => false,
+                ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => false,
                 super::ControlOperationBody::Suspend => true,
                 super::ControlOperationBody::Match(control) => control.contains_suspend(),
                 super::ControlOperationBody::Comprehension(control) => control.contains_suspend(),
@@ -164,6 +168,9 @@ impl<C> IterationDeclaration<C> {
                             schema: operation.schema,
                             body: match &operation.body {
                                 ControlOperationBody::Assert => ControlOperationBody::Assert,
+                                ControlOperationBody::RequireCurrent(id) => {
+                                    ControlOperationBody::RequireCurrent(id.clone())
+                                }
                                 super::ControlOperationBody::Operation {
                                     operation: reference,
                                     contract,
@@ -262,7 +269,7 @@ pub(super) fn validate_iteration_inner(
                 if is_iteration_count_element(element) && dimensions.len() == 2)
                 || !is_iteration_carrier_schema(count)
                 || !carrier.dimension_parameters().is_empty()
-                || !scalar(carrier.body())
+                || !is_iteration_scalar(carrier.body())
             {
                 return Err(invalid(
                     "element counts require a numeric matrix and scalar body",
@@ -343,7 +350,7 @@ pub(super) fn validate_iteration_inner(
     // operation, including unused/dead branches and nested controls.
     fn pure<C>(body: &ControlOperationBody<C>) -> bool {
         match body {
-            ControlOperationBody::Assert => true,
+            ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => true,
             ControlOperationBody::Operation { .. } => true,
             ControlOperationBody::Iteration(control) => control
                 .body
@@ -410,7 +417,7 @@ pub(super) fn validate_iteration_inner(
             .map(|value| value_schema(*value, index))
             .collect::<Result<Vec<_>, _>>()?;
         match &operation.body {
-            ControlOperationBody::Assert => {
+            ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => {
                 if !super::control::is_assertion_signature(
                     &draft.schemas,
                     &operation_inputs,
@@ -425,7 +432,13 @@ pub(super) fn validate_iteration_inner(
                 operation: reference,
                 contract: id,
             } => {
-                super::validation::validate_operation(reference)?;
+                super::validation::validate_call(
+                    draft,
+                    node,
+                    reference,
+                    &operation.inputs,
+                    ControlValue::constant_id,
+                )?;
                 let Some(ResolvedOperationContract::Declared(contract)) = draft.contracts.get(*id)
                 else {
                     return Err(invalid("iteration operation requires an ordinary contract"));
@@ -503,6 +516,7 @@ pub(super) fn validate_iteration_inner(
         }
     }
     let yielded = value_schema(block.yield_value, block.operations.len())?;
+    super::validation::ieee::block(draft, node, block)?;
     if !draft
         .schemas
         .get(yielded)

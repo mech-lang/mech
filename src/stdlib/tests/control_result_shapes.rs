@@ -622,8 +622,7 @@ fn typed_source_graph_selects_turn_enum_constants_with_actual_matrix_payload_sha
                                 })
                                 .collect(),
                         }),
-                    }]
-                    .into_boxed_slice(),
+                    }].into(),
                 },
             }
             .finalize()

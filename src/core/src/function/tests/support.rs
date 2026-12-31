@@ -2,11 +2,15 @@
 use super::super::MechFunctionCompiler;
 use super::super::{
     FunctionInstance, FunctionInvocation, MechFunctionImpl, ReactiveDependencyKind,
-    ReactiveDependencyScope, ReactiveNodeId, ReactiveNodeKind, ReactivePlan,
+    ReactiveDependencyScope, ReactiveNodeKind,
 };
+#[cfg(feature = "f64")]
+use super::super::{ReactiveNodeId, ReactivePlan};
 #[cfg(feature = "semantic-compiler")]
 use crate::{BytecodeCompilerContext, Register};
-use crate::{CanonicalCellId, FunctionStatePort, GenericError, MResult, MechError, ValueCell};
+use crate::{CanonicalCellId, MResult, ValueCell};
+#[cfg(feature = "f64")]
+use crate::{FunctionStatePort, GenericError, MechError};
 use std::{cell::RefCell, rc::Rc};
 
 pub(super) struct TestFunction {

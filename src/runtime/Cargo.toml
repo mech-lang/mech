@@ -14,6 +14,7 @@ edition = "2024"
 rust-version = "1.92"
 
 [features]
+resident-recovery = ["resident-routing", "serde", "dep:serde_json", "mech-engine/resident-recovery"]
 std = ["mech-core/std", "mech-engine/std"]
 no_std = ["mech-core/no_std", "mech-engine/no_std", "mech-syntax?/no_std"]
 
@@ -46,9 +47,11 @@ runtime_default = [
   "set", "map", "table", "tuple", "record", "atom", "enum",
   "row_vectord", "vectord", "matrixd",
 ]
+# A standard source profile must be able to check its own live stores.
+# The semantic planner has no dependency on bytecode generation.
 source_default = [
   "runtime_default",
-  "source",
+  "semantic-compiler",
   "pretty_print",
   "serde",
   "mika",
@@ -78,7 +81,7 @@ source_default = [
 ]
 compiler_default = ["source_default", "compiler"]
 full_runtime = ["runtime_default"]
-full_source = ["source_default", "semantic-compiler"]
+full_source = ["source_default"]
 full_compiler = ["compiler_default"]
 default = []
 base = ["compiler_default", "mech-core/base", "mech-engine/base"]
@@ -242,6 +245,16 @@ web-time = "1.1.0"
 name = "transactional_runtime"
 path = "examples/transactional_runtime.rs"
 required-features = ["runtime_default"]
+
+[[example]]
+name = "compare_bytecode_turns"
+path = "examples/compare_bytecode_turns.rs"
+required-features = ["full_compiler", "full_source", "resident-routing-source"]
+
+[[example]]
+name = "typed_physics"
+path = "examples/typed_physics.rs"
+required-features = ["full_compiler", "full_source", "resident-routing-source"]
 
 [[example]]
 name = "canonical_host_reference"

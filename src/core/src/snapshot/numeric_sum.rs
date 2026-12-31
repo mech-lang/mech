@@ -2,6 +2,7 @@ use super::{
     Complex32Bits, Complex64Bits, F32Bits, F64Bits, Rational64Value, SequenceView, ValueDataDraft,
 };
 use crate::SchemaBody;
+use crate::type_system::conversion::ratio::{gcd, rational64};
 
 pub fn numeric_sum_element(body: &SchemaBody) -> bool {
     matches!(
@@ -80,13 +81,6 @@ pub fn checked_numeric_sum(values: SequenceView<'_>) -> Option<ValueDataDraft> {
     }
 }
 
-fn gcd(mut left: u128, mut right: u128) -> u128 {
-    while right != 0 {
-        (left, right) = (right, left % right);
-    }
-    left
-}
-
 fn add_rational((left, left_den): (i64, u64), right: &Rational64Value) -> Option<(i64, u64)> {
     checked_rational_combine(
         (left, left_den),
@@ -120,8 +114,5 @@ pub fn checked_rational_combine(
     } else {
         (right_negative, right_magnitude - left_magnitude)
     };
-    let divisor = gcd(magnitude, denominator);
-    let magnitude = i128::try_from(magnitude / divisor).ok()?;
-    let numerator = i64::try_from(if negative { -magnitude } else { magnitude }).ok()?;
-    Some((numerator, u64::try_from(denominator / divisor).ok()?))
+    rational64(negative, [magnitude], [denominator], 0)
 }

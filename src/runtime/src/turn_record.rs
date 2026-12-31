@@ -455,7 +455,6 @@ impl<S: CheckedSequence> CheckedSequenceAllocator<S> {
         Self::starting_at(NonZeroU64::MIN)
     }
 
-    #[cfg(test)]
     pub(crate) fn starting_at(next: NonZeroU64) -> Self {
         Self {
             next: Some(next),
@@ -463,12 +462,11 @@ impl<S: CheckedSequence> CheckedSequenceAllocator<S> {
         }
     }
 
-    #[cfg(not(test))]
-    fn starting_at(next: NonZeroU64) -> Self {
-        Self {
-            next: Some(next),
-            marker: core::marker::PhantomData,
-        }
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn peek(&self) -> MResult<S> {
+        self.next
+            .map(S::from_non_zero)
+            .ok_or_else(|| MechError::new(SequenceExhausted { sequence: S::NAME }, None))
     }
 
     pub(crate) fn allocate(&mut self) -> MResult<S> {

@@ -198,13 +198,31 @@ fn check(source: &str, named: &[(&str, NativeScalarValue)], expected: NativeScal
     let (artifacts, last) = artifacts(source);
     for artifact in artifacts {
         let args = inputs(&artifact, named);
-        let ordinary = reference(&artifact, &args).unwrap();
-        assert_eq!(ordinary[last], expected);
         let plan =
             lower_scalar_iteration_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
         plan.validate_current_visits().unwrap();
         let jit = JitIterationArtifact::compile(&plan).unwrap();
         let mut output = vec![NativeScalarValue::U64(77); plan.outputs().len()];
+        if let Some(input) = args
+            .iter()
+            .position(|v| matches!(v, NativeScalarValue::F64(n) if !n.to_f64().is_finite()))
+        {
+            assert!(
+                reference(&artifact, &args)
+                    .unwrap_err()
+                    .contains("InputLayout")
+            );
+            let before = output.clone();
+            assert_eq!(
+                jit.evaluate_into(&args, &mut output, NativeExecutionLimits::default(), None)
+                    .unwrap_err(),
+                NativeIterationExecutionError::Base(NativeExecutionError::NonFiniteInput { input })
+            );
+            assert_eq!(output, before);
+            continue;
+        }
+        let ordinary = reference(&artifact, &args).unwrap();
+        assert_eq!(ordinary[last], expected);
         let report = jit
             .evaluate_into(&args, &mut output, NativeExecutionLimits::default(), None)
             .unwrap();

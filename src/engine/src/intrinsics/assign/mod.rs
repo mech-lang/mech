@@ -162,8 +162,8 @@ impl_scalar_assign_runtime_name!(f32, "f32", "f32");
 impl_scalar_assign_runtime_name!(f64, "f64", "f64");
 impl_scalar_assign_runtime_name!(bool, "bool", "bool");
 impl_scalar_assign_runtime_name!(String, "string", "string");
-impl_scalar_assign_runtime_name!(R64, "r64", "r64");
-impl_scalar_assign_runtime_name!(C64, "c64", "c64");
+impl_scalar_assign_runtime_name!(R64, "r64", "rational");
+impl_scalar_assign_runtime_name!(C64, "c64", "complex");
 
 impl AssignRuntimeName for usize {
     #[cfg(feature = "semantic-compiler")]
@@ -274,8 +274,8 @@ impl_scalar_managed_assign_backing!(i128, "i128");
 impl_scalar_managed_assign_backing!(f32, "f32");
 impl_scalar_managed_assign_backing!(f64, "f64");
 impl_scalar_managed_assign_backing!(bool, "bool");
-impl_scalar_managed_assign_backing!(R64, "r64");
-impl_scalar_managed_assign_backing!(C64, "c64");
+impl_scalar_managed_assign_backing!(R64, "rational");
+impl_scalar_managed_assign_backing!(C64, "complex");
 impl_scalar_managed_assign_backing!(usize, "functions");
 
 #[cfg(feature = "string")]
@@ -362,8 +362,8 @@ impl_fixed_managed_assign_element!(i128, "i128");
 impl_fixed_managed_assign_element!(f32, "f32");
 impl_fixed_managed_assign_element!(f64, "f64");
 impl_fixed_managed_assign_element!(bool, "bool");
-impl_fixed_managed_assign_element!(R64, "r64");
-impl_fixed_managed_assign_element!(C64, "c64");
+impl_fixed_managed_assign_element!(R64, "rational");
+impl_fixed_managed_assign_element!(C64, "complex");
 impl_fixed_managed_assign_element!(usize, "functions");
 
 #[cfg(feature = "string")]

@@ -256,6 +256,13 @@ pub enum NativeScalarOp {
     U64Power,
     #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
     U64Popcnt,
+    /// Checked identity on a finite binary64 word.
+    F64RequireFinite,
+    /// Round the exact represented value times a positive rational once.
+    F64Rescale,
+    /// Checked identity for a finite, integral binary64 operand. Range
+    /// validation belongs to the following destination conversion.
+    F64RequireWhole,
 }
 
 impl NativeScalarOp {
@@ -324,7 +331,8 @@ impl NativeScalarOp {
             F64ToI64 => (&[F64], I64),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             BoolToF64 => (&[Bool], F64),
-            F64Neg | F64Sqrt => (&[F64], F64),
+            F64Rescale => (&[F64, U64, U64], F64),
+            F64Neg | F64Sqrt | F64RequireFinite | F64RequireWhole => (&[F64], F64),
             F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => (&[F64, F64], Bool),
             BoolNot => (&[Bool], Bool),
             BoolAnd | BoolOr | BoolXor | BoolEq | BoolNe => (&[Bool, Bool], Bool),

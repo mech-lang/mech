@@ -149,12 +149,15 @@ pub enum NativeCollectionPrimitive {
     SetIntersection,
     SetSubset,
     SetPack(usize),
+    #[cfg(feature = "native-artifact")]
     MatrixEqual,
     #[cfg(feature = "pure_text")]
     TextByteLength,
     MapReplace,
     #[cfg(all(feature = "convert", feature = "native-artifact"))]
     SetExtentConversion,
+    MatrixRequireFinite,
+    MatrixRequireWhole,
 }
 
 // The complete catalog and the selected linked catalog install the same

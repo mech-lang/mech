@@ -78,7 +78,7 @@ Relation logic:
   and `B` has at least one additional distinct element.
 
 Symbolic shorthand:
-- `A ⊊ B` is equivalent to `set/proper_subset(A, B)`.
+- `A ⊊ B` is equivalent to `set/proper-subset(A, B)`.
 
 Performance:
 - Average `O(|A|)` time using hashing; memory `O(1)`.

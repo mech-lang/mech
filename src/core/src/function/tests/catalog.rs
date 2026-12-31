@@ -758,7 +758,11 @@ fn canonical_invocation_validation_fails_before_factory_dispatch() {
     let wrong_type = entry
         .validate_invocation(&FunctionInvocation::unary(
             output.clone(),
-            ValueCell::from_exact("wrong".to_string()).unwrap(),
+            ValueCell::from_schema_data(
+                SchemaBody::String,
+                crate::ValueDataDraft::String("wrong".into()),
+            )
+            .unwrap(),
         ))
         .unwrap_err();
     assert!(

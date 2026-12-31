@@ -132,7 +132,10 @@ full-hosts = [
       "dep:mech-robot-arm", "mech-robot-arm/provider",
       "mech-build?/full-hosts",
       ]
+draft16-native = ["compiler", "serde", "mech-gpu/draft16-native"]
+draft16-gpu = ["compiler", "serde", "mech-gpu/draft16-gpu"]
 compute_backends_native = [
+      "draft16-native", "draft16-gpu",
       "dep:mech-compute", "dep:mech-gpu", "mech-gpu/native", "mech-gpu/jit",
       "mech-browser/pointer",
       "mech-runtime/compute",
@@ -158,16 +161,16 @@ build = [
       "dep:mech-build",
       # Build planning calls the standard host catalog even without distribution defaults.
       "mech-build/standard-hosts",
-      "mech-stdlib/source", "mech-stdlib/native-plan",
-      "mech-runtime", "mech-runtime/compiler", "mech-runtime/native-link", "mech-runtime/serde",
-      "mech-runtime/resident-routing-source",
+      "mech-stdlib/native-plan", "mech-stdlib/source",
+      "mech-runtime", "mech-runtime/compiler", "mech-runtime/resident-routing-source",
+      "mech-runtime/native-link", "mech-runtime/serde",
       ]
 # `mech run` is a complete source-to-resident product surface: it compiles the
 # standard language, admits the resulting resident program, and installs the
 # terminal provider used by retained CLI resources.  Keep that closure on the
 # product feature instead of relying on distribution-default feature leakage.
 run = [
-      "cli_core", "project", "cli_host",
+      "cli_core", "project", "cli_host", "compiler", "serde",
       "mech-engine/runtime", "mech-engine/source", "mech-engine/compiler",
       "mech-syntax/program",
       "mech-stdlib/standard_compiler",

@@ -39,6 +39,19 @@ fn compiled(source: &str) -> CanonicalSourceProgram {
 }
 
 #[test]
+fn paired_selectors_preserve_open_matrix_extents_through_row_blocks() {
+    for source in [
+        "a := A<[f32]>\n[a[i,:]' | i <- 1u64..=2u64]'\n",
+        "a := A<[f32]>\na[:,2u64]\n",
+    ] {
+        let artifact = compiled(source).compile_artifact().unwrap();
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        assert_eq!(artifact.revision(), decoded.revision());
+    }
+}
+
+#[test]
 fn canonical_documents_emit_complete_equivalent_bytecode_artifacts() {
     let mut executable_node_count = 0;
     for source in [
@@ -175,7 +188,7 @@ fn compiled_turns(
         for expected in expected {
             instance
                 .turn(&[])
-                .expect("state update must execute and publish");
+                .unwrap_or_else(|err| panic!("{source:?}: state update: {err:?}"));
             let output = instance.copied_output(output).unwrap();
             let ValueData::F64(actual) = output.data() else {
                 panic!("expected a scalar f64 result: {output:?}")
@@ -339,6 +352,20 @@ fn closed_matrix_turns(source: &str, assert_output: impl Fn(&Value)) {
 }
 
 fn variable_matrix_turns(source: &str, turns: &[(Option<[f64; 2]>, (usize, usize), &[f64])]) {
+    variable_matrix_outputs(source, turns, |actual, expected| {
+        let values = matrix_values(actual);
+        assert_eq!(values, expected, "{source:?}");
+        for (value, expected) in values.iter().zip(expected) {
+            assert_eq!(value.to_bits(), expected.to_bits(), "{source:?}");
+        }
+    })
+}
+
+fn variable_matrix_outputs<T>(
+    source: &str,
+    turns: &[(Option<[f64; 2]>, (usize, usize), &[T])],
+    check: impl Fn(&Value, &[T]),
+) {
     let compiled = compiled(source);
     assert_eq!(
         compiled.program().inputs.len(),
@@ -380,7 +407,7 @@ fn variable_matrix_turns(source: &str, turns: &[(Option<[f64; 2]>, (usize, usize
                 .unwrap_or_else(|error| panic!("{source:?}: matrix turn: {error:?}"));
             let actual = instance.copied_output(output).unwrap();
             assert_eq!(matrix_shape(&actual), *expected_shape, "{source:?}");
-            assert_eq!(matrix_values(&actual), *expected_values, "{source:?}");
+            check(&actual, expected_values);
         }
     }
 }
@@ -473,6 +500,37 @@ fn closed_comprehension_binary_arithmetic_keeps_its_live_shape() {
 }
 
 #[test]
+fn comprehension_literals_use_the_declared_cell_before_native_selection() {
+    for literal in ["1", "1u64"] {
+        let source = format!(
+            "values<[u64]> := [{literal} | character <- input<string>]\nvalues_length\n"
+        );
+        let compiled = compiled(&source);
+        let operations = compiled
+            .program()
+            .nodes
+            .iter()
+            .filter_map(|node| node.operation().map(|op| op.canonical_name()))
+            .collect::<Vec<_>>();
+        assert!(
+            !operations.iter().any(|op| op == "core/require-whole"),
+            "{source}: {operations:?}"
+        );
+        compiled.compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn computed_comprehension_yield_still_requires_whole_cells() {
+    let source = "values<[u64]> := [x / 2.0 | x <- input<[f64]>]\nvalues_length\n";
+    let compiled = compiled(source);
+    assert!(compiled.program().nodes.iter().any(|node| {
+        node.operation().is_some_and(|op| op.canonical_name() == "core/require-whole")
+    }));
+    compiled.compile_artifact().unwrap();
+}
+
+#[test]
 fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
     let source = "values := [x | x <- signal<[f64]:1,2>, x > 0]\nconverted<[u8]> := values\nshifted := converted + 1\nshifted\n";
     let compiled = compiled(source);
@@ -480,14 +538,156 @@ fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
         node.operation()
             .is_some_and(|operation| operation.canonical_name() == "convert/kind")
     }));
-    variable_matrix_turns(
+    variable_matrix_outputs(
         source,
         &[
-            (Some([1.0, 2.0]), (1, 2), &[2.0, 3.0]),
-            (Some([-1.0, 2.0]), (1, 1), &[3.0]),
+            (Some([1.0, 2.0]), (1, 2), &[2u8, 3]),
+            (Some([-1.0, 2.0]), (1, 1), &[3]),
             (Some([-1.0, -2.0]), (1, 0), &[]),
         ],
+        |actual, expected| {
+            let ValueData::Matrix(row) = actual.data() else {
+                panic!("{actual:?}")
+            };
+            let SequenceView::U8(values) = row.elements() else {
+                panic!("the bare 1 inherits u8 from its peer: {actual:?}")
+            };
+            assert_eq!(values, expected);
+        },
     );
+}
+
+#[test]
+fn document_joins_keep_live_rows_and_annotated_record_fields_across_turns() {
+    turns(
+        "~n := 1.0\nn += 1.0\nrow := {x<f64>: n}\n\
+        left := (|a<u8> x<f64>|1u8 row.x|)\nright := (|a<u8> y<f64>|1u8 4.0|)\n\
+        joined := left ⋈ right\njoined.x[1] + joined.y[1]\n",
+        &[6.0, 7.0, 8.0],
+    );
+}
+
+#[test]
+fn named_call_peers_use_expression_order_before_formal_order() {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (source, sign) in [
+        ("math/sub(signal, 10)", 1.0),
+        ("math/sub(10, signal)", -1.0),
+        ("math/sub(right: signal, left: 10)", -1.0),
+        ("signal |> math/sub(right: 10, left: _)", 1.0),
+        ("+> minus := math/sub\nminus(right: signal, left: 10)", -1.0),
+    ] {
+        let product = compiled(source);
+        let [input] = &product.program().inputs[..] else {
+            panic!("{source}")
+        };
+        assert_eq!(input.name.as_str(), "signal");
+        let artifact = product.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for program in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x570, 33),
+                program,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            for number in [3.0, -7.0, 11.0] {
+                instance
+                    .turn(&[CapturedSignalInput {
+                        slot: instance.plan.inputs[0].slot,
+                        value: ResidentValueRef::F64(&[number]),
+                    }])
+                    .unwrap();
+                assert!(
+                    matches!(instance.copied_output(0).unwrap().data(),
+                    ValueData::F64(value) if value.to_f64() == sign * (number - 10.0)),
+                    "{source}"
+                );
+            }
+        }
+    }
+    let result = compiled("math/sub(outer, math/sub(inner, 2))");
+    assert!(
+        result
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .eq(["outer", "inner"])
+    );
+    assert_eq!(
+        compiled("math/sub(signal, signal + 1)")
+            .program()
+            .inputs
+            .len(),
+        1
+    );
+    for invalid in [
+        "math/sub(a, b)",
+        "math/sub(a<*>, 2)",
+        "math/sub(a, 1<m_f64>)",
+        "x := math/sub(later, 2)\nlater := 3",
+        "math/sqrt(signal)",
+    ] {
+        assert!(
+            CanonicalSourceFrontend.compile(&document(invalid)).is_err(),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn set_call_peers_keep_key_types_and_leave_cardinality_live() {
+    for source in ["set/not-equals(signal, {1})", "set/not-equals({1}, signal)"] {
+        let product = compiled(source);
+        let [input] = &product.program().inputs[..] else {
+            panic!("{source}")
+        };
+        assert!(
+            matches!(product.schemas().get(input.schema).unwrap().body(),
+            SchemaBody::Set { element, cardinality: mech_core::CardinalitySpec::Dynamic { upper_bound: None } }
+            if matches!(element.as_ref(), SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)))
+        );
+        product.compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn document_range_peers_reserve_only_concrete_ordered_inputs() {
+    for (source, names) in [
+        ("start..step..=4", &["start", "step"][..]),
+        ("start..start..=4", &["start"][..]),
+        ("1..step..end", &["step", "end"][..]),
+        (
+            "╭──────────╮\n│ values   │\n├──────────┤\n│ (a..3)   │\n╰──────────╯",
+            &["a"][..],
+        ),
+    ] {
+        let result = compiled(source);
+        let inputs = &result.program().inputs;
+        assert!(
+            inputs
+                .iter()
+                .map(|input| input.name.as_str())
+                .eq(names.iter().copied()),
+            "{source}"
+        );
+        assert!(inputs.iter().all(|input| matches!(
+            result.schemas().get(input.schema).unwrap().body(),
+            SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+        )));
+        result.compile_artifact().unwrap();
+    }
+    for source in ["start..end", "start..step..end", "1..end<*>"] {
+        assert!(
+            CanonicalSourceFrontend.compile(&document(source)).is_err(),
+            "{source}"
+        );
+    }
 }
 
 #[test]
@@ -1679,6 +1879,38 @@ fn interactive_fixture_executes_and_retains_state_across_turns() {
 }
 
 #[test]
+fn mixed_dynamic_table_cells_survive_live_row_assembly_and_decode() {
+    turns(
+        "~n := 1.0\nn += 1.0\npaint := | fill<*> x<f64> | \"none\" n | 7u64 4.0 |\npaint.x[1] + paint.x[2]\n",
+        &[6.0, 7.0],
+    );
+    let erased = "distance<m_f64> := 1\npaint := | fill<*> | distance |\npaint\n";
+    assert!(CanonicalSourceFrontend.compile(&document(erased)).is_err());
+}
+
+#[test]
+fn flat_matrix_reads_keep_whole_positions_from_checked_rounding() {
+    let source = "a := [10; 20; 30]\n~i := 0.75\ni += 1.0\np := (math/floor(i) % 3.0) + 1.0\nx := a[p]\ny := a[p,1]\nx + y\n";
+    turns(source, &[40.0, 60.0, 20.0]);
+    turns("a := [10; 20; 30]\na[math/floor(-1.5)]\n", &[20.0, 20.0]);
+    for rejected in [
+        "a := [10; 20]\n~i := 1.5\na[i]\n",
+        "a := [10; 20]\nfloor(n<f64>) => <f64> := n.\na[floor(1.5)]\n",
+        "a := [10; 20]\na[math/floor(1.5) + 0.5]\n",
+        "a := [10; 20]\ni<m_f64> := 1\na[i]\n",
+        "a := (10, 20)\ni := 1.0\na[i]\n",
+        "a := [10; 20]\na[[1f64 2f64]]\n",
+    ] {
+        assert!(
+            CanonicalSourceFrontend
+                .compile(&document(rejected))
+                .is_err(),
+            "{rejected}"
+        );
+    }
+}
+
+#[test]
 fn indexed_document_updates_use_canonical_assignment_and_preserve_state_order() {
     for (source, expected) in [
         (
@@ -1986,6 +2218,15 @@ fn assignment_errors_are_anchored_to_the_target_or_value() {
             .compile_document(&document(source))
             .err()
             .expect("invalid assignment must fail");
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = CanonicalSourceFrontend
+                .check_module(&document(source), "main", &[], None)
+                .err()
+                .expect("checked assignment must fail");
+            assert_eq!(checked.code, code, "{source:?}: {checked}");
+            assert_eq!(checked.anchor, error.anchor, "{source:?}: {checked}");
+        }
         assert_eq!(error.code, code, "{source:?}");
         assert_eq!(error.anchor.document, DocumentId(0x570));
         assert_eq!(error.anchor.revision, Revision(7));
@@ -2638,17 +2879,548 @@ fn repeated_compound_overflow_rejects_without_publishing_and_valid_retry_succeed
     }
 }
 
+/// Each failure is checked on both direct and decoded artifacts. Even if
+/// a later occurrence could produce a whole value, the first fractional
+/// store must abort before that occurrence can use a truncated value.
+fn failed_arithmetic_turn(source: &str, successful_turns: usize) {
+    let artifact = compiled(source).compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    for artifact in [
+        artifact,
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+    ] {
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x59c, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap_or_else(|err| panic!("{source}: {err:?}"));
+        for _ in 0..successful_turns {
+            instance.turn(&[]).unwrap();
+        }
+        let before = instance.published_state_hash();
+        for _ in 0..2 {
+            let err = instance.turn(&[]).expect_err("invalid store or division");
+            assert!(
+                matches!(
+                    err,
+                    mech_engine::resident::ResidentExecutionError::Kernel {
+                        error: mech_core::ResidentKernelError::Arithmetic,
+                        ..
+                    }
+                ),
+                "{source}: {err:?}"
+            );
+            assert_eq!(instance.published_state_hash(), before, "{source}");
+        }
+    }
+}
+
+#[test]
+fn fractional_promotion_checks_every_selected_occurrence() {
+    for (start, op, rhs) in [
+        (-1, "+=", "0.5"),
+        (2, "*=", "1.5"),
+        (60, "/=", "2.5"),
+        (10, "-=", "2.5"),
+    ] {
+        let source = format!(
+            "~a := [{start}<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] {op} {rhs}<f64>\na\n"
+        );
+        failed_arithmetic_turn(&source, 0);
+    }
+    for (selection, rhs) in [
+        ("a[[1 2],:]", "[1.5 2.5 3.5]"),
+        ("a[:,[1 2 3]]", "[1.5;2.5]"),
+        ("a[[1 1],:][:,[1 2 3]]", "[1.5;2.5]"),
+        ("a[[1 1],:][:,[1 2 3]]", "[1.5 2.5 3.5]"),
+        ("a[[true;false],:]", "[1.5 2.5 3.5;10.5 20.5 30.5]"),
+        ("a[[2 1],:][[true;false],:]", "[1.5 2.5 3.5;10.5 20.5 30.5]"),
+    ] {
+        failed_arithmetic_turn(
+            &format!(
+                "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{selection} += {rhs}\na\n"
+            ),
+            0,
+        );
+    }
+}
+
+#[test]
+fn fractional_literal_cannot_fit_an_integer_peer() {
+    let source = "~a := -1<i32>\na += 0.5\na\n";
+    let err = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("fractional integer update");
+    assert_eq!(
+        err.code, "source-semantics/non-numeric-arithmetic-kind",
+        "{source}: {err}"
+    );
+    assert!(
+        err.message
+            .contains("fractional result cannot be stored as i32"),
+        "{source}: {err}"
+    );
+
+    for selection in [
+        "a[[1 1],:]",
+        "a[[1 1],:][:,1]",
+        "a[[false true;false false]]",
+    ] {
+        let source = format!("~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\n{selection} += 2.5\na\n");
+        let err = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("invalid numeric literal");
+        assert_eq!(
+            err.code, "source-semantics/invalid-number-literal",
+            "{source}: {err}"
+        );
+        assert!(err.message.contains("2.5"), "{source}: {err}");
+    }
+}
+
+#[test]
+fn live_zero_divisor_cannot_publish_infinity() {
+    for initial in ["~a := [-0.0 0.0]", "~a := [0.0 0.0]"] {
+        failed_arithmetic_turn(&format!("{initial}\na[1] += 0.0\n1 / a[1]\n"), 0);
+    }
+}
+
 #[test]
 fn selected_compound_assignment_preserves_arithmetic_before_destination_conversion() {
-    for (target, source) in [("a", "~a := -1<i32>"), ("a[[1]]", "~a := [-1<i32>]")] {
+    // Converting the multiplier first would reject it. The actual product
+    // is an exact integer and must be stored successfully.
+    for (target, source) in [("a", "~a := -2<i32>"), ("a[[1]]", "~a := [-2<i32>]")] {
         let result = if target == "a" { "a" } else { "a[1]" };
         turns(
             &format!(
-                "{source}\n{target} += 0.5\nselected := {result}\nanswer := selected<f64>\nanswer\n"
+                "{source}\n{target} *= 0.5<f64>\nselected := {result}\nanswer := selected<f64>\nanswer\n"
             ),
-            &[0.0],
+            &[-1.0],
         );
     }
+}
+
+fn retained_root(identity: usize, source: &str) -> mech_engine::CanonicalOrderedDocument {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x700 + identity as u64), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "{source}: {:?}",
+        parsed.diagnostics
+    );
+    mech_engine::CanonicalOrderedDocument {
+        document: DocumentSyntax::cast(parsed.syntax()).unwrap(),
+        identity,
+        publish_result: true,
+        nominal_origin: None,
+        nominal_package_id: None,
+        input_schemas: Default::default(),
+        resource_writes: Default::default(),
+        imports: Default::default(),
+        resolved_modules: Default::default(),
+    }
+}
+
+fn retained_program(
+    roots: &[mech_engine::CanonicalOrderedDocument],
+) -> Result<CanonicalSourceProgram, mech_engine::SourceSemanticError> {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    CanonicalSourceFrontend.compile_ordered_documents_with_catalog(
+        roots,
+        std::sync::Arc::new(catalog.build().unwrap()),
+    )
+}
+
+#[test]
+fn ordered_documents_use_the_same_integer_and_callback_decisions_as_standalone() {
+    for source in [
+        "n<u32> := 5\nanswer := n / 2\nanswer<f64>\n",
+        "half(n<u32>) => <u32> := n / 2.\napply(f<(u32) => u32>, v<u32>) => <u32> := f(v).\nanswer := apply(half, 5)\nanswer<f64>\n",
+    ] {
+        let root = retained_root(7, source);
+        for program in [compiled(source), retained_program(&[root]).unwrap()] {
+            compiled_turns(
+                program,
+                source,
+                &[2.0, 2.0],
+                mech_engine::SourceDocumentOutputKind::Program,
+            );
+        }
+    }
+}
+
+#[test]
+fn ordered_hidden_exports_reuse_checked_bodies_and_live_edges_in_their_defining_scope() {
+    use mech_engine::CanonicalOrderedImport::RootExport;
+    let mut owner = retained_root(
+        42,
+        "~count := 0\ncount += 1\nfactor := 10\nscale(x<f64>) => <f64> := x * factor.\n<+ count\n<+ scale\n",
+    );
+    owner.publish_result = false;
+    let mut bridge = retained_root(9, "<+ current\n<+ times\n");
+    bridge.publish_result = false;
+    for (local, name) in [("current", "count"), ("times", "scale")] {
+        bridge.imports.insert(
+            local.into(),
+            RootExport {
+                root: 42,
+                name: name.into(),
+            },
+        );
+    }
+    let mut main = retained_root(
+        17,
+        "factor := 3\nanswer := times(current) + factor\nanswer\n",
+    );
+    for name in ["current", "times"] {
+        main.imports.insert(
+            name.into(),
+            RootExport {
+                root: 9,
+                name: name.into(),
+            },
+        );
+    }
+    let program = retained_program(&[owner, bridge, main]).unwrap();
+    assert_eq!(program.program().states.len(), 1);
+    assert_eq!(program.program().outputs.len(), 1);
+    compiled_turns(
+        program,
+        "ordered re-export",
+        &[13.0, 23.0, 33.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+}
+
+#[test]
+fn ordered_documents_reject_a_missing_or_forged_export_at_the_importing_root() {
+    use mech_engine::CanonicalOrderedImport::RootExport;
+    for root in [1, 22] {
+        let mut consumer = retained_root(2, "unavailable\n");
+        consumer.imports.insert(
+            "unavailable".into(),
+            RootExport {
+                root,
+                name: "private".into(),
+            },
+        );
+        let error = retained_program(&[retained_root(1, "private := 4\nprivate\n"), consumer])
+            .err()
+            .unwrap();
+        assert_eq!(error.anchor.document, DocumentId(0x702));
+        assert!(
+            error.message.contains("no preceding export private"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn ordered_results_preserve_the_same_quantity_identity_as_a_single_root_after_decode() {
+    let source = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let direct = compiled(source).compile_artifact().unwrap();
+    let expected = direct.slot_unit_key(direct.outputs()[0].source).unwrap();
+    let graph = retained_program(&[retained_root(11, source)]).unwrap();
+    let artifact = graph.compile_artifact().unwrap();
+    let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+    for product in [&artifact, &decoded] {
+        assert_eq!(product.outputs()[0].name, "distance");
+        assert_eq!(
+            product.slot_unit_key(product.outputs()[0].source),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn ordered_imported_values_are_bound_to_their_own_root_even_with_the_same_local_name() {
+    let make = |id, source: &str, constant: &str| {
+        let template = compiled(constant);
+        let mech_engine::SourceValue::Constant(key) = template.program().outputs[0].source else {
+            panic!("expected constant")
+        };
+        let mut root = retained_root(id, source);
+        let value = template.constants().get(key).unwrap().clone();
+        root.imports.insert(
+            "amount".into(),
+            mech_engine::CanonicalOrderedImport::Value(value),
+        );
+        root
+    };
+    let left = make(31, "x := amount + 2\nx\n", "10\n");
+    let right = make(12, "y := amount + x\ny\n", "30\n");
+    let result = retained_program(&[left, right]).unwrap();
+    assert_eq!(result.program().outputs[0].name, "y");
+    compiled_turns(
+        result,
+        "ordered constants",
+        &[42.0, 42.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+}
+
+#[test]
+fn ordered_input_drafts_preserve_the_host_dimension_bounds_across_roots() {
+    use mech_core::{
+        DimensionExpr, DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+        DimensionParameterOrigin, FloatWidth, SchemaDraft,
+    };
+    use mech_engine::CanonicalOrderedDocument;
+    let axis = DimensionParameterId::new(0);
+    let make = |id, maximum| {
+        let root = retained_root(id, "samples\n");
+        let schema = SchemaDraft {
+            dimension_parameters: vec![DimensionParameterDeclaration {
+                id: axis,
+                origin: DimensionParameterOrigin::Explicit,
+                lifetime: DimensionLifetime::Turn,
+                lower_bound: DimensionExpr::Constant(0),
+                upper_bound: Some(DimensionExpr::Constant(maximum)),
+            }]
+            .into_boxed_slice(),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Parameter(axis)]),
+            },
+        };
+        CanonicalOrderedDocument {
+            input_schemas: [("samples".into(), schema)].into(),
+            identity: id,
+            document: root.document,
+            nominal_origin: None,
+            nominal_package_id: None,
+            publish_result: true,
+            imports: Default::default(),
+            resource_writes: Default::default(),
+            resolved_modules: Default::default(),
+        }
+    };
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let graph = CanonicalSourceFrontend
+        .compile_ordered_documents_with_catalog_schema_drafts(
+            &[make(31, 2), make(12, 6)],
+            std::sync::Arc::new(catalog.build().unwrap()),
+        )
+        .unwrap();
+    assert_eq!(graph.program().inputs.len(), 2);
+    for (index, (id, bound)) in [(31, 2), (12, 6)].into_iter().enumerate() {
+        let input = &graph.program().inputs[index];
+        assert_eq!(input.name, format!("root:{id}/samples"));
+        let schema = graph.schemas().get(input.schema).unwrap();
+        assert_eq!(
+            schema.dimension_parameters()[0].upper_bound(),
+            Some(&DimensionExpr::Constant(bound))
+        );
+        assert_eq!(
+            graph.program().outputs[1 - index].name,
+            format!("root:{id}:result")
+        );
+        assert_eq!(graph.program().outputs[1 - index].schema, input.schema);
+    }
+    let artifact = graph.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+}
+
+#[test]
+fn ordered_providers_keep_each_roots_own_observation_and_write_grant() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, IntegerWidth, ResourceDelivery,
+        ResourceIntent,
+    };
+    let make = |id| {
+        let mut root = retained_root(
+            id,
+            "@read := test-resource://unit/frame{:read(sample<u64>)}\n@read/sample\n@out/line <- \"value\"\n",
+        );
+        root.input_schemas.insert(
+            "@read/sample".into(),
+            SchemaBody::UnsignedInteger(IntegerWidth::W64),
+        );
+        root.resource_writes.insert(
+            "@out/line".into(),
+            ExecutionResourceRequest {
+                base_uri: format!("test://destination{id}"),
+                path: "line".into(),
+                context_name: format!("destination{id}"),
+                operation: "send".into(),
+                intent: ResourceIntent::Send,
+                delivery: ResourceDelivery::Snapshot,
+            },
+        );
+        root
+    };
+    let first = make(4);
+    let mut second = make(1);
+    let graph = retained_program(&[first.clone(), second.clone()]).unwrap();
+    assert_eq!(
+        graph
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .collect::<Vec<_>>(),
+        ["root:4/@read/sample", "root:1/@read/sample"]
+    );
+    for root in [&first, &second] {
+        let target = ApplicationRequirement::Resource(root.resource_writes["@out/line"].clone());
+        assert!(
+            graph
+                .program()
+                .requirements
+                .iter()
+                .any(|(_, r)| r == &target)
+        );
+    }
+    second.resource_writes.clear();
+    let error = retained_program(&[first, second])
+        .err()
+        .expect("a previous grant must not carry to this root");
+    assert_eq!(error.anchor.document, DocumentId(0x701));
+}
+
+#[test]
+fn ordered_snapshot_cannot_impersonate_a_later_definition_with_the_same_name() {
+    use mech_engine::{CanonicalOrderedImport, SourceValue};
+    let template = compiled("10\n");
+    let SourceValue::Constant(key) = template.program().outputs[0].source else {
+        panic!("expected constant")
+    };
+    let mut original = retained_root(31, "<+ amount\namount\n");
+    original.imports.insert(
+        "amount".into(),
+        CanonicalOrderedImport::Value(template.constants().get(key).unwrap().clone()),
+    );
+    let mut consumer = retained_root(30, "amount + 1\n");
+    consumer.imports.insert(
+        "amount".into(),
+        CanonicalOrderedImport::RootExport {
+            root: 31,
+            name: "amount".into(),
+        },
+    );
+    let valid = retained_program(&[original.clone(), consumer.clone()]).unwrap();
+    compiled_turns(
+        valid,
+        "ordered snapshot",
+        &[11.0, 11.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+    let shadow = retained_root(32, "amount := 20\namount\n");
+    let error = retained_program(&[original, shadow, consumer])
+        .err()
+        .expect("the import conflicts with a distinct declaration");
+    assert!(error.message.contains("amount"), "{error:?}");
+}
+
+#[test]
+fn isolated_scopes_preserve_the_owners_and_checked_units_of_their_results() {
+    let source = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let direct = compiled(source).compile_artifact().unwrap();
+    let expected = direct.slot_unit_key(direct.outputs()[0].source).unwrap();
+    let doc = document(&format!(
+        "a := 20\n\n```mech:worker\n{source}```\n\n~∘~⸢{source}\n\n```mech:worker\n{source}```\n⸥\n"
+    ));
+    let scopes = doc.mika_scopes();
+    let section = &scopes[0].section;
+    for (graph, owner) in [
+        (
+            CanonicalSourceFrontend
+                .compile_named_document_scope(&doc, "worker")
+                .unwrap(),
+            doc.scope_id(),
+        ),
+        (
+            CanonicalSourceFrontend
+                .compile_mika_section(section)
+                .unwrap(),
+            section.scope_id(),
+        ),
+        (
+            CanonicalSourceFrontend
+                .compile_named_mika_scope(section, "worker")
+                .unwrap(),
+            section.scope_id(),
+        ),
+    ] {
+        assert_eq!(graph.document_owner(), Some(owner));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(expected)
+            );
+        }
+    }
+}
+
+fn mixed_sections(
+    source: &str,
+    names: &[&str],
+) -> Result<mech_engine::CanonicalMixedSourcePrograms, mech_engine::SourceSemanticError> {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    CanonicalSourceFrontend.compile_mixed_document_with_planning_contract(
+        &document(source),
+        std::sync::Arc::new(catalog.build().unwrap()),
+        Default::default(),
+        Default::default(),
+        &Default::default(),
+        &names.iter().map(|name| name.to_string()).collect(),
+        &Default::default(),
+    )
+}
+
+#[test]
+fn mixed_sections_preserve_independent_checked_quantity_results_after_decode() {
+    let body = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let source = format!("{body}\ncalculation @compute\n-------------------\n{body}");
+    let single = compiled(body).compile_artifact().unwrap();
+    let expected = single.slot_unit_key(single.outputs()[0].source).unwrap();
+    let graphs = mixed_sections(&source, &[]).unwrap();
+    assert!(graphs.compute_initializers.program().outputs.is_empty());
+    for graph in [graphs.compute, graphs.coordinator] {
+        assert_eq!(graph.document_owner(), Some(document(&source).scope_id()));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(expected)
+            );
+        }
+    }
+}
+
+#[test]
+fn mixed_sections_distinguish_a_lexical_result_from_the_program_result() {
+    let source = "left := 1\nleft\n\ncalculation @compute\n-------------------\nresult := 7\nother := 3\nother\n";
+    let graphs = mixed_sections(source, &["result"]).unwrap();
+    let outputs = &graphs.compute.program().outputs;
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(outputs[0].name, "result");
+    assert_eq!(outputs[1].interactive_symbol.as_deref(), Some("result"));
+    assert_ne!(outputs[0].source, outputs[1].source);
+    let implicit = mixed_sections(&source.replace("result := 7\n", ""), &["result"]).unwrap();
+    assert_eq!(implicit.compute.program().outputs.len(), 1);
+    let missing = mixed_sections(source, &["left"])
+        .err()
+        .expect("coordinator values stay local");
+    assert_eq!(missing.code, "source-semantics/unknown-published-binding");
 }
 
 #[test]
@@ -3060,7 +3832,7 @@ fn terminal_logical_updates_do_not_require_a_gather_population_at_activation() {
 #[test]
 fn promoted_repeated_compound_selectors_accumulate_each_occurrence() {
     turns(
-        "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] += 2.5\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
+        "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] += 2.0<f64>\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
         &[14.0, 18.0],
     );
 }
@@ -3076,12 +3848,12 @@ fn nested_repeated_compound_selectors_accumulate_each_occurrence() {
 #[test]
 fn promoted_repeated_updates_use_canonical_conversion_after_each_operation() {
     for (kind, right) in [
-        ("i8", "2.5"),
-        ("i16", "2.5"),
-        ("i32", "2.5"),
-        ("u8", "2.5"),
-        ("u16", "2.5"),
-        ("u32", "2.5"),
+        ("i8", "2.0<f64>"),
+        ("i16", "2.0<f64>"),
+        ("i32", "2.0<f64>"),
+        ("u8", "2.0<f64>"),
+        ("u16", "2.0<f64>"),
+        ("u32", "2.0<f64>"),
         // The maintained Number contract intentionally has no lossless
         // i64/u64/i128/u128 + f64 promotion. Exercise their integer promotions.
         ("i64", "2<i128>"),
@@ -3095,13 +3867,13 @@ fn promoted_repeated_updates_use_canonical_conversion_after_each_operation() {
         turns(&source, &[14.0, 18.0]);
     }
     for (start, operation, right, expected) in [
-        ("-1", "+=", "0.5", 0.0),
-        ("2", "*=", "1.5", 4.0),
-        ("60", "/=", "2.5", 9.0),
-        ("10", "-=", "2.5", 4.0),
+        ("-1", "+=", "1.0<f64>", 1.0),
+        ("4", "*=", "1.5<f64>", 9.0),
+        ("25", "/=", "2.5<f64>", 4.0),
+        ("10", "-=", "2.0<f64>", 6.0),
     ] {
         let source = format!(
-            "~a := [{start}<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] {operation} {right}\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n"
+            "~a := [{start}<i32> {start}<i32>; 30<i32> 40<i32>]\na[[1 1],:] {operation} {right}\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n"
         );
         turns(&source, &[expected]);
     }
@@ -3127,7 +3899,7 @@ fn nested_compound_updates_keep_row_major_occurrence_order_and_promotions() {
             14.0,
         ),
         (
-            "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:][:,1] += 2.5\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
+            "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:][:,1] += 2.0<f64>\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
             14.0,
         ),
         (
@@ -3208,7 +3980,7 @@ fn nested_selected_rational_power_keeps_its_integer_exponent_contract() {
 #[test]
 fn promoted_boolean_masks_preserve_canonical_destination_coordinates() {
     turns(
-        "~a := [10<i32> 20<i32>;30<i32>40<i32>]\na[[false true;false false]] += 2.5\nselected := a[1,2]\nanswer := selected<f64>\nanswer\n",
+        "~a := [10<i32> 20<i32>;30<i32>40<i32>]\na[[false true;false false]] += 2.0<f64>\nselected := a[1,2]\nanswer := selected<f64>\nanswer\n",
         &[22.0, 24.0],
     );
 }
@@ -3218,22 +3990,22 @@ fn promoted_selected_updates_preserve_row_and_column_broadcasts() {
     for (selection, rhs, expected) in [
         (
             "a[[1 2],:]",
-            "[1.5 2.5 3.5]",
+            "[1.0 2.0 3.0]",
             [[11, 22, 33, 41, 52, 63], [12, 24, 36, 42, 54, 66]],
         ),
         (
             "a[:,[1 2 3]]",
-            "[1.5;2.5]",
+            "[1.0;2.0]",
             [[11, 21, 31, 42, 52, 62], [12, 22, 32, 44, 54, 64]],
         ),
         (
             "a[[1 1],:][:,[1 2 3]]",
-            "[1.5 2.5 3.5]",
+            "[1.0 2.0 3.0]",
             [[12, 24, 36, 40, 50, 60], [14, 28, 42, 40, 50, 60]],
         ),
         (
             "a[[1 1],:][:,[1 2 3]]",
-            "[1.5;2.5]",
+            "[1.0;2.0]",
             [[13, 23, 33, 40, 50, 60], [16, 26, 36, 40, 50, 60]],
         ),
         (
@@ -3395,52 +4167,43 @@ fn matrix_turns(source: &str, expected: &[Vec<f64>]) {
 
 #[test]
 fn turn_mask_broadcast_uses_live_population_and_preserves_complete_matrices() {
-    for kind in ["i32", "f64"] {
-        for (selection, rhs, thresholds, increments) in [
-            (
-                "a[mask,:]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
-            (
-                "a[:,mask]",
-                "[1.5;2.5]",
-                "[1 2 2]",
-                [1.5, 1.5, 1.5, 2.5, 2.5, 2.5],
-            ),
-            (
-                "a[mask,[1 2 3]]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
-            (
-                "a[mask,:][:,[1 2 3]]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
+    for (selection, columns) in [
+        ("a[mask,:]", false),
+        ("a[:,mask]", true),
+        ("a[mask,[1 2 3]]", false),
+        ("a[mask,:][:,[1 2 3]]", false),
+    ] {
+        let thresholds = if columns { "[1 2 2]" } else { "[1;2]" };
+        for (kind, [a, b, c], rejects_store) in [
+            ("i32", [1.0, 2.0, 3.0], false),
+            ("f64", [1.5, 2.5, 3.5], false),
+            ("i32", [1.5, 2.5, 3.5], true),
         ] {
+            let (rhs, increments) = if columns {
+                (format!("[{a:.1};{b:.1}]"), [a, a, a, b, b, b])
+            } else {
+                (format!("[{a:.1} {b:.1} {c:.1}]"), [a, b, c, a, b, c])
+            };
             let source = format!(
                 "~a := [10<{kind}> 20<{kind}> 30<{kind}>;40<{kind}> 50<{kind}> 60<{kind}>]\n~n := -1\nn += 1\nmask := {thresholds} <= n\n{selection} += {rhs}\na\n"
             );
+            // The empty selection is a no-op. Only the next turn attempts a store.
+            if rejects_store {
+                failed_arithmetic_turn(&source, 1);
+                continue;
+            }
             let initial = vec![10.0, 20.0, 30.0, 40.0, 50.0, 60.0];
             let mut next = initial.clone();
             let mut expected = vec![initial];
             for population in 1..=2 {
                 for index in 0..6 {
-                    let selected = if selection == "a[:,mask]" {
+                    let selected = if columns {
                         index % 3 == 0 || population == 2
                     } else {
                         index < 3 || population == 2
                     };
                     if selected {
-                        next[index] += if kind == "i32" {
-                            f64::trunc(increments[index])
-                        } else {
-                            increments[index]
-                        };
+                        next[index] += increments[index];
                     }
                 }
                 expected.push(next.clone());
@@ -3470,7 +4233,7 @@ fn logical_selected_updates_route_full_base_rhs_by_destination_position() {
         ),
     ] {
         let source = format!(
-            "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{masks}\nrhs := [1.5 2.5 3.5;10.5 20.5 30.5]\n{selection} += rhs\na\n"
+            "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{masks}\nrhs := [1.0 2.0 3.0;10.0 20.0 30.0]\n{selection} += rhs\na\n"
         );
         matrix_turns(&source, &[expected]);
     }
@@ -3481,17 +4244,17 @@ fn nested_logical_routing_uses_immediate_view_coordinates() {
     for (selection, rhs, expected) in [
         (
             "a[[2 1],:][[true;false],:]",
-            "[1.5 2.5;10.5 20.5]",
+            "[1.0 2.0;10.0 20.0]",
             vec![10.0, 20.0, 31.0, 42.0],
         ),
         (
             "a[:,[2 1]][:,[true false]]",
-            "[1.5 2.5;10.5 20.5]",
+            "[1.0 2.0;10.0 20.0]",
             vec![10.0, 21.0, 30.0, 50.0],
         ),
         (
             "a[[4 1]][[true;false]]",
-            "[1.5;10.5]",
+            "[1.0;10.0]",
             vec![10.0, 20.0, 30.0, 41.0],
         ),
     ] {
@@ -3502,7 +4265,7 @@ fn nested_logical_routing_uses_immediate_view_coordinates() {
     }
     matrix_turns(
         "~a := [10<i32> 20<i32>;30<i32> 40<i32>;50<i32> 60<i32>]\n\
-         rhs := [1.5 2.5;10.5 20.5]\n\
+         rhs := [1.0 2.0;10.0 20.0]\n\
          a[[3 1],:][[true;false],:] += rhs\n\
          a\n",
         &[vec![10.0, 20.0, 30.0, 40.0, 51.0, 62.0]],
@@ -3569,7 +4332,7 @@ fn nested_snapshot_helpers_report_signed_zero_representation_changes() {
     use mech_core::snapshot::{F32Bits, SnapshotValidationContext, ValueDataDraft, ValueDraft};
     use mech_engine::resident::CapturedValueInput;
 
-    let source = "delta := signal<[f32]:1,1>\n~a := [-1<f32> 2<f32>;-1<f32> 2<f32>]\na[[1 2],:][:,1] *= delta\nselected := a[1,1]\nanswer := selected<f64>\n1 / answer\n";
+    let source = "delta := signal<[f32]:1,1>\n~a := [-1<f32> 2<f32>;-1<f32> 2<f32>]\na[[1 2],:][:,1] *= delta\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n";
     let artifact = compiled(source).compile_artifact().unwrap();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     for artifact in [
@@ -3585,7 +4348,7 @@ fn nested_snapshot_helpers_report_signed_zero_representation_changes() {
             &ActivationFacts::default(),
         )
         .unwrap();
-        for (delta, expected) in [(0.0_f32, f64::NEG_INFINITY), (-0.0, f64::INFINITY)] {
+        for (delta, expected) in [(0.0_f32, -0.0_f64), (-0.0, 0.0_f64)] {
             let value = ValueDraft {
                 schema: artifact.inputs()[0].schema,
                 shape_values: Box::new([]),
@@ -3628,7 +4391,7 @@ fn review_asymmetric_rectangle_admission() {
         .join(" ");
     turns(
         &format!(
-            "~a := [{row}]\na[[1],[{columns}]] += 2.5\nselected := a[1,1000]\nanswer := selected<f64>\nanswer\n"
+            "~a := [{row}]\na[[1],[{columns}]] += 2.0<f64>\nselected := a[1,1000]\nanswer := selected<f64>\nanswer\n"
         ),
         &[12.0, 14.0],
     );
@@ -3674,7 +4437,7 @@ fn selected_f64_matrix_updates_propagate_signed_zero_changes() {
 
     for selection in ["a[1,:]", "a[:,1]", "a[[1],[1 2]]"] {
         let source = format!(
-            "delta := signal<f64>\n~a := [-0.0 -0.0;-0.0 -0.0]\n{selection} += [delta]\n1 / a[1,1]\n"
+            "delta := signal<f64>\n~a := [-0.0 -0.0;-0.0 -0.0]\n{selection} += [delta]\na[1,1]\n"
         );
         let artifact = compiled(&source).compile_artifact().unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
@@ -3716,11 +4479,7 @@ fn selected_f64_matrix_updates_propagate_signed_zero_changes() {
                         .with_retained_state(std::sync::Arc::new(kernel)),
                 );
             }
-            for (delta, expected) in [
-                (-0.0, f64::NEG_INFINITY),
-                (0.0, f64::INFINITY),
-                (-0.0, f64::INFINITY),
-            ] {
+            for (delta, expected) in [(-0.0, -0.0_f64), (0.0, 0.0_f64), (-0.0, 0.0_f64)] {
                 let value = ValueDraft {
                     schema: artifact.inputs()[0].schema,
                     shape_values: Box::new([]),
@@ -3825,14 +4584,10 @@ fn closed_match_converts_dense_matrix_capture_to_snapshot_state() {
         ],
     );
     variable_matrix_turns(
-        "input := signal<[f64]:1,2>\nmatched := (true ? | true => input | false => [0 0])\n~a := [0 0]\na = matched\n[1 / a[1] 1 / a[2]]\n",
+        "input := signal<[f64]:1,2>\nmatched := (true ? | true => input | false => [0 0])\n~a := [0 0]\na = matched\n[a[1] a[2]]\n",
         &[
-            (Some([0.0, 0.0]), (1, 2), &[f64::INFINITY, f64::INFINITY]),
-            (
-                Some([-0.0, 0.0]),
-                (1, 2),
-                &[f64::NEG_INFINITY, f64::INFINITY],
-            ),
+            (Some([0.0, 0.0]), (1, 2), &[0.0_f64, 0.0_f64]),
+            (Some([-0.0, 0.0]), (1, 2), &[-0.0_f64, 0.0_f64]),
         ],
     );
 }
@@ -4266,9 +5021,39 @@ fn runtime_shaped_arithmetic_accepts_dense_matrix_operands_in_both_orders() {
 }
 
 #[test]
+fn known_matrix_widths_reject_incompatible_operations_during_checking() {
+    for (source, code, message) in [
+        (
+            "samples := 1..=3\nvalues := [x | x <- samples]\nvalues + [10 20]\n",
+            "source-semantics/shape-mismatch",
+            "different matrix shapes",
+        ),
+        (
+            "samples := 1..=2\nvalues := [x | x <- samples]\nvalues === [1 2 3]\n",
+            "source-semantics/incompatible-comparison-kinds",
+            "compare/seq",
+        ),
+    ] {
+        let err = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect("known incompatible widths");
+        assert_eq!(err.code, code, "{source}: {err}");
+        assert!(err.message.contains(message), "{source}: {err}");
+    }
+}
+
+#[test]
 fn runtime_shaped_arithmetic_rejects_incompatible_dense_matrix_geometry() {
-    let source = "samples := 1..=3\nvalues := [x | x <- samples]\nvalues + [10 20]\n";
+    let source =
+        "samples := signal<[f64]:1,3>\nvalues := [x | x <- samples, x > 0]\nvalues + [10 20]\n";
     let program = compiled(source);
+    let output = program
+        .document_outputs()
+        .iter()
+        .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
     let artifact = program.compile_artifact().unwrap();
     let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     for artifact in [
@@ -4277,16 +5062,50 @@ fn runtime_shaped_arithmetic_rejects_incompatible_dense_matrix_geometry() {
     ] {
         let mut catalog = FunctionCatalogBuilder::new();
         mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
-        assert!(
-            activate(
-                ReactiveInstanceId::new(0x570, 0),
-                &artifact,
-                &catalog.build().unwrap(),
-                &ActivationFacts::default(),
-            )
-            .is_err(),
-            "{source:?}: incompatible live and dense axes must be rejected"
-        );
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x570, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let slot = instance.plan.inputs[0].slot;
+        for (values, expected) in [
+            ([1., 2., -1.], Some([11., 22.])),
+            ([1., 2., 3.], None),
+            ([1., 2., 3.], None),
+            ([3., -1., 4.], Some([13., 24.])),
+        ] {
+            let before = instance.published_state_hash();
+            let result = instance.turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::F64(&values),
+            }]);
+            if let Some(expected) = expected {
+                result.expect("compatible width");
+                assert_eq!(
+                    matrix_values(&instance.copied_output(output).unwrap()),
+                    expected
+                );
+            } else {
+                let err = result.expect_err("three values cannot fill two lanes");
+                assert!(
+                    matches!(
+                        err,
+                        mech_engine::resident::ResidentExecutionError::Kernel {
+                            error: mech_core::ResidentKernelError::InvalidShape,
+                            ..
+                        }
+                    ),
+                    "{err:?}"
+                );
+                assert_eq!(instance.published_state_hash(), before);
+                assert_eq!(
+                    matrix_values(&instance.copied_output(output).unwrap()),
+                    [11., 22.]
+                );
+            }
+        }
     }
 }
 
@@ -4341,6 +5160,19 @@ fn runtime_shaped_matrix_dot_accepts_fixed_dense_operands_in_both_orders() {
     turns(
         "samples := 1..=3\nvalues := [sample | sample <- samples]\nresult := matrix/dot([1 2 3], values)\nresult\n",
         &[14.0, 14.0],
+    );
+}
+
+#[test]
+fn snapshot_unary_chain_preserves_the_selected_extents_each_turn() {
+    variable_matrix_turns(
+        "samples := signal<[f64]:1,2>\nvalues := [x | x <- samples, x < 0]\nmagnitudes := math/abs(values)\nrooted := math/sqrt(magnitudes)\nrooted[:]\n",
+        &[
+            (Some([-4., -9.]), (2, 1), &[2., 3.]),
+            (Some([4., 9.]), (0, 1), &[]),
+            (Some([1., -16.]), (1, 1), &[4.]),
+            (Some([-25., -1.]), (2, 1), &[5., 1.]),
+        ],
     );
 }
 
@@ -4567,7 +5399,7 @@ fn runtime_shaped_matrices_use_semantic_strict_equality_with_dense_operands() {
             false,
         ),
         (
-            "samples := 1..=2\nvalues := [x | x <- samples]\nvalues === [1 2 3]\n",
+            "samples := 1..=3\nvalues := [x | x <- samples, x < 3]\nvalues === [1 2 3]\n",
             false,
         ),
         (
@@ -4686,7 +5518,7 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
         Ok(changed)
     }
 
-    let source = "delta := signal<f32>\n~a := [-0.0<f32> -0.0<f32>; -0.0<f32> -0.0<f32>]\na[1,:] += [delta]\n1.0<f32> / a[1,1]\n";
+    let source = "delta := signal<f32>\n~a := [-0.0<f32> -0.0<f32>; -0.0<f32> -0.0<f32>]\na[1,:] += [delta]\na[1,1]\n";
     let compiled = compiled(source);
     let artifact = compiled.compile_artifact().unwrap();
     let bytecode = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
@@ -4731,7 +5563,7 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
                     })),
             );
         }
-        for delta in [-0.0_f32, 0.0_f32, -0.0_f32] {
+        for (delta, expected) in [(-0.0_f32, -0.0_f32), (0.0, 0.0), (-0.0, 0.0)] {
             let value = ValueDraft {
                 schema: artifact.inputs()[0].schema,
                 shape_values: Box::new([]),
@@ -4747,6 +5579,709 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
                 .unwrap()
                 .publish()
                 .unwrap();
+            let output = instance.copied_output(0).unwrap();
+            let ValueData::F32(value) = output.data() else {
+                panic!("{output:?}")
+            };
+            assert_eq!(value.to_f32().to_bits(), expected.to_bits());
         }
     }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn checked_matrix_places_accumulate_in_the_immediate_view_after_decode() {
+    for (update, expected) in [
+        ("a[[1 1],:][:,1] += 2", [14., 18.]),
+        ("a[[1 1],:][-2..=-1,1] += [1;3]", [14., 18.]),
+        ("a[[2 1],:][[false;true],:] += [1 2;3 4]", [13., 16.]),
+    ] {
+        checked_turns(
+            &format!("~a := [10 20; 30 40]\n{update}\na[1,1]\n"),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn checked_comprehensions_join_matrix_blocks_in_snapshot_order_after_decode() {
+    use mech_engine::draft16::Optimizations;
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (blocks, shape) in [
+        ("[a[i,:] | i <- 1u64..=2u64]", (1, 6)),
+        ("[a[:,i] | i <- 1u64..=3u64]", (2, 3)),
+        ("[a[i,:]' | i <- 1u64..=2u64]'", (2, 3)),
+    ] {
+        let source = format!("~a := [1 2 3; 4 5 6]\na[2,3] += 1\nrow := {blocks}\nrow\n");
+        let tree = document(&source);
+        // Use the standalone language declarations, including transpose.
+        // The intrinsic resident catalog supplies the execution kernels.
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend::default()
+                .compile_document_projection_with_grants(
+                    "app",
+                    &tree,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            let output = graph
+                .document_outputs()
+                .iter()
+                .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+                .unwrap()
+                .output as usize;
+            let original = graph.compile_artifact().unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for artifact in [&original, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x599, 0),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                for last in [7., 8.] {
+                    instance
+                        .turn(&[])
+                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                    let row = instance.copied_output(output).unwrap();
+                    assert_eq!(matrix_shape(&row), shape, "{source}");
+                    assert_eq!(matrix_values(&row), [1., 2., 3., 4., 5., last], "{source}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn checked_field_updates_rebuild_parents_and_keep_rhs_order_after_decode() {
+    for (source, expected) in [
+        (
+            "~r := {xs: [1 2; 3 4]}\nr.xs[1,2] += 2\nr.xs[1,2] + r.xs[2,1]\n",
+            [7., 9.],
+        ),
+        (
+            "~a := [{n: 1} {n: 4}]\na[1,2].n += 1\na[1].n + a[2].n\n",
+            [6., 7.],
+        ),
+        (
+            "~r := {a: 1, b: 2}\nr.b,a = r.a,b\nr.a * 10 + r.b\n",
+            [21., 12.],
+        ),
+    ] {
+        checked_turns(source, expected);
+    }
+}
+
+fn checked_turns(source: &str, expected: [f64; 2]) {
+    use mech_engine::draft16::{Optimizations, Program};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let tree = document(source);
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let artifact = frontend
+            .compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x598, 0),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            for value in expected {
+                instance.turn(&[]).unwrap();
+                assert!(
+                    matches!(instance.copied_output(0).unwrap().data(), ValueData::F64(v) if v.to_f64() == value),
+                    "{source}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn temporal_fixed_rate_through_identity_keeps_the_tick_counter_live() {
+    let source = include_str!("fixtures/temporal/03-fixed-call.mec");
+    let program = compiled(source);
+    let output = program
+        .document_outputs()
+        .iter()
+        .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
+    let artifact = program.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    for artifact in [
+        artifact,
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+    ] {
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x578, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        // Resident outputs are published only by a committed turn.
+        for tick in 1..=60 {
+            instance.turn(&[]).unwrap();
+            let result = instance.copied_output(output).unwrap();
+            assert!(
+                matches!(result.data(), ValueData::U64(n) if *n == (1 + tick) / 60),
+                "tick {tick}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn temporal_fixed_call_rejects_the_writer_at_the_actual_argument() {
+    let source = include_str!("fixtures/temporal/04-live-call.mec");
+    let error = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("a tick-written state is never fixed");
+    assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+    let range = error.anchor.range;
+    assert_eq!(
+        range.start.0 as usize,
+        source.find("configure(count)").unwrap() + "configure(".len()
+    );
+    assert_eq!(
+        &source[range.start.0 as usize..range.end.0 as usize],
+        "count"
+    );
+    for expected in [":fixed", ":on(tick)", "line 6"] {
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn temporal_incremental_argument_rechecks_both_versions() {
+    use mech_syntax::document::{DocumentSession, TextEdit, TextRange, TextSize};
+    for extra in ["", "\n<neighbor> := <u8>\n"] {
+        let initial = format!(
+            "{}{extra}",
+            include_str!("fixtures/temporal/03-fixed-call.mec")
+        );
+        let mut session = DocumentSession::new_with_document(
+            DocumentId(77),
+            initial.as_str(),
+            ParseConfig::default(),
+        );
+        let first = initial.find("configure(rate)").unwrap() + "configure(".len();
+        for (old, new) in [("rate", "count"), ("count", "rate")] {
+            session.apply_edits(&[TextEdit::replace(
+                TextRange::new(TextSize(first as u32), TextSize((first + old.len()) as u32)),
+                new,
+            )]);
+            let snapshot = session.snapshot();
+            assert!(snapshot.is_strictly_clean());
+            let doc = DocumentSyntax::cast(snapshot.syntax()).unwrap();
+            let result = CanonicalSourceFrontend.compile_document(&doc);
+            if new == "rate" {
+                result.unwrap().compile_artifact().unwrap();
+            } else {
+                let error = result.err().unwrap();
+                assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+                assert_eq!(error.anchor.range.start, TextSize(first as u32));
+                assert_eq!(error.anchor.range.end, TextSize((first + new.len()) as u32));
+                assert_eq!(error.anchor.revision, snapshot.source.revision());
+            }
+        }
+    }
+}
+
+#[test]
+fn temporal_unannotated_arithmetic_keeps_one_numeric_representation() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::{Kind, Module};
+    let source = include_str!("fixtures/temporal/14-inferred-minutes.mec");
+    let module = Module::compile("clock", source, &[]).unwrap();
+    let values = module.checked();
+    for name in ["rate", "counter", "seconds", "minutes"] {
+        let expected = if name == "rate" {
+            Contract::Constant
+        } else {
+            Contract::On([Event::Tick].into())
+        };
+        assert_eq!(values.stability(name), Some(expected), "{name}");
+        let Kind::Numeric(kind) = values.get(name).unwrap().kind() else {
+            panic!("{name}")
+        };
+        assert_eq!(kind.repr, mech_core::type_system::quantity::Repr::U64);
+    }
+    compiled(source).compile_artifact().unwrap();
+}
+
+#[test]
+fn temporal_inference_survives_identity_and_checks_each_writer() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::Module;
+    for source in [
+        include_str!("fixtures/temporal/01-implicit.mec"),
+        include_str!("fixtures/temporal/02-qualified.mec"),
+        include_str!("fixtures/temporal/03-fixed-call.mec"),
+    ] {
+        let module = Module::compile("client", source, &[]).unwrap();
+        let values = module.checked();
+        assert_eq!(values.stability("rate"), Some(Contract::Constant));
+        for name in ["count", "seconds"] {
+            assert_eq!(
+                values.stability(name),
+                Some(Contract::On([Event::Tick].into())),
+                "{source}"
+            );
+            for key in [name, "rate"] {
+                let mech_engine::draft16::Kind::Numeric(kind) = values.get(key).unwrap().kind()
+                else {
+                    panic!("numeric {key}")
+                };
+                assert_eq!(kind.repr, mech_core::type_system::quantity::Repr::U64);
+                assert!(kind.unit.is_scalar());
+            }
+        }
+    }
+    let prefix = "~count<u64> := 0\n~> tick { count += 1u64 }\n~> gps { count += 1u64 }\n";
+    for bound in ["tick, gps", "gps, tick"] {
+        let source = format!("{prefix}seconds<u64 ~ :on({bound})> := count\nseconds");
+        Module::compile("client", &source, &[]).unwrap();
+    }
+    let bad = format!("{prefix}seconds<u64 ~ :on(tick)> := count\nseconds");
+    let error = Module::compile("client", &bad, &[])
+        .unwrap_err()
+        .to_string();
+    for reason in [":on(tick)", "gps writer at line 3"] {
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn temporal_outputs_and_unrestricted_formals_need_independent_proof() {
+    for source in [
+        include_str!("fixtures/temporal/05-strong-output.mec"),
+        include_str!("fixtures/temporal/12-constant-call.mec"),
+        "f(n<u64 ~ :fixed>) => <u64> := n.\ng(x<u64>) => <u64> := f(x).\ng(1u64)\n",
+        "f(x<u64>) => <u64> := x.\n~v<u64> := 0\n~> tick { v += 1u64 }\nfixed<u64 ~ :fixed> := f(v)\nfixed\n",
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect(source);
+        assert_eq!(
+            error.code, "source-semantics/temporal-contract",
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn temporal_slot_replacement_and_bounded_unicode_reach_the_checker() {
+    for source in [
+        include_str!("fixtures/temporal/06-unicode.mec"),
+        include_str!("fixtures/temporal/07-slot.mec"),
+    ] {
+        compiled(source).compile_artifact().unwrap();
+    }
+    let source = include_str!("fixtures/temporal/08-slot-reject.mec");
+    let error = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("incompatible observer");
+    assert!(
+        error.to_string().contains("incompatible") || error.to_string().contains("expected"),
+        "{error}"
+    );
+}
+
+#[test]
+fn temporal_forwarding_requires_data_from_every_return_path() {
+    use mech_engine::draft16::Module;
+    let gps = "\n~> gps {}\n";
+    let consumer = include_str!("fixtures/temporal/10-fresh-consumer.mec");
+    let ignore = include_str!("fixtures/temporal/11-guarded-literal.mec");
+    let valid = format!("{consumer}{gps}");
+    let module = Module::compile("navigation", &valid, &[]).unwrap();
+    let mut program = mech_engine::draft16::Program::default();
+    program.link(module).unwrap();
+    assert!(
+        Module::compile("navigation", consumer, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("unknown temporal producer")
+    );
+    for prior in ["m", "m ~ :fixed", "m ~ :on(tick)"] {
+        let mix =
+            format!("mix(x<m ~ :fresh(gps)>, old<{prior}>) => <m ~ :fresh(gps)> := x - old.{gps}");
+        Module::compile("navigation", &mix, &[]).unwrap();
+    }
+    for invalid in [
+        ignore,
+        "ignore(x<m ~ :fresh(gps)>, old<m>) => <m ~ :fresh(gps)> := old.\n",
+        "wrong(x<m ~ :fresh(imu)>) => <m ~ :fresh(gps)> := x.\n~> imu {}\n",
+        "cycle(x<m>) => <m ~ :fresh(gps)> := cycle(x).\n",
+    ] {
+        let error = Module::compile("navigation", &format!("{invalid}{gps}"), &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("requires :fresh(gps)"), "{invalid}: {error}");
+    }
+}
+
+#[test]
+fn temporal_named_results_keep_distinct_obligations_and_selectors() {
+    use mech_engine::draft16::Module;
+    let unrelated = "pair(x<u64>) => (a<u64 ~ :constant>, b<u64>) :=\n  a := 1u64\n  b := x.\n";
+    let good = format!(
+        "{unrelated}~v := 2u64\n~> tick {{ v += 1u64 }}\n(first,second) := pair(v)\nresult<u64 ~ :fixed> := first\nresult"
+    );
+    Module::compile("demo", &good, &[]).unwrap();
+    for source in [
+        good.replace("b<u64>", "b<u64 ~ :fixed>"),
+        good.replace(":= first", ":= second"),
+        "choose(x<bool>) => <u64 ~ :fixed>\n  ├ true => 1u64\n  └ false => 2u64.\nchoose(true)"
+            .to_owned(),
+    ] {
+        let error = Module::compile("demo", &source, &[])
+            .err()
+            .expect(&source)
+            .to_string();
+        assert!(error.contains("requires :fixed"), "{source}: {error}");
+    }
+}
+
+#[test]
+fn temporal_actual_order_and_specialized_identity_preserve_live_arguments() {
+    use mech_engine::draft16::Module;
+    let before = "pick(a<u64>, b<u64>) => <u64> := a.\nid(x<*T>) => <T> := x.\n~v := 1u64\n~> tick { v += 1u64 }\n";
+    for (value, fixed) in [
+        ("pick(b: v, a: 1u64)", true),
+        ("pick(b: 1u64, a: v)", false),
+        ("id(v)", false),
+        ("id(1u64)", true),
+    ] {
+        let source = format!("{before}out<u64 ~ :fixed> := {value}\nout");
+        let result = Module::compile("demo", &source, &[]);
+        if fixed {
+            result.unwrap();
+        } else {
+            let error = result.err().expect(&source).to_string();
+            assert!(error.contains("inferred :on(tick)"), "{error}");
+        }
+    }
+}
+
+#[test]
+fn temporal_lexical_dependencies_survive_arms_and_comprehensions() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::Module;
+    let prefix = "~n := 1u64\n~> tick { n += 1u64 }\nrow := [n 2u64]\npair := (2u64,n)\n";
+    for (expr, known) in [
+        ("[x + 1u64 | x <- row]", false),
+        ("[y | x <- row, y := x + n]", false),
+        ("[1u64 | x <- [1u64 2u64], x == n]", false),
+        ("[x | x <- row, x > 1u64]", false),
+        ("n ? | copy => copy.", false),
+        ("pair.1", true),
+        ("pair.2", false),
+        ("row_length", true),
+    ] {
+        let source = format!("{prefix}out := {expr}\nout");
+        let module =
+            Module::compile("lexical", &source, &[]).unwrap_or_else(|e| panic!("{expr}: {e}"));
+        let expected = if known {
+            Contract::Constant
+        } else {
+            Contract::On([Event::Tick].into())
+        };
+        assert_eq!(module.checked().stability("out"), Some(expected), "{expr}");
+        compiled(&source).compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn temporal_arm_data_and_loop_cardinality_control_freshness() {
+    use mech_engine::draft16::Module;
+    for (body, result, accept) in [
+        ("x ? | copy => copy", "u64", true),
+        ("x ? | copy => 0u64", "u64", false),
+        ("[x | i <- [1 2]]", "[u64]:1,2", true),
+        ("[x | i <- [1 2], i > 0]", "[u64]", false),
+    ] {
+        let source = format!(
+            "pass(x<u64 ~ :fresh(gps)>) => <{result} ~ :fresh(gps)> := {body}.\n~> gps {{}}\n"
+        );
+        let check = Module::compile("lexical", &source, &[]);
+        if accept {
+            check.unwrap_or_else(|e| panic!("{body}: {e}"));
+        } else {
+            let error = check.unwrap_err().to_string();
+            assert!(error.contains("requires :fresh(gps)"), "{body}: {error}");
+        }
+    }
+    let bad = "once(x<u64 ~ :fixed>) => <u64> := x.\n[once(i) | i <- [1u64 2u64]]";
+    let error = Module::compile("lexical", bad, &[])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("requires :fixed"), "{error}");
+}
+
+#[test]
+fn checked_optional_blocks_preserve_payloads_for_horizontal_and_vertical_joins() {
+    for source in ["[(1..3) _]", "[(1..3)' ; _]"] {
+        closed_matrix_turns(source, |output| {
+            let ValueData::Matrix(matrix) = output.data() else {
+                panic!("{source}: expected a matrix");
+            };
+            let SequenceView::Values(cells) = matrix.elements() else {
+                panic!("{source}: expected optional cells");
+            };
+            assert_eq!(cells.len(), 3);
+            for (i, cell) in cells.iter().take(2).enumerate() {
+                assert!(
+                    matches!(cell, ValueData::Option(Some(x)) if matches!(x.as_ref(),
+                    ValueData::F64(v) if v.to_f64() == (i+1) as f64)),
+                    "{source}: {cell:?}"
+                );
+            }
+            assert!(matches!(cells[2], ValueData::Option(None)));
+        });
+    }
+}
+
+#[test]
+fn checked_empty_maps_and_atom_annotations_keep_their_declared_storage() {
+    for source in [
+        "m<{u8:bool}> := {:}\nm",
+        ":ready<:ready?>",
+        ":ready<*?>",
+        "_<u8?>",
+    ] {
+        let artifact = compiled(source).compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let roundtrip = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        assert_eq!(
+            mech_engine::encode_program_artifact_bytecode_v1(&roundtrip).unwrap(),
+            bytes
+        );
+    }
+    for (source, code) in [
+        (
+            "x<{c64:bool}> := {:}",
+            "source-semantics/non-keyable-map-key-kind",
+        ),
+        (
+            ":ready<:other?>",
+            "source-semantics/incompatible-literal-kind",
+        ),
+        ("_<u8>", "source-semantics/incompatible-literal-kind"),
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect(source);
+        assert_eq!(error.code, code, "{source}: {error}");
+    }
+}
+
+#[test]
+fn temporal_host_selectable_constant_result_depends_on_the_target() {
+    let control = r#"<reader> := <(x<u64>) => u64 ~ :constant>
+first(x<u64>) => <u64 ~ :constant> := 11u64.
+second(x<u64>) => <u64 ~ :constant> := 22u64.
+<+ first
+<+ second
+read<reader> := first
+n<u64 ~ :constant> := read(0u64)
+n
+"#;
+    for extra in ["", "<neighbor> := <m>\n"] {
+        let source = format!("{extra}{control}");
+        compiled(&source).compile_artifact().unwrap();
+        for timing in [":fixed", ":constant", ":on(tick)"] {
+            let dynamic = source
+                .replace("read<reader>", "~read<reader>")
+                .replace(":constant> := read", &format!("{timing}> := read"));
+            let error = CanonicalSourceFrontend
+                .compile_document(&document(&dynamic))
+                .err()
+                .expect("host selection is unrestricted");
+            assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+            assert!(error.to_string().contains(timing), "{error}");
+            let range = error.anchor.range;
+            assert!(dynamic[range.start.0 as usize..range.end.0 as usize].contains("read(0u64)"));
+        }
+    }
+}
+
+#[test]
+fn activation_trigger_payloads_are_checked_before_lowering() {
+    use mech_engine::draft16::Module;
+    let mut failures = Vec::new();
+    for (name, source) in [
+        (
+            "a-observers",
+            include_str!("fixtures/activation/a-observers.mec"),
+        ),
+        (
+            "b-variants",
+            include_str!("fixtures/activation/b-variants.mec"),
+        ),
+        ("c-latest", include_str!("fixtures/activation/c-latest.mec")),
+        ("d-guard", include_str!("fixtures/activation/d-guard.mec")),
+        ("e-gps", include_str!("fixtures/activation/e-gps.mec")),
+    ] {
+        if let Err(error) = Module::compile(name, source, &[]) {
+            failures.push((name, error));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn activation_trigger_refuses_incomplete_or_untyped_patterns() {
+    use mech_engine::draft16::Module;
+    let b = include_str!("fixtures/activation/b-variants.mec");
+    let missing = b
+        .lines()
+        .filter(|line| !line.contains(":both"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let d = include_str!("fixtures/activation/d-guard.mec");
+    let e = include_str!("fixtures/activation/e-gps.mec");
+    for source in [
+        missing.clone(),
+        b.replace(":a(n)", ":other(n)"),
+        d.replace("z > limit", "limit"),
+        d.replace("~> a,", "~> absent,"),
+        e.replace("gps<m>", "gps<m/s^2>")
+            .replace("imu<m/s^2>", "imu<m>"),
+    ] {
+        let message = Module::compile("negative", &source, &[]).expect_err(&source);
+        if source == missing {
+            assert!(message.contains(":both"), "{message}");
+        }
+        eprintln!("{message}");
+        assert!(!message.contains("invalid Platform syntax"));
+    }
+    Module::compile(
+        "fallback",
+        &missing.replace("\n\nout", "\n  | * => { out = 99u64 }\n\nout"),
+        &[],
+    )
+    .unwrap();
+}
+
+#[test]
+fn activation_trigger_diagnostics_retain_operand_and_pattern_offsets() {
+    // A document can supply the same ports directly without provider setup.
+    let b = include_str!("fixtures/activation/b-variants.mec");
+    let b = format!(
+        "a := first-source<u64>\nb := second-source<bool>\n\n{}",
+        b.split_once("\n\n").unwrap().1
+    );
+    let d = include_str!("fixtures/activation/d-guard.mec");
+    let d = format!(
+        "a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\nlimit := bound<u64>\n\n{}",
+        d.split_once("\n\n").unwrap().1
+    );
+    let mut mismatches = Vec::new();
+    for (source, expected) in [
+        (b.replace(":a(n)", ":other(n)"), "other"),
+        (
+            b.replace(":both((n, true))", ":both((n, true, *))"),
+            "(n, true, *)",
+        ),
+        (b.replace(":both((n, true))", ":both((n, 3u64))"), "3u64"),
+        (d.replace("~> a,", "~> absent,"), "absent"),
+        (d.replace("z > limit", "limit"), "limit"),
+    ] {
+        let failure = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("invalid trigger accepted");
+        let range = failure.anchor.range;
+        let point = &source[range.start.0 as usize..range.end.0 as usize];
+        eprintln!(
+            "activation refusal {} at {:?} {:?} {}",
+            failure.code, range, point, failure
+        );
+        if point.trim() != expected {
+            mismatches.push((expected, point.to_owned()));
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}
+
+#[test]
+fn activation_trigger_review_tagged_projection_preserves_units() {
+    use mech_engine::draft16::Module;
+    let input = include_str!("fixtures/activation/e-gps.mec")
+        .split_once("dt<s>")
+        .unwrap()
+        .0
+        .replace(":read(gps<m>)", ":read(c<u64>), :read(gps<m>)")
+        .replace("gps := @feed/gps", "c := @feed/c\ngps := @feed/gps");
+    for (trigger, valid, invalid) in [
+        ("gps || imu", ":gps(p)", ":both((p, accel))"),
+        ("c, (gps || imu)", "(*, :gps(p))", "(*, :both((p, accel)))"),
+    ] {
+        let negative = format!(
+            "{input}~total<f64> := 0\n~> {trigger}\n  | {invalid} => {{ total = p + accel }}\n  | * => {{ total = 0 }}\ntotal"
+        );
+        let positive = format!(
+            "{input}~total<m> := 0\n~> {trigger}\n  | {valid} => {{ total = p }}\n  | * => {{ total = 0 }}\ntotal"
+        );
+        let err = Module::compile("negative", &negative, &[])
+            .err()
+            .expect("incompatible dimensions admitted");
+        eprintln!("{trigger} dimensional refusal {err}");
+        assert!(err.contains("matching dimensions"), "{err}");
+        Module::compile("positive", &positive, &[]).unwrap();
+    }
+}
+
+#[test]
+fn activation_trigger_review_forward_tagged_meter() {
+    use mech_engine::draft16::Module;
+    let input = include_str!("fixtures/activation/e-gps.mec")
+        .split_once("dt<s>")
+        .unwrap()
+        .0;
+    let source = format!(
+        "{input}~total<m> := 0\n~> gps || imu\n  | :gps(p) => {{ total = p }}\n  | * => {{ total = 0 }}\ntotal"
+    );
+    Module::compile("positive", &source, &[]).unwrap();
 }

@@ -1,5 +1,13 @@
 #![cfg(feature = "source_default")]
 
+#[cfg(all(
+    feature = "compiler",
+    feature = "artifact-codec",
+    not(feature = "no_std")
+))]
+#[path = "draft16/kind_interfaces.rs"]
+mod kind_interfaces;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -518,6 +526,22 @@ fn contextual_enum_atom_match_pattern_executes_after_artifact_roundtrip() {
          result\n",
         [(vec![], ValueDataDraft::Bool(true))],
     );
+}
+
+#[test]
+fn duplicate_parameters_are_rejected_before_the_first_call() {
+    for tail in ["2.0", "bad(1u8,2u8)"] {
+        let source = format!("bad(x<u8>, x<u8>) => <u8> := x.\nvalue := {tail}\nvalue\n");
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("a duplicate parameter must not require invocation");
+        assert_eq!(error.code, "source-semantics/duplicate-function-parameter");
+        assert!(
+            error.message.contains("duplicate parameter 'x'"),
+            "{error:?}"
+        );
+    }
 }
 
 #[test]
@@ -1277,6 +1301,46 @@ fn dynamic_enum_payloads_wrap_constant_and_live_values() {
     }
 }
 
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn nested_dynamic_option_keeps_the_integer_suffix_after_decoding() {
+    let source = "<event> := :data<*>\nvalue<event> := :data(7u16<*?>)\nvalue\n";
+    let artifact = CanonicalSourceFrontend
+        .compile_document_with_nominal_origin(&document(source), &nominal_origin())
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for program in [&artifact, &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x540, 9),
+            program,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let output = instance.copied_output(0).unwrap();
+        let ValueData::Enum(event) = output.data() else {
+            panic!("expected an enum")
+        };
+        let Some(ValueData::Dynamic(outer)) = event.payload() else {
+            panic!("expected a dynamic payload")
+        };
+        let ValueData::Option(Some(payload)) = outer.value().unwrap().data() else {
+            panic!("expected a present option")
+        };
+        let ValueData::Dynamic(inner) = payload.as_ref() else {
+            panic!("expected a dynamic child")
+        };
+        assert!(matches!(inner.value().unwrap().data(), ValueData::U16(7)));
+    }
+}
+
 #[test]
 fn enum_payloads_materialize_nested_deferred_constants() {
     for source in [
@@ -2025,6 +2089,61 @@ fn canonical_document_fixture_corpus_has_an_explicit_engine_disposition() {
     }
 }
 
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn live_exports_precede_inline_slots_in_declaration_order() {
+    use mech_engine::draft16::{Optimizations, Program};
+    let source = "<amount> := <f64>\nident(x<f64>) => <f64> := x.\nz := 2<m>\na := 1\n<+ z\n<+ ident\n<+ <amount>\n<+ a\n\nResult {a}.\n";
+    let doc = document(source);
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let module = frontend
+        .check_module(&doc, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let graph = frontend
+            .compile_resolved_sources(
+                &[(0, "app", doc.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap();
+        let exports = graph.document_exports();
+        assert_eq!(exports.len(), 2);
+        let inline = graph
+            .document_outputs()
+            .iter()
+            .find(|out| out.kind == mech_engine::SourceDocumentOutputKind::Inline)
+            .unwrap();
+        assert_eq!(inline.output, 3);
+        let artifact = graph.compile_artifact().unwrap();
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for (index, name) in [(1, "z"), (2, "a")] {
+            assert_eq!(exports[index - 1].name, name);
+            assert_eq!(exports[index - 1].output as usize, index);
+            let range = graph.source_map().outputs[index].range;
+            assert_eq!(
+                range.start,
+                TextSize((source.find(&format!("<+ {name}")).unwrap() + 3) as u32)
+            );
+            assert_eq!(decoded.outputs()[index].name, name);
+        }
+        assert!(decoded.slot_unit_key(decoded.outputs()[1].source).is_some());
+        assert_eq!(decoded.outputs()[2].source, decoded.outputs()[3].source);
+    }
+}
+
 #[test]
 fn resolver_declarations_are_metadata_and_exports_have_artifact_outputs() {
     let compiled = CanonicalSourceFrontend
@@ -2344,6 +2463,92 @@ fn semantic_policy_covers_the_exact_generated_component() {
         Some(CanonicalSemanticDisposition::CompileTime)
     );
     assert_eq!(canonical_semantic_disposition("unknown"), None);
+}
+
+#[test]
+fn expression_and_definition_keep_checked_quantity_results_without_a_document_owner() {
+    let frontend = CanonicalSourceFrontend;
+    for (text, definition_site) in [
+        ("distance<m_f64> := 1", true),
+        ("1<m_f64> + 25<cm_f64>", false),
+    ] {
+        let whole = frontend
+            .compile(&document(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let unit = whole.slot_unit_key(whole.outputs()[0].source).unwrap();
+        let single = if definition_site {
+            frontend.compile_definition(&definition(text))
+        } else {
+            frontend.compile_expression(&expression(text))
+        }
+        .unwrap_or_else(|error| panic!("{text}: {error:?}"));
+        assert_eq!(single.document_owner(), None);
+        assert!(single.document_outputs().is_empty());
+        assert_eq!(single.program().outputs.len(), 1);
+        let artifact = single.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(unit)
+            );
+        }
+    }
+}
+
+#[test]
+fn unknown_binding_kinds_keep_the_declaration_diagnostic_on_both_roots() {
+    for name in ["month", "stride/period"] {
+        let text = format!("x<{name}> := 1");
+        let frontend = CanonicalSourceFrontend;
+        for result in [
+            frontend.compile(&document(&text)),
+            frontend.compile_definition(&definition(&text)),
+        ] {
+            let error = result.err().expect("unbound kind");
+            assert_eq!(error.code, "source-semantics/unsupported-kind-annotation");
+            assert!(
+                error.message.contains(&format!("unknown kind '{name}'")),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn standalone_reified_outputs_keep_the_document_type_witness_after_decode() {
+    let frontend = CanonicalSourceFrontend;
+    let mut identities = std::collections::BTreeSet::new();
+    for text in ["<u8>", "<u16>", "(<*>, <_>)", "x<<u8>>"] {
+        let whole = frontend
+            .compile(&document(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let single = frontend
+            .compile_expression(&expression(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let witness = whole
+            .slot_unit_key(whole.outputs()[0].source)
+            .expect("checked type witness");
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&single).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&single, &decoded] {
+            assert_eq!(
+                artifact.slot_unit_key(artifact.outputs()[0].source),
+                Some(witness),
+                "{text}"
+            );
+            assert_eq!(artifact.slots().len(), whole.slots().len(), "{text}");
+        }
+        identities.insert(witness);
+    }
+    assert_eq!(identities.len(), 4);
 }
 
 #[test]
@@ -2902,6 +3107,36 @@ fn patterned_activation_dispatches_first_successful_guard_and_samples_captures()
     let compiled = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap_or_else(|error| panic!("patterned activation did not compile: {error:?}"));
+    check_patterned_state_update(compiled);
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    {
+        use mech_engine::draft16::Optimizations;
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = std::sync::Arc::new(catalog.build().unwrap());
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend
+                .compile_document_projection_with_grants(
+                    "app",
+                    &document(source),
+                    Some(catalog.clone()),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap();
+            check_patterned_state_update(graph);
+        }
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_patterned_state_update(compiled: mech_engine::CanonicalSourceProgram) {
     let artifact = compiled.compile_artifact().unwrap();
     let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
@@ -2948,9 +3183,11 @@ fn patterned_activation_dispatches_first_successful_guard_and_samples_captures()
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn activation_reads_forwarded_output_from_the_current_input_turn() {
+    // Publish the input whose output slot is forwarded below. A bare
+    // read of selected may now be the state slot itself.
     let base = CanonicalSourceFrontend
         .compile_document(&document(
-            "event := event-source<f64>\n~selected := 0.0\n~> event\n  | value => { selected = value }\nselected\n",
+            "event := event-source<f64>\n~selected := 0.0\n~> event\n  | value => { selected = value }\nevent\n",
         ))
         .unwrap()
         .compile_artifact()
@@ -2968,16 +3205,12 @@ fn activation_reads_forwarded_output_from_the_current_input_turn() {
         })
         .expect("activation control");
     let output_slot = base.outputs()[0].source;
-    let mut slots = base.slots().to_vec();
-    let mech_engine::ProducerReference::Output { output, .. } =
-        slots[output_slot.get() as usize].producer
-    else {
-        panic!("published output slot")
-    };
-    slots[output_slot.get() as usize].producer = mech_engine::ProducerReference::Output {
-        output,
-        source: mech_engine::ArtifactSource::Slot(event),
-    };
+    assert!(matches!(
+        base.slots()[output_slot.get() as usize].producer,
+        mech_engine::ProducerReference::Output {
+            source: mech_engine::ArtifactSource::Slot(slot), ..
+        } if slot == event
+    ));
     let mut bindings = base.bindings().to_vec();
     let mech_engine::BindingDeclaration::Input { source, .. } = &mut bindings[activation.0] else {
         panic!("activation scrutinee binding")
@@ -2989,7 +3222,7 @@ fn activation_reads_forwarded_output_from_the_current_input_turn() {
         contracts: base.contracts().clone(),
         requirements: base.requirements().clone(),
         inputs: base.inputs().to_vec().into_boxed_slice(),
-        slots: slots.into_boxed_slice(),
+        slots: base.slots().to_vec().into_boxed_slice(),
         nodes: base.nodes().to_vec().into_boxed_slice(),
         bindings: bindings.into_boxed_slice(),
         outputs: base.outputs().to_vec().into_boxed_slice(),
@@ -3163,6 +3396,104 @@ fn forwarded_activation_capture_orders_its_terminal_producer_first() {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn projected_activation_local_requires_matching_triggers_for_all_readers() {
+    use mech_engine::{
+        __resident::ResidentActivationError, ArtifactSource, BindingDeclaration,
+        ExecutableNodeBody, ProducerReference,
+    };
+
+    let source = r#"event := event-source<f64>
+other := other-source<f64>
+~candidate := 0.0
+~left := 0.0
+~right := 0.0
+~> event { candidate = other }
+~> event
+  | value, candidate > 0 => { left = value }
+  | * => { left = -1 }
+~> event
+  | value, candidate > 0 => { right = value }
+  | * => { right = -1 }
+left + right
+"#;
+    let base = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let scopes = base
+        .nodes()
+        .iter()
+        .filter_map(|node| {
+            let ExecutableNodeBody::Activation(control) = &node.body else {
+                return None;
+            };
+            let start = node.input_bindings.start as usize;
+            Some((node.node, start, start + control.captures[0].input as usize))
+        })
+        .collect::<Vec<_>>();
+    let &[(producer, _, sample), (_, _, first), (_, trigger, second)] = scopes.as_slice() else {
+        panic!("expected a producer and two guarded readers")
+    };
+    let input = |index: usize| match base.bindings()[index] {
+        BindingDeclaration::Input { source, .. } => source,
+        _ => panic!("expected an input binding"),
+    };
+    let ArtifactSource::Slot(state) = input(first) else {
+        panic!("expected a retained candidate")
+    };
+    assert_eq!(input(first), input(second));
+    let ProducerReference::NodeOutput { node: writer, .. } =
+        base.slots()[state.get() as usize].producer
+    else {
+        panic!("expected a candidate writer")
+    };
+    let write = base.nodes()[writer.get() as usize].input_bindings.start as usize;
+    // Bypass retained storage for both guards, as happens for a local
+    // crossing a deferred send. Only the guards now read the projection.
+    let mut draft = mech_engine::ProgramArtifactDraft {
+        schemas: base.schemas().clone(),
+        constants: base.constants().clone(),
+        contracts: base.contracts().clone(),
+        requirements: base.requirements().clone(),
+        inputs: base.inputs().into(),
+        slots: base.slots().into(),
+        nodes: base.nodes().into(),
+        bindings: base.bindings().into(),
+        outputs: base.outputs().into(),
+        constraints: base.constraints().into(),
+        compute_regions: base.compute_regions().into(),
+    };
+    let replace = |draft: &mut mech_engine::ProgramArtifactDraft, index: usize, value| {
+        let BindingDeclaration::Input { source, .. } = &mut draft.bindings[index] else {
+            panic!("expected an input binding")
+        };
+        *source = value;
+    };
+    replace(&mut draft, write, input(sample));
+    replace(&mut draft, first, input(write));
+    replace(&mut draft, second, input(write));
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    let admit = |draft: mech_engine::ProgramArtifactDraft| {
+        activate(
+            ReactiveInstanceId::new(0x540, 703),
+            &draft.finalize().unwrap(),
+            &catalog,
+            &ActivationFacts::default(),
+        )
+    };
+    admit(draft.clone()).expect("both guards fire with the producer");
+    replace(&mut draft, trigger, input(sample));
+    assert!(matches!(
+        admit(draft),
+        Err(ResidentActivationError::InvalidDependency { node }) if node == producer
+    ));
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn computed_activation_pattern_dependencies_remain_sample_only() {
     let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\n~selected := 0\n~> event\n  | [head, expected + 0] => { selected = head }\n  | * => { selected = -1 }\nselected\n";
     let compiled = CanonicalSourceFrontend
@@ -3315,7 +3646,7 @@ fn published_activation_capture_dependencies_remain_turn_triggers() {
 fn unrelated_activation_keeps_computed_pattern_samples_dormant() {
     use mech_engine::__resident::CapturedValueInput;
 
-    let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\nother := other-source<f64>\nshared := expected + 0\n~selected := 0\n~count := 0\n~> event\n  | [head, shared + 0] => { selected = head }\n  | * => { selected = -1 }\n~> other { count = count + 1 }\ncount + shared\n";
+    let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\nother := other-source<f64>\nshared := expected + 0\n~selected := 0\n~count := 0\n~> event\n  | [head, shared / (shared - 2)] => { selected = head }\n  | * => { selected = -1 }\n~> other { count = count + 1 }\ncount + shared\n";
     let artifact = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap()
@@ -3367,19 +3698,34 @@ fn unrelated_activation_keeps_computed_pattern_samples_dormant() {
             value,
         })
         .collect::<Vec<_>>();
+    // The sampled division is invalid with these inputs. Test its
+    // reachability directly so inserting a finite check or state read
+    // cannot invalidate a node count or hide a scheduling regression.
+    let event_trigger = instance.plan.inputs[0].artifact_slot;
     let other_trigger = instance.plan.inputs[2].artifact_slot;
-    let initial = instance.prepare_initial_turn_values(&inputs).unwrap();
-    assert_eq!(initial.summary().dirty_nodes, 1);
-    initial.abort();
-    let prepared = instance
-        .prepare_turn_values_with_activation_triggers(&inputs, &[other_trigger])
+    instance
+        .prepare_initial_turn_values(&inputs)
+        .unwrap()
+        .publish()
         .unwrap();
-    // The shared producer, other scope, its update, state writer, and
-    // published add execute. The first scope's sampled add remains suppressed
-    // even though propagation from the shared producer reaches its ordinary
-    // edge; executing it would raise this count to six.
-    assert_eq!(prepared.summary().dirty_nodes, 5);
-    prepared.publish().unwrap();
+    assert_eq!(
+        instance
+            .copied_output(0)
+            .unwrap()
+            .canonical_data_draft()
+            .unwrap(),
+        ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(2.0))
+    );
+    instance
+        .prepare_turn_values_with_activation_triggers(&inputs, &[other_trigger])
+        .unwrap()
+        .publish()
+        .unwrap();
+    assert!(
+        instance
+            .prepare_turn_values_with_activation_triggers(&inputs, &[event_trigger])
+            .is_err()
+    );
     assert_eq!(
         instance
             .copied_output(0)
@@ -3872,6 +4218,7 @@ fn dormant_activation_suppresses_mixed_paths_to_external_effects() {
                 }
             }
             mech_engine::ExecutableNodeBody::Comprehension(_)
+            | mech_engine::ExecutableNodeBody::Trigger(_)
             | mech_engine::ExecutableNodeBody::Fsm(_)
             | mech_engine::ExecutableNodeBody::Iteration(_) => {
                 panic!("simple activation fixture has no nested control")
@@ -4259,6 +4606,26 @@ fn activation_preflight_rejects_invalid_scope_contracts() {
     );
 }
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+fn checked_machine_failure(source: &str) -> mech_engine::SourceSemanticError {
+    CanonicalSourceFrontend
+        .compile_document_projection_with_grants(
+            "main",
+            &document(source),
+            None,
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            Default::default(),
+            None,
+            None,
+            None,
+            |_, _| Ok(None),
+        )
+        .err()
+        .unwrap_or_else(|| panic!("checked invalid machine compiled: {source}"))
+}
+
 #[test]
 fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() {
     let assert_code = |source: &str, expected: &str| {
@@ -4267,6 +4634,12 @@ fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() 
             .err()
             .unwrap_or_else(|| panic!("{expected}: source unexpectedly compiled"));
         assert_eq!(error.code, expected, "{source}\n{error:?}");
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = checked_machine_failure(source);
+            assert_eq!(checked.code, expected, "{source}\n{checked:?}");
+            assert_eq!(checked.anchor, error.anchor, "{source}\n{checked:?}");
+        }
     };
     let specification = "#Machine(left<u64>, right<u64>) => <u64>\n  | :Start(left<u64>, right<u64>)\n  | :Done(value<u64>).\n";
     let implementation = "#Machine(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Done(left + right)\n  :Done(value) => value.\n";
@@ -4286,6 +4659,10 @@ fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() 
     );
     assert_code(
         &format!("{specification}{implementation}#Machine(true, 2u64)\n"),
+        "source-semantics/incompatible-fsm-argument",
+    );
+    assert_code(
+        &format!("{specification}{implementation}#Machine(right: true, left: 1u64)\n"),
         "source-semantics/incompatible-fsm-argument",
     );
     assert_code(
@@ -4408,10 +4785,451 @@ selected
     );
 }
 
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn host_observation_schema_refines_only_its_declared_read() {
+    use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent, SchemaDraft};
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let name = "@sensor/sample";
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let compile = |read: &str, port: &str, suffix: &str| {
+            let source = format!(
+                "@sensor := test-resource://unit/frame{{:read({read})}}\nx := @sensor/sample\nx\n{suffix}"
+            );
+            let schema = SchemaDraft {
+                body: SchemaBody::UnsignedInteger(IntegerWidth::W64),
+                dimension_parameters: Box::new([]),
+            };
+            CanonicalSourceFrontend::default().compile_document_projection_with_grants(
+                "app",
+                &document(&source),
+                Some(catalog.clone()),
+                &[(port.to_owned(), schema)].into(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for read in ["sample", "sample<u64>"] {
+            let (graph, _) = compile(read, name, "").unwrap();
+            assert_eq!(graph.program().inputs.len(), 1);
+            assert_eq!(graph.program().inputs[0].name, name);
+            let request = ExecutionResourceRequest {
+                base_uri: "test-resource://unit/frame".to_owned(),
+                path: "sample".to_owned(),
+                context_name: "sensor".to_owned(),
+                operation: "read".to_owned(),
+                intent: ResourceIntent::Read,
+                delivery: ResourceDelivery::Live,
+            };
+            let graph = graph.bind_resource_input(name, request).unwrap();
+            assert!(graph.program().inputs.is_empty());
+            graph.compile_artifact().unwrap();
+        }
+        let alias = "@other := test-resource://unit/frame{:read(sample)}\ny := @other/sample\n";
+        let error = compile("sample", name, alias)
+            .err()
+            .expect("a separate read needs its own schema");
+        assert!(
+            error.message.contains("observation") && error.message.contains("@other/sample"),
+            "{error}"
+        );
+        for (read, port, expected) in [
+            (
+                "sample<f64>",
+                name,
+                "conflicts with the declared observation",
+            ),
+            ("sample", "@sensor/other", "no declared observation"),
+            ("sample", "@other/sample", "no declared observation"),
+        ] {
+            let error = compile(read, port, "")
+                .err()
+                .expect("undeclared or conflicting port");
+            assert!(error.message.contains(expected), "{error}");
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_catalog_arguments_capture_the_visible_state_version() -> mech_core::MResult<()> {
+    use mech_core::{MechExecutionServices, ValueCell};
+    use mech_engine::__resident::{
+        FrozenEkfCompilationServices, compile_frozen_ekf_source, frozen_ekf_compiler_catalog,
+    };
+    use mech_engine::draft16::Optimizations;
+
+    let source = include_str!("../../../tests/architecture/resident-activation/ekf-source-v1.mec");
+    let mut host = FrozenEkfCompilationServices::default();
+    let reference = compile_frozen_ekf_source(source, &mut host)?;
+    let request = &reference.resource_request;
+    let mut plan = FrozenEkfCompilationServices::default();
+    let schema =
+        ValueCell::from_snapshot(plan.plan_resource_read_output(request)?)?.closed_schema_body()?;
+    let name = "@trace/sample";
+    let schemas = [(
+        name.to_owned(),
+        mech_core::SchemaDraft {
+            body: schema,
+            dimension_parameters: Box::new([]),
+        },
+    )]
+    .into();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "app",
+                &document(source),
+                Some(frozen_ekf_compiler_catalog()?),
+                &schemas,
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap();
+        let reads = graph
+            .program()
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.operation()
+                    .is_some_and(|op| op.canonical_name() == "core/assign")
+                    && matches!(node.inputs.as_ref(), [SourceValue::State(_)])
+            })
+            .count();
+        assert_eq!(reads, 4);
+        let artifact = graph
+            .bind_resource_input(name, request.clone())
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product
+                    .slots()
+                    .iter()
+                    .filter(|slot| slot.role == mech_engine::SlotRole::State)
+                    .count(),
+                2
+            );
+            assert_eq!(
+                product.nodes().len(),
+                reference.source_artifact.nodes().len()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn standalone_checked_operators_respect_the_installed_distribution() {
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let empty = Arc::new(mech_core::FunctionCatalog::empty());
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let compile = |source: &str, catalog: Option<Arc<mech_core::FunctionCatalog>>| {
+            CanonicalSourceFrontend::default().compile_document_projection_with_grants(
+                "app",
+                &document(source),
+                catalog,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for (source, expected) in [
+            ("x := [1 2]\nx'\n", "matrix/transpose"),
+            ("x := [1 2]\nx === [1 2]\n", "compare/seq"),
+        ] {
+            let (graph, _) = compile(source, None).unwrap();
+            assert!(
+                graph
+                    .source_map()
+                    .nodes
+                    .iter()
+                    .any(|node| node.operation == expected)
+            );
+            graph.compile_artifact().unwrap();
+            assert!(compile(source, Some(empty.clone())).is_err());
+        }
+        // Availability through syntax never publishes a named function.
+        assert!(compile("x := compare/seq(1,2)\n", None).is_err());
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+fn check_projected_result(source: &str, expected: ValueDataDraft) {
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let doc = document(source);
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "app",
+                &doc,
+                Some(catalog.clone()),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+        let original = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&original, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x548, 1),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap_or_else(|e| panic!("{source} failed to activate: {e:?}"));
+            instance
+                .turn(&[])
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+            assert_eq!(
+                instance
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_index_literals_ranges_and_comparisons_preserve_exact_ordinals() {
+    check_projected_result(
+        "n := 18446744073709551615<index>\nn\n",
+        ValueDataDraft::Index(u64::MAX),
+    );
+    for (op, low, high) in [
+        ("==", true, false),
+        ("!=", false, true),
+        ("<", false, true),
+        ("<=", true, true),
+        (">", false, false),
+        (">=", true, false),
+    ] {
+        check_projected_result(
+            &format!(
+                "xs := [9007199254740992<index> 9007199254740993<index>]\n9007199254740992<index> {op} xs\n"
+            ),
+            ValueDataDraft::Matrix(
+                vec![ValueDataDraft::Bool(low), ValueDataDraft::Bool(high)].into(),
+            ),
+        );
+    }
+    check_projected_result(
+        "xs := [9007199254740992<index> 9007199254740993<index>]\nxs > 9007199254740992<index>\n",
+        ValueDataDraft::Matrix(
+            vec![ValueDataDraft::Bool(false), ValueDataDraft::Bool(true)].into(),
+        ),
+    );
+    for (bounds, values) in [
+        ("1<index>..=3<index>", vec![1, 2, 3]),
+        ("1<index>..2<index>..=5<index>", vec![1, 3, 5]),
+        ("1<index>..3<index>", vec![1, 2]),
+    ] {
+        check_projected_result(
+            &format!("ids := {bounds}\nids\n"),
+            ValueDataDraft::Matrix(values.into_iter().map(ValueDataDraft::Index).collect()),
+        );
+    }
+    for invalid in [
+        "0<index>",
+        "1.5<index>",
+        "18446744073709551616<index>",
+        "1<index>..=3u64",
+    ] {
+        let source = format!("n := {invalid}\n");
+        assert!(
+            CanonicalSourceFrontend::default()
+                .check_module(&document(&source), "app", &[], None)
+                .is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_relative_ranges_use_the_selected_extent_for_reads_and_writes() {
+    for (selection, values) in [
+        ("xs[-1..=-2]", vec![4, 3]),
+        ("xs[2..=-1]", vec![2, 3, 4]),
+        ("xs[:,-1..=-2]", vec![4, 3]),
+        ("xs[-2..-1]", vec![3]),
+        ("xs[-1..=-2] = [9u64; 8u64]\nxs", vec![1, 2, 8, 9]),
+    ] {
+        let source = format!("~xs := [1u64 2u64 3u64 4u64]\n{selection}\n");
+        check_projected_result(
+            &source,
+            ValueDataDraft::Matrix(values.into_iter().map(ValueDataDraft::U64).collect()),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_integer_formatting_preserves_the_representation_of_refined_values() {
+    for (source, expected) in [
+        ("n := 12u64\nanswer := n - 2u64\nanswer<string>\n", "10"),
+        ("n<u64:1..=10> := 7\nn<string>\n", "7"),
+        ("n<u64:1..=10> := 8\ns<string> := n\ns\n", "8"),
+        (
+            "n := 18446744073709551615u64\nanswer := n - 1u64\nanswer<string>\n",
+            "18446744073709551614",
+        ),
+    ] {
+        check_projected_result(source, ValueDataDraft::String(expected.into()));
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_set_rows_keep_canonical_order_and_actual_cardinality() {
+    for (expr, expected) in [
+        ("result<[u64]> := left\nresult", vec![1, 2, 3]),
+        ("result<[u64]> := {x | x <- left, x > 9u64}\nresult", vec![]),
+        ("left<[u64]>", vec![1, 2, 3]),
+        ("result := right\nresult<[u64]>", vec![2, 4]),
+    ] {
+        let source = format!(
+            "left<{{u64}}> := [3u64 1u64 2u64 1u64]\nright<{{u64}}> := [2u64 4u64]\n{expr}\n"
+        );
+        check_projected_result(
+            &source,
+            ValueDataDraft::Matrix(expected.into_iter().map(ValueDataDraft::U64).collect()),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_generator_annotations_resolve_aliases_and_optional_payloads() {
+    for source in [
+        "<count> := <u64>\nvalues := [20u64 22u64]\n[x | x<count> <- values]\n",
+        "a<u64?> := 20u64\nb<u64?> := 22u64\n[x | x<u64> <- [a b]]\n",
+        "[x | x<u64> <- [\"20\" \"bad\" \"22\"]]\n",
+        "a<u64?> := 20u64\nb<u64?> := 22u64\n[x | (x<u64>, *) <- [(a,true) (b,false)]]\n",
+    ] {
+        check_projected_result(
+            source,
+            ValueDataDraft::Matrix(Box::new([ValueDataDraft::U64(20), ValueDataDraft::U64(22)])),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_machine_returns_tuple_fields_in_source_order() {
+    let source = "#Bounds(start<u64>, stop<u64>) => <(u64,u64)>\n  | :Done(left<u64>, right<u64>).\n#Bounds(start, stop) -> :Done(start, stop)\n  :Done(left, right) => (left, right).\n#Bounds(20u64, 22u64)\n";
+    check_projected_result(
+        source,
+        ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
+    );
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_tuple_arm_binds_guard_and_result_without_leaking_fields() {
+    for (a, b, want) in [(20, 22, 42), (22, 20, 22)] {
+        let source = format!(
+            "bounds := ({a}u64, {b}u64)\nresult := bounds?\n  | (left, right), left < right => left + right\n  | (left, right) => left.\nresult\n"
+        );
+        check_projected_result(&source, ValueDataDraft::U64(want));
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn declared_fsm_lowers_structured_state_and_output_values_recursively() {
     let source = "#Pair(left<u64>, right<u64>) => <(u64,u64)>\n  | :Start(left<u64>, right<u64>)\n  | :Later(pair<(u64,u64)>).\n#Pair(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Later((left, right))\n  :Later((left, right)) => (left, right).\n#Pair(20u64, 22u64)\n";
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    check_projected_result(
+        source,
+        ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
+    );
     execute_document(
         source,
         [(
@@ -5152,6 +5970,218 @@ fn declared_fsm_failed_yields_and_resumes_preserve_the_published_continuation() 
     );
 }
 
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn recursive_calls_retain_static_callbacks_in_their_original_positions() {
+    use mech_engine::draft16::{Optimizations, Program};
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    // Both callbacks have the same type. Only the original targets, in their
+    // original positions, may cross a recursive call without a runtime edge.
+    for (next, valid) in [
+        ("advance, advance(amount), finish", true),
+        ("finish, advance(amount), advance", false),
+    ] {
+        let source = format!(
+            r#"inc(x<u64>) => <u64> := x + 1u64.
+twice(x<u64>) => <u64> := x + x.
+walk(n<u64>, advance<(u64) => u64>, amount<u64>, finish<(u64) => u64>) => result<u64> :=
+  result := (n == 0u64)? | true => finish(amount) | * => walk(n - 1u64, {next}).
+relay(f<(u64) => u64>, g<(u64) => u64>) => <u64> := walk(3u64, f, 2u64, g).
+relay(inc, twice)
+"#
+        );
+        let tree = mech_syntax::draft16::parse_document(&source).unwrap();
+        let module = frontend
+            .check_module(&tree, "app", &[], Some(catalog.clone()))
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let checked = |options| {
+            frontend.compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+        };
+        for graph in [
+            frontend.compile_document(&tree),
+            checked(Optimizations::NONE),
+            checked(Optimizations::ALL),
+        ] {
+            if !valid {
+                let error = graph.err().expect("swapped callbacks must be rejected");
+                assert_eq!(error.code, "source-semantics/recursive-callback-change");
+                continue;
+            }
+            let artifact = graph.unwrap().compile_artifact().unwrap();
+            let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+            for artifact in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x540, 43),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                assert_eq!(
+                    instance
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(10)
+                );
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn declared_fsm_saved_ticket_moves_only_on_publication() {
+    use mech_engine::draft16::{Optimizations, Program};
+    use std::sync::Arc;
+
+    let source = r#"<ticket!> ::= <{id<u64>}>
+finish(t<ticket!>) => <u64> := t.id.
+#Hold() => <u64>
+  | :Start(t<ticket>)
+  | :Saved(t<ticket>)
+  | :Ready(t<ticket>).
+#Hold() -> :Start(ticket({id: 7u64}))
+  :Start(x) ~> :Saved(x)
+  :Saved(x) ~> :Ready(x)
+  :Ready(x) => finish(x).
+#Hold()
+"#;
+    let tree = mech_syntax::draft16::parse_document(source).unwrap();
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let artifact = frontend
+            .compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for (ordinal, artifact) in [&artifact, &decoded].into_iter().enumerate() {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x540, 45 + ordinal as u32),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            let initial = instance.published_epoch();
+            let first = instance.prepare_initial_turn(&[]).unwrap();
+            assert!(first.will_have_ready_continuation());
+            first.abort();
+            assert_eq!(instance.published_epoch(), initial);
+            assert!(!instance.has_suspended_continuation());
+            assert_eq!(instance.continuation_wakeup(), None);
+            instance
+                .prepare_initial_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+
+            // Both suspensions belong to one control node. The saved frame's
+            // wakeup must survive an abort and expire when its successor commits.
+            let saved = instance.continuation_wakeup().unwrap();
+            let saved_epoch = instance.published_epoch();
+            let next = instance.prepare_continuation_turn(&[]).unwrap();
+            assert!(next.will_have_ready_continuation());
+            assert!(next.output_borrow(0).is_none());
+            next.abort();
+            assert_eq!(instance.published_epoch(), saved_epoch);
+            assert_eq!(instance.ready_continuation_count(), 1);
+            assert!(instance.accepts_continuation_wakeup(saved));
+            instance
+                .prepare_continuation_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+            let ready = instance.continuation_wakeup().unwrap();
+            assert_ne!(saved, ready);
+            assert!(!instance.accepts_continuation_wakeup(saved));
+            assert_eq!(instance.ready_continuation_count(), 1);
+
+            // finish ran in the candidate. Neither its result nor its consumption
+            // of the saved ticket can escape an aborted or dropped candidate.
+            let ready_epoch = instance.published_epoch();
+            for explicit in [true, false] {
+                let candidate = instance.prepare_continuation_turn(&[]).unwrap();
+                assert!(!candidate.will_have_ready_continuation());
+                assert_eq!(
+                    candidate
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(7)
+                );
+                if explicit {
+                    candidate.abort();
+                } else {
+                    drop(candidate);
+                }
+                assert_eq!(instance.published_epoch(), ready_epoch);
+                assert_eq!(instance.ready_continuation_count(), 1);
+                assert!(instance.accepts_continuation_wakeup(ready));
+                assert!(instance.output_borrow(0).is_none());
+            }
+            instance
+                .prepare_continuation_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert!(!instance.has_suspended_continuation());
+            assert_eq!(instance.ready_continuation_count(), 0);
+            assert!(!instance.accepts_continuation_wakeup(ready));
+            assert_eq!(
+                instance
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                ValueDataDraft::U64(7)
+            );
+        }
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn declared_fsm_wakeup_rejects_reset_and_replacement_generations() {
@@ -5325,6 +6355,7 @@ fn declared_fsm_wakeup_drains_are_bounded_and_fair_across_instances() {
     assert_eq!(third.len(), 1);
     assert_eq!(third[0].instance(), left.id);
     assert!(left.accepts_continuation_wakeup(third[0]));
+    assert!(!left.accepts_continuation_wakeup(first[0]));
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -5403,9 +6434,20 @@ fn repeated_fsm_yields_rotate_ready_roots_within_one_instance() {
     let first = instance.continuation_wakeup().unwrap();
     instance.turn(&[]).unwrap();
     assert_eq!(instance.ready_continuation_count(), 2);
-    assert_ne!(instance.continuation_wakeup().unwrap(), first);
+    let second = instance.continuation_wakeup().unwrap();
+    assert!(!second.same_root(first));
     instance.turn(&[]).unwrap();
-    assert_eq!(instance.continuation_wakeup().unwrap(), first);
+    let third = instance.continuation_wakeup().unwrap();
+    assert!(third.same_root(first));
+    assert_ne!(third, first);
+    assert!(!instance.accepts_continuation_wakeup(first));
+    assert!(instance.accepts_continuation_wakeup(third));
+    instance.turn(&[]).unwrap();
+    let fourth = instance.continuation_wakeup().unwrap();
+    assert!(fourth.same_root(second));
+    assert!(!instance.accepts_continuation_wakeup(second));
+    instance.turn(&[]).unwrap();
+    assert_eq!(instance.ready_continuation_count(), 0);
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -5547,6 +6589,12 @@ fn nested_fsm_suspension_is_rejected_during_source_admission() {
         error.code,
         "source-semantics/unsupported-nested-fsm-suspension"
     );
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    {
+        let checked = checked_machine_failure(source);
+        assert_eq!(checked.code, error.code);
+        assert_eq!(checked.anchor, error.anchor);
+    }
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -6329,11 +7377,14 @@ fn semantic_kind_edges_are_resolved_before_graph_emission() {
             .body(),
         SchemaBody::UnsignedInteger(IntegerWidth::W8)
     ));
+    // The later declaration fixes both occurrences of signal. Its u8
+    // representation also types the open peer before either addition.
+    assert!(!late_annotation.program().nodes.is_empty());
     assert!(late_annotation.program().nodes.iter().all(|node| {
         node.outputs.iter().all(|output| match output {
             mech_engine::SourceNodeOutput::Derived { schema } => matches!(
                 late_annotation.schemas().get(*schema).unwrap().body(),
-                SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                SchemaBody::UnsignedInteger(IntegerWidth::W8)
             ),
             mech_engine::SourceNodeOutput::State(_) => false,
         })
@@ -6482,16 +7533,13 @@ fn fixed_integer_intervals_keep_identity_and_check_boundaries() {
         .err()
         .expect("out-of-range mutable update must be rejected");
     assert_eq!(update.code, "source-semantics/integer-interval-violation");
-    let live_update = CanonicalSourceFrontend
+    CanonicalSourceFrontend
         .compile_document(&document(
             "~state⟨u8:1..10⟩ := 2\nstate = signal<u8>\nstate\n",
         ))
-        .err()
-        .expect("live narrowing requires a checked conversion owner");
-    assert_eq!(
-        live_update.code,
-        "source-semantics/unsupported-live-interval-conversion"
-    );
+        .expect("a live store carries an interval guard")
+        .compile_artifact()
+        .unwrap();
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -6517,6 +7565,341 @@ answer
             (vec![ResidentValueRef::F64(&[3.0])], ValueDataDraft::Bool(true)),
         ],
     );
+}
+
+#[cfg(all(feature = "resident-artifact", feature = "semantic-compiler", not(feature = "no_std")))]
+fn check_interval_expression(input: &str, expected: ValueDataDraft) {
+    let reference = CanonicalSourceFrontend
+        .compile_expression(&expression(input.trim()))
+        .unwrap();
+    let schema = reference
+        .schemas()
+        .get(reference.program().outputs[0].schema)
+        .unwrap()
+        .body();
+    check_typed_expression(input, expected, schema);
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &SchemaBody) {
+    use mech_engine::draft16::Optimizations;
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    execute_document(input, [(Vec::new(), expected.clone())]);
+    for prefix in ["", "d<m> := 1\n"] {
+        let source = format!("{prefix}{input}");
+        let doc = document(&source);
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend
+                .with_nominal_origin(nominal_origin())
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            let output = graph
+                .document_outputs()
+                .iter()
+                .find(|b| b.kind == mech_engine::SourceDocumentOutputKind::Program)
+                .unwrap()
+                .output as usize;
+            let original = graph.compile_artifact().unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for artifact in [&original, &decoded] {
+                assert_eq!(
+                    artifact
+                        .schemas()
+                        .get(artifact.outputs()[output].schema)
+                        .unwrap()
+                        .body(),
+                    schema,
+                    "{source}",
+                );
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x588, 1),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                instance.turn(&[]).unwrap();
+                let actual = instance
+                    .copied_output(output)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap();
+                assert_eq!(actual, expected, "{source}");
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn activation_comparisons_keep_binding_slots_dense() {
+    let source = "expected := 2\nevent := [1 2 3 2]\n~selected := false\n\
+                  ~> event\n\
+                    | [expected - 1, center, expected + 1, center] => { selected = center == 2 }\n\
+                    | * => { selected = false }\nselected\n";
+    check_typed_expression(source, ValueDataDraft::Bool(true), &SchemaBody::Bool);
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn structural_match_preserves_correlations_and_local_order() {
+    for (payload, arms, expected) in [
+        (
+            "(true,false)",
+            ":pair((true,true)) => false | :pair((true,false)) => true | :pair((false,*)) => false",
+            true,
+        ),
+        (
+            "(false,true)",
+            ":pair((true,*)) => true | :pair((left,right)), right => left | * => true",
+            false,
+        ),
+        (
+            "(true,false)",
+            ":pair((same,same)) => false | :pair((first,last)) => first",
+            true,
+        ),
+        (
+            "(false,false)",
+            ":pair((same,same)) => true | * => false",
+            true,
+        ),
+    ] {
+        let source = format!(
+            "<event> := :pair<(bool,bool)>\nvalue<event> := :pair({payload})\nresult := value? | {arms}.\nresult\n"
+        );
+        check_typed_expression(&source, ValueDataDraft::Bool(expected), &SchemaBody::Bool);
+    }
+    check_typed_expression(
+        "<event> := :pair<[bool]:1,3>\n\
+         value<event> := :pair([false true false])\n\
+         result := value? | :pair([true, ...]) => false | :pair([false | [second, third]]) => second.\n\
+         result\n",
+        ValueDataDraft::Bool(true),
+        &SchemaBody::Bool,
+    );
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn structural_match_requires_distinct_unguarded_cases() {
+    for cases in [
+        ":wrap(true) => true",
+        ":wrap(false) => true | :wrap(false) => false",
+        ":wrap(true) => true | :wrap(false), true => false",
+    ] {
+        let source = format!(
+            "<event> := :wrap<bool>\nvalue<event> := :wrap(true)\nresult := value? | {cases}.\nresult\n"
+        );
+        for prefix in ["", "d<m> := 1\n"] {
+            let doc = document(&format!("{prefix}{source}"));
+            let error = CanonicalSourceFrontend
+                .with_nominal_origin(nominal_origin())
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    Default::default(),
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .err()
+                .expect("a missing unguarded alternative must be rejected");
+            assert_eq!(
+                error.code, "source-semantics/non-exhaustive-match",
+                "{error:?}"
+            );
+            assert_eq!(error.anchor.document, doc.syntax().source().document());
+            assert_eq!(error.anchor.revision, doc.syntax().source().revision());
+            assert_eq!(
+                error.anchor.range.start.0 as usize,
+                prefix.len() + source.find("value?").unwrap()
+            );
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn literal_aliases_keep_plain_and_optional_storage() {
+    use mech_core::snapshot::OptionDraft;
+    for (base, literal, expected, schema) in [
+        (
+            "bool",
+            "false",
+            ValueDataDraft::Bool(false),
+            SchemaBody::Bool,
+        ),
+        (
+            "string",
+            "\"hello\"",
+            ValueDataDraft::String("hello".into()),
+            SchemaBody::String,
+        ),
+    ] {
+        for optional in [false, true] {
+            let suffix = if optional { "?" } else { "" };
+            let source = format!("<item> := <{base}>\nx := {literal}<item{suffix}>\nx\n");
+            let (data, kind) = if optional {
+                (
+                    ValueDataDraft::Option(OptionDraft {
+                        present: true,
+                        value: Some(Box::new(expected.clone())),
+                    }),
+                    SchemaBody::Option(Box::new(schema.clone())),
+                )
+            } else {
+                (expected.clone(), schema.clone())
+            };
+            check_typed_expression(&source, data, &kind);
+        }
+    }
+    for (base, literal) in [("string", "true"), ("bool", "\"hi\"")] {
+        let source = format!("<item> := <{base}>\nx := {literal}<item>\nx\n");
+        let doc = document(&source);
+        let ordinary = CanonicalSourceFrontend
+            .compile_document(&doc)
+            .err()
+            .unwrap();
+        let checked = CanonicalSourceFrontend
+            .compile_document_projection_with_grants(
+                "app",
+                &doc,
+                None,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                Default::default(),
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .err()
+            .unwrap();
+        assert_eq!(ordinary.code, "source-semantics/incompatible-literal-kind");
+        assert_eq!(checked.code, ordinary.code);
+        assert_eq!(checked.anchor, ordinary.anchor);
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_optional_literals_retain_their_payload_and_signed_minimum() {
+    use mech_core::snapshot::OptionDraft;
+    for (literal, value) in [
+        ("2<u8:1..10?>", ValueDataDraft::U8(2)),
+        ("255<u8:0..=255?>", ValueDataDraft::U8(255)),
+        ("-128<i8:-128..0?>", ValueDataDraft::I8(-128)),
+    ] {
+        check_interval_expression(
+            &format!("{literal}\n"),
+            ValueDataDraft::Option(OptionDraft {
+                present: true,
+                value: Some(Box::new(value)),
+            }),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_matrix_ordering_keeps_refined_scalar_broadcasts() {
+    let low = u128::MAX - 1;
+    let high = u128::MAX;
+    let bounds = format!("⟨u128:{low}..={high}⟩");
+    let row = format!("[{high}{bounds} {low}{bounds} {high}{bounds}]");
+    for source in [
+        format!("{row} > {low}{bounds}\n"),
+        format!("{high}{bounds} <= {row}\n"),
+    ] {
+        check_interval_expression(
+            &source,
+            ValueDataDraft::Matrix(
+                [true, false, true]
+                    .into_iter()
+                    .map(ValueDataDraft::Bool)
+                    .collect(),
+            ),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_membership_keeps_exact_literals_and_explicit_operand_kinds() {
+    let upper = u128::MAX;
+    let lower = upper - 1;
+    for (value, domain, inside) in [
+        ("1", "u8:0..2", true),
+        ("1u16", "u8:0..2", false),
+        ("1.0", "u8:0..2", false),
+        ("-1", "u8:0..2", false),
+        ("256", "u8:0..=255", false),
+        ("-128", "i8:-128..0", true),
+        ("1⟨u8:0..2⟩", "u8:0..2", true),
+        ("1⟨u8:0..2⟩", "u8:0..3", false),
+        (
+            &lower.to_string(),
+            &format!("u128:{upper}..={upper}"),
+            false,
+        ),
+        (&upper.to_string(), &format!("u128:{upper}..={upper}"), true),
+    ] {
+        for (op, invert) in [("∈", false), ("∉", true)] {
+            let expression = format!("{value} {op} ⟨{domain}⟩\n");
+            let expected = ValueDataDraft::Bool(inside != invert);
+            check_interval_expression(&expression, expected);
+        }
+    }
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -6746,7 +8129,7 @@ fn fixed_integer_interval_ordering_binds_and_executes_exact_kinds() {
 }
 
 #[test]
-fn fixed_integer_interval_ordering_rejects_implicit_widening() {
+fn fixed_integer_interval_ordering_preserves_domains_before_comparison() {
     for relation in ["<", "<=", ">", ">="] {
         for (left, right) in [
             ("1⟨u8:1..10⟩", "2u8"),
@@ -6755,6 +8138,25 @@ fn fixed_integer_interval_ordering_rejects_implicit_widening() {
             ("1⟨u8:1..10⟩", "2⟨u8:1..9⟩"),
             ("1⟨u8:1..10⟩", "2⟨u8:1..=10⟩"),
             ("1⟨u8:1..10⟩", "2⟨u16:1..10⟩"),
+        ] {
+            // §4.2.1 compares represented magnitudes after checking that
+            // both entire base domains admit a lossless promotion.
+            let source = format!("{left} {relation} {right}");
+            let result = CanonicalSourceFrontend
+                .compile_expression(&expression(&source))
+                .unwrap();
+            assert_eq!(
+                result
+                    .schemas()
+                    .get(result.program().outputs[0].schema)
+                    .unwrap()
+                    .body(),
+                &SchemaBody::Bool
+            );
+        }
+        for (left, right) in [
+            ("1⟨u64:1..10⟩", "2.0⟨f64⟩"),
+            ("1.0⟨f64⟩", "2⟨u64:1..10⟩"),
             ("[1⟨u8:1..10⟩ 2⟨u8:1..10⟩]", "[2u8 3u8]"),
             ("[1u8 2u8]", "[2⟨u8:1..10⟩ 3⟨u8:1..10⟩]"),
             ("[1⟨u8:1..10⟩ 2⟨u8:1..10⟩]", "2u8"),
@@ -6764,7 +8166,9 @@ fn fixed_integer_interval_ordering_rejects_implicit_widening() {
             let error = CanonicalSourceFrontend
                 .compile_expression(&expression(&source))
                 .err()
-                .expect("ordering must not erase interval identity or narrow/widen operands");
+                .unwrap_or_else(|| {
+                    panic!("ordering requires compatible domains and layout for {source}")
+                });
             assert_eq!(
                 error.code, "source-semantics/incompatible-comparison-kinds",
                 "{source}"
@@ -7105,13 +8509,13 @@ fn reviewed_source_kind_edges_match_operation_and_literal_contracts() {
 
     assert_eq!(
         CanonicalSourceFrontend
-            .compile_expression(&expression("1e3"))
+            .compile_expression(&expression("1e3unknown"))
             .err()
-            .expect("the selected typed-integer suffix must not be reinterpreted")
+            .expect("an invalid exponent suffix must not be reinterpreted")
             .code,
         "source-semantics/unsupported-number-kind-suffix"
     );
-    for source in ["1.0e3u8"] {
+    for source in ["1e3", "1E3", "1.0e3u8"] {
         let scientific = CanonicalSourceFrontend
             .compile_expression(&expression(source))
             .unwrap();
@@ -7442,7 +8846,41 @@ fn reviewed_exact_source_authorities_cover_matches_kinds_logic_and_matrices() {
         let concatenated = CanonicalSourceFrontend
             .compile_expression(&expression(source))
             .unwrap_or_else(|error| panic!("{source:?}: {error}"));
-        let contract = concatenated.contracts().last().unwrap().as_ref().unwrap();
+        // Concatenation builds the matrix. A separate unary boundary validates
+        // the resulting floating lanes before publication.
+        let guard = concatenated.program().nodes.last().unwrap();
+        assert_eq!(
+            guard.operation().unwrap().canonical_name(),
+            "core/require-finite"
+        );
+        let [
+            SourceValue::NodeOutput {
+                node,
+                output_ordinal: 0,
+            },
+        ] = guard.inputs.as_ref()
+        else {
+            panic!("expected a checked concatenation for {source}");
+        };
+        let producer = &concatenated.program().nodes[*node as usize];
+        assert_eq!(
+            producer.operation().unwrap().canonical_name(),
+            source.split_once('(').unwrap().0
+        );
+        assert_eq!(
+            concatenated
+                .contracts()
+                .last()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .outputs[0]
+                .construction,
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::SameAsInput { input: 0 }
+            }
+        );
+        let contract = concatenated.contracts()[*node as usize].as_ref().unwrap();
         assert!(matches!(
             contract.inputs,
             mech_core::InputPortLayout::Variadic { .. }
@@ -8040,4 +9478,728 @@ fn interactive_planning_projection_keeps_mutable_binding_state_identity() {
         artifact.slots()[slot.get() as usize].role,
         mech_engine::SlotRole::State,
     );
+}
+
+#[test]
+fn destination_guides_only_the_direct_literal_operation() {
+    for (expression, integer) in [
+        ("5 / 2", true),
+        ("5 / 2 * 2", false),
+        ("(5 / 2) * 2", false),
+        ("5u32 / 2 * 2", true),
+    ] {
+        let source = format!("x<u32> := {expression}\nx\n");
+        let graph = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .unwrap();
+        let first = graph.program().nodes.first().expect("division");
+        assert_eq!(first.inputs.len(), 2);
+        for input in &first.inputs {
+            let SourceValue::Constant(id) = input else {
+                panic!("expected literal operands")
+            };
+            let data = graph.constants().get(*id).unwrap().data();
+            assert!(
+                matches!(
+                    (integer, data),
+                    (true, ValueData::U32(_)) | (false, ValueData::F64(_))
+                ),
+                "{source} {data:?}"
+            );
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+fn project_document(
+    api: &CanonicalSourceFrontend,
+    source: &str,
+    opt: mech_engine::draft16::Optimizations,
+) -> Result<mech_engine::CanonicalSourceProgram, mech_engine::SourceSemanticError> {
+    let (graph, defaults) = api.compile_document_projection_with_grants(
+        "root",
+        &document(source),
+        None,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        opt,
+        None,
+        None,
+        None,
+        |_, _| Ok(None),
+    )?;
+    assert!(defaults.is_none());
+    Ok(graph)
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn live_roots_require_resolved_aliases_and_input_kinds() {
+    use mech_engine::{ProjectionResources, draft16::Optimizations};
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let live = |source: &str| {
+            api.compile_document_projection(
+                "root",
+                &document(source),
+                None,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                opt,
+                ProjectionResources::Runtime,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for body in ["value := unknown\nvalue\n", "@alias := @missing\n42\n"] {
+            assert!(project_document(&api, body, opt).is_ok(), "{body}");
+            assert!(live(body).is_err(), "{body}");
+        }
+        for body in ["x<f64>\n", "x + 1\n"] {
+            let (graph, _) = live(body).unwrap();
+            assert_eq!(graph.program().inputs.len(), 1);
+            assert_eq!(graph.program().inputs[0].name, "x");
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn open_document_inputs_remain_distinct_from_module_bindings() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "+> ./dep.mec\n", "Displayed {{x := 4}}.\n\n"] {
+            let source = format!("{prefix}item := x\nx\nitem\n");
+            let graph = project_document(&api, &source, opt).unwrap();
+            let program = graph.program();
+            assert_eq!(program.inputs.len(), 1);
+            assert_eq!(program.inputs[0].name, "x");
+            assert!(matches!(
+                graph
+                    .schemas()
+                    .get(program.inputs[0].schema)
+                    .unwrap()
+                    .body(),
+                SchemaBody::Dynamic
+            ));
+            assert_eq!(program.outputs[0].source, SourceValue::Input(0));
+            graph.compile_artifact().unwrap();
+        }
+        for bad in [
+            "item := x\nx := 4\n",
+            "item := ans\n",
+            "read(n<f64>) => <f64> := missing.\nread(1)\n",
+        ] {
+            assert!(project_document(&api, bad, opt).is_err(), "{bad}");
+        }
+    }
+    for source in ["x\n", "+> ./dep.mec\nanswer := 4\n"] {
+        assert!(
+            api.check_module(&document(source), "lib", &[], None)
+                .is_err()
+        );
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_declarations_prepare_only_in_an_interactive_root() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default().with_nominal_origin(nominal_origin());
+    let interactive = api.clone().with_interactive_bindings();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in ["", "Only text.\n", "valid! := true\n"] {
+            for mode in [&api, &interactive] {
+                let error = project_document(mode, source, opt).err().unwrap();
+                assert_eq!(error.code, "source-semantics/empty-document", "{source}");
+            }
+        }
+        for source in interactive_declaration_preparation_cases() {
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, "source-semantics/empty-document", "{source}");
+            let graph = project_document(&interactive, source, opt).unwrap();
+            assert_eq!(graph.document_owner(), Some(document(source).scope_id()));
+            let artifact = graph.compile_artifact().unwrap();
+            assert!(artifact.nodes().is_empty() && artifact.inputs().is_empty());
+            assert!(artifact.outputs().is_empty() && artifact.requirements().is_empty());
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_exports_preserve_diagnostic_order_and_resolver_scope() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            "n := 3\n<+ omitted\n",
+            "n := 3\n<+ n\n<+ n\n",
+            "+> @out := cli/stdout\n<+ omitted\n",
+            "n := 3\nvalid! := 1\n",
+        ] {
+            let ordinary = api.compile_document(&document(source)).err().unwrap();
+            let checked = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(checked.code, ordinary.code, "{source}");
+            assert_eq!(checked.anchor, ordinary.anchor, "{source}");
+        }
+        let meta = "+> ./dep.mec\n@alias := @env\n";
+        let graph = project_document(&api, &format!("{meta}n := 3\n<+ n\n"), opt).unwrap();
+        assert!(graph.program().requirements.is_empty());
+        assert_eq!(graph.document_exports()[0].name, "n");
+        assert!(project_document(&api, &format!("{meta}n := @alias/home\n"), opt).is_err());
+        assert!(
+            api.check_module(&document("@alias := @env\n"), "lib", &[], None)
+                .is_err()
+        );
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn projected_writes_require_the_matching_grant_or_runtime_admission() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, ResourceDelivery, ResourceIntent,
+    };
+    use mech_engine::{ProjectionResources, draft16::Optimizations};
+    use std::collections::BTreeMap;
+    let grant = ExecutionResourceRequest {
+        base_uri: "cli://cli/stdout".to_owned(),
+        path: "line".to_owned(),
+        context_name: "stdout".to_owned(),
+        operation: "write".to_owned(),
+        intent: ResourceIntent::Send,
+        delivery: ResourceDelivery::Snapshot,
+    };
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            "+> @out := cli/stdout\n@out/line <- \"value\"\n",
+            "+> @out := cli/stdout\n~> tick { @out/line <- \"later\" }\n42\n",
+        ] {
+            let doc = document(source);
+            let compile = |resources| {
+                api.compile_document_projection(
+                    "root",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    opt,
+                    resources,
+                    None,
+                    |_, _| Ok(None),
+                )
+            };
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, "source-semantics/unbound-resource-send");
+            if !source.contains("tick") {
+                let ordinary = api.compile_document(&doc).err().unwrap();
+                assert_eq!(ordinary.anchor, error.anchor);
+            }
+            let mut wrong = grant.clone();
+            wrong.path = "text".to_owned();
+            let rejected = BTreeMap::from([("@out/line".to_owned(), wrong)]);
+            let error = compile(ProjectionResources::Granted {
+                reads: None,
+                writes: Some(&rejected),
+            })
+            .err()
+            .unwrap();
+            assert_eq!(error.code, "source-semantics/unbound-resource-send");
+            let allowed = BTreeMap::from([("@out/line".to_owned(), grant.clone())]);
+            for resources in [
+                ProjectionResources::Granted {
+                    reads: None,
+                    writes: Some(&allowed),
+                },
+                ProjectionResources::Runtime,
+            ] {
+                let (graph, defaults) = compile(resources).unwrap();
+                assert!(defaults.is_none());
+                let required = ApplicationRequirement::Resource(grant.clone());
+                assert!(
+                    graph
+                        .program()
+                        .requirements
+                        .iter()
+                        .any(|(_, r)| r == &required)
+                );
+                let artifact = graph.compile_artifact().unwrap();
+                let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+                let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+                assert!(decoded.requirements().iter().any(|(_, r)| r == &required));
+            }
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", feature = "resident-artifact", not(feature = "no_std")))]
+#[test]
+fn set_lift_applies_a_unary_expression_once_per_key_and_keeps_whole_set_calls() {
+    let source = "positive(n<f64>) => <bool> := n > 0.\n\
+                  same(xs<{bool}>) => <{bool}> := xs.\n\
+                  xs := {1, 2}\n\
+                  same(positive(xs))\n";
+    execute_document(
+        source,
+        [(
+            Vec::new(),
+            ValueDataDraft::Set(vec![ValueDataDraft::Bool(true)].into()),
+        )],
+    );
+    let api = CanonicalSourceFrontend::default();
+    use mech_engine::draft16::Optimizations;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let graph = project_document(&api, source, opt).unwrap();
+        let schema = graph
+            .schemas()
+            .get(graph.program().outputs[0].schema)
+            .unwrap();
+        assert!(matches!(
+            schema.body(),
+            SchemaBody::Set {
+                cardinality: mech_core::CardinalitySpec::Dynamic { .. },
+                ..
+            }
+        ));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let invalid = "sum(x<f64>, y<f64>) => <f64> := x + y.\nsum({1, 2}, 3)\n";
+        assert!(project_document(&api, invalid, opt).is_err());
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn tuple_lift_wildcards_have_independent_field_schemas_per_call() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let prefix = "classify(x<(*,*)>) => <f64>\n  | (a, b) => 1.\n";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let source = format!(
+            "{prefix}a := classify(left<[(f64,bool)]>)\nb := classify(right<[(bool,u64)]>)\n(a,b)\n"
+        );
+        project_document(&api, &source, opt)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        for bad in ["signal<[(f64,bool,u64)]>", "signal<[bool]>"] {
+            let source = format!("{prefix}classify({bad})\n");
+            assert!(project_document(&api, &source, opt).is_err(), "{source}");
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", feature = "resident-artifact", not(feature = "no_std")))]
+#[test]
+fn nested_match_shadows_one_arm_then_restores_the_current_recursive_argument() {
+    let source = "walk(n<f64>) => <f64>\n\
+                    | 0 => 0\n\
+                    | n => (1 ? | n => n) + n + walk(n - 1).\n\
+                  walk(3)\n";
+    execute_document(
+        source,
+        [(
+            Vec::new(),
+            ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(9.0)),
+        )],
+    );
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_cycles_distinguish_a_comprehension_call_from_a_recursive_edge() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let cases = [
+        (
+            "walk(n<f64>) => <f64>\n  | 0 => 0\n  | n => [back(x) | x <- [n]].\nback(x<f64>) => <f64> := walk(x - 1).\nwalk(1)\n",
+            "source-semantics/recursive-comprehension",
+        ),
+        (
+            "walk(n<f64>) => <f64>\n  | 0 => n\n  | x => back(x - 1).\nback(x<f64>) => <f64> := walk(x).\nwalk(1)\n",
+            "source-semantics/recursive-function-capture",
+        ),
+    ];
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for (source, code) in cases {
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, code, "{source}: {error}");
+        }
+        let valid = "walk(n<f64>) => <f64>\n  | 0 => 0\n  | n => walk(n - 1).\n\
+                     [walk(x) | x <- [1 2]]\n";
+        project_document(&api, valid, opt)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn matrix_initializer_keeps_literal_cells_and_uses_the_shared_catalog_fold() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let mut catalog = mech_core::FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let source = "xs := [1 2 3; 4 5 6]\nxs\n";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = api
+            .compile_document_projection_with_grants(
+                "root",
+                &document(source),
+                Some(catalog.clone()),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                opt,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap();
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        for version in [
+            artifact,
+            mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+        ] {
+            assert!(version.nodes().is_empty());
+            let count = (0..version.constants().len())
+                .filter(|i| {
+                    let constant = version
+                        .constants()
+                        .get(mech_core::ConstantId::new(*i as u32))
+                        .unwrap();
+                    matches!(
+                        version.schemas().get(constant.schema()).unwrap().body(),
+                        SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                    )
+                })
+                .count();
+            assert_eq!(count, 6);
+        }
+    }
+}
+
+#[test]
+fn resolved_writes_keep_the_exact_host_request_and_the_document_result() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, ResourceDelivery, ResourceIntent,
+    };
+    use std::collections::BTreeMap;
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let port = ExecutionResourceRequest {
+        base_uri: "test://stdout".into(),
+        path: "line".into(),
+        context_name: "stdout".into(),
+        operation: "send".into(),
+        intent: ResourceIntent::Send,
+        delivery: ResourceDelivery::Snapshot,
+    };
+    let compile = |source: &str, target: &str, request: ExecutionResourceRequest| {
+        CanonicalSourceFrontend.compile_interactive_document_with_catalog_and_resources(
+            &document(source),
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            BTreeMap::from([(target.to_owned(), request)]),
+        )
+    };
+    for prefix in ["", "+> @out := cli/stdout\n"] {
+        let source = format!("{prefix}42u64\n@out/line <- \"value\"\n");
+        let graph = compile(&source, "@out/line", port.clone()).unwrap();
+        let required = ApplicationRequirement::Resource(port.clone());
+        assert!(
+            graph
+                .program()
+                .requirements
+                .iter()
+                .any(|(_, r)| r == &required)
+        );
+        assert_eq!(graph.program().requirements.len(), 1);
+        assert!(graph.document_outputs()[0].visible);
+        let SourceValue::Constant(id) = graph.program().outputs[0].source else {
+            panic!("send replaced the result")
+        };
+        assert!(matches!(
+            graph.constants().get(id).unwrap().data(),
+            ValueData::U64(42)
+        ));
+        assert!(compile(&source, "@other/line", port.clone()).is_err());
+        for wrong in [
+            ExecutionResourceRequest {
+                path: "text".into(),
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                delivery: ResourceDelivery::Live,
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                operation: "read".into(),
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                intent: ResourceIntent::Assign,
+                ..port.clone()
+            },
+        ] {
+            assert!(compile(&source, "@out/line", wrong).is_err());
+        }
+    }
+    // A second name for the same provider cannot grant a different
+    // lexical target. Both names have identical wire requirements.
+    let declared = "@out := test://stdout{:write(line<string>)}\n@out/line <- \"value\"\n";
+    let write = ExecutionResourceRequest {
+        operation: "write".into(),
+        ..port.clone()
+    };
+    compile(declared, "@out/line", write.clone()).unwrap();
+    assert!(compile(declared, "@other/line", write).is_err());
+    for source in [
+        "@out := test://another{:write(line<string>)}\n@out/line <- \"value\"\n",
+        "@out := test://stdout{:read(line<string>)}\n@out/line <- \"value\"\n",
+        "+> @out := cli/stdout\n@out/bytes <- \"value\"\n",
+        "+> @out := cli/stdout\n@out/line <- 1u64\n",
+    ] {
+        assert!(
+            compile(source, "@out/line", port.clone()).is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn projection_uses_only_the_current_documents_observation_origins() {
+    use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
+    use std::collections::{BTreeMap, BTreeSet};
+    let source =
+        "@sensor := test-resource://unit/frame{:read(sample<u64>)}\nx := @sensor/sample\nx\n";
+    let doc = document(source);
+    let mut api = CanonicalSourceFrontend::default();
+    let mut grant = ExecutionResourceRequest {
+        base_uri: "test-resource://unit/other".into(),
+        path: "sample".into(),
+        context_name: "sensor".into(),
+        operation: "read".into(),
+        intent: ResourceIntent::Read,
+        delivery: ResourceDelivery::Live,
+    };
+    let name = "@sensor/sample".to_owned();
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let compile = |api: &CanonicalSourceFrontend, source: &DocumentSyntax| {
+        api.compile_document_with_planning_contract(
+            source,
+            catalog.clone(),
+            BTreeMap::from([(name.clone(), SchemaBody::UnsignedInteger(IntegerWidth::W64))]),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+    };
+    api.resolve_observation_origins(&doc, &BTreeMap::from([(name.clone(), grant.clone())]))
+        .unwrap();
+    assert!(compile(&api, &doc).is_err());
+    // The same text with fresh retained syntax has no association with that map.
+    assert!(compile(&api, &document(source)).is_ok());
+    grant.base_uri = "test-resource://unit/frame".into();
+    api.resolve_observation_origins(&doc, &BTreeMap::from([(name.clone(), grant.clone())]))
+        .unwrap();
+    let graph = compile(&api, &doc).unwrap();
+    assert_eq!(graph.program().inputs.len(), 1);
+    assert_eq!(graph.program().inputs[0].name, name);
+    let graph = api
+        .compile_document_with_catalog_and_resources(
+            &doc,
+            catalog.clone(),
+            BTreeMap::from([(name.clone(), SchemaBody::UnsignedInteger(IntegerWidth::W64))]),
+            BTreeMap::from([(name, grant.clone())]),
+            BTreeMap::new(),
+        )
+        .unwrap();
+    assert!(graph.program().inputs.is_empty());
+    assert!(
+        graph
+            .program()
+            .requirements
+            .iter()
+            .any(|(_, r)| r == &mech_core::ApplicationRequirement::Resource(grant.clone()))
+    );
+
+    let cli = document("+> @args := cli/args\n(@args/count, @args/1)\n");
+    api.resolve_observation_origins(
+        &cli,
+        &BTreeMap::from([(
+            "@args/count".into(),
+            ExecutionResourceRequest {
+                base_uri: "cli://cli/args".into(),
+                path: "count".into(),
+                context_name: "args".into(),
+                ..grant
+            },
+        )]),
+    )
+    .unwrap();
+    let check = |count| {
+        api.compile_document_with_catalog_and_input_schemas(
+            &cli,
+            catalog.clone(),
+            BTreeMap::from([
+                ("@args/count".into(), count),
+                ("@args/1".into(), SchemaBody::String),
+            ]),
+        )
+    };
+    assert!(check(SchemaBody::String).is_err());
+    let cli = check(SchemaBody::UnsignedInteger(IntegerWidth::W64)).unwrap();
+    assert_eq!(cli.program().inputs.len(), 2);
+}
+
+#[test]
+fn retained_and_requested_outputs_survive_the_checked_root() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let prefix = "first := 41u64\nfirst\n";
+    let doc = document(&format!("{prefix}later := 42u64\nlater\n"));
+    let boundary = TextSize(prefix.len() as u32);
+    let api = CanonicalSourceFrontend::default().with_retained_result_boundary(boundary);
+    let project = |name: &str| {
+        api.compile_interactive_document_with_planning_contract(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            &BTreeSet::from([name.to_owned()]),
+            &BTreeSet::new(),
+        )
+    };
+    assert_eq!(
+        project("missing").err().unwrap().code,
+        "source-semantics/unknown-published-binding"
+    );
+    for graph in [
+        project("first").unwrap(),
+        api.compile_interactive_document_with_retained_result(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            boundary,
+        )
+        .unwrap(),
+    ] {
+        for (name, expected) in [("document:captured-result", 41), ("result", 42)] {
+            let output = graph
+                .program()
+                .outputs
+                .iter()
+                .find(|o| o.name == name)
+                .unwrap();
+            let SourceValue::Constant(id) = output.source else {
+                panic!("missing constant {name}")
+            };
+            assert!(
+                matches!(graph.constants().get(id).unwrap().data(),ValueData::U64(n) if *n==expected)
+            );
+        }
+        graph.compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn checked_document_ports_follow_first_use_in_evaluation_order() {
+    let doc = document(
+        "text/join([(entries<{string:string}>){piece} | piece <- source<string>], separator<string>)\n",
+    );
+    let graph = CanonicalSourceFrontend.compile_document(&doc).unwrap();
+    assert_eq!(
+        graph
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .collect::<Vec<_>>(),
+        ["source", "entries", "separator"]
+    );
+    graph.compile_artifact().unwrap();
+}
+
+#[test]
+fn document_compiler_options_are_local_and_preserve_compatibility() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let api = CanonicalSourceFrontend::default();
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let prefix = "first := 41u64\nfirst\n";
+    let doc = document(&format!("{prefix}later := 42u64\nlater\n"));
+    let boundary = TextSize(prefix.len() as u32);
+    let plain = api.compile(&doc).unwrap();
+    let legacy = api.compile_document(&doc).unwrap();
+    assert_eq!(plain.program(), legacy.program());
+    assert_eq!(plain.source_map(), legacy.source_map());
+    let interactive = api
+        .with_catalog(catalog.clone())
+        .interactive()
+        .retain_at(boundary)
+        .modules(&BTreeSet::new())
+        .compile(&doc)
+        .unwrap();
+    let legacy = api
+        .compile_interactive_document_with_retained_result(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            boundary,
+        )
+        .unwrap();
+    assert_eq!(interactive.program(), legacy.program());
+    assert_eq!(interactive.source_map(), legacy.source_map());
+    assert!(
+        interactive
+            .program()
+            .outputs
+            .iter()
+            .any(|o| o.name == "document:captured-result")
+    );
+    assert!(
+        !plain
+            .program()
+            .outputs
+            .iter()
+            .any(|o| o.name == "document:captured-result")
+    );
+    assert_eq!(plain.program(), api.compile(&doc).unwrap().program());
+
+    let doc = document("x := signal\nx\n");
+    let body = mech_core::SchemaBody::Bool;
+    let from_body = api
+        .with_catalog(catalog.clone())
+        .inputs([("signal".into(), body.clone())])
+        .compile(&doc)
+        .unwrap();
+    let from_draft = api
+        .with_catalog(catalog)
+        .inputs([("signal".into(), mech_core::SchemaDraft::from(body))])
+        .compile(&doc)
+        .unwrap();
+    assert_eq!(from_body.program(), from_draft.program());
+    assert_eq!(from_body.source_map(), from_draft.source_map());
+    assert_eq!(from_body.program().inputs.len(), 1);
 }

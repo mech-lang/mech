@@ -392,8 +392,7 @@ fn option_enum_and_heterogeneous_matrix_rebuilds_validate_children() {
                     name: "Flag".into(),
                     payload: Some(SchemaBody::Bool),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         },
         ValueDataDraft::Enum(EnumDraft {
             ordinal: 0,

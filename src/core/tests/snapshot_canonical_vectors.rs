@@ -120,7 +120,7 @@ fn schema_body(value: &JsonValue) -> SchemaBody {
                     payload: variant.get("payload").map(schema_body),
                 })
                 .collect::<Vec<_>>()
-                .into_boxed_slice(),
+                .into(),
         },
         "Option" => SchemaBody::Option(Box::new(schema_body(required(value, "element")))),
         "Tuple" => SchemaBody::Tuple(

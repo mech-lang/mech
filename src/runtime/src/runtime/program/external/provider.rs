@@ -41,7 +41,7 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
             .resident_provider_binding(&request.base_uri)?;
         match request.intent {
             ResourceIntent::Read => binding.semantic_read_contract(),
-            ResourceIntent::Assign | ResourceIntent::Send => binding
+            ResourceIntent::Assign | ResourceIntent::Send | ResourceIntent::Consume => binding
                 .semantic_write_contract(write_intent(request).expect("write intent was matched")),
         }
     }
@@ -49,6 +49,8 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
 
 #[derive(Clone, Debug)]
 pub struct BoundResidentObservation {
+    pub(super) packet_only: bool,
+    pub(crate) unit: Option<[u8; 32]>,
     pub input: ActivatedInput,
     pub node: NodeId,
     pub requirement: ApplicationRequirementId,
@@ -66,8 +68,23 @@ pub struct BoundResidentEffect {
     pub(crate) provider_binding: Option<RuntimeResidentProviderBinding>,
 }
 
+impl BoundResidentEffect {
+    pub(super) fn requires_participant(&self) -> bool {
+        matches!(
+            &self.interaction,
+            ExternalInteraction::TransactionalExternal(mech_core::TransactionalExternalContract {
+                protocol: mech_core::TransactionalEffectProtocol::PrepareCommit,
+            })
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct BoundResidentExternalPlan {
+    pub(super) intent_bound: usize,
+    pub(super) transactional_bound: usize,
+    ordinary_bound: usize,
+    pub(super) ordinary_bytes: usize,
     observations: Box<[BoundResidentObservation]>,
     effects: Box<[BoundResidentEffect]>,
 }
@@ -82,10 +99,7 @@ impl BoundResidentExternalPlan {
     }
 
     pub fn ordinary_effect_count(&self) -> usize {
-        self.effects
-            .iter()
-            .filter(|effect| matches!(effect.interaction, ExternalInteraction::Effect(_)))
-            .count()
+        self.ordinary_bound
     }
 }
 
@@ -109,6 +123,42 @@ pub fn bind_external_requirements(
             contract_mismatch(observation.node, "provider has no semantic read contract")
         })?;
         compare_contract(artifact, observation.node, provider_contract)?;
+        let slot = observation.input.artifact_slot;
+        let read = crate::RuntimeResourceReadRequest {
+            base_uri: request.base_uri.clone(),
+            path: request.path.clone(),
+            context_name: request.context_name.clone(),
+        };
+        let offered = provider_binding.versioned_event(&read)?;
+        if offered.is_some() && !provider_binding.observation_requires_input_driver(&read)? {
+            return invalid_binding(
+                observation.node,
+                "a versioned observation requires an input driver",
+            );
+        }
+        observation.packet_only = offered.is_some();
+        if let Some(required) = artifact.sample_producer(slot)
+            && (!plan.turn_trigger_inputs.contains(&slot) || offered != Some(required))
+        {
+            return invalid_binding(
+                observation.node,
+                "provider does not attest the required fresh event",
+            );
+        }
+        if let Some(activation) = artifact.sample_activation(slot)
+            && (!offered.is_some_and(|id| {
+                std::iter::once(activation)
+                    .chain(artifact.sample_compositions(slot))
+                    .all(|event| provider_binding.attests_activation(&read, event, id))
+            }) || !plan
+                .activation_input_groups()
+                .any(|group| group.contains(&slot)))
+        {
+            return invalid_binding(
+                observation.node,
+                "provider does not attest the required sample activation",
+            );
+        }
         observation.provider_binding = Some(provider_binding);
     }
     for effect in &mut bound.effects {
@@ -123,6 +173,9 @@ pub fn bind_external_requirements(
                 contract_mismatch(effect.node, "provider has no semantic write contract")
             })?;
         compare_contract(artifact, effect.node, provider_contract)?;
+        if effect.requires_participant() && provider_binding.participant(intent)?.is_none() {
+            return invalid_binding(effect.node, "provider lacks isolated decision recovery");
+        }
         if requires_provider_idempotency(&effect.interaction)
             && !provider_binding.supports_idempotency(intent)?
         {
@@ -156,6 +209,8 @@ pub fn bind_replay_requirements(
             return invalid_binding(node, "observation requirement is not a read");
         }
         observations.push(BoundResidentObservation {
+            packet_only: false,
+            unit: artifact.slot_unit_key(input.artifact_slot),
             input: input.clone(),
             node,
             requirement,
@@ -170,10 +225,12 @@ pub fn bind_replay_requirements(
             continue;
         };
         let request = resource_requirement(artifact, external.requirement, external.artifact_node)?;
-        if write_intent(request).is_none() {
+        if write_intent(request).is_none()
+            || external.consumes != (request.intent == ResourceIntent::Consume)
+        {
             return invalid_binding(
                 external.artifact_node,
-                "effect requirement is not assign/send",
+                "provider operation does not match the activated effect",
             );
         }
         validate_effect_admission(external.artifact_node, &external.interaction)?;
@@ -187,13 +244,43 @@ pub fn bind_replay_requirements(
         });
     }
     effects.sort_unstable_by_key(|effect| effect.ordinal);
+    let ordinary_bytes = plan
+        .ordinary_byte_bound(|site| {
+            let effect = effects.get(site.effect_ordinal as usize)?;
+            if effect.ordinal != site.effect_ordinal || effect.node != site.artifact_node {
+                return None;
+            }
+            let payload = site.payload.region();
+            core::mem::size_of::<crate::outbox::OwnedEffectIntent<super::ResidentOutboxPayload>>()
+                .checked_add(
+                    payload
+                        .len
+                        .checked_mul(super::coordinator::resident_scalar_bytes(payload.kind))?,
+                )?
+                .checked_add(effect.request.base_uri.len())?
+                .checked_add(effect.request.path.len())?
+                .checked_add(effect.request.operation.len())?
+                .checked_add(128)
+        })
+        .ok_or_else(|| {
+            MechError::new(
+                UnsupportedResidentExternalRequirement {
+                    reason: "invalid outbox byte estimate or overflow".to_owned(),
+                },
+                None,
+            )
+        })?;
     Ok(BoundResidentExternalPlan {
+        ordinary_bytes,
+        intent_bound: plan.intent_bound(),
+        ordinary_bound: plan.ordinary_record_bound(),
+        transactional_bound: plan.transactional_record_bound(),
         observations: observations.into_boxed_slice(),
         effects: effects.into_boxed_slice(),
     })
 }
 
-fn resource_requirement(
+pub(super) fn resource_requirement(
     artifact: &ProgramArtifact,
     id: ApplicationRequirementId,
     node: NodeId,
@@ -251,17 +338,18 @@ fn requires_provider_idempotency(interaction: &ExternalInteraction) -> bool {
     )
 }
 
-fn write_intent(
+pub(in crate::runtime::program) fn write_intent(
     request: &mech_core::ExecutionResourceRequest,
 ) -> Option<RuntimeResourceWriteIntent> {
     match request.intent {
         ResourceIntent::Assign => Some(RuntimeResourceWriteIntent::Assign),
         ResourceIntent::Send => Some(RuntimeResourceWriteIntent::Send),
         ResourceIntent::Read => None,
+        ResourceIntent::Consume => Some(RuntimeResourceWriteIntent::Consume),
     }
 }
 
-fn compare_contract(
+pub(super) fn compare_contract(
     artifact: &ProgramArtifact,
     node: NodeId,
     provider: &OperationContractDeclaration,
@@ -276,7 +364,10 @@ fn compare_contract(
     else {
         return Err(contract_mismatch(node, "artifact contract is not declared"));
     };
-    if !contract_matches(artifact_contract, provider) {
+    let guarded = declaration
+        .as_operation()
+        .is_some_and(|op| op.operation.is_guarded_write());
+    if !contract_matches(artifact_contract, provider, guarded) {
         return Err(contract_mismatch(
             node,
             "provider semantic contract differs from artifact",
@@ -288,8 +379,20 @@ fn compare_contract(
 pub(super) fn contract_matches(
     artifact: &DeclaredOperationContract,
     provider: &OperationContractDeclaration,
+    guarded: bool,
 ) -> bool {
-    let Ok(inputs) = provider.inputs.resolve(artifact.inputs.len()) else {
+    // Artifact validation and resident admission only allow the second
+    // read-only Bool input for a conditional write. Its provider receives
+    // exactly one payload regardless of which branch runs.
+    let arity = if guarded
+        && artifact.inputs.len() == 2
+        && matches!(artifact.interaction, ExternalInteraction::Effect(_))
+    {
+        1
+    } else {
+        artifact.inputs.len()
+    };
+    let Ok(inputs) = provider.inputs.resolve(arity) else {
         return false;
     };
     inputs

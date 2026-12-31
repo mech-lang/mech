@@ -39,10 +39,7 @@ source = [
   "mech-string?/source",
   "mech-stats?/source",
   "mech-combinatorics?/source",
-]
-semantic-compiler = [
-  "source",
-  "mech-engine/semantic-compiler",
+  # Match the function traits used by the source checker.
   "mech-math?/semantic-compiler",
   "mech-compare?/semantic-compiler",
   "mech-logic?/semantic-compiler",
@@ -53,6 +50,7 @@ semantic-compiler = [
   "mech-stats?/semantic-compiler",
   "mech-combinatorics?/semantic-compiler",
 ]
+semantic-compiler = ["source"]
 compiler = [
   "semantic-compiler",
   # Source compilation finalizes a resident ProgramArtifact immediately, so
@@ -311,7 +309,7 @@ set_proper_subset = ["bool", "mech-set", "mech-set/proper_subset", "mech-engine/
 set_proper_superset = ["bool", "mech-set", "mech-set/proper_superset", "mech-engine/set_proper_superset"]
 set_subset = ["bool", "mech-set", "mech-set/subset", "mech-engine/set_subset"]
 set_superset = ["bool", "mech-set", "mech-set/superset", "mech-engine/set_superset"]
-set_size = ["mech-set", "mech-set/size", "mech-engine/set_size"]
+set_size = ["mech-set", "mech-set/size", "mech-set/u64", "mech-engine/set_size"]
 
 string_concat = ["mech-string", "mech-string/concat", "mech-engine/string_concat"]
 stats_sum = ["mech-stats", "mech-stats/sum"]

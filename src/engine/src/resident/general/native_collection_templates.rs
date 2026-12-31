@@ -206,6 +206,8 @@ impl NativeCollectionPrimitive {
             Self::MatrixMultiply => "math/mul",
             Self::MatrixDivide => "math/div",
             Self::MatrixSqrt => "math/sqrt",
+            Self::MatrixRequireFinite => "core/require-finite",
+            Self::MatrixRequireWhole => "core/require-whole",
             Self::F64Power => "math/pow",
             Self::F64Math(operation) => operation.name(),
             Self::EnumPack => "core/enum-pack",
@@ -611,15 +613,65 @@ fn set_algebra_schemas(
     let inputs = [left, right];
     let environment = TypeConstraintEnvironment::new(TypeConstraintOrigin::new(primitive.name(), None));
     environment.solve_scheme(&scheme, &inputs, None).is_ok_and(|selected| {
-        // An explicitly open result may forget the solver's output bound.
-        // The resolved inputs still have to match without conversions.
-        (open_result || selected.outputs.as_ref() == [output])
+        // The scheme relates this result to the actual operand counts. A
+        // producer may also have proved a bound on an operand (e.g. union).
+        // Close those upstream proofs at the port, retaining this operation's
+        // bound and its independent count variables. Never weaken a requested
+        // result, a key dimension or a conversion.
+        let [actual] = selected.outputs.as_ref() else { return false };
+        let local_counts = || {
+            use mech_core::{DimensionExpr, DimensionLifetime, KindExpr};
+            let KindExpr::Set { cardinality: DimensionExpr::Parameter(result), .. } = actual.kind()
+            else { return false };
+            if !is_shallow_atomic(element) {
+                return false;
+            }
+            let mut parameters = actual.dimension_parameters().to_vec();
+            for p in &mut parameters {
+                if p.id != *result && p.lifetime == DimensionLifetime::Turn {
+                    p.upper_bound = None;
+                }
+            }
+            ResolvedType::new(actual.kind().clone(), parameters.into_boxed_slice())
+                .is_ok_and(|projected| projected == output)
+        };
+        (open_result || actual == &output || local_counts())
             && selected
                 .conversions
                 .iter()
                 .zip(&inputs)
                 .all(|(conversion, input)| &conversion.target == input)
     })
+}
+
+// Selecting columns from a single word row is a flat gather. Only the
+// selector determines the output width, including its turn parameters.
+fn word_row_columns(inputs: &[Schema], output: &Schema) -> bool {
+    use mech_core::{DimensionExpr::Constant, IntegerWidth::W64};
+    fn row(schema: &Schema) -> Option<(&SchemaBody, &mech_core::DimensionExpr)> {
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = schema.body()
+        else {
+            return None;
+        };
+        let [Constant(1), width] = dimensions.as_ref() else {
+            return None;
+        };
+        matches!(
+            element.as_ref(),
+            SchemaBody::UnsignedInteger(W64) | SchemaBody::Index
+        )
+        .then_some((element.as_ref(), width))
+    }
+    let [source, selector] = inputs else {
+        return false;
+    };
+    matches!((row(source), row(selector), row(output)),
+        (Some((value, _)), Some((_, count)), Some((result, width)))
+            if value == result && count == width
+                && selector.dimension_parameters() == output.dimension_parameters())
 }
 
 fn matrix_equality_schemas(inputs: &[Schema], output: &Schema) -> bool {
@@ -775,6 +827,11 @@ fn validate_schemas(
         return false;
     };
     match primitive {
+        // A word gather has its own shape contract. Other column selections
+        // continue through the floating matrix checks below.
+        NativeCollectionPrimitive::MatrixColumns if word_row_columns(inputs, declared_output) => {
+            true
+        }
         NativeCollectionPrimitive::MatrixTranspose => matches!((first, output),
             (SchemaBody::Matrix { element: left, dimensions: a }, SchemaBody::Matrix { element: right, dimensions: b })
                 if a.len() == 2 && b.len() == 2 && left == right
@@ -782,6 +839,12 @@ fn validate_schemas(
                         || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())),
         NativeCollectionPrimitive::MatrixEqual => matrix_equality_schemas(inputs, declared_output),
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
+        NativeCollectionPrimitive::MatrixRequireFinite
+        | NativeCollectionPrimitive::MatrixRequireWhole => {
+            // The checked identity cannot change either dimension or any
+            // element bits. Keep the scalar identity on its own native path.
+            is_f64_matrix(first) && inputs[0] == *declared_output
+        }
         NativeCollectionPrimitive::F64Math(_) => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
             output == scalar
@@ -1281,6 +1344,24 @@ fn validate_contract(
     Ok(())
 }
 
+// The shared matrix primitives also support some integer operations. A
+// selected IEEE factory always requires the homogeneous f64 specialization,
+// both when lowering an artifact and restoring its native image.
+fn selected_f64_matrix(
+    key: &ResidentOperationKey,
+    primitive: NativeCollectionPrimitive,
+    inputs: &[Schema],
+    output: &Schema,
+) -> Result<Option<F64MatrixFactory>, &'static str> {
+    let factory = F64MatrixFactory::derive(primitive, inputs, output);
+    if crate::resident::numeric::ieee_arithmetic(&key.module_path, &key.operation_name).is_some()
+        && !matches!(factory, Some(F64MatrixFactory::Elementwise(_)))
+    {
+        return Err("IEEE arithmetic requires homogeneous f64 matrix operands and output");
+    }
+    Ok(factory)
+}
+
 fn select_leaf(
     artifact: &ProgramArtifact,
     node: NodeId,
@@ -1321,7 +1402,8 @@ fn select_leaf(
     )?;
     Ok(SelectedCollectionLeaf {
         primitive,
-        f64_matrix: F64MatrixFactory::derive(primitive, &inputs, &output),
+        f64_matrix: selected_f64_matrix(entry.key(), primitive, &inputs, &output)
+            .map_err(|_| Error::WitnessTypeMismatch { node })?,
         implementation_memory: entry.implementation_memory(),
         metadata: Arc::new(SelectedCollectionMetadata {
             selected_key: entry.key().clone(),
@@ -1417,6 +1499,7 @@ fn push_children<'a>(
         | crate::ControlOperationBody::Recur(_)
         | crate::ControlOperationBody::Suspend
         | crate::ControlOperationBody::Assert
+        | crate::ControlOperationBody::RequireCurrent(_)
         | crate::ControlOperationBody::Publish => {}
     }
 }
@@ -1533,6 +1616,51 @@ mod tests {
         AccessMode, AliasPolicy, ChangeDetectionPolicy, DeclaredOperationContract, DeliveryMode,
         ExternalInteraction, OutputConstruction, ResolvedInputPort, ResolvedOutputPort, ShapeRule,
     };
+
+    #[test]
+    fn ieee_matrix_templates_exclude_integer_and_mixed_arithmetic() {
+        use NativeCollectionPrimitive::*;
+        let matrix = |element| {
+            mech_core::SchemaDraft {
+                dimension_parameters: Box::new([]),
+                body: SchemaBody::Matrix {
+                    element: Box::new(element),
+                    dimensions: vec![mech_core::DimensionExpr::Constant(2); 2].into_boxed_slice(),
+                },
+            }
+            .finalize()
+            .unwrap()
+        };
+        let floats = matrix(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64));
+        let words = matrix(SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64));
+        let integers = [words.clone(), words.clone()];
+        let key = |module: &str, name: &str| {
+            ResidentOperationKey::new(Box::new([module.to_owned()]), name.to_owned()).unwrap()
+        };
+        for (name, primitive) in [
+            ("ieee-add", MatrixAdd),
+            ("ieee-sub", MatrixSubtract),
+            ("ieee-mul", MatrixMultiply),
+            ("ieee-div", MatrixDivide),
+        ] {
+            let ieee = key("core", name);
+            let select = |inputs: &[Schema], out: &Schema| {
+                selected_f64_matrix(&ieee, primitive, inputs, out)
+            };
+            assert!(
+                select(&[floats.clone(), floats.clone()], &floats)
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(select(&integers, &words).is_err());
+            assert!(select(&[floats.clone(), words.clone()], &floats).is_err());
+        }
+        // The original integer matrix primitive keeps its own selection route.
+        assert_eq!(
+            selected_f64_matrix(&key("math", "add"), MatrixAdd, &integers, &words),
+            Ok(None)
+        );
+    }
 
     #[test]
     fn collection_templates_require_exact_ports_effects_shapes_alias_and_change_contracts() {
@@ -1791,6 +1919,51 @@ mod tests {
 
     #[cfg(feature = "sequence_sort")]
     #[test]
+    fn word_column_gathers_preserve_the_source_kind_and_selector_width() {
+        use mech_core::DimensionExpr::Constant;
+        let matrix = |element, height, width| {
+            mech_core::SchemaDraft {
+                dimension_parameters: Box::new([]),
+                body: SchemaBody::Matrix {
+                    element: Box::new(element),
+                    dimensions: Box::new([Constant(height), Constant(width)]),
+                },
+            }
+            .finalize()
+            .unwrap()
+        };
+        let word = SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64);
+        let valid = |values, indices, result| {
+            validate_schemas(
+                NativeCollectionPrimitive::MatrixColumns,
+                &[values, indices],
+                &result,
+            )
+        };
+        let row = || matrix(word.clone(), 1, 5);
+        let indices = || matrix(SchemaBody::Index, 1, 3);
+        let result = || matrix(word.clone(), 1, 3);
+        assert!(valid(row(), indices(), result()));
+        assert!(valid(indices(), result(), indices()));
+        assert!(!valid(row(), indices(), indices()));
+        assert!(!valid(row(), indices(), row()));
+        assert!(!valid(matrix(word.clone(), 2, 5), indices(), result()));
+        assert!(!valid(row(), matrix(SchemaBody::Bool, 1, 3), result()));
+        assert!(!valid(row(), matrix(SchemaBody::Index, 3, 1), result()));
+        assert!(!valid(row(), indices(), matrix(word.clone(), 3, 1)));
+        let floats = |cols| {
+            matrix(
+                SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),
+                2,
+                cols,
+            )
+        };
+        assert!(valid(floats(5), indices(), floats(3)));
+        assert!(!valid(floats(5), indices(), result()));
+        assert!(!valid(row(), indices(), floats(3)));
+    }
+
+    #[test]
     fn sort_templates_require_four_exact_ports_and_one_based_index_row_output() {
         let schema = |body| {
             mech_core::SchemaDraft {
@@ -1847,6 +2020,43 @@ mod tests {
             &ports,
             &matrix(SchemaBody::Index, 3, 1)
         ));
+    }
+
+    #[test]
+    fn set_witness_uses_the_current_count_without_erasing_the_operation_bound() {
+        use mech_core::{
+            CardinalitySpec::{Dynamic, Exact},
+            DimensionExpr::{Add, Constant, Parameter},
+            DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+            DimensionParameterOrigin, IntegerWidth, SchemaDraft,
+        };
+        use NativeCollectionPrimitive::{SetDifference, SetIntersection, SetUnion};
+        let param = |i| Parameter(DimensionParameterId::new(i));
+        let set = |n: u32, cardinality| SchemaDraft {
+            dimension_parameters: (0..n).map(|i| DimensionParameterDeclaration {
+                id: DimensionParameterId::new(i),
+                origin: DimensionParameterOrigin::Inferred,
+                lifetime: DimensionLifetime::Turn,
+                lower_bound: Constant(0),
+                upper_bound: None,
+            }).collect(),
+            body: SchemaBody::Set {
+                element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64)),
+                cardinality,
+            },
+        }.finalize().unwrap();
+        let merged = set(2, Dynamic { upper_bound: Some(Add(Box::new([param(0), param(1)]))) });
+        let prefix = set(1, Exact(param(0)));
+        let difference = set(1, Dynamic { upper_bound: Some(param(0)) });
+        let inputs = [merged.clone(), prefix];
+        assert!(validate_schemas(SetDifference, &inputs, &difference));
+        assert!(validate_schemas(SetUnion, &inputs, &merged));
+        assert!(!validate_schemas(SetIntersection, &inputs, &difference));
+        assert!(!validate_schemas(SetUnion, &inputs, &difference));
+        assert!(!validate_schemas(SetDifference, &inputs, &merged));
+        let too_small = set(0, Dynamic { upper_bound: Some(Constant(1)) });
+        assert!(!validate_schemas(SetDifference, &inputs, &too_small));
+        assert!(!validate_schemas(SetDifference, &inputs, &set(0, Exact(Constant(1)))));
     }
 
     #[test]

@@ -11,11 +11,12 @@ use wgpu::util::DeviceExt;
 
 use super::{
     ElementwiseKernel, GpuBindingAccess, GpuExecutionBindingRole, GpuExecutionPlan,
-    GpuKernelPlanSource, GpuPhysicalOutputPlan, GpuPlanInitialValues, GpuPlanScalar,
+    GpuKernelPlanSource, GpuPlanInitialValues, GpuPlanScalar,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GpuExecutionError {
+    Integrity(crate::BatchedIntegrityFault),
     AdapterUnavailable,
     DeviceRequest(String),
     MissingInput(String),
@@ -53,7 +54,18 @@ pub struct GpuExecutionProfile {
     pub outputs: BTreeMap<String, Vec<f32>>,
 }
 
-pub struct ResidentGpuSession {
+pub struct ResidentGpuSession(ResidentStorage);
+
+enum ResidentStorage {
+    Direct(Box<DirectSession>),
+    Checked {
+        session: Box<crate::BatchedResidentGpuSession>,
+        inputs: BTreeMap<String, (CellSlotId, u64)>,
+        outputs: BTreeMap<CellSlotId, Vec<String>>,
+    },
+}
+
+struct DirectSession {
     adapter: String,
     pipeline: wgpu::ComputePipeline,
     bind_groups: [wgpu::BindGroup; 2],
@@ -125,328 +137,17 @@ impl ElementwiseKernel {
         inputs: &BTreeMap<String, Vec<f32>>,
     ) -> Result<GpuExecutionProfile, GpuExecutionError> {
         let total_started = Instant::now();
-        let execution_plan =
-            GpuExecutionPlan::build(GpuKernelPlanSource::Elementwise(self), inputs)
-                .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-        let setup_started = Instant::now();
-        let instance = wgpu::Instance::default();
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: None,
-                force_fallback_adapter: false,
-            })
-            .await
-            .ok_or(GpuExecutionError::AdapterUnavailable)?;
-        let adapter_name = {
-            let info = adapter.get_info();
-            format!("{} ({:?})", info.name, info.backend)
-        };
-        let adapter_limits = adapter.limits();
-        let planned_execution = crate::PlannedGpuExecution::from_execution(
-            execution_plan,
-            crate::gpu_memory_limits(&adapter_limits),
-        )
-        .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-        let execution_plan = &planned_execution.execution;
-        let (required_limits, workgroups) =
-            required_device_limits_for_plan(execution_plan, &adapter_limits)?;
-        let (device, queue) = adapter
-            .request_device(
-                &wgpu::DeviceDescriptor {
-                    label: Some("Mech GPU program"),
-                    required_features: wgpu::Features::empty(),
-                    required_limits,
-                },
-                None,
-            )
-            .await
-            .map_err(|error| GpuExecutionError::DeviceRequest(error.to_string()))?;
-        let setup = setup_started.elapsed();
-        let mut managed_memory = planned_execution
-            .managed_memory()
-            .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-
-        let pipeline_started = Instant::now();
-        let mut buffers = BTreeMap::new();
-        for binding in &execution_plan.bindings {
-            let planned_bytes = binding
-                .elements
-                .checked_mul(scalar_size(binding.scalar))
-                .ok_or_else(|| {
-                    GpuExecutionError::InvalidPlan("GPU binding byte count overflow".to_owned())
-                })?;
-            planned_execution
-                .assert_binding_bytes(binding.binding, planned_bytes)
-                .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            let usage = wgpu::BufferUsages::STORAGE
-                | if matches!(
-                    binding.role,
-                    GpuExecutionBindingRole::StateWrite | GpuExecutionBindingRole::Output
-                ) {
-                    wgpu::BufferUsages::COPY_SRC
-                } else {
-                    wgpu::BufferUsages::empty()
-                };
-            let buffer = match &binding.initial_values {
-                Some(GpuPlanInitialValues::F32(values)) => {
-                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some(&binding.name),
-                        contents: bytemuck::cast_slice(values),
-                        usage,
-                    })
-                }
-                Some(GpuPlanInitialValues::U32(values)) => {
-                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some(&binding.name),
-                        contents: bytemuck::cast_slice(values),
-                        usage,
-                    })
-                }
-                None => device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some(&binding.name),
-                    size: binding.elements * scalar_size(binding.scalar),
-                    usage,
-                    mapped_at_creation: false,
-                }),
-            };
-            let object = planned_execution
-                .binding_object(binding.binding)
-                .ok_or_else(|| {
-                    GpuExecutionError::InvalidPlan(format!(
-                        "GPU binding {} has no planned object",
-                        binding.binding
-                    ))
-                })?;
-            let initialized_bytes = binding
-                .initial_values
-                .as_ref()
-                .map(|_| planned_bytes)
-                .unwrap_or(0);
-            let buffer = managed_memory
-                .register_device_buffer(object, buffer, initialized_bytes)
-                .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            buffers.insert(binding.binding, buffer);
-        }
-
-        let layout_entries = execution_plan
-            .bindings
-            .iter()
-            .map(|binding| wgpu::BindGroupLayoutEntry {
-                binding: binding.binding,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage {
-                        read_only: binding.access == GpuBindingAccess::Read,
-                    },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            })
-            .collect::<Vec<_>>();
-        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Mech GPU bindings"),
-            entries: &layout_entries,
-        });
-        let bind_entries = execution_plan
-            .bindings
-            .iter()
-            .map(|binding| wgpu::BindGroupEntry {
-                binding: binding.binding,
-                resource: buffers[&binding.binding].buffer().as_entire_binding(),
-            })
-            .collect::<Vec<_>>();
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Mech GPU bind group"),
-            layout: &bind_group_layout,
-            entries: &bind_entries,
-        });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Generated Mech WGSL"),
-            source: wgpu::ShaderSource::Wgsl(execution_plan.wgsl.clone().into()),
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Mech GPU pipeline layout"),
-            bind_group_layouts: &[&bind_group_layout],
-            push_constant_ranges: &[],
-        });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("Mech GPU pipeline"),
-            layout: Some(&pipeline_layout),
-            module: &shader,
-            entry_point: "main",
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-        });
-        let pipeline_and_upload = pipeline_started.elapsed();
-
-        let dispatch_started = Instant::now();
-        let mut readbacks = Vec::new();
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Mech GPU command encoder"),
-        });
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Mech GPU compute pass"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.dispatch_workgroups(workgroups, 1, 1);
-        }
-        for output in &execution_plan.physical_outputs {
-            let size = output.sample_elements * std::mem::size_of::<f32>() as u64;
-            let slot = CellSlotId::new(output.slot);
-            planned_execution
-                .assert_readback_bytes(slot, size)
-                .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            let readback_capacity = planned_execution.readback_bytes(slot).ok_or_else(|| {
-                GpuExecutionError::InvalidPlan(format!(
-                    "GPU output slot {} has no planned readback capacity",
-                    slot.get()
-                ))
-            })?;
-            let readback = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("Mech GPU readback"),
-                size: readback_capacity,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            let readback_object =
-                planned_execution
-                    .readback_device_object(slot)
-                    .ok_or_else(|| {
-                        GpuExecutionError::InvalidPlan(format!(
-                            "GPU output slot {} has no planned readback buffer",
-                            slot.get()
-                        ))
-                    })?;
-            let readback = managed_memory
-                .register_device_buffer(readback_object, readback, 0)
-                .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            let host_readback_object =
-                planned_execution.readback_object(slot).ok_or_else(|| {
-                    GpuExecutionError::InvalidPlan(format!(
-                        "GPU output slot {} has no planned host readback buffer",
-                        slot.get()
-                    ))
-                })?;
-            let binding = physical_output_binding(&execution_plan, output)?;
-            encoder.copy_buffer_to_buffer(
-                buffers[&binding].buffer(),
-                0,
-                readback.buffer(),
-                0,
-                size,
-            );
-            readbacks.push((
-                output.aliases.clone(),
-                slot,
-                host_readback_object,
-                readback,
-                size,
-            ));
-        }
-        let submission_hold = managed_memory
-            .begin_submission(
-                planned_execution.device_objects(),
-                planned_execution.transfer_objects(),
-            )
-            .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-        let mut submission_tracker =
-            crate::DeviceSubmissionTracker::new(1).map_err(GpuExecutionError::InvalidPlan)?;
-        submission_tracker.observe_device_loss(&device);
-        let unsubmitted = submission_tracker
-            .reserve_batch(core::iter::once(submission_hold))
-            .map_err(GpuExecutionError::InvalidPlan)?;
-        let submission = queue.submit(Some(encoder.finish()));
-        unsubmitted.record_submitted(submission);
-
-        let readback_result = (|| {
-            let mut outputs = BTreeMap::new();
-            for (aliases, _, host_readback_object, readback, size) in &readbacks {
-                let slice = readback.buffer().slice(..*size);
-                let (sender, receiver) = mpsc::channel();
-                slice.map_async(wgpu::MapMode::Read, move |result| {
-                    drop(sender.send(result));
-                });
-                device.poll(wgpu::Maintain::Wait);
-                receiver
-                    .recv()
-                    .map_err(|_| GpuExecutionError::ChannelClosed)?
-                    .map_err(|error| GpuExecutionError::BufferMap(error.to_string()))?;
-                let cleanup = BufferMapCleanup(readback.buffer());
-                let mapped = slice.get_mapped_range();
-                let values = managed_memory
-                    .with_staged_host_transfer(*host_readback_object, &mapped, |bytes| {
-                        bytemuck::cast_slice::<u8, f32>(bytes).to_vec()
-                    })
-                    .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-                for name in aliases {
-                    outputs.insert(name.clone(), values.clone());
-                }
-                drop(mapped);
-                drop(cleanup);
-            }
-            Ok::<_, GpuExecutionError>(outputs)
-        })();
-        let completion_result =
-            settle_submissions(&device, &mut submission_tracker, &managed_memory);
-        let write_result = if completion_result.is_ok() {
-            (|| {
-                for (object, bytes) in planned_execution.writable_device_objects().iter().copied() {
-                    managed_memory
-                        .record_device_write(object, bytes)
-                        .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-                }
-                for (object, bytes) in planned_execution
-                    .writable_state_objects(0)
-                    .expect("the single-dispatch bind group is validated")
-                    .iter()
-                    .copied()
-                {
-                    managed_memory
-                        .record_device_write(object, bytes)
-                        .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-                }
-                for (_, slot, _, _, bytes) in &readbacks {
-                    let object =
-                        planned_execution
-                            .readback_device_object(*slot)
-                            .ok_or_else(|| {
-                                GpuExecutionError::InvalidPlan(format!(
-                                    "GPU output slot {} has no planned device readback storage",
-                                    slot.get()
-                                ))
-                            })?;
-                    managed_memory
-                        .record_device_write(object, *bytes)
-                        .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-                }
-                Ok::<_, GpuExecutionError>(())
-            })()
-        } else {
-            Ok(())
-        };
-        // Release all backend references before closing the logical domain.
-        drop(bind_group);
-        drop(bind_entries);
-        drop(readbacks);
-        drop(buffers);
-        let close_result = managed_memory
-            .close()
-            .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()));
-        let outputs = readback_result?;
-        completion_result?;
-        write_result?;
-        close_result?;
+        let (mut session, setup) = self.prepare_profiled(inputs).await?;
+        let pipeline_and_upload = total_started.elapsed().saturating_sub(setup);
+        let started = Instant::now();
+        let dispatch = session.run_turns(1)?;
         Ok(GpuExecutionProfile {
-            adapter: adapter_name,
+            adapter: dispatch.adapter,
             setup,
             pipeline_and_upload,
-            dispatch_and_readback: dispatch_started.elapsed(),
+            dispatch_and_readback: started.elapsed(),
             total: total_started.elapsed(),
-            outputs,
+            outputs: dispatch.outputs,
         })
     }
 
@@ -461,6 +162,16 @@ impl ElementwiseKernel {
         &self,
         inputs: &BTreeMap<String, Vec<f32>>,
     ) -> Result<ResidentGpuSession, GpuExecutionError> {
+        self.prepare_profiled(inputs)
+            .await
+            .map(|(session, _)| session)
+    }
+
+    async fn prepare_profiled(
+        &self,
+        inputs: &BTreeMap<String, Vec<f32>>,
+    ) -> Result<(ResidentGpuSession, Duration), GpuExecutionError> {
+        let started = Instant::now();
         let execution_plan =
             GpuExecutionPlan::build(GpuKernelPlanSource::Elementwise(self), inputs)
                 .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
@@ -473,6 +184,62 @@ impl ElementwiseKernel {
             })
             .await
             .ok_or(GpuExecutionError::AdapterUnavailable)?;
+        let setup = started.elapsed();
+        Ok((
+            ResidentGpuSession::prepare_on(&adapter, execution_plan).await?,
+            setup,
+        ))
+    }
+}
+
+impl ResidentGpuSession {
+    /// Realize a compiler-owned plan on the selected device. The same memory
+    /// admission and submission tracking apply to float and word buffers.
+    pub(super) async fn prepare_on(
+        adapter: &wgpu::Adapter,
+        execution_plan: GpuExecutionPlan,
+    ) -> Result<Self, GpuExecutionError> {
+        if execution_plan.constraints.is_empty() {
+            return DirectSession::prepare_on(adapter, execution_plan)
+                .await
+                .map(|session| Self(ResidentStorage::Direct(Box::new(session))));
+        }
+        let inputs = execution_plan
+            .bindings
+            .iter()
+            .filter(|b| b.role == GpuExecutionBindingRole::Input)
+            .map(|b| (b.name.clone(), (CellSlotId::new(b.slot), b.elements)))
+            .collect();
+        let mut outputs = BTreeMap::<CellSlotId, Vec<String>>::new();
+        for port in &execution_plan.outputs {
+            outputs
+                .entry(CellSlotId::new(port.slot))
+                .or_default()
+                .push(port.name.clone());
+        }
+        let session = crate::BatchedResidentGpuSession::prepare_plan(adapter, execution_plan)
+            .await
+            .map_err(checked_error)?;
+        Ok(Self(ResidentStorage::Checked {
+            session: Box::new(session),
+            inputs,
+            outputs,
+        }))
+    }
+}
+
+fn checked_error(error: crate::BatchedExecutionError) -> GpuExecutionError {
+    match error {
+        crate::BatchedExecutionError::Integrity(fault) => GpuExecutionError::Integrity(fault),
+        other => GpuExecutionError::InvalidPlan(other.to_string()),
+    }
+}
+
+impl DirectSession {
+    async fn prepare_on(
+        adapter: &wgpu::Adapter,
+        execution_plan: GpuExecutionPlan,
+    ) -> Result<Self, GpuExecutionError> {
         let adapter_info = adapter.get_info();
         let adapter_name = format!("{} ({:?})", adapter_info.name, adapter_info.backend);
         let adapter_limits = adapter.limits();
@@ -561,15 +328,19 @@ impl ElementwiseKernel {
             planned_execution
                 .assert_binding_bytes(binding.binding, planned_bytes)
                 .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            let Some(GpuPlanInitialValues::F32(values)) = &binding.initial_values else {
-                return Err(GpuExecutionError::InvalidPlan(format!(
-                    "input binding `{}` has no f32 initializer",
-                    binding.name
-                )));
+            let contents = match &binding.initial_values {
+                Some(GpuPlanInitialValues::F32(values)) => bytemuck::cast_slice(values),
+                Some(GpuPlanInitialValues::U32(values)) => bytemuck::cast_slice(values),
+                None => {
+                    return Err(GpuExecutionError::InvalidPlan(format!(
+                        "input binding `{}` has no initializer",
+                        binding.name
+                    )));
+                }
             };
             let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(&binding.name),
-                contents: bytemuck::cast_slice(values),
+                contents,
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             });
             let object = planned_execution
@@ -793,7 +564,7 @@ impl ElementwiseKernel {
             )
             .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
 
-        Ok(ResidentGpuSession {
+        Ok(DirectSession {
             adapter: adapter_name,
             pipeline,
             bind_groups,
@@ -825,30 +596,7 @@ fn scalar_size(scalar: GpuPlanScalar) -> u64 {
     }
 }
 
-fn physical_output_binding(
-    plan: &GpuExecutionPlan,
-    output: &GpuPhysicalOutputPlan,
-) -> Result<u32, GpuExecutionError> {
-    output
-        .binding
-        .or_else(|| {
-            plan.bindings
-                .iter()
-                .find(|binding| {
-                    binding.role == GpuExecutionBindingRole::StateWrite
-                        && binding.slot == output.slot
-                })
-                .map(|binding| binding.binding)
-        })
-        .ok_or_else(|| {
-            GpuExecutionError::InvalidPlan(format!(
-                "physical output {} has no readable binding",
-                output.id
-            ))
-        })
-}
-
-fn required_device_limits_for_plan(
+pub(crate) fn required_device_limits_for_plan(
     plan: &GpuExecutionPlan,
     adapter_limits: &wgpu::Limits,
 ) -> Result<(wgpu::Limits, u32), GpuExecutionError> {
@@ -906,15 +654,15 @@ pub(crate) fn settle_submissions(
     Ok(())
 }
 
-impl ResidentGpuSession {
-    pub fn adapter(&self) -> &str {
-        &self.adapter
-    }
-
-    /// Replaces one declared resident input without rebuilding the pipeline or
-    /// resetting feedback state. Queue ordering makes the upload visible to the
-    /// next dispatch submitted through this session.
-    pub fn update_input(&mut self, name: &str, values: &[f32]) -> Result<(), GpuExecutionError> {
+impl DirectSession {
+    fn upload<T: bytemuck::Pod>(
+        &mut self,
+        name: &str,
+        values: &[T],
+    ) -> Result<(), GpuExecutionError> {
+        const {
+            assert!(std::mem::size_of::<T>() == 4);
+        }
         let (buffer, expected) = self
             .input_buffers
             .get(name)
@@ -1061,9 +809,12 @@ impl ResidentGpuSession {
         Ok(started.elapsed())
     }
 
-    pub fn read_outputs(
+    fn read_buffers<T: bytemuck::Pod>(
         &mut self,
-    ) -> Result<(Duration, BTreeMap<String, Vec<f32>>), GpuExecutionError> {
+    ) -> Result<(Duration, BTreeMap<String, Vec<T>>), GpuExecutionError> {
+        const {
+            assert!(std::mem::size_of::<T>() == 4);
+        }
         let group = self.last_output_group.ok_or_else(|| {
             GpuExecutionError::InvalidFeedback("no resident turns have run".to_owned())
         })?;
@@ -1135,7 +886,7 @@ impl ResidentGpuSession {
                 let values = self
                     .managed_memory
                     .with_staged_host_transfer(host_object, &mapped, |bytes| {
-                        bytemuck::cast_slice::<u8, f32>(bytes).to_vec()
+                        bytemuck::cast_slice::<u8, T>(bytes).to_vec()
                     })
                     .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
                 outputs.insert(name.clone(), values);
@@ -1181,12 +932,108 @@ impl ResidentGpuSession {
         write_result?;
         Ok((started.elapsed(), outputs))
     }
+}
+
+impl ResidentGpuSession {
+    pub fn adapter(&self) -> &str {
+        match &self.0 {
+            ResidentStorage::Direct(session) => &session.adapter,
+            ResidentStorage::Checked { session, .. } => session.adapter(),
+        }
+    }
+
+    pub fn update_input(&mut self, name: &str, values: &[f32]) -> Result<(), GpuExecutionError> {
+        match &mut self.0 {
+            ResidentStorage::Direct(session) => session.upload(name, values),
+            ResidentStorage::Checked {
+                session, inputs, ..
+            } => {
+                let &(slot, expected) = inputs
+                    .get(name)
+                    .ok_or_else(|| GpuExecutionError::UnknownInput(name.to_owned()))?;
+                if values.len() as u64 != expected {
+                    return Err(GpuExecutionError::InputLength {
+                        name: name.to_owned(),
+                        expected,
+                        actual: values.len(),
+                    });
+                }
+                session.upload(slot, name, values).map_err(checked_error)
+            }
+        }
+    }
+
+    #[cfg(feature = "draft16-gpu")]
+    fn word_session(&mut self) -> Result<&mut DirectSession, GpuExecutionError> {
+        match &mut self.0 {
+            ResidentStorage::Direct(session) => Ok(session),
+            _ => Err(GpuExecutionError::InvalidPlan(
+                "expected a word-buffer plan".to_owned(),
+            )),
+        }
+    }
+
+    #[cfg(feature = "draft16-gpu")]
+    pub(super) fn update_words(
+        &mut self,
+        name: &str,
+        values: &[u32],
+    ) -> Result<(), GpuExecutionError> {
+        self.word_session()?.upload(name, values)
+    }
+
+    #[cfg(feature = "draft16-gpu")]
+    pub(super) fn read_words(&mut self) -> Result<BTreeMap<String, Vec<u32>>, GpuExecutionError> {
+        self.word_session()?.read_buffers().map(|(_, words)| words)
+    }
+
+    pub fn dispatch_turns(&mut self, turns: u32) -> Result<Duration, GpuExecutionError> {
+        match &mut self.0 {
+            ResidentStorage::Direct(session) => session.dispatch_turns(turns),
+            ResidentStorage::Checked { session, .. } => {
+                session.dispatch_turns(turns).map_err(checked_error)
+            }
+        }
+    }
+
+    pub(super) fn checked_session(&mut self) -> Option<&mut crate::BatchedResidentGpuSession> {
+        match &mut self.0 {
+            ResidentStorage::Direct(_) => None,
+            ResidentStorage::Checked { session, .. } => Some(session),
+        }
+    }
+
+    pub fn read_outputs(
+        &mut self,
+    ) -> Result<(Duration, BTreeMap<String, Vec<f32>>), GpuExecutionError> {
+        match &mut self.0 {
+            ResidentStorage::Direct(session) => session.read_buffers(),
+            ResidentStorage::Checked {
+                session, outputs, ..
+            } => {
+                let (elapsed, mut values) =
+                    session.read_published_state().map_err(checked_error)?;
+                let mut by_name = BTreeMap::new();
+                for (slot, names) in outputs.iter() {
+                    let (name, aliases) = names.split_first().expect("one name per output");
+                    let value = values.remove(slot).ok_or_else(|| {
+                        GpuExecutionError::InvalidPlan(format!("missing published output {name}"))
+                    })?;
+                    for alias in aliases {
+                        by_name.insert(alias.clone(), value.clone());
+                    }
+                    by_name.insert(name.clone(), value);
+                }
+                Ok((elapsed, by_name))
+            }
+        }
+    }
 
     pub fn run_turns(&mut self, turns: u32) -> Result<ResidentDispatchProfile, GpuExecutionError> {
         let dispatch = self.dispatch_turns(turns)?;
         let (readback, outputs) = self.read_outputs()?;
         Ok(ResidentDispatchProfile {
-            adapter: self.adapter.clone(),
+            adapter: self.adapter().to_owned(),
             turns,
             dispatch,
             readback,
@@ -1195,7 +1042,7 @@ impl ResidentGpuSession {
     }
 }
 
-impl Drop for ResidentGpuSession {
+impl Drop for DirectSession {
     fn drop(&mut self) {
         if !self.queued_uploads.is_empty() {
             if let Ok(unsubmitted) = self

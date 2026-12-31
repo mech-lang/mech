@@ -207,6 +207,28 @@ class CompilerPlanningQuarantineTests(unittest.TestCase):
                         f"src/runtime/src/runtime/program/compiler.rs:2: retired {owner}::{module} namespace"
                     ])
 
+    def test_repeated_grouped_imports_do_not_hide_later_crate_roots(self):
+        root = self.fixture()
+        relative = "src/runtime/src/runtime/program/compiler.rs"
+        imports = (
+            "use mech_core::allowed;\n"
+            "use nested /* local */ :: r#mech_core::nodes;\n"
+            "use project::{a::{mech_core::nodes}, mech_engine::literals};\n"
+        )
+        (root / relative).write_text(
+            imports * 100
+            + "use ::mech_engine::structures;\n"
+            + "use {a::{mech_core::nodes}, mech_core::nodes};\n"
+            + "use local ::{mech_engine::interpreter};\n"
+            + "use r#mech_engine /* crate */ ::r#expressions;\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(CHECKER.check_retired_namespaces(root), [
+            f"{relative}:301: retired mech_engine::structures namespace",
+            f"{relative}:302: retired mech_core::nodes namespace",
+            f"{relative}:304: retired mech_engine::expressions namespace",
+        ])
+
     def test_qualified_namespace_restoration_is_checked_in_all_maintained_rust_roots(self):
         for source_root in ("src", "machines", "hosts", "tests"):
             with self.subTest(source_root=source_root):

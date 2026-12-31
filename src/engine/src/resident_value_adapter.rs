@@ -12,18 +12,79 @@ use crate::resident::general::{
     TypedResidentArena,
 };
 
+/// An immutable host snapshot. Its private storage is retained for snapshot
+/// comparison. The public API never returns the underlying physical value.
+#[derive(Clone)]
+pub struct OpaqueOutput {
+    key: [u8; 32],
+    storage: Value,
+}
+
+impl OpaqueOutput {
+    pub fn key(&self) -> [u8; 32] {
+        self.key
+    }
+}
+
+impl PartialEq for OpaqueOutput {
+    fn eq(&self, other: &Self) -> bool {
+        let (Some(left), Some(right)) = (self.storage.schemas(), other.storage.schemas()) else {
+            return false;
+        };
+        self.key == other.key
+            && self
+                .storage
+                .snapshot_eq(&left, &other.storage, &right)
+                .unwrap_or(false)
+    }
+}
+
+/// Export of a single candidate or committed publication.
+pub enum PublishedValue {
+    Public(Value),
+    Opaque(OpaqueOutput),
+}
+
+impl PublishedValue {
+    pub(crate) fn public(self, output: usize) -> Result<Value, ResidentActivationError> {
+        match self {
+            Self::Public(v) => Ok(v),
+            Self::Opaque(_) => Err(ResidentActivationError::OpaqueOutput { output }),
+        }
+    }
+}
+
 impl ReactiveInstance {
     pub fn copied_output(&self, output: usize) -> Result<Value, ResidentActivationError> {
+        self.published_value(output)?.public(output)
+    }
+
+    pub fn published_value(
+        &self,
+        output: usize,
+    ) -> Result<PublishedValue, ResidentActivationError> {
         if output >= self.plan.outputs.len() {
             return Err(ResidentActivationError::UnknownOutput { output });
         }
         if self.output_borrow(output).is_none() {
             return Err(ResidentActivationError::OutputUnavailable { output });
         }
-        self.copied_output_at(output, self.published_epoch())
+        self.published_value_at(output, self.published_epoch())
     }
 
-    pub(crate) fn copied_output_at(
+    pub(crate) fn published_value_at(
+        &self,
+        output: usize,
+        epoch: mech_core::InstanceEpoch,
+    ) -> Result<PublishedValue, ResidentActivationError> {
+        let storage = self.copy_storage_at(output, epoch)?;
+        Ok(match self.opaque_output_key(output) {
+            Some(key) => PublishedValue::Opaque(OpaqueOutput { key, storage }),
+            None => PublishedValue::Public(storage),
+        })
+    }
+
+    fn copy_storage_at(
         &self,
         output: usize,
         epoch: mech_core::InstanceEpoch,
@@ -34,7 +95,7 @@ impl ReactiveInstance {
             .get(output)
             .ok_or(ResidentActivationError::UnknownOutput { output })?;
         let borrowed = self
-            .output_borrow_at(output, epoch)
+            .physical_output_at(output, epoch)
             .ok_or(ResidentActivationError::UnknownOutput { output })?;
         let scalar = !matches!(
             self.plan
@@ -46,6 +107,9 @@ impl ReactiveInstance {
             SchemaBody::Matrix { .. }
         );
         let source = match borrowed {
+            ResidentValueBorrow::Opaque { .. } => {
+                return Err(ResidentActivationError::OpaqueOutput { output });
+            }
             ResidentValueBorrow::Bool { values, .. } => ResidentValueRef::Bool(values),
             ResidentValueBorrow::Index { values, .. } => ResidentValueRef::Index(values),
             ResidentValueBorrow::F64 { values, .. } => ResidentValueRef::F64(values),
@@ -102,7 +166,7 @@ impl ReactiveInstance {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
-            ResidentValueBorrow::Snapshot { .. } => {
+            ResidentValueBorrow::Snapshot { .. } | ResidentValueBorrow::Opaque { .. } => {
                 return Err(ResidentActivationError::InvalidSnapshotRepresentation);
             }
         };
@@ -341,7 +405,10 @@ pub(crate) fn write_value(
             .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
         scope.start();
     }
-    let result = write_value_unchecked(arena, region, value);
+    // Admission can reuse the old slot's same-account import. Hold that
+    // owner until finish has attached the replacement to its reservation.
+    let mut prior = None;
+    let result = write_value_unchecked(arena, region, value, &mut prior);
     arena
         .finish_payload_write(region, scope)
         .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
@@ -352,6 +419,7 @@ fn write_value_unchecked(
     arena: &mut TypedResidentArena,
     region: ResidentRegion,
     value: &Value,
+    prior: &mut Option<Value>,
 ) -> Result<(), ResidentActivationError> {
     match (arena.write(region), value.data()) {
         (ResidentValueMut::Bool(target), ValueData::Bool(value)) if target.len() == 1 => {
@@ -367,7 +435,7 @@ fn write_value_unchecked(
             target[0] = value.to_string();
         }
         (ResidentValueMut::Snapshot(target), _) if target.len() == 1 => {
-            target[0] = Some(value.clone());
+            *prior = target[0].replace(value.clone());
         }
         (ResidentValueMut::Bool(target), ValueData::Matrix(matrix)) => {
             let SequenceView::Bool(source) = matrix.elements() else {

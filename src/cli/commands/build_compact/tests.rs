@@ -15,6 +15,7 @@ fn source(root: &Path, text: &str) -> PreparedBuildInput {
     let options = BuildOptions {
         paths: vec![path.to_str().unwrap().to_owned()],
         emit: BuildEmit::CompactArtifact,
+        ieee_intermediates: None,
         backend: crate::cli::commands::build::BuildBackend::Cranelift,
         native_compile_limits: None,
         native_scalar: false,

@@ -61,7 +61,6 @@ fn adjacent(plan: &impl ControlPlan, from: u32, to: u32) -> bool {
     feature = "pure_text",
     feature = "map_ops",
     feature = "convert",
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler",
     feature = "resident-artifact"

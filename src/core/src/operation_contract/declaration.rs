@@ -22,6 +22,33 @@ pub enum InputPortLayout {
     },
 }
 
+impl OperationContractDeclaration {
+    /// The sole input is a graph-local Boolean gate. A successful prepare
+    /// supplies the reply. There is no user-provided write payload.
+    pub fn consuming_resource() -> Self {
+        Self {
+            inputs: InputPortLayout::Fixed(Box::new([InputPortPolicy {
+                access: AccessMode::Read,
+                delivery: DeliveryMode::Signal,
+            }])),
+            outputs: Box::new([OutputPortPolicy {
+                access: AccessMode::Write,
+                delivery: DeliveryMode::Signal,
+                construction: OutputConstruction::FullWrite {
+                    shape: ShapeRule::Declared,
+                },
+                alias: AliasPolicy::NoAlias,
+                change_detection: ChangeDetectionPolicy::AlwaysChanged,
+            }]),
+            interaction: ExternalInteraction::TransactionalExternal(
+                TransactionalExternalContract {
+                    protocol: TransactionalEffectProtocol::PrepareCommit,
+                },
+            ),
+        }
+    }
+}
+
 impl InputPortLayout {
     pub fn accepts_arity(&self, input_count: usize) -> bool {
         self.validate_arity(input_count).is_ok()

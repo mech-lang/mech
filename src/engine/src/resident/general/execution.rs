@@ -1,5 +1,8 @@
 //! Candidate execution for the schema-driven resident plan.
 
+#[cfg(feature = "runtime_bench_probes")]
+use crate::resident::turn_profile::Phase;
+
 #[path = "comprehension_execution.rs"]
 pub(super) mod comprehension_execution;
 #[path = "iteration_execution.rs"]
@@ -9,6 +12,21 @@ mod iteration_execution;
 mod lexical_assertion_execution;
 
 pub(super) use comprehension_execution::StructuralProjectionTable;
+
+/// The activation roots to schedule when installing host value inputs.
+#[derive(Clone, Copy)]
+pub enum ResidentTurnRoots<'a> {
+    All,
+    Initial,
+    Continuation,
+    /// Advance the unbound tick without replaying captured producers.
+    ExplicitStep,
+    Triggers(&'a [mech_core::CellSlotId]),
+}
+
+/// Synchronous reply for a single selected transactional site. Only the
+/// coordinator owns provider handles, authorizations and the commit decision.
+type Replies<'a> = dyn FnMut(u32) -> Option<mech_core::Value> + 'a;
 
 fn peak_structural_clone_depth(arms: &[super::ActivatedMatchArm]) -> u64 {
     arms.iter()
@@ -40,12 +58,11 @@ use mech_core::{
 };
 
 use super::{
-    ActivatedExternalNode, ActivatedMatchNode, ActivatedNodeIndex, ActivatedTurnStep,
-    F64_STATE_ARENA_BASE, F64_STATE_SLOT_BIT, F64ReadTapeEntry, ReactiveInstance,
-    ResidentActivationError, ResidentEffectIntent, ResidentExternalPublicationAuthority,
-    ResidentIntegrityMode, ResidentReadLocation, ResidentRegion, ResidentStorageClass,
-    ResidentValueBorrow, SlotRole, StateArena, StateVersion, TypedResidentArena,
-    output_materialization_depends_on_match,
+    ActivatedMatchNode, ActivatedNodeIndex, ActivatedTurnStep, F64_STATE_ARENA_BASE,
+    F64_STATE_SLOT_BIT, F64ReadTapeEntry, ReactiveInstance, ResidentActivationError,
+    ResidentExternalPublicationAuthority, ResidentIntegrityMode, ResidentReadLocation,
+    ResidentRegion, ResidentStorageClass, ResidentValueBorrow, SlotRole, StateArena, StateVersion,
+    TypedResidentArena, output_materialization_depends_on_match,
 };
 
 struct ProjectionStatePublication {
@@ -209,11 +226,11 @@ impl<'a> Iterator for ResidentEffectIntentIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         let intent = *self.instance.workspace.effect_intents.get(self.index)?;
         self.index += 1;
-        let external = self.instance.external_node(intent.ordinal)?;
+        let external = self.instance.plan.staged_site(intent);
         Some(ResidentEffectIntentView {
-            artifact_node: intent.artifact_node,
-            requirement: intent.requirement,
-            ordinal: intent.ordinal,
+            artifact_node: external.artifact_node,
+            requirement: external.requirement,
+            ordinal: external.effect_ordinal,
             interaction: &external.interaction,
             payload: self
                 .instance
@@ -318,6 +335,9 @@ pub enum ResidentExecutionError {
         slot: CellSlotId,
     },
     ExternalSummaryRequired,
+    MissingCurrentSample {
+        slot: CellSlotId,
+    },
     ExternalPublicationUnauthorized,
     EffectIntentCapacity,
     CounterOverflow,
@@ -340,6 +360,12 @@ impl MechErrorKind for ResidentEffectPayloadError {
         )
     }
 }
+
+#[cfg(feature = "resident-recovery")]
+#[path = "recovery.rs"]
+mod recovery;
+#[cfg(feature = "resident-recovery")]
+pub use recovery::ResidentCheckpoint;
 
 #[must_use = "prepared resident turns must be published or aborted"]
 pub struct PreparedResidentTurn<'a> {
@@ -380,6 +406,14 @@ impl PreparedResidentTurn<'_> {
     /// initial return value in the same fail-closed transaction.
     #[doc(hidden)]
     pub fn copied_output(&self, output: usize) -> Result<Value, ResidentActivationError> {
+        self.published_value(output)?.public(output)
+    }
+
+    #[doc(hidden)]
+    pub fn published_value(
+        &self,
+        output: usize,
+    ) -> Result<crate::resident::PublishedValue, ResidentActivationError> {
         let instance = self
             .instance
             .as_deref()
@@ -396,7 +430,7 @@ impl PreparedResidentTurn<'_> {
         {
             return Err(ResidentActivationError::OutputUnavailable { output });
         }
-        instance.copied_output_at(output, self.working_epoch)
+        instance.published_value_at(output, self.working_epoch)
     }
 
     #[doc(hidden)]
@@ -431,12 +465,15 @@ impl PreparedResidentTurn<'_> {
             .continuation_candidates
             .iter()
             .any(Option::is_some)
-            || instance.ready_continuations.iter().any(|continuation| {
-                !bit_is_set(
-                    &instance.workspace.completed_continuations,
-                    continuation.get() as usize,
-                )
-            })
+            || instance
+                .ready_continuations
+                .iter()
+                .any(|(continuation, _)| {
+                    !bit_is_set(
+                        &instance.workspace.completed_continuations,
+                        continuation.get() as usize,
+                    )
+                })
     }
 
     /// Publishes an ordinary pure resident turn.
@@ -471,6 +508,11 @@ impl PreparedResidentTurn<'_> {
     where
         A: ResidentExternalPublicationAuthority,
     {
+        self.check_external_publication()?;
+        Ok(self.publish_inner())
+    }
+
+    fn check_external_publication(&self) -> Result<(), ResidentExecutionError> {
         let instance = self
             .instance
             .as_deref()
@@ -478,12 +520,16 @@ impl PreparedResidentTurn<'_> {
         if !instance.plan.has_external_steps() && !instance.plan.has_observation_inputs() {
             return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
         }
-        Ok(self.publish_inner())
+        Ok(())
     }
 
     fn publish_inner(&mut self) -> ResidentTurnSummary {
         let instance = self.instance.take().expect("live prepared resident turn");
-        instance.publish_continuation_candidates();
+        instance.publish_continuation_candidates(self.working_epoch);
+        instance
+            .workspace
+            .trigger_attempt
+            .publish(&mut instance.pending_arrivals);
         instance
             .published_epoch
             .store(self.working_epoch.get(), Ordering::Release);
@@ -512,6 +558,8 @@ impl ReactiveInstance {
         node: NodeId,
         facts: crate::memory_planner::TurnMemoryFacts,
     ) -> Result<crate::memory_planner::TurnMemoryPlan, MemoryPlanError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _planning = crate::resident::turn_profile::enter(Phase::Derivation);
         crate::memory_planner::plan_indexed_resident_turn(
             &self.plan.memory_plan,
             self.workspace.turn_memory_index.as_ref(),
@@ -677,8 +725,10 @@ impl ReactiveInstance {
         let (turn_plan, has_canonical_input) = if let Some(cached) = cached {
             (
                 std::sync::Arc::new(
-                    crate::memory_planner::plan_fixed_resident_turn(&cached, live_bytes, live_nodes)
-                        .map_err(planning_error)?,
+                    crate::memory_planner::plan_fixed_resident_turn(
+                        &cached, live_bytes, live_nodes,
+                    )
+                    .map_err(planning_error)?,
                 ),
                 false,
             )
@@ -687,7 +737,8 @@ impl ReactiveInstance {
                 OutputConstruction::ReadModifyWrite { base_input, .. } => Some(base_input as usize),
                 _ => None,
             };
-            let mut reads = self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
+            let mut reads =
+                self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
             let inputs = (0..call.inputs.len())
                 .map(|ordinal| {
                     let location = if Some(ordinal) == base {
@@ -729,7 +780,8 @@ impl ReactiveInstance {
                 .map_err(planning_error)?
             } else {
                 std::sync::Arc::new(
-                    self.plan_current_turn(site, facts).map_err(planning_error)?,
+                    self.plan_current_turn(site, facts)
+                        .map_err(planning_error)?,
                 )
             };
             (turn_plan, has_canonical_input)
@@ -1191,6 +1243,7 @@ impl ReactiveInstance {
                 | ActivatedTurnStep::Recur(_)
                 | ActivatedTurnStep::Suspend(_)
                 | ActivatedTurnStep::Publish(_)
+                | ActivatedTurnStep::Trigger(_)
                 | ActivatedTurnStep::External(_) => {
                     unavailable_nodes.insert(node);
                     continue;
@@ -1346,28 +1399,17 @@ impl ReactiveInstance {
         Ok(())
     }
 
-    fn external_node(&self, ordinal: u32) -> Option<&ActivatedExternalNode> {
-        self.plan.steps.iter().find_map(|step| match step {
-            ActivatedTurnStep::External(node) if node.effect_ordinal == ordinal => Some(node),
-            _ => None,
-        })
-    }
-
     pub fn materialize_effect_payload(&self, ordinal: u32) -> MResult<Value> {
         if self.candidate_epoch.is_none() {
             return Err(MechError::new(ResidentEffectPayloadError { ordinal }, None));
         }
         let external = self
-            .external_node(ordinal)
-            .ok_or_else(|| MechError::new(ResidentEffectPayloadError { ordinal }, None))?;
-        if !self
             .workspace
             .effect_intents
             .iter()
-            .any(|intent| intent.ordinal == ordinal)
-        {
-            return Err(MechError::new(ResidentEffectPayloadError { ordinal }, None));
-        }
+            .map(|&index| self.plan.staged_site(index))
+            .find(|site| site.effect_ordinal == ordinal)
+            .ok_or_else(|| MechError::new(ResidentEffectPayloadError { ordinal }, None))?;
         let payload = self
             .workspace
             .effect_payloads
@@ -1398,7 +1440,8 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_reductions(None, true);
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     /// Prepares the initial publication turn while leaving every activation
@@ -1421,7 +1464,8 @@ impl ReactiveInstance {
             return Err(error);
         }
         self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.seed_initial_state_readers();
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     /// Resumes the continuation selected from an already accepted pure turn.
@@ -1443,99 +1487,153 @@ impl ReactiveInstance {
             return Err(error);
         }
         self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     pub fn prepare_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::All, &mut |_| None)
     }
 
-    /// Value-backed form of [`Self::prepare_initial_turn`].
     pub fn prepare_initial_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::Initial, &mut |_| None)
     }
 
-    /// Resumes the continuation selected from an already accepted host turn.
-    /// No activation scope receives a new trigger during this internal drain.
     pub fn prepare_continuation_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::Continuation, &mut |_| None)
     }
 
-    /// Prepares a host-driven turn while scheduling only activation scopes
-    /// whose retained artifact input appeared as a trigger in this batch.
-    /// Ordinary resident roots retain their established turn behavior.
     pub fn prepare_turn_values_with_activation_triggers(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
         trigger_inputs: &[mech_core::CellSlotId],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        self.prepare_turn_with_replies(
+            inputs,
+            if trigger_inputs.is_empty() {
+                ResidentTurnRoots::ExplicitStep
+            } else {
+                ResidentTurnRoots::Triggers(trigger_inputs)
+            },
+            &mut |_| None,
+        )
+    }
+
+    /// Install inputs once. An isolated mutation runs only when its effect
+    /// site is reached, never while computing the initial observations.
+    #[doc(hidden)]
+    pub fn prepare_turn_with_replies(
+        &mut self,
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        if !self.plan.live_sample_inputs.is_empty() {
+            return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+        }
+        self.prepare_value_turn(inputs, roots, replies, &[])
+    }
+
+    /// The coordinator supplies version claims for this attempt alone.
+    /// A raw engine caller cannot manufacture that grant.
+    #[doc(hidden)]
+    pub fn prepare_coordinated_turn(
+        &mut self,
+        _authority: &impl ResidentExternalPublicationAuthority,
+        samples: &[(mech_core::CellSlotId, u64)],
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        self.prepare_value_turn(inputs, roots, replies, samples)
+    }
+
+    #[doc(hidden)]
+    pub fn take_activation_counts(&mut self) -> (usize, usize, usize) {
+        let attempt = &mut self.workspace.trigger_attempt;
+        (
+            std::mem::take(&mut attempt.firings),
+            std::mem::take(&mut attempt.guards),
+            std::mem::take(&mut attempt.snapshots),
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn take_sample_checks(&mut self) -> usize {
+        std::mem::take(&mut self.workspace.sample_checks)
+    }
+
+    fn prepare_value_turn(
+        &mut self,
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+        samples: &[(mech_core::CellSlotId, u64)],
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        self.workspace.attempt_samples.clear();
+        self.workspace.trigger_attempt.firings = 0;
+        self.workspace.trigger_attempt.snapshots = 0;
+        self.workspace.trigger_attempt.guards = 0;
+        self.workspace.sample_checks = 0;
         if self.candidate_active {
             return Err(ResidentExecutionError::ActiveCandidate);
         }
         let working_epoch = self
             .next_epoch
             .ok_or(ResidentExecutionError::EpochExhausted)?;
+        for &(slot, deferred) in &self.plan.live_sample_inputs {
+            let active = match roots {
+                ResidentTurnRoots::All => true,
+                ResidentTurnRoots::Triggers(ids) => ids.contains(&slot),
+                ResidentTurnRoots::Initial
+                | ResidentTurnRoots::Continuation
+                | ResidentTurnRoots::ExplicitStep => false,
+            };
+            let supplied = samples.iter().any(|(id, v)| *id == slot && *v > 0);
+            if deferred {
+                if active && supplied {
+                    self.workspace.attempt_samples.push((slot, false));
+                }
+                continue;
+            }
+            if active != supplied {
+                self.workspace.attempt_samples.clear();
+                return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+            }
+        }
         self.next_epoch = working_epoch.checked_next().ok();
         let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
+        if let Err(error) = self.begin_value_workspace(inputs, roots) {
+            self.workspace.attempt_samples.clear();
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.select_activation_roots(trigger_inputs);
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        match roots {
+            ResidentTurnRoots::All => self.prepare_reductions(None, true),
+            ResidentTurnRoots::Initial => {
+                self.clear_activation_roots();
+                self.seed_initial_state_readers();
+            }
+            ResidentTurnRoots::Continuation => self.clear_activation_roots(),
+            ResidentTurnRoots::Triggers(triggers) => self.select_activation_roots(triggers, false),
+            ResidentTurnRoots::ExplicitStep => self.select_activation_roots(&[], true),
+        }
+        self.prepare_installed_turn(before_epoch, working_epoch, replies)
     }
 
     fn prepare_installed_turn(
         &mut self,
         before_epoch: InstanceEpoch,
         working_epoch: InstanceEpoch,
+        replies: &mut Replies<'_>,
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         let mut probe = ResidentStructuralProbe {
             publication_store_count: 1,
@@ -1545,12 +1643,17 @@ impl ReactiveInstance {
         };
         let limits =
             budget::ResidentExecutionLimits::from_plan(self.plan.memory_plan.budget_limits);
-        if let Err(error) =
-            limits.with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe))
-        {
+        let outcome = limits
+            .with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe, replies));
+        // No proof survives this invocation, including a suspension,
+        // failure or candidate that is later abandoned before publication.
+        self.workspace.attempt_samples.clear();
+        if let Err(error) = outcome {
             self.abort_candidate(working_epoch);
             return Err(error);
         }
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Publication);
         self.finalize_changed_slots(before_epoch, working_epoch);
         let counts = (|| {
             Ok::<_, ResidentExecutionError>((
@@ -1659,7 +1762,8 @@ impl ReactiveInstance {
             .filter_map(|(index, step)| match step {
                 ActivatedTurnStep::Assert(_) => None,
                 ActivatedTurnStep::Kernel(node) => Some((index, node)),
-                ActivatedTurnStep::External(_)
+                ActivatedTurnStep::Trigger(_)
+                | ActivatedTurnStep::External(_)
                 | ActivatedTurnStep::Match(_)
                 | ActivatedTurnStep::Recur(_)
                 | ActivatedTurnStep::Suspend(_)
@@ -1704,42 +1808,46 @@ impl ReactiveInstance {
     }
 
     fn abort_candidate(&mut self, working_epoch: InstanceEpoch) {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::History);
         // Kernel-level payload admission becomes durable only with the whole
         // turn. Drop every payload written by completed steps before erasing
         // their epoch/execution evidence so a failed turn cannot consume the
         // next turn's exact candidate headroom.
+        self.workspace.trigger_attempt.reset();
         self.state.abort_payloads(working_epoch);
         for index in 0..self.plan.topology.linear_node_order.len() {
             if !bit_is_set(&self.workspace.executed_bits, index) {
                 continue;
             }
-            let (scratch, effect) = match &self.plan.steps[index] {
-                ActivatedTurnStep::Assert(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Kernel(node) => (
-                    (node.write.storage == ResidentStorageClass::Scratch)
-                        .then_some(node.write.region),
-                    None,
-                ),
-                ActivatedTurnStep::External(node) => (None, Some(node.captured_payload)),
-                ActivatedTurnStep::Match(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Recur(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Suspend(_) => (None, None),
+            let scratch = match &self.plan.steps[index] {
+                ActivatedTurnStep::Trigger(node) => Some(node.output.region),
+                ActivatedTurnStep::Assert(node) => Some(node.write.region),
+                ActivatedTurnStep::Kernel(node) => (node.write.storage
+                    == ResidentStorageClass::Scratch)
+                    .then_some(node.write.region),
+                ActivatedTurnStep::External(_) | ActivatedTurnStep::Suspend(_) => None,
+                ActivatedTurnStep::Match(node) => Some(node.write.region),
+                ActivatedTurnStep::Recur(node) => Some(node.write.region),
                 ActivatedTurnStep::Publish(publication) => {
-                    let region = match &self.plan.steps[publication.target.get() as usize] {
+                    match &self.plan.steps[publication.target.get() as usize] {
                         ActivatedTurnStep::Match(control) => Some(control.write.region),
                         _ => None,
-                    };
-                    (region, None)
+                    }
                 }
-                ActivatedTurnStep::Comprehension(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Iteration(node) => (Some(node.write.region), None),
+                ActivatedTurnStep::Comprehension(node) => Some(node.write.region),
+                ActivatedTurnStep::Iteration(node) => Some(node.write.region),
             };
             if let Some(region) = scratch {
                 self.workspace.scratch.discard_payload_write(region);
             }
-            if let Some(region) = effect {
+        }
+        // An executed guard can skip its send. Only release payloads actually
+        // captured by this attempt, once per staged site.
+        for index in self.workspace.effect_intents.drain(..) {
+            let region = self.plan.staged_site(index).captured_payload;
+            self.workspace.discarded_effect_payloads +=
                 self.workspace.effect_payloads.discard_payload_write(region);
-            }
         }
         for (index, step) in self.plan.steps.iter().enumerate() {
             if bit_is_set(&self.workspace.continuation_publications, index)
@@ -1760,7 +1868,7 @@ impl ReactiveInstance {
         self.state.abort(working_epoch);
         self.workspace.initialized_output_bits.fill(0);
         self.workspace.all_outputs_initialized = false;
-        self.workspace.effect_intents.clear();
+        self.workspace.trigger_attempt.reset();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -1793,8 +1901,17 @@ impl ReactiveInstance {
     fn begin_value_workspace(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
     ) -> Result<(), ResidentExecutionError> {
-        self.install_value_inputs(inputs)?;
+        self.install_value_inputs(inputs, roots)?;
+        self.workspace.absent_inputs.clear();
+        if inputs.len() < self.plan.inputs.len() {
+            for port in &self.plan.inputs {
+                if !inputs.iter().any(|v| v.slot == port.slot) {
+                    self.workspace.absent_inputs.push((port.region, port.slot));
+                }
+            }
+        }
         self.refresh_f64_state_arenas(self.published_epoch());
         self.begin_scheduler_workspace();
         Ok(())
@@ -1825,6 +1942,10 @@ impl ReactiveInstance {
         &mut self,
         inputs: &[CapturedSignalInput<'_>],
     ) -> Result<(), ResidentExecutionError> {
+        self.workspace.absent_inputs.clear();
+        if !self.plan.live_sample_inputs.is_empty() {
+            return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+        }
         if inputs.len() != self.plan.inputs.len() {
             return Err(ResidentExecutionError::InputCount {
                 expected: self.plan.inputs.len(),
@@ -1872,7 +1993,38 @@ impl ReactiveInstance {
     fn install_value_inputs(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Validation);
+        if inputs.is_empty()
+            && matches!(roots, ResidentTurnRoots::Initial)
+            && self.plan.turn_trigger_inputs.is_empty()
+            && self.plan.inputs.iter().all(|input| {
+                matches!(
+                    input.source,
+                    super::ActivatedInputSource::Observation { .. }
+                )
+            })
+        {
+            return Ok(());
+        }
+        let active = match roots {
+            ResidentTurnRoots::Triggers(ids) if !ids.is_empty() => Some(ids),
+            ResidentTurnRoots::Continuation | ResidentTurnRoots::ExplicitStep => Some(&[][..]),
+            _ => None,
+        };
+        if inputs.len() < self.plan.inputs.len()
+            && let Some(active) = active
+            && self.plan.inputs.iter().all(|declared| {
+                inputs.iter().any(|input| input.slot == declared.slot)
+                    || self
+                        .plan
+                        .can_omit_trigger_input(declared.artifact_slot, |id| active.contains(&id))
+            })
+        {
+            return self.install_available_value_inputs(inputs);
+        }
         if inputs.len() != self.plan.inputs.len() {
             return Err(ResidentExecutionError::InputCount {
                 expected: self.plan.inputs.len(),
@@ -1915,6 +2067,7 @@ impl ReactiveInstance {
                 .ok_or_else(invalid)?;
             if input.value.schema() != declared.schema
                 || input.value.schema_key() != declared.schema_key
+                || !input.value.data().has_finite_components()
             {
                 return Err(invalid());
             }
@@ -1962,7 +2115,21 @@ impl ReactiveInstance {
         Ok(())
     }
 
+    /// Counts logical sends staged on the last executed path, including
+    /// the prefix of a failed attempt. No payload is retained on abort.
+    pub fn last_staged_effect_count(&self) -> usize {
+        self.workspace.staged_this_attempt
+    }
+
+    /// Owned string buffers and snapshot references actually dropped on
+    /// abort. This excludes fixed lanes and unselected effect sites.
+    pub fn last_discarded_effect_payloads(&self) -> usize {
+        self.workspace.discarded_effect_payloads
+    }
+
     fn begin_scheduler_workspace(&mut self) {
+        self.workspace.staged_this_attempt = 0;
+        self.workspace.discarded_effect_payloads = 0;
         if self.ready_continuations.is_empty() {
             self.completed_continuation_roots.fill(0);
         }
@@ -1971,6 +2138,7 @@ impl ReactiveInstance {
         self.workspace.touched_slots.clear();
         self.workspace.changed_slots.clear();
         self.workspace.effect_intents.clear();
+        self.workspace.trigger_attempt.reset();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -1982,7 +2150,7 @@ impl ReactiveInstance {
         self.seed_dirty_bits();
     }
 
-    fn publish_continuation_candidates(&mut self) {
+    fn publish_continuation_candidates(&mut self, epoch: InstanceEpoch) {
         for index in 0..self.plan.steps.len() {
             let node = ActivatedNodeIndex(index as u32);
             if bit_is_set(&self.workspace.continuation_publications, index) {
@@ -1990,13 +2158,13 @@ impl ReactiveInstance {
             }
             if bit_is_set(&self.workspace.completed_continuations, index) {
                 self.continuations[index] = None;
-                self.ready_continuations.retain(|ready| *ready != node);
+                self.ready_continuations.retain(|(ready, _)| *ready != node);
                 set_bit(&mut self.completed_continuation_roots, index);
             }
             if let Some(value) = self.workspace.continuation_candidates[index].take() {
                 self.continuations[index] = Some(value);
-                self.ready_continuations.retain(|ready| *ready != node);
-                self.ready_continuations.push_back(node);
+                self.ready_continuations.retain(|(ready, _)| *ready != node);
+                self.ready_continuations.push_back((node, epoch));
                 clear_bit(&mut self.completed_continuation_roots, index);
             }
         }
@@ -2024,7 +2192,7 @@ impl ReactiveInstance {
         }
     }
 
-    fn select_activation_roots(&mut self, trigger_inputs: &[mech_core::CellSlotId]) {
+    fn suppress_activation_paths(&mut self) {
         for (node, _, sampled, updates) in &self.plan.activation_turn_inputs {
             clear_bit(&mut self.workspace.dirty_bits, node.get() as usize);
             set_bit(
@@ -2039,7 +2207,11 @@ impl ReactiveInstance {
                 );
             }
             for update in updates.iter() {
-                if *update != *node
+                // The guarded remainder of a compound activation can
+                // depend on an independent input, such as a divisor in
+                // a send arm. That input alone cannot enter the body.
+                if !self.plan.reductions.handlers.contains_key(&node.get())
+                    && *update != *node
                     && !sampled.contains(update)
                     && bit_is_set(&self.plan.topology.turn_root_mask, update.get() as usize)
                 {
@@ -2056,12 +2228,26 @@ impl ReactiveInstance {
                 );
             }
         }
+    }
+
+    fn select_activation_roots(
+        &mut self,
+        trigger_inputs: &[mech_core::CellSlotId],
+        explicit_tick: bool,
+    ) {
+        self.prepare_reductions(Some(trigger_inputs), explicit_tick);
+        self.suppress_activation_paths();
         for (node, inputs, sampled, updates) in &self.plan.activation_turn_inputs {
             // An input-free scope has no host fact that can name its trigger.
             // Every explicit turn therefore admits it; initial publication uses
             // the dedicated preparation path above to keep it dormant.
-            let active =
-                inputs.is_empty() || inputs.iter().any(|input| trigger_inputs.contains(input));
+            let active = match self.plan.reductions.handlers.get(&node.get()) {
+                Some(&root) => self.workspace.trigger_attempt.emitted[root],
+                None => {
+                    (explicit_tick && inputs.is_empty())
+                        || inputs.iter().any(|input| trigger_inputs.contains(input))
+                }
+            };
             if active {
                 set_bit(&mut self.workspace.dirty_bits, node.get() as usize);
                 clear_bit(
@@ -2086,39 +2272,47 @@ impl ReactiveInstance {
         }
     }
 
-    fn clear_activation_roots(&mut self) {
-        for (node, _, sampled, updates) in &self.plan.activation_turn_inputs {
-            clear_bit(&mut self.workspace.dirty_bits, node.get() as usize);
-            set_bit(
-                &mut self.workspace.suppressed_activation_bits,
-                node.get() as usize,
-            );
-            for sampled_node in sampled.iter() {
-                clear_bit(&mut self.workspace.dirty_bits, sampled_node.get() as usize);
-                set_bit(
-                    &mut self.workspace.suppressed_activation_bits,
-                    sampled_node.get() as usize,
-                );
-            }
-            for update in updates.iter() {
-                if *update != *node
-                    && !sampled.contains(update)
-                    && bit_is_set(&self.plan.topology.turn_root_mask, update.get() as usize)
-                {
-                    clear_bit(
-                        &mut self.workspace.suppressed_activation_bits,
-                        update.get() as usize,
-                    );
+    /// The initial state is already available even when its writer is a
+    /// dormant activation. Its first downstream projection has no dirty
+    /// parent until the first actual update. Seed just those readers at
+    /// publication zero, respecting any independently suppressed inputs.
+    fn seed_initial_state_readers(&mut self) {
+        for (_, _, _, updates) in &self.plan.activation_turn_inputs {
+            for &update in updates {
+                let index = update.get() as usize;
+                if !bit_is_set(&self.workspace.suppressed_activation_bits, index) {
                     continue;
                 }
-                clear_bit(&mut self.workspace.dirty_bits, update.get() as usize);
-                set_bit(
-                    &mut self.workspace.suppressed_activation_bits,
-                    update.get() as usize,
-                );
+                let ActivatedTurnStep::Kernel(writer) = &self.plan.steps[index] else {
+                    continue;
+                };
+                if writer.write.storage != ResidentStorageClass::State {
+                    continue;
+                }
+                for child in self.plan.topology.same_turn_downstream(update) {
+                    let reader = child.get() as usize;
+                    if !bit_is_set(&self.workspace.suppressed_activation_bits, reader) {
+                        set_bit(&mut self.workspace.dirty_bits, reader);
+                    }
+                }
             }
         }
-        let Some(ready) = self.ready_continuations.front().copied() else {
+    }
+
+    fn clear_activation_roots(&mut self) {
+        self.workspace.trigger_attempt.emitted.fill(false);
+        for &id in self
+            .plan
+            .reductions
+            .nodes
+            .iter()
+            .chain(self.plan.reductions.prerequisites.keys())
+        {
+            clear_bit(&mut self.workspace.dirty_bits, id as usize);
+            set_bit(&mut self.workspace.suppressed_activation_bits, id as usize);
+        }
+        self.suppress_activation_paths();
+        let Some(ready) = self.ready_continuation_node() else {
             return;
         };
         set_bit(&mut self.workspace.dirty_bits, ready.get() as usize);
@@ -2156,7 +2350,7 @@ impl ReactiveInstance {
     ) -> Result<(), ResidentExecutionError> {
         if self.plan.topology.word_len() != 1 {
             let mut probe = ResidentStructuralProbe::default();
-            return self.execute_candidate(before_epoch, working_epoch, &mut probe);
+            return self.execute_candidate(before_epoch, working_epoch, &mut probe, &mut |_| None);
         }
         let mut dirty = self.workspace.dirty_bits[0];
         let mut executed = 0_u64;
@@ -2197,6 +2391,7 @@ impl ReactiveInstance {
         before_epoch: InstanceEpoch,
         working_epoch: InstanceEpoch,
         probe: &mut ResidentStructuralProbe,
+        replies: &mut Replies<'_>,
     ) -> Result<(), ResidentExecutionError> {
         if self.plan.has_only_kernel_steps() {
             return self.execute_pure_candidate(before_epoch, working_epoch, probe);
@@ -2209,7 +2404,14 @@ impl ReactiveInstance {
                 if dirty & entry.node_bit == 0 {
                     continue;
                 }
-                let changed = self.execute_step(entry.node, before_epoch, working_epoch, probe)?;
+                let changed = self.execute_step_with_replies(
+                    entry.node,
+                    before_epoch,
+                    working_epoch,
+                    probe,
+                    (0, 0),
+                    replies,
+                )?;
                 executed |= entry.node_bit;
                 self.workspace.executed_bits[0] = executed;
                 if changed {
@@ -2231,7 +2433,14 @@ impl ReactiveInstance {
                 if !bit_is_set(&self.workspace.dirty_bits, index) {
                     continue;
                 }
-                let changed = self.execute_step(node_index, before_epoch, working_epoch, probe)?;
+                let changed = self.execute_step_with_replies(
+                    node_index,
+                    before_epoch,
+                    working_epoch,
+                    probe,
+                    (0, 0),
+                    replies,
+                )?;
                 set_bit(&mut self.workspace.executed_bits, index);
                 if changed {
                     or_bits(
@@ -2376,6 +2585,8 @@ impl ReactiveInstance {
         working_epoch: InstanceEpoch,
         record_summary: bool,
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Publication);
         for index in 0..self.plan.output_materializations.len() {
             let materialization = self.plan.output_materializations[index];
             if materialization.producer.is_some_and(|producer| {
@@ -2494,6 +2705,8 @@ impl ReactiveInstance {
         &self,
         working_epoch: InstanceEpoch,
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Validation);
         self.validate_constraints_with_projection_candidates(working_epoch, None, None)
     }
 
@@ -2781,6 +2994,48 @@ impl ReactiveInstance {
         live_bytes: u64,
         live_nodes: u64,
     ) -> Result<bool, ResidentExecutionError> {
+        self.execute_step_with_replies(
+            node_index,
+            before_epoch,
+            working_epoch,
+            probe,
+            (live_bytes, live_nodes),
+            &mut |_| None,
+        )
+    }
+
+    // Every step passes through the continuation gate and work meter,
+    // including steps that synchronously reserve a provider response.
+    fn execute_step_with_replies(
+        &mut self,
+        node_index: ActivatedNodeIndex,
+        before_epoch: InstanceEpoch,
+        working_epoch: InstanceEpoch,
+        probe: &mut ResidentStructuralProbe,
+        (live_bytes, live_nodes): (u64, u64),
+        replies: &mut Replies<'_>,
+    ) -> Result<bool, ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(
+            match &self.plan.steps[node_index.get() as usize] {
+                ActivatedTurnStep::Comprehension(_) => Phase::Filter,
+                ActivatedTurnStep::External(_) => Phase::Staging,
+                ActivatedTurnStep::Kernel(node)
+                    if node.write.storage == ResidentStorageClass::State =>
+                {
+                    Phase::History
+                }
+                ActivatedTurnStep::Match(node)
+                    if node
+                        .capture_sources
+                        .iter()
+                        .any(|r| matches!(r, ResidentReadLocation::State { .. })) =>
+                {
+                    Phase::History
+                }
+                _ => Phase::Execution,
+            },
+        );
         let _index_owner = super::super::text_index::OwnerGuard::enter(
             self._managed_memory.domain().id(),
             self.memory_budget(),
@@ -2797,8 +3052,34 @@ impl ReactiveInstance {
         ) {
             budget::charge_planning_step()?;
         }
+        if !self.workspace.absent_inputs.is_empty() {
+            let step = &self.plan.steps[node_index.get() as usize];
+            // Check the selected operands before the typed and native
+            // kernels can enter their direct arena fast paths.
+            let reads = match step {
+                ActivatedTurnStep::Kernel(k) => Some(&k.reads),
+                ActivatedTurnStep::Comprehension(c) => Some(&c.reads),
+                _ => None,
+            };
+            if let Some(reads) = reads {
+                for &location in &self.plan.reads[reads.start as usize..reads.end as usize] {
+                    self.require_capture(location)?;
+                }
+            }
+        }
+        if let ActivatedTurnStep::Trigger(trigger) = &self.plan.steps[node_index.get() as usize] {
+            return self.reduce_trigger(trigger.clone(), working_epoch);
+        }
         if let ActivatedTurnStep::Assert(assertion) = self.plan.steps[node_index.get() as usize] {
             return self.execute_lexical_assertion(assertion, working_epoch);
+        }
+        if self
+            .plan
+            .reductions
+            .handlers
+            .contains_key(&node_index.get())
+        {
+            self.workspace.trigger_attempt.firings += 1;
         }
         if matches!(
             self.plan.steps[node_index.get() as usize],
@@ -2884,8 +3165,7 @@ impl ReactiveInstance {
             self.plan.steps[node_index.get() as usize],
             ActivatedTurnStep::External(_)
         ) {
-            self.stage_external(node_index, working_epoch)?;
-            return Ok(false);
+            return self.stage_external(node_index, working_epoch, replies);
         }
         self.execute_kernel_with_live_demand(
             node_index,
@@ -3124,7 +3404,7 @@ impl ReactiveInstance {
         }
         if matched.continuation
             && self.continuations[node_index.get() as usize].is_some()
-            && self.ready_continuations.front().copied() != Some(node_index)
+            && self.ready_continuation_node() != Some(node_index)
         {
             // One drain resumes only the selected continuation. Other
             // ready roots keep their state and lexical captures intact.
@@ -3133,7 +3413,7 @@ impl ReactiveInstance {
         let node = matched.artifact_node;
         let continuation = matched.continuation;
         let resuming = continuation
-            && self.ready_continuations.front().copied() == Some(node_index)
+            && self.ready_continuation_node() == Some(node_index)
             && self.continuations[node_index.get() as usize].is_some();
         let mut facts = crate::memory_planner::TurnMemoryFacts::default();
         facts.additional_demand.turn_peak_bytes = live_bytes;
@@ -3192,7 +3472,8 @@ impl ReactiveInstance {
                 .continuation_capture_frames
                 .push(saved.captures);
         }
-        let first_turn = (forwarded_tail.is_none() && (continuation_bytes, continuation_nodes) == (0, 0))
+        let first_turn = (forwarded_tail.is_none()
+            && (continuation_bytes, continuation_nodes) == (0, 0))
             .then(|| turn_plan.clone());
         let result = budget::with_resident_turn_plan(turn_plan, || {
             let result = budget::with_control_work_budget(|| {
@@ -3276,7 +3557,8 @@ impl ReactiveInstance {
             // Reuse the caller's exact first frame and retain one measured plan
             // for subsequent jumps. A change in live bytes or text-index
             // storage replans before executing under a fresh admission scope.
-            let mut tail_turn_plan = first_turn.map(|plan| ((body_live_bytes, body_live_nodes), plan));
+            let mut tail_turn_plan =
+                first_turn.map(|plan| ((body_live_bytes, body_live_nodes), plan));
             loop {
                 let (carrier_bytes, carrier_nodes) = current
                     .as_ref()
@@ -3352,7 +3634,8 @@ impl ReactiveInstance {
                             && self.workspace.turn_memory_index.is_some()
                         {
                             let limits = budget::ResidentExecutionLimits::current();
-                            if limits.temporary_bytes == u64::MAX && limits.retained_nodes == u64::MAX
+                            if limits.temporary_bytes == u64::MAX
+                                && limits.retained_nodes == u64::MAX
                             {
                                 // The optional layout cache is small and exists
                                 // only under unrestricted memory admission.
@@ -3425,7 +3708,7 @@ impl ReactiveInstance {
             Some(&jump.argument)
         } else if recursive_scrutinee.is_none()
             && matched.continuation
-            && self.ready_continuations.front().copied() == Some(node_index)
+            && self.ready_continuation_node() == Some(node_index)
         {
             resume_state
         } else {
@@ -3639,6 +3922,14 @@ impl ReactiveInstance {
                 continue;
             }
             if let Some(guard) = guard {
+                if self
+                    .plan
+                    .reductions
+                    .handlers
+                    .contains_key(&node_index.get())
+                {
+                    self.workspace.trigger_attempt.guards += 1;
+                }
                 let mut guard_live = ControlBlockLiveFootprint::default();
                 for step in guard.steps.iter() {
                     self.execute_control_step_with_live_demand(
@@ -3652,6 +3943,7 @@ impl ReactiveInstance {
                         (body_live_bytes, body_live_nodes),
                     )?;
                 }
+                self.require_capture(guard.yield_value)?;
                 let guard_matches = match self.read_location(guard.yield_value, working_epoch) {
                     Some(ResidentValueRef::Bool([1])) => true,
                     Some(ResidentValueRef::Bool([0])) => false,
@@ -3790,6 +4082,7 @@ impl ReactiveInstance {
                 })
                 .map(MatchOutcome::Complete);
             }
+            self.require_capture(body.yield_value)?;
             // The selected body's bindings and earlier results remain live
             // through publication, including locals the final yield does not
             // use. Replan the wrapper with those payloads before cloning the
@@ -4729,7 +5022,9 @@ impl ReactiveInstance {
             Some(dense)
         }
         if binding.region.kind == ResidentValueKind::Snapshot
-            && let Some(value) = item.packed_binding(binding.schema, &self.plan.schemas).map_err(fail)?
+            && let Some(value) = item
+                .packed_binding(binding.schema, &self.plan.schemas)
+                .map_err(fail)?
         {
             self.write_match_snapshot_binding(binding.region, value)?;
             return Ok(true);
@@ -4934,14 +5229,26 @@ impl ReactiveInstance {
         &mut self,
         node_index: ActivatedNodeIndex,
         working_epoch: InstanceEpoch,
-    ) -> Result<(), ResidentExecutionError> {
+        replies: &mut Replies<'_>,
+    ) -> Result<bool, ResidentExecutionError> {
         let ActivatedTurnStep::External(node) = &self.plan.steps[node_index.get() as usize] else {
             unreachable!("kernel steps are executed by the kernel dispatcher")
         };
         let artifact_node = node.artifact_node;
-        let requirement = node.requirement;
-        let ordinal = node.effect_ordinal;
+
+        if let Some(guard) = node.guard {
+            match self.read_location(guard, working_epoch) {
+                Some(ResidentValueRef::Bool([0])) => return Ok(false),
+                Some(ResidentValueRef::Bool([1])) => (),
+                _ => {
+                    return Err(ResidentExecutionError::InvalidWrite {
+                        node: artifact_node,
+                    });
+                }
+            }
+        }
         let source = node.payload;
+        self.require_capture(source)?;
         let captured = node.captured_payload;
         let suspended = self.plan.steps.iter().enumerate().any(|(index, step)| {
             self.unpublished_continuation(index)
@@ -4954,10 +5261,37 @@ impl ReactiveInstance {
                 ))
         });
         if suspended {
-            return Ok(());
+            return Ok(false);
         }
-        if self.workspace.effect_intents.len() == self.workspace.effect_intents.capacity() {
+        if self.workspace.effect_intents.len() >= self.plan.intent_bound() {
             return Err(ResidentExecutionError::EffectIntentCapacity);
+        }
+        let consumes = node.consumes;
+        if consumes {
+            let invalid = || ResidentExecutionError::InvalidWrite {
+                node: artifact_node,
+            };
+            let ResidentReadLocation::Scratch(region) = source else {
+                return Err(invalid());
+            };
+            let value = replies(node.effect_ordinal).ok_or_else(invalid)?;
+            if !value.data().has_finite_components() {
+                return Err(invalid());
+            }
+            let value = value
+                .rebind_with_context(
+                    node.payload_schema,
+                    &node.payload_shape,
+                    &self.plan.snapshot_validation_context(),
+                )
+                .map_err(|_| invalid())?;
+            crate::resident_value_adapter::write_value(&mut self.workspace.scratch, region, &value)
+                .map_err(|error| match error {
+                    ResidentActivationError::MemoryRuntime { error } => {
+                        ResidentExecutionError::MemoryRuntime { error }
+                    }
+                    _ => invalid(),
+                })?;
         }
         self.capture_effect_payload(source, captured, working_epoch)
             .map_err(|error| {
@@ -4965,12 +5299,9 @@ impl ReactiveInstance {
                     node: artifact_node,
                 })
             })?;
-        self.workspace.effect_intents.push(ResidentEffectIntent {
-            artifact_node,
-            requirement,
-            ordinal,
-        });
-        Ok(())
+        self.workspace.staged_this_attempt += 1;
+        self.workspace.effect_intents.push(node_index);
+        Ok(consumes)
     }
 
     fn capture_effect_payload(
@@ -5376,6 +5707,29 @@ impl ReactiveInstance {
         }
     }
 
+    // Test presence at a selected read. A match's capture list contains
+    // every arm, including ones which will never execute on this path.
+    fn require_capture(
+        &self,
+        location: ResidentReadLocation,
+    ) -> Result<(), ResidentExecutionError> {
+        if !self.workspace.absent_inputs.is_empty()
+            && let ResidentReadLocation::Input(region) | ResidentReadLocation::LexicalInput(region) =
+                location
+            && let Some(&(_, slot)) = self
+                .workspace
+                .absent_inputs
+                .iter()
+                .find(|(r, _)| *r == region)
+            && continuation_capture(&self.workspace.continuation_capture_frames, location).is_none()
+            && !(matches!(location, ResidentReadLocation::LexicalInput(_))
+                && lexical_capture(&self.workspace.continuation_capture_frames, region).is_some())
+        {
+            return Err(ResidentExecutionError::UnknownInput { slot });
+        }
+        Ok(())
+    }
+
     pub(super) fn read_location(
         &self,
         location: ResidentReadLocation,
@@ -5386,6 +5740,7 @@ impl ReactiveInstance {
         {
             return Some(value.as_ref());
         }
+        self.require_capture(location).ok()?;
         match location {
             ResidentReadLocation::Constant(region) => Some(self.activation.read(region)),
             ResidentReadLocation::Input(region) | ResidentReadLocation::LexicalInput(region) => {
@@ -6753,11 +7108,11 @@ fn bit_is_set(words: &[u64], bit: usize) -> bool {
         .is_some_and(|word| word & (1_u64 << (bit % 64)) != 0)
 }
 
-fn set_bit(words: &mut [u64], bit: usize) {
+pub(super) fn set_bit(words: &mut [u64], bit: usize) {
     words[bit / 64] |= 1_u64 << (bit % 64);
 }
 
-fn clear_bit(words: &mut [u64], bit: usize) {
+pub(super) fn clear_bit(words: &mut [u64], bit: usize) {
     words[bit / 64] &= !(1_u64 << (bit % 64));
 }
 
@@ -6805,6 +7160,12 @@ fn state_hash(instance: &ReactiveInstance, epoch: InstanceEpoch) -> u64 {
                     hash = hash_word(hash, token);
                 }
             }
+        }
+    }
+    for arrival in instance.arrivals_at(epoch) {
+        hash = hash_word(hash, u64::from(arrival.is_some()));
+        if let Some(value) = arrival {
+            hash = hash_word(hash, value.resident_token());
         }
     }
     hash
@@ -6855,7 +7216,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_proof_requires_final_exact_yield_without_postprocessing() {
         let tail = source_document_instance(
@@ -6917,7 +7278,7 @@ mod tests {
         assert!(recur_count > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_zero_lane_proof_keeps_distinct_logical_locals_distinct() {
         let instance = source_document_instance(
@@ -6965,7 +7326,7 @@ mod tests {
         assert!(!control_step_is_exact_tail_yield(&different, ordinal, step));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_carrier_uses_actual_control_admission_for_every_finite_dimension() {
         let overlap = tail_jump_cost((11, 2), (17, 3), (23, 5), 7).unwrap();
@@ -7032,7 +7393,7 @@ mod tests {
         assert!(tail_jump_cost((0, 0), (0, 0), (1, 0), u64::MAX).is_err());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_never_allocates_a_recursive_frame_and_shares_the_planning_limit() {
         let mut instance = source_document_instance(
@@ -7078,7 +7439,7 @@ mod tests {
         assert!(instance.workspace.recursive_scrutinees.is_empty());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_infinite_backedge_is_stopped_by_the_existing_finite_work_budget() {
         let mut instance = source_document_instance(
@@ -7145,7 +7506,7 @@ mod tests {
             .unwrap();
     }
 
-    #[cfg(all(feature = "source", feature = "string"))]
+    #[cfg(all(feature = "semantic-compiler", feature = "string"))]
     #[test]
     fn tail_measurement_preserves_node_and_resource_diagnostic_on_retry() {
         let live = source_document_instance(
@@ -7221,12 +7582,12 @@ mod tests {
         assert!(meter.estimate().compute_work() > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_instance(source: &str) -> ReactiveInstance {
         source_instance_with_budget(source, None)
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_document_instance(source: &str) -> ReactiveInstance {
         use mech_syntax::document::{
             AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
@@ -7253,7 +7614,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_instance_with_budget(
         source: &str,
         budget: Option<mech_core::ManagedMemoryBudget>,
@@ -7291,7 +7652,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn compatible_migration_rejects_suspended_frames_without_losing_their_wakeup() {
         let source = "#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 42u64.\n#Deferred()\n";
@@ -7324,7 +7685,7 @@ mod tests {
             .unwrap();
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn projection_refresh_does_not_trigger_a_dormant_activation_output() {
         use mech_syntax::document::{
@@ -7540,17 +7901,16 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn control_locals_retain_distinct_certified_turn_call_plans() {
         let instance =
             source_instance("flag<bool> ? | true => signal<f64> + 1 | false => signal<f64> * 2");
-        let mut locals = 0;
+        let mut arities = Vec::new();
         for (index, step) in instance.plan.steps.iter().enumerate() {
             let ActivatedTurnStep::Kernel(kernel) = step else {
                 continue;
             };
-            locals += 1;
             assert_ne!(kernel.memory_node, kernel.artifact_node);
             let turn = instance.workspace.fixed_turn_plans[index].as_ref().unwrap();
             assert_eq!(turn.node, kernel.memory_node);
@@ -7558,13 +7918,14 @@ mod tests {
                 .call
                 .as_ref()
                 .expect("a local operation cannot use an empty enclosing-node plan");
-            assert_eq!(call.inputs.len(), 2);
+            arities.push(call.inputs.len());
             assert_eq!(call.outputs.len(), 1);
         }
-        assert_eq!(locals, 2);
+        // A binary operation and its own finite-result check in each arm.
+        assert_eq!(arities, [2, 1, 2, 1]);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn fixed_nested_turn_plan_matches_fresh_plan_with_live_storage() {
         let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
@@ -7602,23 +7963,28 @@ mod tests {
                 crate::memory_planner::plan_fixed_resident_turn(fixed, bytes, nodes).unwrap();
             assert_eq!(reused, fresh);
             assert_eq!(
-                reused.budget_violations.first().map(|violation| violation.dimension),
+                reused
+                    .budget_violations
+                    .first()
+                    .map(|violation| violation.dimension),
                 limit,
             );
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn indexed_turn_planning_matches_full_plan_selection_in_nested_control() {
         let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
         assert!(instance.workspace.turn_memory_index.is_some());
         let bounded = mech_core::ManagedMemoryBudget::new(128);
-        assert!(crate::memory_planner::ResidentTurnMemoryIndex::new(
-            &instance.plan.memory_plan,
-            Some(bounded.clone()),
-        )
-        .is_none());
+        assert!(
+            crate::memory_planner::ResidentTurnMemoryIndex::new(
+                &instance.plan.memory_plan,
+                Some(bounded.clone()),
+            )
+            .is_none()
+        );
         assert_eq!((bounded.used_bytes(), bounded.retained_nodes()), (0, 0));
 
         let mut count = 0;
@@ -7639,7 +8005,7 @@ mod tests {
         assert!(count > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_operation_plan_counts_live_enclosing_arena() {
         let mut instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
@@ -7679,7 +8045,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_parameterized_operation_locals_use_turn_shaped_snapshot_storage() {
         let instance = source_document_instance(
@@ -7694,7 +8060,7 @@ mod tests {
         }));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_steps_retain_unconsumed_managed_local_demand() {
         let instance = source_instance(
@@ -7733,7 +8099,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_child_omits_live_captured_rest_input() {
         let instance = source_document_instance(
@@ -7771,7 +8137,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn selected_structural_arm_steps_retain_unconsumed_binding_demand() {
         let instance = source_instance("[1 2 3] ? | [head | rest] => head + 1 | * => 0");
@@ -7801,7 +8167,7 @@ mod tests {
         }));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_publication_counts_unused_managed_binding() {
         let mut instance =
@@ -7874,7 +8240,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_match_operations_retain_managed_inputs_and_prior_output() {
         let instance = source_instance("[(item ? | * => item) | item <- signal<[string]:1,1>]");
@@ -7917,7 +8283,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_match_plan_counts_live_enclosing_arena() {
         let mut instance =
@@ -7960,7 +8326,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn counted_application_plan_preserves_resource_denial_and_published_output() {
         for count in ["2", "[2]"] {
@@ -8026,7 +8392,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_selected_match_steps_count_live_enclosing_arena() {
         let mut instance = source_instance("true ? | true => signal<f64> + 1 | false => signal");
@@ -8069,7 +8435,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_plan_counts_live_enclosing_arena() {
         let mut instance = source_document_instance(
@@ -8111,7 +8477,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_payload_locals_are_released_after_commit_failure_and_abort() {
         for source in [
@@ -8203,7 +8569,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn structural_arm_clone_admission_uses_peak_depth() {
         let instance = source_instance(
@@ -8236,7 +8602,7 @@ mod tests {
         assert!(peak_structural_clone_depth(arms) < depths.iter().sum());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn rejected_structural_arm_releases_its_payload_bindings_before_fallthrough() {
         let mut instance = source_instance(
@@ -8287,7 +8653,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn selected_match_calls_share_a_budget_that_resets_each_turn() {
         fn metered(
@@ -8305,8 +8671,8 @@ mod tests {
             Ok(true)
         }
         for source in [
-            "flag<bool> ? | true => math/neg(signal<f64>) + 1 | false => signal",
-            "flag<bool> ? | true => (signal<f64> ? | item => math/neg(item)) + 1 | false => signal",
+            "flag<bool> ? | true => (signal<f64> + 1) + 1 | false => signal",
+            "flag<bool> ? | true => (signal<f64> ? | item => item + 1) + 1 | false => signal",
         ] {
             let mut instance = source_instance(source);
             let slots = instance
@@ -8330,7 +8696,10 @@ mod tests {
             let install = |instance: &mut ReactiveInstance, work| {
                 let mut calls = 0;
                 for step in &mut instance.plan.steps {
-                    if let ActivatedTurnStep::Kernel(kernel) = step {
+                    // Meter only the arithmetic. Leave the unary checks live.
+                    if let ActivatedTurnStep::Kernel(kernel) = step
+                        && kernel.reads.len() == 2
+                    {
                         kernel.kernel =
                             mech_core::BoundResidentKernel::new(metered, Box::new([work]));
                         calls += 1;
@@ -8362,11 +8731,8 @@ mod tests {
                     .unwrap(),
                 mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(7.0))
             );
-            // The selected control body itself contributes eight units of
-            // compute work before the two installed calls. Split the
-            // remaining allowance exactly so the fixture tests accumulation
-            // and per-turn reset instead of accidentally exceeding the limit.
-            const CONTROL_BODY_COMPUTE_WORK: u64 = 8;
+            // Account for control work and one checked lane per result.
+            const CONTROL_BODY_COMPUTE_WORK: u64 = 8 + 2;
             install(
                 &mut instance,
                 (mech_core::RESIDENT_MAX_COMPUTE_WORK - CONTROL_BODY_COMPUTE_WORK) / 2,
@@ -8536,6 +8902,66 @@ mod tests {
     }
 
     #[test]
+    fn control_result_materialization_charges_owned_storage_without_a_kernel_stage()
+    -> Result<(), ResidentKernelError> {
+        use mech_core::MemoryBudgetDimension as Dimension;
+        let mut plan = budget::detached_turn_plan(Default::default())?;
+        plan.allocations = Box::default();
+        plan.arenas = Box::default();
+        plan.demand.retained_nodes = 4;
+        let cost = budget::resident_cost! {
+            output_bytes: 48,
+            output_elements: 3,
+            retained_nodes: 2,
+            ..budget::KernelCostEstimate::default()
+        };
+        // Losing a kernel stage must still fail for ordinary admission.
+        let admit = |p, control| {
+            budget::with_resident_turn_plan(p, || {
+                let pending = budget::PreparedKernel::new((), cost);
+                if control {
+                    pending.admit_control()
+                } else {
+                    pending.admit()
+                }
+                .map(|permit| permit.into_plan())
+            })
+        };
+        assert_eq!(
+            admit(plan.clone(), false),
+            Err(ResidentKernelError::InvalidShape)
+        );
+        for (dimension, required) in [
+            (Dimension::OutputBytes, 48),
+            (Dimension::OutputElements, 3),
+            (Dimension::RetainedNodes, 6),
+        ] {
+            let mut short = plan.clone();
+            let limits = &mut short.budget_limits;
+            let limit = required - 1;
+            match dimension {
+                Dimension::OutputBytes => limits.max_output_bytes = Some(limit),
+                Dimension::OutputElements => limits.max_output_elements = Some(limit),
+                Dimension::RetainedNodes => limits.max_retained_nodes = Some(limit),
+                _ => unreachable!(),
+            }
+            assert_eq!(
+                admit(short, true),
+                Err(ResidentKernelError::ResourceLimit {
+                    phase: mech_core::ResidentResourcePhase::Admission,
+                    dimension,
+                    required,
+                    limit,
+                })
+            );
+        }
+        plan.budget_limits.max_output_bytes = Some(48);
+        plan.budget_limits.max_output_elements = Some(3);
+        plan.budget_limits.max_retained_nodes = Some(6);
+        admit(plan, true)
+    }
+
+    #[test]
     fn match_conversion_peak_counts_prior_and_candidate_snapshot_nodes()
     -> Result<(), ResidentKernelError> {
         let prior = 32_770;
@@ -8566,7 +8992,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn matrix_result_instance_and_value(
         extents: [u64; 2],
     ) -> (ReactiveInstance, super::super::ResidentWriteLocation, Value) {
@@ -8601,7 +9027,7 @@ mod tests {
         (instance, write, value)
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn snapshot_result_validation_preserves_actual_geometry_and_fixed_fact_authority() {
         let (mut instance, write, value) = matrix_result_instance_and_value([2, 3]);
@@ -8655,7 +9081,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn snapshot_result_metadata_is_admitted_before_shape_validation_and_recovers() {
         let (mut instance, write, value) = matrix_result_instance_and_value([2, 3]);
@@ -8725,7 +9151,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_conversion_prior_footprint_charges_the_complete_borrowed_traversal()
     -> Result<(), ResidentKernelError> {

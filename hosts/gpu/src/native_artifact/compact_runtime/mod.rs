@@ -2108,6 +2108,7 @@ impl Heap<'_> {
 }
 
 impl Owner {
+    #[cfg(feature = "canonical-native-program")]
     pub(crate) const DATA_OFFSET: i32 = std::mem::offset_of!(Self, data) as i32;
 }
 

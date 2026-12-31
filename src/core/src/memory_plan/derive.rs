@@ -62,12 +62,12 @@ pub fn plan_call_memory(
         .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
     validate_call_arities(&request)?;
     validate_call_target(request.bound_call, request.target)?;
+    // A malformed declaration still fails at planning, after the same
+    // descriptor, arity and target checks as an uncached request.
     let requirements = request
         .bound_call
-        .operation_descriptor()
-        .contract
-        .memory_requirements(request.bound_call.inputs().len())
-        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
+        .port_requirements()
+        .ok_or(MemoryPlanError::DescriptorMismatch)?;
 
     let mut next_object = 0_u32;
     let mut inputs = Vec::with_capacity(request.bound_call.inputs().len());
@@ -160,10 +160,10 @@ pub fn plan_call_memory(
         });
     }
 
-    let aliases = derive_aliases(&request, &requirements, &inputs, &outputs)?;
+    let aliases = derive_aliases(&request, requirements, &inputs, &outputs)?;
     let (transactions, transaction_bytes) = derive_transactions(
         &request,
-        &requirements,
+        requirements,
         &inputs,
         &outputs,
         &mut allocations,
@@ -172,20 +172,15 @@ pub fn plan_call_memory(
     )?;
     let scratch_bytes = derive_scratch_allocations(
         &request,
-        &requirements,
+        requirements,
         &inputs,
         &outputs,
         &mut allocations,
         &mut arena_offsets,
         &mut next_object,
     )?;
-    let mut demand = derive_call_demand(
-        &request,
-        &requirements,
-        &inputs,
-        &outputs,
-        transaction_bytes,
-    )?;
+    let mut demand =
+        derive_call_demand(&request, requirements, &inputs, &outputs, transaction_bytes)?;
     // Scratch is physical plan data, not a second demand-only estimate.
     demand.turn_peak_bytes = checked_add(
         demand.turn_peak_bytes,
@@ -1920,7 +1915,7 @@ fn derive_scratch_allocations(
                     && request.output_storage[ordinal].slot
                         == PlannedSlotKind::CanonicalValueHandle
                     && matches!(output.descriptor.schema().body(), SchemaBody::Matrix { element, .. }
-                        if matches!(element.as_ref(), SchemaBody::String | SchemaBody::UnsignedInteger(crate::IntegerWidth::W64)));
+                        if matches!(element.as_ref(), SchemaBody::String | SchemaBody::UnsignedInteger(crate::IntegerWidth::W8 | crate::IntegerWidth::W16 | crate::IntegerWidth::W32 | crate::IntegerWidth::W64)));
                 let draft_size = if packed_unsigned_update || packed_matrix {
                     0
                 } else {
@@ -2537,6 +2532,29 @@ pub fn resolve_call_memory_with_footprints(
     regions: &[RegionAccessPlan],
     target: &TargetMemoryProfile,
 ) -> Result<CallMemoryPlan, MemoryPlanError> {
+    resolve_call_memory_for_implementation(
+        call,
+        current,
+        footprints,
+        published_outputs,
+        regions,
+        target,
+        call.implementation_memory,
+    )
+}
+
+/// Recompute all obligations for a selected implementation without changing
+/// the shared template or inheriting its provisional scratch requirements.
+#[cfg(feature = "functions")]
+pub fn resolve_call_memory_for_implementation(
+    call: &CallMemoryPlan,
+    current: &crate::BoundCall,
+    footprints: CallFootprints<'_>,
+    published_outputs: Option<&[CurrentMemoryFootprint]>,
+    regions: &[RegionAccessPlan],
+    target: &TargetMemoryProfile,
+    implementation_memory: ImplementationMemoryClass,
+) -> Result<CallMemoryPlan, MemoryPlanError> {
     if call.inputs.len() != call.input_witnesses.len()
         || call.inputs.len() != call.input_lifetimes.len()
         || call.outputs.len() != call.output_witnesses.len()
@@ -2573,11 +2591,11 @@ pub fn resolve_call_memory_with_footprints(
         if deferred.stage != super::MemoryWitnessStage::Turn {
             continue;
         }
-        let footprint = footprints
-            .get(deferred.direction, deferred.port)
-            .ok_or(MemoryPlanError::MissingFootprintWitness {
+        let footprint = footprints.get(deferred.direction, deferred.port).ok_or(
+            MemoryPlanError::MissingFootprintWitness {
                 stage: super::MemoryWitnessStage::Turn,
-            })?;
+            },
+        )?;
         install(deferred.direction, deferred.port, footprint)?;
     }
     footprints.visit(install)?;
@@ -2589,7 +2607,7 @@ pub fn resolve_call_memory_with_footprints(
         input_witnesses: &input_witnesses,
         output_witnesses: &output_witnesses,
         published_output_witnesses: &published_output_witnesses,
-        implementation_memory: call.implementation_memory,
+        implementation_memory,
         target,
         regions,
     })

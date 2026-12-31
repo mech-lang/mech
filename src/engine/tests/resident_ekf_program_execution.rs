@@ -21,6 +21,9 @@ use mech_engine::{
 };
 use sha2::{Digest, Sha256};
 
+#[path = "support/ekf_failure.rs"]
+mod ekf_failure;
+
 const SOURCE: &str =
     include_str!("../../../tests/architecture/resident-activation/ekf-source-v1.mec");
 const TRACE: &[u8] = include_bytes!(concat!(
@@ -82,14 +85,17 @@ fn execute_turn(
 }
 
 fn instance(id: u32) -> MResult<ReactiveInstance> {
-    instance_with_integrity(id, ResidentIntegrityMode::Checked)
+    instance_with_integrity(id, ResidentIntegrityMode::Checked).map(|(instance, _)| instance)
 }
 
-fn instance_with_integrity(id: u32, integrity: ResidentIntegrityMode) -> MResult<ReactiveInstance> {
+fn instance_with_integrity(
+    id: u32,
+    integrity: ResidentIntegrityMode,
+) -> MResult<(ReactiveInstance, ResidentExecutionError)> {
     let mut services = FrozenEkfCompilationServices::default();
     let compilation = compile_frozen_ekf_source(SOURCE, &mut services)?;
     let catalog = frozen_ekf_compiler_catalog()?;
-    Ok(activate_with_options(
+    let instance = activate_with_options(
         ReactiveInstanceId::new(id, 0),
         &compilation.source_artifact,
         &catalog,
@@ -99,7 +105,8 @@ fn instance_with_integrity(id: u32, integrity: ResidentIntegrityMode) -> MResult
             ..ResidentActivationOptions::default()
         },
     )
-    .unwrap())
+    .unwrap();
+    Ok((instance, ekf_failure::motion_failure(&compilation)))
 }
 
 fn with_resident_effect(artifact: &ProgramArtifact) -> ProgramArtifact {
@@ -284,26 +291,30 @@ fn authorized_external_steps_stage_preallocated_canonical_effect_intents() -> MR
 
 #[test]
 fn unchecked_integrity_is_explicit_and_omits_constraint_only_nodes() -> MResult<()> {
-    let mut checked = instance_with_integrity(20, ResidentIntegrityMode::Checked)?;
-    let mut unchecked = instance_with_integrity(21, ResidentIntegrityMode::Unchecked)?;
+    let (mut checked, expected) = instance_with_integrity(20, ResidentIntegrityMode::Checked)?;
+    let (mut unchecked, _) = instance_with_integrity(21, ResidentIntegrityMode::Unchecked)?;
     let frame = frames().next().unwrap();
 
     let checked_summary = execute_turn(&mut checked, &frame).unwrap();
     let unchecked_summary = execute_turn(&mut unchecked, &frame).unwrap();
     assert_eq!(state(&checked), state(&unchecked));
-    assert_eq!(checked_summary.dirty_nodes, 24);
-    // Unchecked execution omits the three integrity predicates; the four
-    // canonical identity-copy nodes still execute.
-    assert_eq!(unchecked_summary.dirty_nodes, 21);
-
-    let mut invalid = frame;
-    invalid[0] = f64::NAN;
-    assert!(matches!(
-        execute_turn(&mut checked, &invalid),
-        Err(ResidentExecutionError::Integrity { .. })
-    ));
-    assert!(execute_turn(&mut unchecked, &invalid).is_ok());
-    assert!(state(&unchecked).iter().any(|value| !value.is_finite()));
+    // Both plans enforce the 15 floating-result guards. Only the three
+    // integrity predicates are skipped when integrity checking is disabled.
+    assert_eq!(checked_summary.dirty_nodes, 39);
+    assert_eq!(unchecked_summary.dirty_nodes, 36);
+    let published = state(&checked);
+    for nonfinite in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut invalid = frame;
+        invalid[0] = nonfinite;
+        for instance in [&mut checked, &mut unchecked] {
+            assert_eq!(execute_turn(instance, &invalid).unwrap_err(), expected);
+            assert_eq!(instance.published_epoch(), checked_summary.after_epoch);
+            assert_eq!(state(instance), published);
+        }
+    }
+    execute_turn(&mut checked, &frame).unwrap();
+    execute_turn(&mut unchecked, &frame).unwrap();
+    assert_eq!(state(&checked), state(&unchecked));
     Ok(())
 }
 
@@ -346,7 +357,8 @@ fn source_and_bytecode_artifacts_execute_the_complete_frozen_trace() -> MResult<
         assert_eq!(source_receipt.state_hash, decoded_receipt.state_hash);
         // Two recurrence cells plus the independently published estimate.
         assert_eq!(source_receipt.touched_slots, 3);
-        assert_eq!(source_receipt.dirty_nodes, 24);
+        assert_eq!(source_receipt.dirty_nodes, 39);
+        assert_eq!(decoded_receipt.dirty_nodes, source_receipt.dirty_nodes);
         trajectory.push(state(&source));
     }
 
@@ -372,12 +384,9 @@ fn abort_and_integrity_failure_leave_publication_unchanged() -> MResult<()> {
     assert_eq!(instance.published_epoch(), epoch);
     assert_eq!(state(&instance), published);
 
-    let mut invalid = frame;
-    invalid[0] = f64::NAN;
-    assert!(matches!(
-        execute_turn(&mut instance, &invalid),
-        Err(ResidentExecutionError::Integrity { .. })
-    ));
+    ekf_failure::reject_predicate(&mut instance, |instance| {
+        execute_turn(instance, &frame).unwrap_err()
+    });
     assert_eq!(instance.published_epoch(), epoch);
     assert_eq!(state(&instance), published);
     let probe = instance.structural_probe();
@@ -485,17 +494,31 @@ fn integrity_failure_and_valid_retry_match_a_fresh_instance() -> MResult<()> {
     let frame = frames().next().unwrap();
     let mut retried = instance(9)?;
     let mut fresh = instance(9)?;
-    let mut invalid = frame;
-    invalid[0] = f64::NAN;
-
-    assert!(matches!(
-        execute_turn(&mut retried, &invalid),
-        Err(ResidentExecutionError::Integrity { .. })
-    ));
+    ekf_failure::reject_predicate(&mut retried, |instance| {
+        execute_turn(instance, &frame).unwrap_err()
+    });
     let actual = execute_turn(&mut retried, &frame).unwrap();
     let expected = execute_turn(&mut fresh, &frame).unwrap();
 
     assert_eq!(actual, expected);
+    assert_eq!(state(&retried), state(&fresh));
+    Ok(())
+}
+
+#[test]
+fn nonfinite_failure_and_valid_retry_match_a_fresh_instance() -> MResult<()> {
+    let frame = frames().next().unwrap();
+    let (mut retried, expected) = instance_with_integrity(9, ResidentIntegrityMode::Checked)?;
+    let mut fresh = instance(9)?;
+    let mut invalid = frame;
+    invalid[0] = f64::NAN;
+    assert_eq!(execute_turn(&mut retried, &invalid).unwrap_err(), expected);
+    assert_eq!(retried.published_epoch(), InstanceEpoch::ZERO);
+    assert_eq!(state(&retried), state(&fresh));
+    assert_eq!(
+        execute_turn(&mut retried, &frame).unwrap(),
+        execute_turn(&mut fresh, &frame).unwrap()
+    );
     assert_eq!(state(&retried), state(&fresh));
     Ok(())
 }

@@ -655,6 +655,32 @@ fn bind_conversion(
         }
         _ => false,
     };
+    // A selected fixed matrix may be stored densely even when the arm
+    // publishes a snapshot with a free axis. Establish the exact same
+    // geometry and element type before planning this storage conversion.
+    let dense_shape = if !wrap_present
+        && input.kind != ResidentValueKind::Snapshot
+        && request.output.kind == ResidentValueKind::Snapshot
+        && request.output.shape == mech_core::ResidentShape::SCALAR
+        && source_schema.dimension_parameters().is_empty()
+        && matches!(source_schema.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
+        && layout_matches_schema(input.kind, source_schema.body())
+        && target_is_matrix
+        && !target_schema.dimension_parameters().is_empty()
+    {
+        let axes = [u64::from(input.shape.rows), u64::from(input.shape.columns)];
+        let shape = mech_core::shape_for_resolved_extents(target_schema, &axes)
+            .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
+        let closed = target_schema
+            .closed_body(&shape)
+            .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
+        if &closed != source_schema.body() {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        Some(shape)
+    } else {
+        None
+    };
     let resolve_live_matrix_shape = input.kind == ResidentValueKind::Snapshot
         && request.output.kind == ResidentValueKind::Snapshot
         && input.shape == mech_core::ResidentShape::SCALAR
@@ -676,7 +702,10 @@ fn bind_conversion(
         && request.output.shape == mech_core::ResidentShape::SCALAR
         && scalar_text_source(source_schema.body())
         && target_schema.body() == &SchemaBody::String;
-    if !resolve_live_matrix_shape && !parse_snapshot_string && !format_snapshot_scalar
+    if dense_shape.is_none()
+        && !resolve_live_matrix_shape
+        && !parse_snapshot_string
+        && !format_snapshot_scalar
         && (!layout_matches_schema(input.kind, source_schema.body())
             || !layout_matches_schema(request.output.kind, target_schema.body()))
     {
@@ -714,7 +743,21 @@ fn bind_conversion(
     } else {
         None
     };
-    let conversion_target = if dynamic_payload.is_some() || row_set_shape.is_some() {
+    // The declared lower bounds of a snapshot are not its runtime shape.
+    // An already converted payload only needs boxing. Before data access,
+    // resolve_live_matrix_conversion_shape checks every actual axis against
+    // the receiving option, including fixed constraints.
+    let shaped_payload = wrap_present
+        && resolve_live_matrix_shape
+        && !source_schema.dimension_parameters().is_empty()
+        && matches!((source_schema.body(), target_schema.body()),
+            (SchemaBody::Matrix { element: a, .. }, SchemaBody::Option(payload))
+                if matches!(payload.as_ref(), SchemaBody::Matrix { element: b, .. } if a == b));
+    let conversion_target = if dense_shape.is_some()
+        || dynamic_payload.is_some()
+        || row_set_shape.is_some()
+        || shaped_payload
+    {
         &source
     } else {
         &target
@@ -791,7 +834,7 @@ fn bind_conversion(
         .with_snapshot_output(ResidentSnapshotOutput {
             schema: request.output.schema_id,
             schema_key: request.output.schema_key,
-            shape: request.output.shape_instance.clone(),
+            shape: dense_shape.unwrap_or_else(|| request.output.shape_instance.clone()),
             exact_cardinality: None,
             maximum_cardinality: None,
         })
@@ -866,7 +909,7 @@ fn converted_elements(
     }
 }
 
-fn present_option_cost(
+fn boxed_conversion_cost(
     kernel: &BoundResidentKernel,
     input: ResidentValueRef<'_>,
     output: &ResidentValueMut<'_>,
@@ -929,12 +972,16 @@ fn present_option_cost(
     if let ResidentValueMut::Snapshot([Some(previous)]) = output {
         super::budget::charge_canonical_value_footprint(&mut meter, previous, schemas)?;
     }
-    let shape_bytes = kernel
-        .retained_state::<ResidentConversionPlan>()
+    let payload_axes = planned
         .and_then(|plan| plan.dynamic_payload.as_ref())
-        .map_or(Ok(0), |(_, shape)| {
-            checked_cost_product(&[checked_u64(shape.len())?, 8])
-        })?;
+        .map_or(0, |(_, shape)| shape.len());
+    let output_axes = kernel
+        .snapshot_output()
+        .map_or(0, |output| output.shape.parameter_values().len());
+    let shape_bytes = checked_cost_product(&[
+        checked_cost_sum(&[checked_u64(payload_axes)?, checked_u64(output_axes)?])?,
+        8,
+    ])?;
     // Count logical elements even when a canonical matrix packs an entire
     // primitive sequence into one retained node.
     let wrappers = planned.map_or(Ok(1), |plan| {
@@ -982,12 +1029,12 @@ fn present_option_cost(
     })
 }
 
-fn preflight_present_option(
+fn preflight_boxed_conversion(
     kernel: &BoundResidentKernel,
     input: ResidentValueRef<'_>,
     output: &ResidentValueMut<'_>,
 ) -> Result<(), ResidentKernelError> {
-    super::budget::PreparedKernel::new((), present_option_cost(kernel, input, output)?)
+    super::budget::PreparedKernel::new((), boxed_conversion_cost(kernel, input, output)?)
         .admit()?
         .into_plan();
     Ok(())
@@ -1219,13 +1266,22 @@ fn execute_kind_conversion(
             _ => return Err(ResidentKernelError::InvalidOutput),
         };
         preflight_snapshot_conversion(kernel, input, &output, *output_elements, live_target)?;
+    } else if !plan.wrap_present
+        && matches!(plan.target, SchemaBody::Matrix { .. })
+        && !matches!(input, ResidentValueRef::Snapshot(_))
+        && matches!(output, ResidentValueMut::Snapshot(_))
+        && kernel
+            .snapshot_output()
+            .is_some_and(|m| !m.shape.parameter_values().is_empty())
+    {
+        preflight_boxed_conversion(kernel, input, &output)?;
     } else if plan.target == SchemaBody::String && matches!(output, ResidentValueMut::Snapshot(_)) {
         preflight_snapshot_conversion(kernel, input, &output, 1, &plan.target)?;
     } else {
         preflight_string_conversion(kernel, input, &output, &plan.target)?;
     }
     if plan.wrap_present || conversion_presence_depth(&plan.conversion.step) != 0 {
-        preflight_present_option(kernel, input, &output)?;
+        preflight_boxed_conversion(kernel, input, &output)?;
     }
     if live_shape.is_some()
         && !plan.wrap_present
@@ -1356,14 +1412,40 @@ fn execute_kind_conversion(
             let schemas = kernel
                 .shared_snapshot_schemas()
                 .ok_or(ResidentKernelError::InvalidOutput)?;
+            let payload_shape;
+            let shape = if let Some((shape, _)) = &live_shape {
+                shape
+            } else if plan.wrap_present
+                && !metadata.shape.parameter_values().is_empty()
+                && let SchemaBody::Option(payload) = &plan.target
+                && matches!(
+                    payload.as_ref(),
+                    SchemaBody::Tuple(_) | SchemaBody::Record(_)
+                )
+            {
+                let ResidentValueRef::Snapshot([Some(value)]) = input else {
+                    return Err(ResidentKernelError::InvalidInput);
+                };
+                let source = value
+                    .validate_against(schemas)
+                    .map_err(|_| ResidentKernelError::InvalidInput)?;
+                let target_schema = schemas
+                    .get(metadata.schema)
+                    .ok_or(ResidentKernelError::InvalidOutput)?;
+                payload_shape = super::composite::payload_shape(
+                    target_schema,
+                    payload,
+                    &metadata.shape,
+                    source,
+                    value.shape(),
+                )?;
+                &payload_shape
+            } else {
+                &metadata.shape
+            };
             let next = ValueDraft {
                 schema: metadata.schema,
-                shape_values: live_shape
-                    .as_ref()
-                    .map_or(&metadata.shape, |(shape, _)| shape)
-                    .parameter_values()
-                    .to_vec()
-                    .into_boxed_slice(),
+                shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
                 data: converted,
             }
             .finalize(&SnapshotValidationContext::with_shared_schemas(schemas))
@@ -1732,13 +1814,13 @@ mod tests {
             let (kernel, schemas, id) = kernel(length);
             let input = vec![1; length];
             let mut output = [None];
-            let cost = present_option_cost(
+            let cost = boxed_conversion_cost(
                 &kernel,
                 ResidentValueRef::Bool(&input),
                 &ResidentValueMut::Snapshot(&mut output),
             )
             .unwrap();
-            preflight_present_option(
+            preflight_boxed_conversion(
                 &kernel,
                 ResidentValueRef::Bool(&input),
                 &ResidentValueMut::Snapshot(&mut output),
@@ -1792,7 +1874,7 @@ mod tests {
                 .with_snapshot_schemas(schemas)
                 .with_retained_state(Arc::new(snapshot_plan));
             let snapshots = [Some(source)];
-            let cost = present_option_cost(
+            let cost = boxed_conversion_cost(
                 &snapshot_kernel,
                 ResidentValueRef::Snapshot(&snapshots),
                 &ResidentValueMut::Snapshot(&mut output),
@@ -1806,7 +1888,7 @@ mod tests {
         let input = vec![1; length];
         let mut output = [None];
         assert_eq!(
-            preflight_present_option(
+            preflight_boxed_conversion(
                 &kernel,
                 ResidentValueRef::Bool(&input),
                 &ResidentValueMut::Snapshot(&mut output)
@@ -1862,7 +1944,7 @@ mod tests {
             + size_of::<mech_core::ValueDraft>()
             + size_of::<mech_core::Value>();
         assert_eq!(
-            preflight_present_option(
+            preflight_boxed_conversion(
                 &kernel,
                 ResidentValueRef::String(&oversized),
                 &ResidentValueMut::Snapshot(&mut output)
@@ -1880,7 +1962,7 @@ mod tests {
         ));
         let valid = ["small".to_owned()];
         assert_eq!(
-            preflight_present_option(
+            preflight_boxed_conversion(
                 &kernel,
                 ResidentValueRef::String(&valid),
                 &ResidentValueMut::Snapshot(&mut output)

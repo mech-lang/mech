@@ -49,10 +49,10 @@ A'  === {"a", "c", "e"}
 # Equal sets: subset and superset true, proper variants false
 set/subset({1,2,3}, {1,2,3}) === true
 set/superset({1,2,3}, {1,2,3}) === true
-set/proper_subset({1,2,3}, {1,2,3}) === false
+set/proper-subset({1,2,3}, {1,2,3}) === false
 set/proper_superset({1,2,3}, {1,2,3}) === false
 # Proper subset/superset
-set/proper_subset({1,2}, {1,2,3}) === true
+set/proper-subset({1,2}, {1,2,3}) === true
 set/proper_superset({1,2,3}, {1,2}) === true
 # Non-subset
 set/subset({1,4}, {1,2,3}) === false
@@ -85,7 +85,7 @@ set/subset({}, {1}) === true
 set/superset({}, {1}) === false
 set/subset({}, {}) === true
 set/superset({}, {}) === true
-set/proper_subset({}, {1}) === true
+set/proper-subset({}, {1}) === true
 set/proper_superset({1}, {}) === true
 
 # ---------- order stability checks --------------------------------------------

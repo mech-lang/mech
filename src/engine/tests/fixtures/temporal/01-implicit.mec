@@ -1,0 +1,6 @@
+identity(x<u64>) => <u64> := x.
+rate<u64> := 60
+~count<u64> := 0
+~> tick { count += 1u64 }
+seconds := identity(count) / rate
+seconds

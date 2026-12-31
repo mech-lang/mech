@@ -10,7 +10,7 @@ use crate::turn_record::{CheckedSequenceAllocator, LedgerSequence};
 
 static NEXT_LEDGER_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(any(test, feature = "resident-external"))]
+#[cfg(any(test, feature = "runtime_bench_probes", feature = "resident-external"))]
 impl super::LedgerPermit {
     /// Fund a captured record whose dynamic payload size was unknown at
     /// reservation. The permit keeps its original ledger sequence.
@@ -26,7 +26,7 @@ impl super::LedgerPermit {
         let mut state = self.controller.lock();
         if !state.healthy || self.ledger_generation != state.generation.get() {
             return Err(invalid_permit(
-                "captured input requires a current healthy ledger",
+                "captured record requires a current healthy ledger",
             ));
         }
         ensure_capacity(
@@ -128,6 +128,11 @@ impl CapacityController {
                 sequences: CheckedSequenceAllocator::new(),
             })),
         })
+    }
+
+    #[cfg(feature = "resident-recovery")]
+    pub(super) fn next_sequence(&self) -> MResult<LedgerSequence> {
+        self.lock().sequences.peek()
     }
 
     pub(crate) const fn identity(&self) -> u64 {
@@ -355,8 +360,8 @@ impl CapacityController {
         self.lock().generation = generation;
     }
 
-    #[cfg(test)]
-    pub(super) fn set_sequence_for_test(&self, next: NonZeroU64) {
+    #[cfg(any(test, feature = "resident-recovery"))]
+    pub(super) fn set_next_sequence(&self, next: NonZeroU64) {
         self.lock().sequences = CheckedSequenceAllocator::starting_at(next);
     }
 

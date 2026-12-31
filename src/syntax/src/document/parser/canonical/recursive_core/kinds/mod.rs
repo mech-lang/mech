@@ -1,4 +1,5 @@
 mod continuation;
+mod extension;
 use super::Marker;
 use crate::document::SyntaxKind;
 pub(super) use continuation::{KindContinuation, supports as continuation_supports};

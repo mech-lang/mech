@@ -572,7 +572,7 @@ pub struct FixedShapeIntegrityBuffer {
 
 /// Bounded fault evidence for one rejected candidate. Sessions retain only the
 /// latest record plus a total count, never an append-only transaction log.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BatchedIntegrityFault {
     pub attempted_turn: u64,
     pub instance: u32,
@@ -581,25 +581,25 @@ pub struct BatchedIntegrityFault {
 }
 
 #[derive(Debug, Default)]
-struct BatchedFaultRecorder {
+pub(super) struct BatchedFaultRecorder {
     attempted_turns: u64,
-    fault_count: u64,
-    last_fault: Option<BatchedIntegrityFault>,
+    pub(super) fault_count: u64,
+    pub(super) last_fault: Option<BatchedIntegrityFault>,
 }
 
 impl BatchedFaultRecorder {
-    fn next_turn(&mut self) -> u64 {
+    pub(super) fn next_turn(&mut self) -> u64 {
         self.attempted_turns = self.attempted_turns.saturating_add(1);
         self.attempted_turns
     }
 
-    fn record(&mut self, fault: BatchedIntegrityFault) -> BatchedExecutionError {
+    pub(super) fn record(&mut self, fault: BatchedIntegrityFault) -> BatchedExecutionError {
         self.fault_count = self.fault_count.saturating_add(1);
         self.last_fault = Some(fault.clone());
         BatchedExecutionError::Integrity(fault)
     }
 
-    const fn attempted_turns(&self) -> u64 {
+    pub(super) const fn attempted_turns(&self) -> u64 {
         self.attempted_turns
     }
 }
@@ -1985,6 +1985,8 @@ impl<'a> BatchCompiler<'a> {
                 self.lower_negate(output, &inputs)
             } else if operation == "math/abs" {
                 self.lower_absolute(output, &inputs)
+            } else if operation == "core/require-finite" {
+                self.lower_finite(output, &inputs)
             } else if operation == "convert/kind" {
                 self.lower_copy(output, &inputs)
             } else if let Some(comparison) = comparison_operation(&operation) {
@@ -2308,6 +2310,28 @@ impl<'a> BatchCompiler<'a> {
         Ok(())
     }
 
+    // Preserve the checked intermediate even when its only downstream use
+    // could turn infinity into a finite value. Constraint operands also keep
+    // those registers live during instruction pruning.
+    fn lower_finite(
+        &mut self,
+        output: CellSlotId,
+        inputs: &[ArtifactSource],
+    ) -> Result<(), String> {
+        self.lower_copy(output, inputs)?;
+        let count = self.shape(output)?.elements();
+        if count == 0 {
+            return Ok(());
+        }
+        let checks = (0..count)
+            .map(|index| {
+                self.operand(inputs[0], index)
+                    .map(ScalarPredicate::IsFinite)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.add_internal_constraint("nonfinite arithmetic result", ScalarPredicate::All(checks))
+    }
+
     fn lower_negate(
         &mut self,
         output: CellSlotId,
@@ -2621,14 +2645,25 @@ impl<'a> BatchCompiler<'a> {
         denominator: ScalarOperand,
         finite_results: Vec<ScalarOperand>,
     ) -> Result<(), String> {
+        self.add_internal_constraint(
+            "matrix solve requires a finite nonsingular coefficient matrix",
+            matrix_solve_validity_predicate(denominator, finite_results),
+        )
+    }
+
+    fn add_internal_constraint(
+        &mut self,
+        name: &str,
+        predicate: ScalarPredicate,
+    ) -> Result<(), String> {
         let id = self
             .next_internal_constraint_id
             .ok_or_else(|| "GPU integrity-constraint identifiers are exhausted".to_owned())?;
         self.next_internal_constraint_id = id.checked_add(1);
         self.internal_constraints.push(BatchedConstraint {
             id: IntegrityConstraintId::new(id),
-            name: "matrix solve requires a finite nonsingular coefficient matrix".into(),
-            predicate: matrix_solve_validity_predicate(denominator, finite_results),
+            name: name.into(),
+            predicate,
         });
         Ok(())
     }
@@ -4853,36 +4888,29 @@ mod native {
                 .ok_or_else(|| {
                     BatchedExecutionError::Native("GPU adapter unavailable".to_owned())
                 })?;
+            BatchedResidentGpuSession::prepare_plan(&adapter, execution_plan).await
+        }
+    }
+
+    impl BatchedResidentGpuSession {
+        // The execution plan already describes physical inputs, candidate
+        // generations and fault records for both floating kernel families.
+        pub(crate) async fn prepare_plan(
+            adapter: &wgpu::Adapter,
+            execution_plan: crate::GpuExecutionPlan,
+        ) -> Result<Self, BatchedExecutionError> {
             let adapter_info = adapter.get_info();
             let adapter_name = format!("{} ({:?})", adapter_info.name, adapter_info.backend);
-            let required_storage_buffers = execution_plan.bindings.len() as u32;
             let limits = adapter.limits();
+            let (required_limits, workgroup_count) =
+                crate::native::required_device_limits_for_plan(&execution_plan, &limits)
+                    .map_err(|error| BatchedExecutionError::Native(error.to_string()))?;
             let planned_execution = crate::PlannedGpuExecution::from_execution(
                 execution_plan,
                 crate::gpu_memory_limits(&limits),
             )
             .map_err(|failure| BatchedExecutionError::Native(failure.to_string()))?;
             let execution_plan = &planned_execution.execution;
-            if required_storage_buffers > limits.max_storage_buffers_per_shader_stage {
-                return Err(BatchedExecutionError::Native(format!(
-                    "kernel requires {required_storage_buffers} storage buffers; adapter supports {}",
-                    limits.max_storage_buffers_per_shader_stage
-                )));
-            }
-            let workgroup_count = execution_plan
-                .dispatch_elements
-                .div_ceil(execution_plan.workgroup_size);
-            if workgroup_count > limits.max_compute_workgroups_per_dimension {
-                return Err(BatchedExecutionError::Native(format!(
-                    "kernel requires {} workgroups; adapter supports {}",
-                    workgroup_count, limits.max_compute_workgroups_per_dimension
-                )));
-            }
-            let required_limits = wgpu::Limits {
-                max_storage_buffers_per_shader_stage: required_storage_buffers,
-                max_compute_workgroups_per_dimension: workgroup_count,
-                ..wgpu::Limits::downlevel_defaults()
-            };
             let (device, queue) = adapter
                 .request_device(
                     &wgpu::DeviceDescriptor {
@@ -5281,46 +5309,53 @@ mod native {
                     .find(|input| input.name == *name)
                     .ok_or_else(|| BatchedExecutionError::MissingInput(name.clone()))?;
                 let values = program.expand_input(input, values)?;
-                let object = *self.input_objects.get(&input.slot).ok_or_else(|| {
-                    BatchedExecutionError::Native(format!(
-                        "GPU input slot {} has no managed allocation object",
-                        input.slot.get()
-                    ))
-                })?;
-                if self
-                    .queued_uploads
-                    .iter()
-                    .any(|(pending, _)| *pending == object)
-                {
-                    return Err(BatchedExecutionError::Native(format!(
-                        "GPU input `{name}` already has an unpublished upload"
-                    )));
-                }
-                let next_batch_holds =
-                    self.queued_uploads.len().checked_add(2).ok_or_else(|| {
-                        BatchedExecutionError::Native("GPU upload hold count overflowed".to_owned())
-                    })?;
-                self.submission_tracker
-                    .preflight_batch(next_batch_holds)
-                    .map_err(BatchedExecutionError::Native)?;
-                let hold = self
-                    .managed_memory
-                    .begin_prepared_submission(self.input_submissions.get(&input.slot).ok_or_else(
-                        || {
-                            BatchedExecutionError::Native(format!(
-                                "GPU input slot {} has no prepared submission authority",
-                                input.slot.get()
-                            ))
-                        },
-                    )?)
-                    .map_err(|failure| BatchedExecutionError::Native(failure.to_string()))?;
-                self.queue.write_buffer(
-                    self.input_buffers[&input.slot].buffer(),
-                    0,
-                    bytemuck::cast_slice(&values),
-                );
-                self.queued_uploads.push((object, hold));
+                self.upload(input.slot, name, &values)?;
             }
+            Ok(())
+        }
+
+        pub(crate) fn upload(
+            &mut self,
+            slot: CellSlotId,
+            name: &str,
+            values: &[f32],
+        ) -> Result<(), BatchedExecutionError> {
+            let object = *self.input_objects.get(&slot).ok_or_else(|| {
+                BatchedExecutionError::Native(format!(
+                    "GPU input slot {} has no managed allocation object",
+                    slot.get()
+                ))
+            })?;
+            if self
+                .queued_uploads
+                .iter()
+                .any(|(pending, _)| *pending == object)
+            {
+                return Err(BatchedExecutionError::Native(format!(
+                    "GPU input `{name}` already has an unpublished upload"
+                )));
+            }
+            let next_batch_holds = self.queued_uploads.len().checked_add(2).ok_or_else(|| {
+                BatchedExecutionError::Native("GPU upload hold count overflowed".to_owned())
+            })?;
+            self.submission_tracker
+                .preflight_batch(next_batch_holds)
+                .map_err(BatchedExecutionError::Native)?;
+            let hold = self
+                .managed_memory
+                .begin_prepared_submission(self.input_submissions.get(&slot).ok_or_else(|| {
+                    BatchedExecutionError::Native(format!(
+                        "GPU input slot {} has no prepared submission authority",
+                        slot.get()
+                    ))
+                })?)
+                .map_err(|failure| BatchedExecutionError::Native(failure.to_string()))?;
+            self.queue.write_buffer(
+                self.input_buffers[&slot].buffer(),
+                0,
+                bytemuck::cast_slice(values),
+            );
+            self.queued_uploads.push((object, hold));
             Ok(())
         }
 

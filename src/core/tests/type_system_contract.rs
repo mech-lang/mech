@@ -708,8 +708,7 @@ fn schema_keyability_survives_nested_kind_variable_unification() {
                     name: "some".into(),
                     payload: Some(SchemaBody::String),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         })),
     }
     .finalize()

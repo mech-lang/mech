@@ -42,11 +42,21 @@ pub fn validate_application_requirement(requirement: &ApplicationRequirement) ->
                         return invalid("resource assign intent cannot request live delivery");
                     }
                 }
-                ResourceIntent::Send => {
-                    if request.operation == "read" {
+                ResourceIntent::Consume => {
+                    if request.operation != "consume"
+                        || request.delivery != ResourceDelivery::Snapshot
+                    {
                         return invalid(
-                            "resource send intent cannot use the reserved `read` operation",
+                            "resource consumption requires a transactional consume request",
                         );
+                    }
+                }
+                ResourceIntent::Send => {
+                    if matches!(request.operation.as_str(), "read" | "consume") {
+                        return invalid(format!(
+                            "resource send intent cannot use the reserved `{}` operation",
+                            request.operation
+                        ));
                     }
                     if request.delivery != ResourceDelivery::Snapshot {
                         return invalid("resource send intent cannot request live delivery");

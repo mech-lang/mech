@@ -8,9 +8,9 @@ mod index;
 mod numeric_sum;
 mod relations;
 mod set_conversion;
-pub(crate) use self::set_conversion::{
-    normalize_set_conversion_drafts, normalize_set_conversion_drafts_with_context,
-};
+pub(crate) use self::set_conversion::normalize_set_conversion_drafts;
+#[doc(hidden)]
+pub use self::set_conversion::normalize_set_conversion_drafts_with_context;
 mod sequence;
 pub(crate) mod validation;
 mod views;
@@ -33,7 +33,7 @@ pub use self::encoding::{
     canonical_data_payload_len, canonical_data_retained_footprint,
     canonical_sequence_element_retained_footprint, prospective_packed_matrix_node_count,
     prospective_string_value_footprint, prospective_u64_matrix_footprint,
-    visit_canonical_data_work,
+    prospective_unsigned_matrix_footprint, visit_canonical_data_work,
 };
 pub use self::error::{
     SchemaDataKind, SnapshotPath, SnapshotPathSegment, SnapshotValueError, ValueDataKind,

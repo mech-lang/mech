@@ -23,6 +23,15 @@ pub struct PreparedOutboxBatch<P> {
 }
 
 impl<P> PreparedOutboxBatch<P> {
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &OwnedEffectIntent<P>> {
+        self.effects
+            .as_deref()
+            .expect("prepared outbox entries")
+            .iter()
+            .map(|(_, intent)| intent)
+    }
+
     fn into_parts(mut self) -> (CapacityReservation, Vec<(usize, OwnedEffectIntent<P>)>) {
         let reservation = self
             .reservation
@@ -162,10 +171,14 @@ impl<P> RetainedEffectOutbox<P> {
             })?;
             accounted.push((bytes, effect));
         }
-        let permit = permit
+        let mut permit = permit
             .inner
             .take()
             .ok_or_else(|| invalid_permit("outbox permit has already been consumed"))?;
+        // A string or dynamic row can exceed the preflight estimate.
+        // Fund the difference against the same ledger and sequence before
+        // publication. The original record limit still applies.
+        permit.cover_captured_bytes(total_bytes)?;
         let (controller, reservation) =
             prepare_reservation(&self.controller, permit, accounted.len(), total_bytes)?;
         Ok(PreparedOutboxBatch {

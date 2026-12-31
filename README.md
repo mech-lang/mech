@@ -113,6 +113,8 @@ A Brief Roadmap:
 
 For more details, read the [ROADMAP](https://docs.mech-lang.org/design/ROADMAP.html)
 and the [current architecture contracts](docs/design/canonical-source-boundary.mec).
+The [Draft 16 guide](docs/design/type-system-draft16.md) covers source migration,
+typed callbacks, bytecode and backend verification.
 
 ## Notice
 

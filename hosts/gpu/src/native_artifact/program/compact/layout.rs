@@ -1,8 +1,12 @@
 //! Typed compiler coordinates, not managed Value slots or runtime authority.
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use mech_core::{CardinalitySpec, DimensionExpr};
 use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
+use mech_engine::native_artifact::{
+    NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
+};
 use std::sync::Arc;
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
@@ -119,7 +123,7 @@ impl Type {
                 let mut words = 1usize;
                 let mut owners = vec![];
                 let mut result = Vec::with_capacity(variants.len());
-                for variant in variants {
+                for variant in variants.iter() {
                     let ty = variant.payload.as_ref().map(Self::derive).transpose()?;
                     let offset = words;
                     if let Some(ty) = &ty {
@@ -323,6 +327,7 @@ impl Layout {
         selected: impl Fn(u32) -> bool,
     ) -> Result<Self, NativeCompileError> {
         let mut schemas: Vec<(&SchemaBody, Arc<Type>)> = vec![];
+        let inline = inline_tables(plan, &selected)?;
         let mut types = Vec::with_capacity(plan.values().len());
         let mut base = vec![];
         let mut words = plan.values().len();
@@ -335,7 +340,9 @@ impl Layout {
                 continue;
             }
             let body = ty.definition().body();
-            let layout = if let Some((_, layout)) = schemas.iter().find(|(s, _)| *s == body) {
+            let layout = if let Some(ty) = inline.get(&(value as u32)) {
+                Arc::clone(ty)
+            } else if let Some((_, layout)) = schemas.iter().find(|(s, _)| *s == body) {
                 Arc::clone(layout)
             } else {
                 let layout = Type::derive(body)?;
@@ -435,4 +442,107 @@ impl crate::native_artifact::codegen::common::aggregates::AggregateLayout for La
             .copied()
             .zip(self.types.get(value.get() as usize).map(|t| t.words))
     }
+}
+
+/// A fixed table assembled from scalar cells already has one SSA lane per
+/// cell in column order. Keep column projections in that same layout. This
+/// is a property of these edges, never of all matrices of the same shape.
+fn inline_tables(
+    plan: &NativeProgramArtifactPlan,
+    selected: &impl Fn(u32) -> bool,
+) -> Result<std::collections::BTreeMap<u32, Arc<Type>>, NativeCompileError> {
+    let mut layouts = std::collections::BTreeMap::new();
+    for block in plan.blocks() {
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = block.action()
+        else {
+            continue;
+        };
+        if !selected(output.get()) || !matches!(template.primitive(), Primitive::CompositePack(_)) {
+            continue;
+        }
+        let SchemaBody::Table {
+            columns,
+            rows: CardinalitySpec::Exact(DimensionExpr::Constant(n)),
+        } = template.output().body()
+        else {
+            continue;
+        };
+        let count = usize::try_from(*n).map_err(|_| backend("compact table extent overflow"))?;
+        // Validate against the physical operands before expanding a decoded extent.
+        if columns.is_empty()
+            || count == 0
+            || template.inputs().len() != operands.len()
+            || columns.len().checked_mul(count) != Some(operands.len())
+            || template
+                .inputs()
+                .iter()
+                .enumerate()
+                .any(|(i, input)| input.body() != &columns[i / count].schema)
+        {
+            return Err(backend("compact table requires a fixed pack of cells"));
+        }
+        let bodies: Vec<_> = columns
+            .iter()
+            .map(|c| SchemaBody::Tuple(vec![c.schema.clone(); count].into()))
+            .collect();
+        let table = Type::product(
+            columns
+                .iter()
+                .zip(&bodies)
+                .map(|(c, body)| (Some(c.name.clone()), body)),
+        )?;
+        layouts.insert(output.get(), table);
+    }
+    if layouts.is_empty() {
+        return Ok(layouts);
+    }
+    for block in plan.blocks() {
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = block.action()
+        else {
+            continue;
+        };
+        if !selected(output.get()) || template.primitive() != Primitive::RecordFieldAccess {
+            continue;
+        }
+        let [source, key] = operands.as_ref() else {
+            continue;
+        };
+        let SchemaBody::Table {
+            columns,
+            rows: CardinalitySpec::Exact(rows),
+        } = template.inputs()[0].body()
+        else {
+            continue;
+        };
+        let table = layouts
+            .get(&source.get())
+            .ok_or_else(|| backend("compact table projection requires a fixed pack"))?;
+        let field = super::recipes::selected_field(plan, *key, table)?;
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = template.output().body()
+        else {
+            return Err(backend("compact table column requires a matrix"));
+        };
+        if !columns
+            .iter()
+            .any(|c| Some(&c.name) == field.name.as_ref() && c.schema == **element)
+            || dimensions.as_ref() != [rows.clone(), DimensionExpr::Constant(1)]
+        {
+            return Err(backend(
+                "compact column has incompatible extent or element type",
+            ));
+        }
+        layouts.insert(output.get(), Arc::clone(&field.ty));
+    }
+    Ok(layouts)
 }

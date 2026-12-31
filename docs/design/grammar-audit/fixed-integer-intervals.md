@@ -1,13 +1,54 @@
 # Fixed integer interval contract
 
-Fixed integer intervals are the supported constrained scalar form. A kind such as
-`u8:1..10` denotes the values 1 through 9. The lower endpoint is included;
-`..` excludes the upper endpoint and `..=` includes it. Equal endpoints are
-valid only with `..=`. Descending and empty intervals are invalid.
+## Draft 16 source rules and migration
 
-This contract does not include arbitrary
-scalar predicates, dynamic bounds, stepped membership, implicit interval
-subtyping, or arithmetic result-bound inference; those need separate contracts.
+A lower endpoint is inclusive. The last member of `u8:1..10` is 9 and
+the last member of `u8:1..=10` is 10. Negative literals and already visible
+size witnesses can supply bounds on integer kinds. No value can inhabit
+an empty interval. An interval fits its base kind and any enclosing
+interval of that base. Check membership at each receiver, including
+returns, elements, provider values and values read from bytecode.
+
+```mech
+x<u8:1..=10> := 8
+y<u8:1..=10> := 3
+total := x + y
+```
+
+The addition succeeds with value 11 and bounds `2..=20`. Annotating
+`total` with `u8:1..=10` rejects that known value at compilation. Compute
+the mathematical bounds first. For `200..=255` plus `1..=10` on u8 the
+successful results lie in `201..=255`. Keep the overflow check for every
+input pair that can exceed 255. A later destination check cannot recover
+an overflowed intermediate.
+
+```mech
+w<u64> := 3
+~i<u64> := 1
+~> tick { i += 1u64 }
+j<u64:1..=w> := i
+j
+```
+
+Here `w` supplies the upper bound. The accepted results are 1, 2 and 3.
+Trying to store 4 aborts the turn and leaves 3 visible. A live witness
+must be checked with its current value even when the candidate integer
+did not change. An index must independently fit `1..=u32::MAX` and the
+selected axis. A call needs evidence for its parameter refinement before
+entry.
+
+Run `operand_intervals_and_receiving_intervals_remain_distinct`,
+`interval_receivers_follow_their_declared_size_witness` and
+`a_changed_interval_endpoint_rechecks_an_unchanged_value` in the runtime
+`draft16_graph` suite. The [case ledger](../measurements/draft16-platform.csv)
+tracks outstanding combinations under S-0324.
+
+## Earlier fixed-literal grammar and migration controls
+
+The following restrictions describe the original fixed-literal contract
+in [#865](https://github.com/mech-lang/mech/issues/865). Keep its schema
+and publication checks as controls. For Draft 16 source, use the widening,
+propagation and receiver rules above.
 
 The supported domains are the exact signed and unsigned integer widths 8, 16,
 32, 64, and 128. Both endpoints must be closed decimal integer literals that
@@ -43,7 +84,7 @@ unsupported domain, dynamic endpoint, and stepped expression fail at the
 source location; reified identity, aggregate members, external input, state
 update, and bytecode roundtrip retain the same interval and rejection behavior.
 
-## Semantic capabilities and templates
+### Earlier semantic capabilities and templates
 
 Valid intervals are Equatable, Keyable, and Ordered whether constructed directly
 or derived from a schema. They do not gain Number, arithmetic promotion, or

@@ -57,6 +57,7 @@ pub struct ActivatedComprehensionNode {
     /// Captured/constant scalar String bindings proved read-only through all
     /// descendants of this lexical invocation. Reuse never crosses an entry.
     pub(crate) invariant_text_sources: Box<[ResidentReadLocation]>,
+    pub(crate) packed_filter: Option<super::packed_filter::PackedFilter>,
     #[cfg(feature = "pure_text")]
     pub(crate) collection_reduction: Option<super::collection_reductions::SelectedReduction>,
     pub yield_value: ResidentReadLocation,
@@ -91,44 +92,50 @@ pub(super) fn locals(control: &crate::ComprehensionDeclaration) -> Vec<SchemaId>
         .collect()
 }
 
-pub(super) fn all_local_definitions(
-    control: &crate::ComprehensionDeclaration,
-) -> Vec<(bool, bool, u32, u32, SchemaId)> {
-    fn append_match(
-        control: &crate::MatchDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
-    ) {
-        for arm in &control.arms {
-            if let crate::MatchPattern::Structural(pattern) = &arm.pattern {
-                pattern.bindings(&mut |local, schema| {
-                    output.push((true, true, arm.body.id.0, local, *schema));
-                });
-            }
-            for block in arm.guard.iter().chain(core::iter::once(&arm.body)) {
-                for operation in &block.operations {
-                    output.push((false, false, block.id.0, operation.node, operation.schema));
-                    match &operation.body {
-                        crate::ControlOperationBody::Operation { .. }
-                        | crate::ControlOperationBody::Recur(_)
-                        | crate::ControlOperationBody::Suspend
-                        | crate::ControlOperationBody::Assert
-                        | crate::ControlOperationBody::Publish => {}
-                        crate::ControlOperationBody::Match(nested) => append_match(nested, output),
-                        crate::ControlOperationBody::Iteration(nested) => {
-                            output.extend(super::iteration::all_local_definitions(nested))
-                        }
-                        crate::ControlOperationBody::Comprehension(nested) => {
-                            append_comprehension(nested, output)
-                        }
-                    }
-                }
-            }
+/// A collection always materializes a canonical snapshot. Even when its
+/// yield count is fixed, a nested collection has the same publication ABI
+/// as a top-level one. Other locals may use dense storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LocalStorage {
+    Derived,
+    Binding,
+    Collection,
+}
+impl LocalStorage {
+    pub(super) fn for_body(body: &crate::ControlOperationBody) -> Self {
+        match body {
+            crate::ControlOperationBody::Comprehension(_) => Self::Collection,
+            crate::ControlOperationBody::Match(control) => Self::for_match(control),
+            _ => Self::Derived,
         }
     }
 
+    /// An arm may yield a materialized collection, even for fixed axes.
+    /// The common output must then hold a snapshot. Other arms can already
+    /// publish dense values into it. Never inspect unrelated operations or
+    /// assume the last operation is the one yielded.
+    fn for_match(control: &crate::MatchDeclaration) -> Self {
+        for arm in &control.arms {
+            let crate::ControlValue::Local { node, .. } = arm.body.yield_value else {
+                continue;
+            };
+            if let Some(producer) = arm.body.operations.iter().find(|op| op.node == node)
+                && Self::for_body(&producer.body) == Self::Collection
+            {
+                return Self::Collection;
+            }
+        }
+        Self::Derived
+    }
+}
+pub(super) type LocalDefinition = (bool, LocalStorage, u32, u32, SchemaId);
+
+pub(super) fn all_local_definitions(
+    control: &crate::ComprehensionDeclaration,
+) -> Vec<LocalDefinition> {
     fn append_comprehension(
         control: &crate::ComprehensionDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
+        output: &mut Vec<LocalDefinition>,
     ) {
         let mut next_local = 0u32;
         for step in &control.steps {
@@ -136,7 +143,7 @@ pub(super) fn all_local_definitions(
                 crate::ComprehensionStep::Generator { pattern, .. } => {
                     pattern.bindings(&mut |local, schema| {
                         assert_eq!(local, next_local, "validated collection locals");
-                        output.push((false, true, control.id.0, local, *schema));
+                        output.push((false, LocalStorage::Binding, control.id.0, local, *schema));
                         next_local += 1;
                     });
                 }
@@ -144,17 +151,16 @@ pub(super) fn all_local_definitions(
                     assert_eq!(operation.local, next_local, "validated collection locals");
                     output.push((
                         false,
-                        matches!(
-                            operation.body,
-                            crate::ControlOperationBody::Comprehension(_)
-                        ),
+                        LocalStorage::for_body(&operation.body),
                         control.id.0,
                         operation.local,
                         operation.schema,
                     ));
                     next_local += 1;
                     match &operation.body {
-                        crate::ControlOperationBody::Match(nested) => append_match(nested, output),
+                        crate::ControlOperationBody::Match(nested) => {
+                            output.extend(all_match_local_definitions(nested))
+                        }
                         crate::ControlOperationBody::Iteration(nested) => {
                             output.extend(super::iteration::all_local_definitions(nested))
                         }
@@ -165,6 +171,7 @@ pub(super) fn all_local_definitions(
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                     }
                 }
@@ -180,25 +187,29 @@ pub(super) fn all_local_definitions(
 
 pub(super) fn all_match_local_definitions(
     control: &crate::MatchDeclaration,
-) -> Vec<(bool, bool, u32, u32, SchemaId)> {
-    fn append(
-        control: &crate::MatchDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
-    ) {
+) -> Vec<LocalDefinition> {
+    fn append(control: &crate::MatchDeclaration, output: &mut Vec<LocalDefinition>) {
         for arm in &control.arms {
             if let crate::MatchPattern::Structural(pattern) = &arm.pattern {
                 pattern.bindings(&mut |local, schema| {
-                    output.push((true, true, arm.body.id.0, local, *schema));
+                    output.push((true, LocalStorage::Binding, arm.body.id.0, local, *schema));
                 });
             }
             for block in arm.guard.iter().chain(core::iter::once(&arm.body)) {
                 for operation in &block.operations {
-                    output.push((false, false, block.id.0, operation.node, operation.schema));
+                    output.push((
+                        false,
+                        LocalStorage::for_body(&operation.body),
+                        block.id.0,
+                        operation.node,
+                        operation.schema,
+                    ));
                     match &operation.body {
                         crate::ControlOperationBody::Operation { .. }
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                         crate::ControlOperationBody::Match(nested) => append(nested, output),
                         crate::ControlOperationBody::Iteration(nested) => {
@@ -224,11 +235,15 @@ pub(super) fn owns_output(artifact: &ProgramArtifact, mut slot: CellSlotId) -> b
         };
         match declaration.producer {
             ProducerReference::NodeOutput { node, .. } => {
-                return matches!(
-                    artifact.nodes()[node.get() as usize].body,
+                return match &artifact.nodes()[node.get() as usize].body {
                     crate::ExecutableNodeBody::Comprehension(_)
-                        | crate::ExecutableNodeBody::Iteration(_)
-                );
+                    | crate::ExecutableNodeBody::Iteration(_) => true,
+                    crate::ExecutableNodeBody::Activation(control)
+                    | crate::ExecutableNodeBody::Match(control) => {
+                        LocalStorage::for_match(control) == LocalStorage::Collection
+                    }
+                    _ => false,
+                };
             }
             ProducerReference::Output {
                 source: ArtifactSource::Slot(source),
@@ -244,6 +259,7 @@ fn primitive(body: &SchemaBody) -> bool {
         body,
         SchemaBody::Bool
             | SchemaBody::Index
+            | SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W16)
             | SchemaBody::SignedInteger(mech_core::IntegerWidth::W64)
             | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
     )
@@ -806,12 +822,14 @@ pub(super) fn bind_inner(
                 let (retained_local_count, excluded_locals) =
                     operation_retained_local_scope(operation).ok_or_else(unsupported)?;
                 let (reference, contract_id) = match &operation.body {
-                    crate::ControlOperationBody::Assert => {
+                    crate::ControlOperationBody::Assert
+                    | crate::ControlOperationBody::RequireCurrent(_) => {
                         let index = ActivatedNodeIndex(steps.len() as u32);
                         steps.push(ActivatedTurnStep::Assert(super::ActivatedAssertion {
                             artifact_node: owner,
                             block: crate::ControlBlockId(control.id.0),
                             local: operation.local,
+                            current: super::current_sample_slot(artifact, owner, &operation.body)?,
                             condition: input_reads[0],
                             write: ResidentWriteLocation {
                                 slot: output_slot,
@@ -866,7 +884,7 @@ pub(super) fn bind_inner(
                         else {
                             unreachable!()
                         };
-                        prepared.arms = arms;
+                        prepared.bind_arms(arms)?;
                         instructions.push(ActivatedCollectionStep::Operation {
                             node: index,
                             work: 0,
@@ -944,6 +962,7 @@ pub(super) fn bind_inner(
                                 locals: Box::new([]),
                                 schema_reads: Box::new([]),
                                 invariant_text_sources: Box::new([]),
+                                packed_filter: None,
                                 #[cfg(feature = "pure_text")]
                                 collection_reduction: None,
                                 yield_value: ResidentReadLocation::Scratch(output.region),
@@ -975,6 +994,8 @@ pub(super) fn bind_inner(
                         {
                             return Err(unsupported());
                         }
+                        let packed_filter =
+                            super::packed_filter::select(nested, artifact, &nested_steps, steps);
                         #[cfg(feature = "pure_text")]
                         let reduction = super::collection_reductions::select(
                             nested,
@@ -994,6 +1015,7 @@ pub(super) fn bind_inner(
                         {
                             prepared.collection_reduction = reduction;
                         }
+                        prepared.packed_filter = packed_filter;
                         prepared.steps = nested_steps;
                         prepared.locals = nested_locals;
                         prepared.schema_reads = nested_schema_reads;
@@ -1096,9 +1118,15 @@ pub(super) fn bind_inner(
                 let fixed_scalar = scalar
                     && (mech_core::maintained_math_operation(&name).is_some()
                         && !matches!(name.as_str(), "math/bessel/jn" | "math/bessel/yn")
+                        || crate::resident::numeric::ieee_arithmetic(
+                            &reference.module_path,
+                            &reference.operation_name,
+                        )
+                        .is_some()
                         || matches!(
                             name.as_str(),
-                            "compare/eq"
+                            "core/require-finite"
+                                | "compare/eq"
                                 | "compare/neq"
                                 | "compare/lt"
                                 | "compare/lte"
@@ -1118,6 +1146,22 @@ pub(super) fn bind_inner(
                         total.checked_add(input.shape.len()? as u64)
                     })
                     .ok_or_else(unsupported)?;
+                // A generator may bind the scalar index in a snapshot.
+                // Reading one row or column of a dense matrix still has a
+                // bounded footprint. Charge for the full input and output.
+                let dense_slice = !string_set
+                    && matches!(
+                        closed_matrix_access_operation(reference),
+                        Some(
+                            ClosedMatrixAccessOperation::Rows
+                                | ClosedMatrixAccessOperation::Columns
+                        )
+                    )
+                    && matches!(input_layouts.as_slice(), [matrix, selector]
+                    if matrix.kind != ResidentValueKind::Snapshot
+                        && crate::is_control_scalar_schema(
+                            artifact.schemas().get(selector.schema_id).unwrap(),
+                        ));
                 let work =
                     if work_accounting == mech_core::ResidentKernelWorkAccounting::RuntimeMetered {
                         // The actual selected implementation admits its variable
@@ -1152,31 +1196,51 @@ pub(super) fn bind_inner(
                         && name == "access/scalar"
                         && input_layouts
                             .first()
+                            .is_some_and(|port| port.kind != ResidentValueKind::Snapshot)
+                        && input_layouts[1..].iter().all(|port| {
+                            crate::is_control_scalar_schema(
+                                artifact.schemas().get(port.schema_id).unwrap(),
+                            )
+                        })
+                        && crate::is_control_scalar_schema(
+                            artifact.schemas().get(output.schema).unwrap(),
+                        )
+                    {
+                        // Dense scalar reads do bounded work even when an
+                        // integer range binds the selector in a snapshot.
+                        256
+                    } else if !string_set
+                        && name == "access/scalar"
+                        && input_layouts
+                            .first()
                             .is_some_and(|port| port.kind == ResidentValueKind::Snapshot)
                     {
                         // Turn-shaped pattern bindings live in canonical snapshot
                         // storage. The managed access kernel and its bound call
                         // plan own selection materialization and admission.
                         0
-                    } else if matches!(
-                        name.as_str(),
-                        "matrix/horzcat"
-                            | "matrix/vertcat"
-                            | "matrix/transpose"
-                            | "access/scalar"
-                            | "range/exclusive"
-                            | "range/inclusive"
-                            | "range/exclusive-increment"
-                            | "range/inclusive-increment"
-                    ) && output.region.kind != ResidentValueKind::Snapshot
-                        && input_layouts.iter().all(|port| {
-                            matches!(
-                                port.kind,
-                                ResidentValueKind::Bool
-                                    | ResidentValueKind::Index
-                                    | ResidentValueKind::F64
-                            )
-                        })
+                    } else if output.region.kind != ResidentValueKind::Snapshot
+                        && (dense_slice
+                            || matches!(
+                                name.as_str(),
+                                "core/require-finite"
+                                    | "core/assign"
+                                    | "matrix/horzcat"
+                                    | "matrix/vertcat"
+                                    | "matrix/transpose"
+                                    | "access/scalar"
+                                    | "range/exclusive"
+                                    | "range/inclusive"
+                                    | "range/exclusive-increment"
+                                    | "range/inclusive-increment"
+                            ) && input_layouts.iter().all(|port| {
+                                matches!(
+                                    port.kind,
+                                    ResidentValueKind::Bool
+                                        | ResidentValueKind::Index
+                                        | ResidentValueKind::F64
+                                )
+                            }))
                     {
                         // A dense range can have many more output cells than
                         // input cells, while still carrying a fixed geometry.
@@ -1438,7 +1502,10 @@ mod tests {
         let definitions = all_local_definitions(&control);
         assert_eq!(definitions.len(), OPERATION_COUNT as usize);
         for (local, definition) in definitions.into_iter().enumerate() {
-            assert_eq!(definition, (false, false, 7, local as u32, schema));
+            assert_eq!(
+                definition,
+                (false, LocalStorage::Derived, 7, local as u32, schema)
+            );
         }
         let scopes = control
             .steps

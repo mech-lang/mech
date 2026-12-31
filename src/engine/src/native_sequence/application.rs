@@ -1844,7 +1844,7 @@ mod tests {
         }
         assert_eq!(mutations(&parsed.syntax), 7);
     }
-    #[cfg(all(feature = "source", feature = "resident-artifact"))]
+    #[cfg(all(feature = "semantic-compiler", feature = "resident-artifact"))]
     #[test]
     fn arrow_final_mutations_execute_with_updated_state_results() {
         use crate::resident::{ActivationFacts, ResidentValueBorrow, activate};

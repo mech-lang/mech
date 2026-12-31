@@ -1,0 +1,13 @@
+@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>), :read(c<u64>)}
+a := @feed/a
+b := @feed/b
+c := @feed/c
+
+~result<u64> := 0u64
+
+~> c, (a || b)
+  | (x, :a(y)) => { result = x + y }
+  | (x, :b(y)) => { result = x * y }
+  | (x, :both((y, z))) => { result = x + y + z }
+
+result

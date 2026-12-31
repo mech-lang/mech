@@ -212,7 +212,7 @@ fn analyze_requirements_with_production_resolver(
                         dst,
                         src,
                     },
-                    ResourceIntent::Read => unreachable!(),
+                    ResourceIntent::Read | ResourceIntent::Consume => unreachable!(),
                 });
             }
         }

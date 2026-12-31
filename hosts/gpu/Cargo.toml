@@ -11,7 +11,24 @@ edition = "2024"
 rust-version = "1.92"
 
 [features]
+resident-recovery = ["mech-runtime/resident-recovery"]
 thin-general = []
+gps-imu-profile = ["gps-imu", "mech-runtime/runtime_bench_probes"]
+gps-imu = [
+  "draft16-native", "draft16-gpu", "mech-runtime/compiler", "mech-runtime/serde",
+  "mech-runtime/resident-routing-source", "mech-runtime/bool", "mech-runtime/u16",
+  "mech-runtime/u64", "mech-runtime/f64", "mech-runtime/row_vectord",
+  "mech-runtime/matrixd", "mech-core/full",
+  "dep:mech-stdlib", "mech-stdlib/compiler", "mech-stdlib/standard_values",
+  "mech-stdlib/u16", "mech-stdlib/u64", "mech-stdlib/matrix_comprehensions",
+  "mech-stdlib/u32", "mech-stdlib/r64", "mech-runtime/u32", "mech-runtime/r64",
+  "mech-stdlib/f32", "mech-runtime/f32", "mech-stdlib/math_mod",
+  "mech-engine/pure_text", "mech-engine/convert",
+  "mech-stdlib/math_add", "mech-stdlib/math_sub", "mech-stdlib/math_mul",
+  "mech-stdlib/math_div", "mech-stdlib/compare_lte", "mech-stdlib/compare_neq",
+]
+draft16-native = ["jit", "mech-engine/compiler", "mech-engine/serde"]
+draft16-gpu = ["native", "mech-engine/compiler", "mech-engine/serde"]
 early-region-planning = ["canonical-native-program"]
 early-region-emission = ["early-region-planning"]
 construction-census = ["canonical-native-program", "cranelift-codegen/construction-census"]
@@ -148,6 +165,7 @@ path = "tests/particle_source.rs"
 required-features = ["native"]
 
 [dev-dependencies]
+mech-terminal = { version = "0.3.5", path = "../terminal", default-features = false, features = ["provider"] }
 tempfile = "3.26.0"
 mech-build = { path = "../../src/build", default-features = false, features = ["process-supervision"] }
 mech-core = { version = "0.3.5", path = "../../src/core", default-features = false, features = ["f32", "matrixd", "serde"] }
@@ -216,3 +234,8 @@ required-features = ["canonical-native-program"]
 [[example]]
 name = "polybench_qualification"
 required-features = ["canonical-native-program"]
+
+[[bin]]
+name = "draft16-gps-imu"
+path = "src/bin/draft16_gps_imu/main.rs"
+required-features = ["gps-imu"]

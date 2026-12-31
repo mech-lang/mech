@@ -113,23 +113,26 @@ fn external_input_tail_recursion_uses_runtime_count_after_planning() {
 #[test]
 fn external_input_guards_and_nested_matches_use_current_values() {
     let source = "live := input\nchoose(x<f64>) => <f64>\n  | x => (x? | value, value < 0.0 => 100.0 - value | 0.0 => 1000.0 | value => ((value > 4.0)? | true => value * 2.0 | false => value + 1.0)).\nresult := choose(live)\nresult\n";
-    for initial in [-2.0, 0.0, 2.0, 8.0] {
-        let original = planned(source, initial);
-        let decoded = roundtrip(&original);
-        for artifact in [&original, &decoded] {
-            let mut instance = activated(artifact);
-            for value in [-2.0, 0.0, 2.0, 8.0, -1.0, 4.0, 5.0, 0.0] {
-                let expected = if value < 0.0 {
-                    100.0 - value
-                } else if value == 0.0 {
-                    1000.0
-                } else if value > 4.0 {
-                    value * 2.0
-                } else {
-                    value + 1.0
-                };
-                run(&mut instance, value);
-                assert_output(&instance, artifact, expected);
+    for prefix in ["", "tag<m> := 1\n"] {
+        let source = format!("{prefix}{source}");
+        for initial in [-2.0, 0.0, 2.0, 8.0] {
+            let original = planned(&source, initial);
+            let decoded = roundtrip(&original);
+            for artifact in [&original, &decoded] {
+                let mut instance = activated(artifact);
+                for value in [-2.0, 0.0, 2.0, 8.0, -1.0, 4.0, 5.0, 0.0] {
+                    let expected = if value < 0.0 {
+                        100.0 - value
+                    } else if value == 0.0 {
+                        1000.0
+                    } else if value > 4.0 {
+                        value * 2.0
+                    } else {
+                        value + 1.0
+                    };
+                    run(&mut instance, value);
+                    assert_output(&instance, artifact, expected);
+                }
             }
         }
     }

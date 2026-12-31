@@ -1,0 +1,1 @@
+correct(x<m ~ :fresh(gps)>, bias<m ~ :constant>) => <m ~ :fresh(gps)> := x + bias.

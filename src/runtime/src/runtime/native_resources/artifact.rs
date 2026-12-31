@@ -128,7 +128,9 @@ impl CanonicalNativeResourcePlan {
             || artifact.nodes().iter().any(|node| {
                 matches!(
                     &node.body,
-                    ExecutableNodeBody::Activation(_) | ExecutableNodeBody::Fsm(_)
+                    ExecutableNodeBody::Activation(_)
+                        | ExecutableNodeBody::Trigger(_)
+                        | ExecutableNodeBody::Fsm(_)
                 )
             })
         {
@@ -148,7 +150,7 @@ impl CanonicalNativeResourcePlan {
             let supported_delivery = match request.intent {
                 ResourceIntent::Read => request.delivery == ResourceDelivery::Live,
                 ResourceIntent::Send => request.delivery == ResourceDelivery::Snapshot,
-                ResourceIntent::Assign => false,
+                ResourceIntent::Assign | ResourceIntent::Consume => false,
             };
             if !supported_delivery {
                 return invalid(
@@ -205,6 +207,9 @@ impl CanonicalNativeResourcePlan {
                     }
                 }
                 ResourceIntent::Assign => return invalid("native assignment is unsupported"),
+                ResourceIntent::Consume => {
+                    return invalid("native ports require a resident participant for consumption");
+                }
             };
             let selected = CanonicalNativeResourceSite {
                 node: site.node,

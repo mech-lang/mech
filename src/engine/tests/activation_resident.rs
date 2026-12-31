@@ -1,0 +1,498 @@
+#![cfg(all(feature = "source_default", feature = "resident-artifact"))]
+//! Keep allocator instrumentation local to this test binary. Measure only
+//! prepare through abort/publication on the calling thread, excluding setup,
+//! diagnostics, and reading back the published result.
+use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId};
+use mech_engine::CanonicalSourceFrontend;
+use mech_engine::resident::{ActivationFacts, activate};
+use mech_syntax::document::{
+    AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
+    parse_canonical_document,
+};
+#[allow(dead_code)]
+#[path = "../../core/tests/support/allocation_probe.rs"]
+mod allocation_probe;
+
+#[global_allocator]
+static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
+
+#[test]
+fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
+    exercise_arrivals(false);
+}
+
+#[test]
+fn activation_trigger_review_identity_migration_retains_latest_tag() {
+    exercise_arrivals(true);
+}
+
+fn exercise_arrivals(migrate: bool) {
+    use mech_engine::ExecutableNodeBody;
+    use mech_engine::resident::CapturedValueInput;
+    let source = include_str!("fixtures/activation/c-latest.mec");
+    let (_, body) = source.split_once("\n\n").unwrap();
+    let source = format!("a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\n{body}");
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0xC03), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
+    let result = product
+        .document_outputs()
+        .iter()
+        .find(|output| output.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
+    let artifact = product.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    assert_eq!(artifact.nodes(), decoded.nodes());
+    let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
+    for mutation in 0..5 {
+        let mut invalid = sections.clone();
+        let mut wire: serde_json::Value = serde_json::from_slice(&invalid.nodes).unwrap();
+        let tree = wire["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find_map(|node| node["body"].get_mut("Trigger"))
+            .unwrap()
+            .as_array_mut()
+            .unwrap();
+        match mutation {
+            0 => tree[4]["Rendezvous"] = serde_json::json!(3),
+            1 => tree[3] = serde_json::json!("And"),
+            2 => tree[1]["Input"]["label"] = serde_json::json!("wrong"),
+            3 => {
+                tree.pop();
+            }
+            _ => tree[0]["Input"]["producer"][1] = serde_json::json!(""),
+        }
+        invalid.nodes = serde_json::to_vec(&wire).unwrap();
+        assert!(
+            mech_engine::decode_program_artifact_sections(&invalid).is_err(),
+            "mutation {mutation}"
+        );
+    }
+    for graph in [&artifact, &decoded] {
+        assert_eq!(
+            graph
+                .nodes()
+                .iter()
+                .filter(|n| matches!(n.body, ExecutableNodeBody::Activation(_)))
+                .count(),
+            1
+        );
+        let triggers = graph
+            .nodes()
+            .iter()
+            .filter_map(|n| {
+                if let ExecutableNodeBody::Trigger(ops) = &n.body {
+                    Some(ops)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(triggers.len(), 1);
+        assert_eq!(
+            triggers[0]
+                .iter()
+                .filter_map(|op| if let mech_engine::TriggerOp::Rendezvous(n) = op {
+                    Some(*n)
+                } else {
+                    None
+                })
+                .sum::<u16>(),
+            2
+        );
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = catalog.build().unwrap();
+        #[cfg(feature = "native-artifact")]
+        {
+            use mech_engine::native_artifact::{
+                NativeArtifactLoweringError as Error, lower_pure_native_artifact,
+                lower_scalar_match_artifact,
+            };
+            for refusal in [
+                lower_pure_native_artifact(graph, &catalog).err(),
+                lower_scalar_match_artifact(graph, &catalog).err(),
+            ] {
+                eprintln!("C standalone {refusal:?}");
+                assert!(matches!(
+                    refusal,
+                    Some(Error::UnsupportedProgram {
+                        feature: "state or initializers"
+                    })
+                ));
+            }
+        }
+        let mut engine = activate(
+            ReactiveInstanceId::new(0xC03, 0),
+            graph,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let schemas = std::sync::Arc::new(graph.schemas().clone());
+        let number = |n: u64| {
+            mech_core::snapshot::ValueDraft {
+                schema: engine.plan.inputs[0].schema,
+                shape_values: Box::new([]),
+                data: mech_core::ValueDataDraft::U64(n),
+            }
+            .finalize(
+                &mech_core::snapshot::SnapshotValidationContext::with_shared_schemas(&schemas),
+            )
+            .unwrap()
+        };
+        let values = [number(2), number(3), number(10)];
+        let ports = ["a-source", "b-source", "c-source"].map(|name| {
+            graph.inputs()[product
+                .program()
+                .inputs
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()]
+            .slot
+        });
+        let captures = ports
+            .iter()
+            .zip(&values)
+            .map(|(&id, value)| CapturedValueInput {
+                slot: engine
+                    .plan
+                    .inputs
+                    .iter()
+                    .find(|p| p.artifact_slot == id)
+                    .unwrap()
+                    .slot,
+                value,
+            })
+            .collect::<Vec<_>>();
+        engine
+            .prepare_initial_turn_values(&captures)
+            .unwrap()
+            .publish()
+            .unwrap();
+        if migrate {
+            use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy};
+            let mapping = engine
+                .plan
+                .slots
+                .iter()
+                .filter(|s| s.role == mech_engine::SlotRole::State)
+                .map(|s| StateMigrationMapping {
+                    source: s.artifact_id,
+                    target: s.artifact_id,
+                })
+                .collect::<Vec<_>>();
+            assert!(!mapping.is_empty());
+            engine
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[0]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            let mut candidate = activate(
+                ReactiveInstanceId::new(0xC06, 0),
+                graph,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            candidate
+                .migrate_compatible_state_from(&engine, &mapping)
+                .unwrap();
+            candidate
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(
+                candidate
+                    .copied_output(result)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(12)
+            );
+            let old = engine.published_state_hash();
+            let incompatible =
+                format!("a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\n{body}")
+                    .replace("a || b", "b || a");
+            let parsed = parse_canonical_document(
+                TextSnapshot::new(DocumentId(0xC03), Revision(2), incompatible).unwrap(),
+                ParseConfig::default(),
+            );
+            let changed = CanonicalSourceFrontend
+                .compile_document(&DocumentSyntax::cast(parsed.syntax()).unwrap())
+                .unwrap()
+                .compile_artifact()
+                .unwrap();
+            assert!(
+                engine
+                    .reactivate_with_state_map(
+                        &changed,
+                        &catalog,
+                        &ActivationFacts::default(),
+                        StateMigrationPolicy::PreserveCompatibleRejectIncompatible,
+                        &mapping
+                    )
+                    .is_err()
+            );
+            assert_eq!(old, engine.published_state_hash());
+            engine
+                .reactivate_with_state_map(
+                    graph,
+                    &catalog,
+                    &ActivationFacts::default(),
+                    StateMigrationPolicy::PreserveCompatibleRejectIncompatible,
+                    &mapping,
+                )
+                .unwrap();
+            engine
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(
+                engine
+                    .copied_output(result)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(12)
+            );
+            continue;
+        }
+        for (input, abort, expected, fires) in [
+            (0, false, 0, 0),
+            (1, true, 0, 0),
+            (2, false, 12, 1),
+            (0, false, 12, 0),
+            (1, false, 12, 0),
+            (2, true, 12, 1),
+            (2, false, 30, 1),
+            (2, false, 30, 0),
+        ] {
+            let prior = engine.published_state_hash();
+            let (candidate, allocations, bytes) = allocation_probe::measured_with_bytes(|| {
+                let prepared = engine
+                    .prepare_turn_values_with_activation_triggers(&captures, &[ports[input]])
+                    .unwrap();
+                let candidate = prepared.summary().state_hash;
+                assert_ne!(
+                    prior, candidate,
+                    "a pending replacement changes the candidate state"
+                );
+                if abort {
+                    prepared.abort()
+                } else {
+                    prepared.publish().unwrap();
+                }
+                candidate
+            });
+            assert_eq!(
+                engine.published_state_hash(),
+                if abort { prior } else { candidate }
+            );
+            let actual = engine
+                .copied_output(result)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap();
+            assert_eq!(actual, mech_core::ValueDataDraft::U64(expected));
+            assert_eq!(engine.take_activation_counts(), (fires, 0, 1));
+            eprintln!(
+                "C input={input} abort={abort} result={actual:?} firings={fires} guards=0 snapshots=1 allocations={allocations} requested_bytes={bytes}"
+            );
+        }
+
+        // Exercise the coordinator's memory account independently of the
+        // system allocation probe. At most one old tag and its replacement
+        // can be owned by this instance while the rendezvous waits for c.
+        use mech_engine::resident::{ResidentActivationOptions, activate_with_options};
+        let budget = mech_core::ManagedMemoryBudget::new(16 * 1024 * 1024);
+        let mut bounded = activate_with_options(
+            ReactiveInstanceId::new(0xC04, 0),
+            graph,
+            &catalog,
+            &ActivationFacts::default(),
+            ResidentActivationOptions {
+                memory_budget: Some(budget.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        bounded
+            .prepare_initial_turn_values(&captures)
+            .unwrap()
+            .publish()
+            .unwrap();
+        let base = budget.used_bytes();
+        let mut held = None;
+        let mut high = 0;
+        for i in 0..256 {
+            // Successful even/odd replacements alternate between :a and :b.
+            // Abort an attempted replacement before each commit after the first.
+            let source = ports[i % 2];
+            if i > 0 {
+                let before = bounded.published_state_hash();
+                let candidate = bounded
+                    .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                    .unwrap();
+                high = high.max(budget.used_bytes());
+                candidate.abort();
+                assert_eq!(bounded.published_state_hash(), before);
+                assert_eq!(
+                    Some(budget.used_bytes()),
+                    held,
+                    "discarded tag still retained at {i}"
+                );
+            }
+            let candidate = bounded
+                .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                .unwrap();
+            high = high.max(budget.used_bytes());
+            candidate.publish().unwrap();
+            let current = budget.used_bytes();
+            assert!(current > base);
+            assert_eq!(
+                *held.get_or_insert(current),
+                current,
+                "pending storage grew at {i}"
+            );
+        }
+        assert_eq!(bounded.take_activation_counts().0, 0);
+        let committed = bounded.published_state_hash();
+        // Reject a replacement at the backing budget boundary without
+        // consuming the older tag. Release the reservation for retry.
+        let reservation = budget
+            .reserve_capacity(budget.limit_bytes() - budget.used_bytes())
+            .unwrap();
+        assert!(
+            bounded
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[0]])
+                .is_err()
+        );
+        assert_eq!(bounded.published_state_hash(), committed);
+        drop(reservation);
+        bounded
+            .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+            .unwrap()
+            .publish()
+            .unwrap();
+        assert_eq!(
+            bounded
+                .copied_output(result)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::U64(30)
+        );
+        let paired = budget.used_bytes();
+        drop(bounded);
+        assert_eq!(budget.used_bytes(), 0);
+        eprintln!(
+            "C memory baseline={base} held={} prepared_max={high} paired={paired} released=0 commits=256 aborts=255 refused=1",
+            held.unwrap()
+        );
+    }
+}
+
+fn choice_source(n: usize) -> String {
+    let names = (0..n).map(|i| format!("p{i}")).collect::<Vec<_>>();
+    let mut source = String::new();
+    for name in &names {
+        source.push_str(&format!("{name} := {name}-source<u64>\n"));
+    }
+    source.push_str(&format!(
+        "~out<u64> := 0u64\n~> {}\n  | * => {{ out = 1u64 }}\nout",
+        names.join(" || ")
+    ));
+    source
+}
+
+#[test]
+fn activation_trigger_review_choice_cost() {
+    for n in [4, 8, 12, 16] {
+        let source = choice_source(n);
+        let ((artifact, elapsed), allocations, bytes) =
+            allocation_probe::measured_with_bytes(|| {
+                let start = std::time::Instant::now();
+                let parsed = parse_canonical_document(
+                    TextSnapshot::new(DocumentId(0xC99), Revision(1), source).unwrap(),
+                    ParseConfig::default(),
+                );
+                assert!(parsed.is_strictly_clean());
+                let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+                let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
+                let artifact = product.compile_artifact().unwrap();
+                let elapsed = start.elapsed();
+                (artifact, elapsed)
+            });
+        let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
+        assert!(sections.schemas.len() <= 512 * n, "expanded schema section");
+        let header: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
+        assert_eq!(header["revision"], 25);
+        if n == 4 {
+            let mut invalid = sections.clone();
+            let mut old = header.clone();
+            old["revision"] = serde_json::json!(24);
+            invalid.nodes = serde_json::to_vec(&old).unwrap();
+            assert!(mech_engine::decode_program_artifact_sections(&invalid).is_err());
+            for mutation in 0..3 {
+                let mut invalid = sections.clone();
+                let mut table: serde_json::Value =
+                    serde_json::from_slice(&invalid.schemas).unwrap();
+                let parts = table["parts"].as_array_mut().unwrap();
+                match mutation {
+                    0 => parts[0] = serde_json::json!({"Tuple":[0]}),
+                    1 => parts[0] = serde_json::json!({"Tuple":[99999999]}),
+                    _ => {
+                        for _ in 0..32 {
+                            let id = parts.len() - 1;
+                            parts.push(serde_json::json!({"Tuple":[id,id]}));
+                        }
+                    }
+                }
+                invalid.schemas = serde_json::to_vec(&table).unwrap();
+                let err = mech_engine::decode_program_artifact_sections(&invalid).unwrap_err();
+                assert!(
+                    format!("{err:?}").contains("shared schema reference"),
+                    "{err:?}"
+                );
+            }
+        }
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        eprintln!(
+            "activation choice producers={n} allocations={allocations} requested_bytes={bytes} compile_us={} schema_bytes={} wire_bytes={}",
+            elapsed.as_micros(),
+            sections.schemas.len(),
+            wire.len()
+        );
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        assert_eq!(artifact.nodes(), decoded.nodes());
+    }
+}
+
+#[test]
+fn activation_trigger_review_expansion_is_bounded_before_construction() {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0xC98), Revision(1), choice_source(32)).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let err = CanonicalSourceFrontend
+        .compile_document(&document)
+        .err()
+        .expect("unbounded expansion");
+    assert!(
+        format!("{err:?}").contains("activation-schema-limit"),
+        "{err:?}"
+    );
+}

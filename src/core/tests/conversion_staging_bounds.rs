@@ -30,8 +30,7 @@ fn metadata_nodes_follow_real_trees_not_payload_name_bytes() {
             variants: vec![EnumVariantSchema {
                 name,
                 payload: None,
-            }]
-            .into_boxed_slice(),
+            }].into(),
         })
     };
     let short = enum_schema("x".into());

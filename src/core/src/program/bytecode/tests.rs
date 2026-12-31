@@ -1333,36 +1333,23 @@ fn header_and_section_directory_have_the_exact_v1_bytes() {
 
 #[test]
 fn every_f64_matrix_storage_tag_is_accepted() {
+    // Decoding a snapshot needs the wire schema only. The nalgebra
+    // features control which mutable cell backings can be installed.
     let specifications = [
-        #[cfg(feature = "matrix1")]
         (MatrixStorage::Matrix1, 1, 1),
-        #[cfg(feature = "matrix2")]
         (MatrixStorage::Matrix2, 2, 2),
-        #[cfg(feature = "matrix3")]
         (MatrixStorage::Matrix3, 3, 3),
-        #[cfg(feature = "matrix4")]
         (MatrixStorage::Matrix4, 4, 4),
-        #[cfg(feature = "matrix2x3")]
         (MatrixStorage::Matrix2x3, 2, 3),
-        #[cfg(feature = "matrix3x2")]
         (MatrixStorage::Matrix3x2, 3, 2),
-        #[cfg(feature = "row_vector2")]
         (MatrixStorage::RowVector2, 1, 2),
-        #[cfg(feature = "row_vector3")]
         (MatrixStorage::RowVector3, 1, 3),
-        #[cfg(feature = "row_vector4")]
         (MatrixStorage::RowVector4, 1, 4),
-        #[cfg(feature = "vector2")]
         (MatrixStorage::Vector2, 2, 1),
-        #[cfg(feature = "vector3")]
         (MatrixStorage::Vector3, 3, 1),
-        #[cfg(feature = "vector4")]
         (MatrixStorage::Vector4, 4, 1),
-        #[cfg(feature = "row_vectord")]
         (MatrixStorage::RowVectorD, 1, 5),
-        #[cfg(feature = "vectord")]
         (MatrixStorage::VectorD, 5, 1),
-        #[cfg(feature = "matrixd")]
         (MatrixStorage::MatrixD, 2, 5),
     ];
     let expected_len = specifications.len();
@@ -2553,6 +2540,12 @@ fn writer_rejects_resource_intent_operation_and_delivery_mismatches() {
         ),
         (
             ResourceIntent::Send,
+            "consume",
+            ResourceDelivery::Snapshot,
+            "send intent cannot use the reserved `consume` operation",
+        ),
+        (
+            ResourceIntent::Send,
             "write",
             ResourceDelivery::Live,
             "send intent cannot request live delivery",
@@ -2567,6 +2560,7 @@ fn writer_rejects_resource_intent_operation_and_delivery_mismatches() {
         request.operation = operation.to_owned();
         request.delivery = delivery;
         input.instructions[1] = match intent {
+            ResourceIntent::Consume => unreachable!("a consumption requires a graph result"),
             ResourceIntent::Read => BytecodeInstruction::ResourceRead {
                 requirement: 0,
                 dst: 0,
@@ -2851,6 +2845,7 @@ fn requirements_use_the_explicit_canonical_order() {
                 arguments: Vec::new(),
             },
             ApplicationRequirement::Resource(request) => match request.intent {
+                ResourceIntent::Consume => unreachable!("a consumption requires a graph result"),
                 ResourceIntent::Read => BytecodeInstruction::ResourceRead {
                     requirement,
                     dst: 1,

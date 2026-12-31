@@ -1,5 +1,11 @@
 use crate::*;
 
+#[cfg(any(
+    feature = "relations",
+    feature = "membership",
+    feature = "modify",
+    feature = "operations"
+))]
 fn snapshot_error(error: SnapshotValueError) -> MechError {
     MechError::new(ValueCellSnapshotFailure { error }, None).with_compiler_loc()
 }
@@ -376,9 +382,11 @@ impl SetInput {
     }
 }
 
+#[cfg(any(feature = "modify", feature = "operations"))]
 #[derive(Debug)]
 pub(crate) struct SetOutput(FunctionValueOutput);
 
+#[cfg(any(feature = "modify", feature = "operations"))]
 impl SetOutput {
     pub(crate) fn canonical(port: FunctionOutputPort<'_>) -> MResult<Self> {
         let value = port.value();
@@ -490,48 +498,13 @@ impl SetOutput {
     }
 }
 
+// The resolved operation and the factory signature already determine the
+// output representation. All set operations use the same binding protocol.
 #[cfg(feature = "source")]
-pub(crate) fn specialize_dynamic_set<F>(
+pub(crate) fn specialize_set_operation(
     invocation: &SpecializationInvocation,
     context: &mut SpecializationContext<'_>,
-) -> MResult<SpecializedFunction>
-where
-    F: MechFunctionFactory,
-{
-    let inputs = invocation.inputs().iter().collect::<Vec<_>>();
-    context.bind_resolved_runtime(
-        RuntimeBindingSelector::Operation(context.resolved_call()?.operation.id),
-        ExecutionTarget::DirectRuntime,
-        vec![Vec::<u64>::new().into_boxed_slice()].into_boxed_slice(),
-        &inputs,
-    )
-}
-
-#[cfg(feature = "source")]
-pub(crate) fn specialize_bool<F>(
-    invocation: &SpecializationInvocation,
-    context: &mut SpecializationContext<'_>,
-) -> MResult<SpecializedFunction>
-where
-    F: MechFunctionFactory,
-{
-    let inputs = invocation.inputs().iter().collect::<Vec<_>>();
-    context.bind_resolved_runtime(
-        RuntimeBindingSelector::Operation(context.resolved_call()?.operation.id),
-        ExecutionTarget::DirectRuntime,
-        vec![Vec::<u64>::new().into_boxed_slice()].into_boxed_slice(),
-        &inputs,
-    )
-}
-
-#[cfg(all(feature = "source", feature = "u64"))]
-pub(crate) fn specialize_u64<F>(
-    invocation: &SpecializationInvocation,
-    context: &mut SpecializationContext<'_>,
-) -> MResult<SpecializedFunction>
-where
-    F: MechFunctionFactory,
-{
+) -> MResult<SpecializedFunction> {
     let inputs = invocation.inputs().iter().collect::<Vec<_>>();
     context.bind_resolved_runtime(
         RuntimeBindingSelector::Operation(context.resolved_call()?.operation.id),
@@ -640,7 +613,7 @@ macro_rules! define_set_relation {
                 invocation: &SpecializationInvocation,
                 context: &mut SpecializationContext<'_>,
             ) -> MResult<SpecializedFunction> {
-                crate::canonical::specialize_bool::<$function>(invocation, context)
+                crate::canonical::specialize_set_operation(invocation, context)
             }
         }
     };
@@ -732,7 +705,7 @@ macro_rules! define_set_membership {
                 invocation: &SpecializationInvocation,
                 context: &mut SpecializationContext<'_>,
             ) -> MResult<SpecializedFunction> {
-                crate::canonical::specialize_bool::<$function>(invocation, context)
+                crate::canonical::specialize_set_operation(invocation, context)
             }
         }
     };

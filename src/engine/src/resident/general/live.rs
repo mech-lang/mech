@@ -439,6 +439,9 @@ pub(super) fn facts(
     published: ResidentValueRef<'_>,
     schemas: &mech_core::SchemaTable,
 ) -> Result<TurnMemoryFacts, MemoryPlanError> {
+    #[cfg(feature = "runtime_bench_probes")]
+    let _planning =
+        crate::resident::turn_profile::enter(crate::resident::turn_profile::Phase::Footprint);
     facts_with(call, node, inputs, published, schemas, footprint)
 }
 

@@ -22,11 +22,15 @@ use super::{CanonicalDocumentIndex, CanonicalSourceIndexError};
 #[derive(Clone, Debug)]
 pub struct SourceDocument {
     syntax: SourceDocumentSyntax,
+    // A DocumentId is a one-way hash. Retain the resolver's original spelling
+    // so a document compiled without its ResolvedSource still owns its imports.
+    canonical_uri: Option<Arc<str>>,
     // Nominal metadata can change on a shared revision. Resolver facts depend
     // only on its immutable syntax, including its source ranges and diagnostics.
     index: Arc<OnceLock<Result<Arc<CanonicalDocumentIndex>, SourceDocumentIndexError>>>,
     nominal_origin: Option<mech_core::CanonicalNominalPath>,
     nominal_package_id: Option<String>,
+    ieee_intermediates: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -45,6 +49,7 @@ impl PartialEq for SourceDocument {
     fn eq(&self, other: &Self) -> bool {
         self.nominal_origin == other.nominal_origin
             && self.nominal_package_id == other.nominal_package_id
+            && self.ieee_intermediates == other.ieee_intermediates
             && (self.shares_parse_with(other)
                 || (self.source().document() == other.source().document()
                     && self.source().revision() == other.source().revision()
@@ -180,15 +185,27 @@ impl SourceDocument {
         self
     }
 
+    /// Allow IEEE binary64 intermediates in this source program.
+    /// Checked arithmetic is the default. Published results must remain finite.
+    /// This keeps the original parse and resolver index shared.
+    pub fn with_ieee_intermediates(mut self, enabled: bool) -> Self {
+        self.ieee_intermediates = enabled;
+        self
+    }
+
+    pub fn ieee_intermediates(&self) -> bool {
+        self.ieee_intermediates
+    }
+
     /// Configure direct semantic compilation with this document's retained identity.
     /// Unowned resolver documents still require their defining package provenance.
-    #[cfg(feature = "semantic-compiler")]
     pub fn canonical_frontend(&self) -> mech_engine::CanonicalSourceFrontend {
         self.nominal_origin
             .as_ref()
             .map_or(mech_engine::CanonicalSourceFrontend, |origin| {
                 mech_engine::CanonicalSourceFrontend.with_nominal_origin(origin.clone())
             })
+            .with_ieee_intermediates(self.ieee_intermediates)
     }
 
     /// Attach the defining package and module namespace supplied by the
@@ -239,7 +256,20 @@ impl SourceDocument {
                 source,
             )?,
             config,
-        ))
+        )
+        .with_canonical_uri(canonical_uri))
+    }
+
+    pub(super) fn with_canonical_uri(mut self, uri: &str) -> Self {
+        if self.canonical_uri.is_none() {
+            self.canonical_uri = Some(Arc::from(uri));
+        }
+        self
+    }
+
+    /// The base for resolving relative imports, if supplied by the owner.
+    pub fn canonical_uri(&self) -> Option<&str> {
+        self.canonical_uri.as_deref()
     }
 
     /// Retain exactly the supplied text and revision, without trimming. Malformed
@@ -250,9 +280,11 @@ impl SourceDocument {
                 tree: parse_canonical_document_tree(source, config),
                 snapshot: OnceLock::new(),
             })),
+            canonical_uri: None,
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
+            ieee_intermediates: false,
         }
     }
 
@@ -266,9 +298,11 @@ impl SourceDocument {
         match stream.state() {
             StreamState::Finished => Ok(Self {
                 syntax: SourceDocumentSyntax::Indexed(stream.materialize()?),
+                canonical_uri: None,
                 index: Default::default(),
                 nominal_origin: None,
                 nominal_package_id: None,
+                ieee_intermediates: false,
             }),
             StreamState::Open | StreamState::Finishing => Err(StreamError::NotFinal),
             state => Err(StreamError::Closed(state)),
@@ -281,9 +315,11 @@ impl SourceDocument {
     pub fn from_session(session: &DocumentSession) -> Self {
         Self {
             syntax: SourceDocumentSyntax::Indexed(Arc::new(session.snapshot().clone())),
+            canonical_uri: None,
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
+            ieee_intermediates: false,
         }
     }
 

@@ -221,7 +221,8 @@ pub fn maintained_operation_contract(
         )),
         "compare/neq" | "compare/eq" | "compare/sneq" | "compare/seq" | "compare/gt"
         | "compare/lt" | "compare/gte" | "compare/lte" | "compare/min" | "compare/max"
-        | "logic/or" | "logic/and" | "logic/xor" | "string/concat"
+        | "logic/or" | "logic/and" | "logic/xor" | "string/concat" | "core/ieee-add"
+        | "core/ieee-sub" | "core/ieee-mul" | "core/ieee-div"
             if input_count == 2 =>
         {
             Some(elementwise_operation_contract(2, change_detection))
@@ -260,8 +261,8 @@ pub fn maintained_operation_contract(
         )),
         "set/disjoint"
         | "set/equals"
-        | "set/not_equals"
-        | "set/proper_subset"
+        | "set/not-equals"
+        | "set/proper-subset"
         | "set/proper-superset"
         | "set/subset"
         | "set/superset"
@@ -378,7 +379,44 @@ pub fn maintained_operation_contract(
             ))
         }
         "option/some" => Some(full(ShapeRule::Declared)),
-        "convert/set" | "convert/map" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "convert/set" | "convert/map" | "convert/checked-map" | "convert/joined-graphemes"
+            if input_count == 1 =>
+        {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/complex-real" | "core/complex-imag" | "core/complex-conj" | "core/complex-abs2"
+            if input_count == 1 =>
+        {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/complex-convert" if input_count == 3 => Some(full(ShapeRule::Declared)),
+        "core/complex-add"
+        | "core/complex-subtract"
+        | "core/complex-product"
+        | "core/complex-ratio"
+        | "core/complex-equal"
+        | "core/complex-not-equal"
+            if input_count == 4 =>
+        {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/quantity-key" | "core/quantity-power" if input_count == 3 => {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/matrix-extent" if input_count == 2 => Some(full(ShapeRule::Declared)),
+        "core/rescale-f64" if input_count == 3 => Some(full(ShapeRule::SameAsInput { input: 0 })),
+        "core/quantity-compare" | "core/quantity-integer" if input_count == 5 => {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/quantity-ratio" | "core/quantity-product" if input_count == 4 => {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/require-finite" | "core/require-whole" if input_count == 1 => {
+            Some(full(ShapeRule::SameAsInput { input: 0 }))
+        }
+        "core/rescale-u16" if input_count == 3 && matrix_output => {
+            Some(full(ShapeRule::SameAsInput { input: 0 }))
+        }
         "convert/kind" | "core/assign" => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "matrix/matmul" | "matrix/dot" => Some(declaration(
             fixed(),

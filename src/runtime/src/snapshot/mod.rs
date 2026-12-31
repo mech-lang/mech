@@ -19,7 +19,11 @@ pub const DEFAULT_REPL_VALUE_ELEMENT_LIMIT: usize = 500;
 /// An owned immutable canonical runtime value.
 #[derive(Clone)]
 pub struct RuntimeValueSnapshot {
+    // The public projection of a private result is a nominal identity atom.
+    // Copying this atom cannot recreate the value or a construction right.
     value: Value,
+    #[cfg(feature = "resident-routing")]
+    opaque: Option<std::sync::Arc<mech_engine::resident::OpaqueOutput>>,
 }
 
 impl RuntimeValueSnapshot {
@@ -37,11 +41,49 @@ impl RuntimeValueSnapshot {
         if !plain_string {
             ValueCell::from_snapshot(value.clone())?;
         }
-        Ok(Self { value })
+        Ok(Self {
+            value,
+            #[cfg(feature = "resident-routing")]
+            opaque: None,
+        })
+    }
+
+    /// Detached nominal values retain their actual storage privately. Only
+    /// the semantic identity can be inspected by a host.
+    #[cfg(feature = "resident-routing")]
+    pub(crate) fn from_published(output: mech_engine::resident::PublishedValue) -> MResult<Self> {
+        use mech_engine::resident::PublishedValue;
+        match output {
+            PublishedValue::Public(value) => Self::from_value(value),
+            PublishedValue::Opaque(owned) => {
+                let key = mech_core::NominalKey::from_bytes(owned.key());
+                let value = ValueCell::from_schema_data(
+                    SchemaBody::Atom(key),
+                    mech_core::ValueDataDraft::Atom,
+                )?
+                .snapshot()?;
+                Ok(Self {
+                    value,
+                    opaque: Some(std::sync::Arc::new(owned)),
+                })
+            }
+        }
+    }
+
+    /// The stable checked identity for an opaque result. Regular nominal
+    /// atoms and ordinary scalar results do not carry an opaque payload.
+    pub fn opaque_identity(&self) -> Option<[u8; 32]> {
+        #[cfg(feature = "resident-routing")]
+        if let Some(opaque) = &self.opaque {
+            return Some(opaque.key());
+        }
+        None
     }
 
     pub fn empty() -> Self {
         Self {
+            #[cfg(feature = "resident-routing")]
+            opaque: None,
             value: ValueCell::unit()
                 .snapshot()
                 .expect("canonical unit snapshot is valid"),
@@ -67,6 +109,9 @@ impl RuntimeValueSnapshot {
     /// element schema and resolved extents, and integer intervals retain exact
     /// bounds. Other scalar category labels remain unchanged.
     pub fn format_repl_kind(&self) -> String {
+        if self.opaque_identity().is_some() {
+            return "opaque".into();
+        }
         let Some(schemas) = self.value.schemas() else {
             return self.kind().to_string();
         };
@@ -109,6 +154,8 @@ impl RuntimeValueSnapshot {
         self.value.schema_key()
     }
 
+    /// The public view, an identity atom for an opaque result. Keep the
+    /// whole snapshot to retain its private storage.
     pub const fn value(&self) -> &Value {
         &self.value
     }
@@ -116,12 +163,15 @@ impl RuntimeValueSnapshot {
     /// Returns the portable, single-line Mech representation used by value
     /// events in every interactive host.
     pub fn format_canonical_inline(&self) -> String {
-        format_value_inline(&self.value, usize::MAX)
+        self.format_repl_inline(usize::MAX)
     }
 
     /// Returns the bounded canonical representation used by interactive
     /// hosts. Elision never mutates or replaces the detached value.
     pub fn format_repl_inline(&self, max_elements: usize) -> String {
+        if self.opaque_identity().is_some() {
+            return "<opaque>".into();
+        }
         format_value_inline(&self.value, max_elements)
     }
 
@@ -220,6 +270,10 @@ impl TryIntoRuntimeValueSnapshot for Value {
 
 impl PartialEq for RuntimeValueSnapshot {
     fn eq(&self, other: &Self) -> bool {
+        #[cfg(feature = "resident-routing")]
+        if self.opaque.is_some() || other.opaque.is_some() {
+            return self.opaque == other.opaque;
+        }
         let (Some(left), Some(right)) = (self.value.schemas(), other.value.schemas()) else {
             return false;
         };
@@ -231,6 +285,9 @@ impl PartialEq for RuntimeValueSnapshot {
 
 impl Debug for RuntimeValueSnapshot {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        if self.opaque_identity().is_some() {
+            return formatter.write_str("<opaque>");
+        }
         Debug::fmt(&self.value, formatter)
     }
 }

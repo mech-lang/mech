@@ -232,6 +232,15 @@ pub trait Capability: std::fmt::Debug + Send + Sync {
         ))
     }
 
+    /// Return the shared lock protecting policy changes made outside the
+    /// exclusive runtime call. The default promises that the policy stays
+    /// stable during publication. An independently revocable grant must
+    /// return the same lock for all its aliases and take its write side
+    /// before changing policy. Preview must never acquire this lock itself.
+    fn resident_publication_lock(&self) -> Option<Arc<std::sync::RwLock<()>>> {
+        None
+    }
+
     fn is_revocable(&self) -> bool {
         true
     }

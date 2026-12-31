@@ -97,6 +97,9 @@ fn compile_compute_application(
     )?
     .source_resolver(resolver)
     .build_compiler()?;
+    if let Some(enabled) = plan.source_ieee_intermediates() {
+        compiler = compiler.with_ieee_intermediates(enabled);
+    }
     let mixed = compile(&mut compiler)?;
 
     let mut activation_values =

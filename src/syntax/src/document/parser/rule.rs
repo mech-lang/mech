@@ -75,6 +75,13 @@ impl RuleStack {
         self.rules.last().and_then(|frame| frame.canonical)
     }
 
+    pub(crate) fn inside(&self, rule: RuleId) -> bool {
+        self.rules
+            .iter()
+            .rev()
+            .any(|frame| frame.canonical == Some(rule))
+    }
+
     pub fn current_context(&self) -> Option<ParserContextId> {
         self.rules.last().and_then(|frame| frame.context)
     }

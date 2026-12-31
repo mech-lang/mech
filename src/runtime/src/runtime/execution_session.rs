@@ -172,11 +172,11 @@ impl RuntimeSessionServices<'_> {
         let intent = match request.intent {
             ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
             ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
-            ResourceIntent::Read => {
+            ResourceIntent::Read | ResourceIntent::Consume => {
                 return Err(MechError::new(
                     RuntimeInvalidOperationError {
                         operation: "execution_write_resource",
-                        reason: "resource write received Read intent".to_string(),
+                        reason: format!("resource write received {:?} intent", request.intent),
                     },
                     None,
                 ));

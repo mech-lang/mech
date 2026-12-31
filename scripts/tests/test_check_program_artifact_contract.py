@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import unittest
@@ -19,6 +20,80 @@ SPEC.loader.exec_module(CHECKER)
 class ProgramArtifactContractTests(unittest.TestCase):
     def test_repository_contract_passes(self) -> None:
         self.assertEqual(CHECKER.run(ROOT), [])
+
+    def test_document_roots_share_one_checked_compiler(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        frontend = (engine / "frontend.rs").read_text()
+        lowering = (engine / "document_lowering.rs").read_text()
+        for before, after in (
+            ("self.compile(document)", "self.compile_other(document)"),
+            ("pub fn compile(", '#[cfg(feature = "source")] pub fn compile('),
+            ("document_lowering::compile_fragment(self, expression.syntax())", "old.expression(expression)"),
+            ("document_lowering::compile_fragment(self, definition.syntax())", "old.definition(definition)"),
+            (".inputs(input_schemas)", ".inputs(Default::default())"),
+            (".modules(resolved_source_modules)", ".modules(&empty)"),
+            ("self.frontend.interactive_bindings = true", "self.frontend.interactive_bindings = false"),
+            (".retain_at(boundary)", ".retain_at(other)"),
+            ("ProjectionResources::Resolved(&inputs.writes)", "ProjectionResources::Runtime"),
+            ("inputs.modules,", "None,"),
+            ("live.bind_resource_input(", "live.discard("),
+        ):
+            with self.subTest(before=before):
+                self.assertIn(before, frontend)
+                changed = frontend.replace(before, after, 1)
+                self.assertTrue(CHECKER.validate_document_roots(changed, lowering))
+        for changed in (
+            lowering + "\nfn compile_document_with_capture_options() {}",
+            lowering.replace("program.link(module)?", "Ok(())?", 1),
+        ):
+            self.assertTrue(CHECKER.validate_document_roots(frontend, changed))
+
+    def test_selected_roots_cannot_skip_admission_or_change_owners(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        frontend = (engine / "frontend.rs").read_text()
+        lowering = (engine / "document_lowering.rs").read_text()
+        self.assertEqual(CHECKER.validate_document_roots(frontend, lowering), [])
+        for before in (
+            "self.check_projection_grants(", "module.requirements()", "local.collect_checked_module(",
+            "local.check_projection_grants(", "device.compile_selection(", "self.frontend.compile_selection(",
+            "compute.require_outputs(", "local.compile_selection(", ".isolated(frontend)",
+            "DocumentUnit::Statement(source.clone())",
+        ):
+            with self.subTest(before=before):
+                self.assertIn(before, lowering)
+                changed = lowering.replace(before, f"/* {before} */ bypass(", 1)
+                self.assertTrue(CHECKER.validate_document_roots(frontend, changed))
+        for retired in ("compile_collected_document", "compile_document_units"):
+            self.assertTrue(CHECKER.validate_document_roots(frontend, lowering + f"\nfn {retired}() {{}}"))
+
+    def test_statements_and_machine_operands_cannot_bypass_the_checked_receiver(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        bindings = (engine / "emission/bindings.rs").read_text()
+        machines = (engine / "document_fsms.rs").read_text()
+        check = CHECKER.validate_checked_statements
+        self.assertEqual(check(bindings, machines), [])
+        for use in ("graph.receive_statement(", "self.receive_statement(", "self.checked_value("):
+            with self.subTest(use=use):
+                self.assertTrue(check(bindings.replace(use, "bypass("), machines))
+        for use in ("emit(self, pattern.syntax())", "emit(builder, condition.syntax())",
+                    "emit(self, &item)", "emit(self, &value)"):
+            with self.subTest(use=use):
+                self.assertTrue(check(bindings, machines.replace(use, "bypass()")))
+        self.assertTrue(check(bindings, machines + "fn inline_document_fsm() {}"))
+
+    def test_retained_graph_requires_verification_and_exact_outputs(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        emitter = (engine / "emission/mod.rs").read_text()
+        outputs = (engine / "output_projection.rs").read_text()
+        self.assertEqual(CHECKER.validate_graph_emission(emitter, outputs), [])
+        for before in ("module.matches_source(", "module.follows(previous)", "module.follows(None)",
+                       ".ordered_dependencies(", "program.verify_checked(", "inliner.emit_documents("):
+            with self.subTest(before=before):
+                self.assertIn(before, emitter)
+                changed = emitter.replace(before, "bypass(", 1)
+                self.assertTrue(CHECKER.validate_graph_emission(changed, outputs))
+        changed = outputs.replace("self.named_output(name).is_none()", "false", 1)
+        self.assertTrue(CHECKER.validate_graph_emission(emitter, changed))
 
     def canonical_product_sources(self) -> tuple[str, str]:
         return (
@@ -48,38 +123,294 @@ class ProgramArtifactContractTests(unittest.TestCase):
         failures = CHECKER.validate_canonical_compilation_product(changed, runtime)
         self.assertTrue(any("retain the supplied artifact" in failure for failure in failures), failures)
 
+    def assert_owner_rejects(self, owner: str, before: str, after: str, file: str = "compiler.rs") -> None:
+        directory = ROOT / "src/runtime/src/runtime/program"
+        original = (directory / file).read_text()
+
+        def check(source: str) -> list[str]:
+            if file == "compiler.rs":
+                program, _ = self.canonical_product_sources()
+                return CHECKER.validate_canonical_compilation_product(program, source)
+
+            def read(name: str) -> str:
+                return source if name == file else (directory / name).read_text()
+
+            return CHECKER.validate_import_resolution(read("compiler_documents.rs"), read("compiler_execution.rs"))
+
+        self.assertEqual(check(original), [])
+        body = CHECKER.function_body(original, owner)
+        self.assertIsNotNone(body)
+        self.assertIn(before, body)
+        modified = body.replace(before, after, 1)
+        self.assertNotEqual(body, modified)
+        changed = original.replace(body, modified, 1)
+        failures = check(changed)
+        self.assertTrue(any(owner in failure for failure in failures), failures)
+
+    def test_projection_must_preserve_runtime_admission_and_explicit_grants(self) -> None:
+        for before, after in [
+            ("Some(_) => mech_engine::ProjectionResources::Runtime", "None => mech_engine::ProjectionResources::Runtime"),
+            ("None => mech_engine::ProjectionResources::Granted", "None => mech_engine::ProjectionResources::Runtime"),
+            ("reads: Some(&requests.reads)", "reads: None"),
+            ("reads: Some(&requests.reads),\n                        writes,", "reads: Some(&requests.reads), writes: None,"),
+        ]:
+            with self.subTest(binding=before):
+                self.assert_owner_rejects("fn compile_projection(", before, after)
+
+    def test_projection_cannot_discard_the_runtime_catalog(self) -> None:
+        self.assert_owner_rejects(
+            "fn compile_projection(", "Some(Arc::clone(&self.function_catalog))", "None"
+        )
+
     def test_document_compilation_forwards_the_actual_artifact(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        document = CHECKER.function_body(runtime, "pub(crate) fn compile_document(")
-        self.assertIsNotNone(document)
-        changed = runtime.replace(document, document.replace("from_canonical_artifact(artifact)", "from_canonical_artifact(other_artifact)", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("forward its exact canonical artifact" in failure for failure in failures), failures)
+        for before, after in [
+            ("from_canonical_artifact(artifact)", "from_canonical_artifact(other_artifact)"),
+            ("with_source_dependencies(dependencies)", "with_source_dependencies(empty)"),
+        ]:
+            with self.subTest(before=before):
+                self.assert_owner_rejects("fn source_product(", before, after)
+        self.assert_owner_rejects("pub(crate) fn compile_document_artifact(",
+                                  "from_artifact(artifact)", "from_artifact(other_artifact)")
 
     def test_document_compilation_requires_canonical_preparation(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        document = CHECKER.function_body(runtime, "pub(crate) fn compile_document(")
-        self.assertIsNotNone(document)
-        changed = runtime.replace(document, document.replace("self.canonical_document_artifact(document)", "self.unchecked_document_artifact(document)", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("obtain the canonical document artifact" in failure for failure in failures), failures)
+        for owner, call in [
+            ("pub(crate) fn compile_document(", "compile_document_parts"),
+            ("pub(crate) fn compile_interactive_document(", "compile_document_parts"),
+            ("pub(crate) fn compile_canonical_resolved_root(", "compile_canonical_resolved_root_artifact"),
+        ]:
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, call, "unchecked_preparation")
+
+    def test_inline_and_rooted_artifacts_share_planning_and_finalization(self) -> None:
+        for owner in (
+            "fn compile_document_parts(",
+            "fn compile_canonical_resolved_root_artifact(",
+            "fn compile_canonical_roots_parts(",
+        ):
+            for call in ("compile_canonical_graph_document", "finish_source_artifact"):
+                with self.subTest(owner=owner, call=call):
+                    self.assert_owner_rejects(owner, call, "alternate")
 
     def test_document_compilation_retains_the_selected_function_catalog(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn canonical_document_artifact_with_projection(")
-        self.assertIsNotNone(preparation)
-        self.assertIn("Arc::clone(&self.function_catalog)", preparation)
-        changed = runtime.replace(preparation, preparation.replace("Arc::clone(&self.function_catalog)", "default_catalog()", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("Arc::clone(&self.function_catalog)" in failure for failure in failures), failures)
+        for owner, file in [
+            ("fn compile_projection(", "compiler.rs"),
+            ("fn check_source_modules(", "compiler_execution.rs"),
+        ]:
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, "Arc::clone(&self.function_catalog)", "default_catalog()", file)
 
     def test_document_compilation_retains_external_contract_resolution(self) -> None:
+        for before in (
+            "compile_artifact_with_external_contracts",
+            "ResidentExternalContractResolver::new",
+            "preflight_canonical_artifact",
+            "planned_reads, &context.checked_reads",
+            "artifact, context.source_dependencies",
+        ):
+            with self.subTest(before=before):
+                self.assert_owner_rejects("fn finish_source_artifact(", before, "alternate")
+
+    def test_step_limits_apply_to_the_final_graph_and_dependencies(self) -> None:
+        for owner, before in [
+            ("fn compile_canonical_graph_document(", "validate_canonical_planning_step_limit(&result.0)"),
+            ("fn compile_canonical_graph_document(", "validate_canonical_planning_candidate"),
+            ("fn lower_document_bindings(", "validate_canonical_planning_candidate"),
+            ("fn validate_canonical_planning_candidate(", "validate_canonical_planning_step_limit"),
+            ("fn validate_canonical_planning_step_limit(", "self.max_planning_steps"),
+        ]:
+            with self.subTest(owner=owner, before=before):
+                self.assert_owner_rejects(owner, before, "unlimited")
+
+    def test_admission_precedes_planning_on_the_shared_graph(self) -> None:
+        for call in (
+            "resolve_documents", "with_interactive_bindings", "!interactive", "first.source.is_some()", "check_source_modules",
+            "admit_document_inputs", "let mut admitted", "admitted.remove(&0)",
+            "snapshot_imports", "lower_document_bindings",
+        ):
+            with self.subTest(call=call):
+                self.assert_owner_rejects("fn compile_canonical_graph_document(", call, "alternate")
+        self.assert_owner_rejects("fn lower_document_bindings(", "bind_canonical_live_reads", "unchecked_reads")
+        self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
+        self.assert_owner_rejects("fn admit_document_inputs(", "materialize_inline_context_imports", "unchecked")
+        self.assert_owner_rejects("fn admit_document_inputs(", "has_imported_reads", "unchecked")
+        self.assert_owner_rejects("fn canonical_document_requests(", "resolve_imported_read_paths", "unchecked")
+        for token in ("resolve_optional", "context_export", "register_context_import"):
+            with self.subTest(token=token):
+                self.assert_owner_rejects("fn materialize_inline_context_imports(", token, "unchecked")
+
+    def test_linked_dispatch_depends_on_the_resolved_graph(self) -> None:
+        owner = "fn compile_canonical_graph_document("
+        for before, after in (
+            ("graph.requested > 1 || graph.requires_source_linking()?", "graph.requested > 1"),
+            ("graph.requires_source_linking()?", "graph.requires_source_linking()? && needs_syntax"),
+            ("if linked {", "if ordered {"),
+            ("if linked {", "if linked && frontend.needs_type_environment(doc) {"),
+            ("if linked {", "if linked && !interactive {"),
+            ("&frontend, context, ordered", "&frontend, context, true"),
+            ("with_retained_result_boundary", "ignore_boundary"),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assert_owner_rejects(owner, before, after)
+        for token in ("self.requested..", ".requires_source_linking(", "Ok(false)"):
+            with self.subTest(token=token):
+                self.assert_owner_rejects(
+                    "fn requires_source_linking(", token, "unchecked", "compiler_documents.rs"
+                )
+
+    def test_source_routes_have_one_unconditional_implementation(self) -> None:
         program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn canonical_document_artifact_with_projection(")
-        self.assertIsNotNone(preparation)
-        changed = runtime.replace(preparation, preparation.replace("compile_artifact_with_external_contracts", "compile_artifact", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("compile_artifact_with_external_contracts" in failure for failure in failures), failures)
+        directory = ROOT / "src/runtime/src/runtime/program"
+        execution = (directory / "compiler_execution.rs").read_text()
+        documents = (directory / "compiler_documents.rs").read_text()
+
+        def product(source: str) -> list[str]:
+            return CHECKER.validate_canonical_compilation_product(program, source)
+
+        for owner, source, validate in (
+            ("fn compile_canonical_graph_document(", runtime, product),
+            ("fn compile_projection(", runtime, product),
+            ("pub(super) fn check_source_modules(", execution,
+             lambda changed: CHECKER.validate_import_resolution(documents, changed)),
+        ):
+            for gate in ('#[cfg(feature = "compiler")]', '#[cfg(not(feature = "compiler"))]'):
+                with self.subTest(owner=owner, gate=gate):
+                    changed = source.replace(owner, f"{gate}\n    {owner}", 1)
+                    self.assertTrue(any(owner in f for f in validate(changed)))
+                    commented = source.replace(owner, f"// {gate}\n    {owner}", 1)
+                    self.assertEqual(validate(commented), [])
+            with self.subTest(owner=owner, mutation="second body"):
+                self.assertTrue(any(owner in f for f in validate(source + f"\n{owner}) {{}}")))
+            with self.subTest(owner=owner, mutation="feature switch"):
+                body = CHECKER.function_body(source, owner)
+                self.assertIsNotNone(body)
+                changed = source.replace(body, 'if cfg!(feature = "compiler") { return alternate(); }\n' + body, 1)
+                self.assertTrue(any(owner in f for f in validate(changed)))
+
+    def test_source_routes_reject_retired_lowering(self) -> None:
+        program, runtime = self.canonical_product_sources()
+        for retired in (
+            "compile_linked_resolved_roots",
+            "compile_resolved_documents",
+            "compile_document_with_input_defaults",
+            "compile_interactive_document_with_planning_contract_schema_drafts",
+            "compile_document_with_planning_contract_schema_drafts",
+        ):
+            with self.subTest(retired=retired):
+                changed = runtime + f"\nfn alternate() {{ frontend.{retired}(); }}"
+                failures = CHECKER.validate_canonical_compilation_product(program, changed)
+                self.assertTrue(any(retired in failure for failure in failures), failures)
+
+    def test_projection_admission_covers_sources_dependencies_and_host_inputs(self) -> None:
+        for owner, call in [
+            ("fn plan_document_inputs(", "input.validate_finite"),
+            ("fn plan_document_inputs(", "self.compile_projection"),
+            ("fn lower_document_bindings(", "self.compile_projection"),
+            ("fn lower_document_bindings(", "bind_resolved_imports"),
+            ("fn compile_projection(", "Some(unit.entry_name())"),
+            ("fn compile_projection(", "unit.imports.is_empty()"),
+            ("fn compile_projection(", "pending.take()"),
+            ("fn compile_projection(", "self.canonical_document_requests"),
+            ("fn compile_projection(", "inferred.as_ref().unwrap_or(requests)"),
+            ("fn compile_projection(", "!requests.writes.is_empty()"),
+            ("fn compile_projection(", "then_some(&requests.writes)"),
+            ("fn compile_projection(", "let Some(writes) = writes else"),
+            ("fn compile_projection(", "for request in writes.values()"),
+            ("fn compile_projection(", "resolve_external_contract"),
+            ("fn compile_projection(", "compile_document_projection"),
+            ("fn compile_projection(", "checked_observation_schema"),
+            ("fn compile_projection(", "retain_static_outputs"),
+            ("fn compile_projection(", "checked_observation_value"),
+            ("fn compile_projection(", ".rebind(input.schema, value.shape(), live.schemas())"),
+        ]:
+            with self.subTest(owner=owner, call=call):
+                self.assert_owner_rejects(owner, call, "unchecked")
+
+    def test_value_imports_are_admitted_before_provider_planning(self) -> None:
+        self.assert_owner_rejects("fn snapshot_imports(", "graph.declared_imports", "unchecked")
+        for call in ("program_exports()", "canonical_import_values("):
+            with self.subTest(call=call):
+                self.assert_owner_rejects("fn declared_imports<", call, "unchecked", "compiler_documents.rs")
+
+    def test_resolver_retains_each_owner_hash_and_dependency_order(self) -> None:
+        for token in (
+            "retain_compilation_source", "import_requires_source_dependency", "uri.as_deref(), ieee",
+            "canonical_document_dependency_hash(&units[id].document)", "source_dependencies",
+            "active.insert(id)", "visit(*target", "canonical_graph_module_identity",
+        ):
+            with self.subTest(token=token):
+                self.assert_owner_rejects("fn resolve_documents(", token, "alternate", "compiler_documents.rs")
+
+    def test_cached_admission_and_checked_grants_are_required(self) -> None:
+        for owner, token in (
+            ("fn admitted_import(", "entry.insert(source)"),
+            ("fn admitted_import(", "admit_resolved_source"),
+            ("fn resolve_import(", "source_request_for_import(declaration, uri)"),
+            ("fn resolve_import(", "self.admitted_import(request.clone(), ieee, cache)"),
+            ("fn nested_selector(", "declaration.specifier.as_str()"),
+            ("fn nested_selector(", "name.as_str()"),
+            ("fn require_named_export(", "published.contains(&selector)"),
+            ("fn preflight_linked_imports(", "Self::nested_selector"),
+            ("fn preflight_linked_imports(", "Self::require_named_export"),
+            ("fn preflight_linked_imports(", "check_selector_alias"),
+            ("fn preflight_ordered_dependencies(", "value || prior_value"),
+            ("fn checked_observation_schema(", "checked_observation_value"),
+            ("fn checked_observation_schema(", "canonical_planned_read_schema"),
+            ("fn checked_observation_schema(", "request.context_name.clone(), schema"),
+            ("fn check_source_modules(", "materialize_inline_context_imports"),
+            ("fn check_source_modules(", "has_imported_reads"),
+            ("fn check_source_modules(", "resolve_imported_read_paths"),
+            ("fn check_source_modules(", "Self::nested_selector"),
+            ("fn check_source_modules(", "Self::require_named_export"),
+            ("fn check_source_modules(", "selectors.push"),
+            ("fn check_source_modules(", "names.insert(*target, name.to_owned())"),
+            ("fn check_source_modules(", "nested.push(selectors)"),
+            ("fn check_source_modules(", "std::mem::take(&mut nested[id])"),
+            ("fn check_source_modules(", "nested: selectors"),
+            ("fn check_source_modules(", "multiple || id >= documents.requested"),
+            ("fn check_source_modules(", "preflight_ordered_dependencies"),
+            ("fn preflight_ordered_dependencies(", "declared_root_values"),
+            ("fn preflight_ordered_dependencies(", "declaration.selected_binding(export)"),
+            ("fn preflight_ordered_dependencies(", "values.contains(name)"),
+            ("fn preflight_ordered_dependencies(", "edges[id].insert(*target)"),
+            ("fn preflight_ordered_dependencies(", "live.contains(&id)"),
+            ("fn preflight_ordered_dependencies(", "require_declaration_dependency"),
+            ("fn require_declaration_dependency(", "SyntaxKind::ActivationScope"),
+            ("fn require_declaration_dependency(", "SourceImportAlias::Context"),
+            ("fn check_source_modules(", "preflight_linked_imports"),
+            ("fn check_source_modules(", "canonical_document_requests"),
+            ("fn check_source_modules(", "&requests[id]"),
+            ("fn check_source_modules(", "Interface::decode(&bytes)"),
+            ("fn check_source_modules(", "producer.owner().canonical_uri"),
+            ("fn check_source_modules(", "canonical_import_values"),
+            ("fn check_source_modules(", "targets[slot]"),
+            ("fn check_source_modules(", "std::mem::take(&mut files[id])"),
+            ("fn check_source_modules(", "FileImport {"),
+            ("fn check_source_modules(", "ordered && id < documents.requested"),
+            ("fn check_source_modules(", "ModuleScope::Ordered(previous)"),
+            ("fn check_source_modules(", "ModuleScope::Independent"),
+            ("fn check_source_modules(", "check_resolved_module"),
+            ("fn check_source_modules(", "named: &dependencies"),
+            ("fn check_source_modules(", "roots.push"),
+            ("fn check_source_modules(", "compile_resolved_sources"),
+        ):
+            with self.subTest(owner=owner, token=token):
+                self.assert_owner_rejects(owner, token, "unchecked", "compiler_execution.rs")
+
+    def test_import_resolution_cannot_run_twice_or_touch_providers(self) -> None:
+        owner = "fn resolve_documents("
+        marker = "let requested = units.len();"
+        for extra in ("self.resolve_import()", "self.resources.plan_read(request)"):
+            with self.subTest(extra=extra):
+                self.assert_owner_rejects(owner, marker, f"{marker}\n{extra};", "compiler_documents.rs")
+
+    def test_grant_collection_cannot_sample_a_provider(self) -> None:
+        marker = "let mut observations = Vec::new();"
+        self.assert_owner_rejects("fn canonical_document_requests(", marker,
+                                  f"{marker} self.resources.plan_read(request)?;")
+
+    def test_a_comment_cannot_supply_a_missing_step_limit(self) -> None:
+        call = "self.validate_canonical_planning_step_limit(&result.0)?;"
+        self.assert_owner_rejects("fn compile_canonical_graph_document(", call, f"// {call}")
 
     def test_tokens_outside_the_product_constructor_do_not_satisfy_the_guard(self) -> None:
         program, runtime = self.canonical_product_sources()
@@ -218,6 +549,24 @@ fn structurally_valid_noncanonical_dimensions_are_rejected() {}
         crate::resident::Cache,
     hints: std::collections::BTreeMap<u64, u64>,
 """), ["cache", "hints"])
+
+    def test_semantic_contracts_are_private_borrows_and_part_of_revision(self) -> None:
+        manifest = json.loads(CHECKER.MANIFEST.read_text())
+        model = (ROOT / "src/engine/src/artifact/model.rs").read_text()
+        encoding = (ROOT / "src/engine/src/artifact/encoding.rs").read_text()
+        for field in ("slot_units", "sample_producers", "opaque_outputs", "callback_selectors"):
+            with self.subTest(field=field):
+                method = f"pub(crate) fn {field}("
+                for changed in (
+                    model.replace(method, f"pub fn {field}("),
+                    model.replace(f"&self.{field}", "&self.other"),
+                ):
+                    self.assertTrue(any(field in f for f in CHECKER.validate_model(changed, manifest)))
+                omitted = encoding.replace(f"artifact.{field}()", "&Default::default()")
+                skipped = encoding.replace(f"in draft.{field} {{", "in empty {")
+                for changed in (omitted, skipped):
+                    failures = CHECKER.validate_semantic_contracts(manifest, changed)
+                    self.assertTrue(any(field in f for f in failures), failures)
 
     def test_internal_cache_accessor_keeps_its_declared_visibility(self) -> None:
         manifest = {

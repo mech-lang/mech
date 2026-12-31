@@ -1,6 +1,6 @@
 //! Behavioral acceptance for the canonical frontend, independent of IR fingerprints.
 //! These examples retain their specified results while lowering is completed.
-#![cfg(all(feature = "source", feature = "resident-artifact"))]
+#![cfg(all(feature = "semantic-compiler", feature = "resident-artifact"))]
 
 use mech_core::snapshot::{MapEntryDraft, NamedValueDraft, TableColumnDraft};
 use mech_core::{
@@ -171,10 +171,19 @@ fn recursive_pattern_functions_use_bounded_call_local_frames() {
 }
 
 #[test]
+fn recursive_frame_handles_an_expression_and_a_pattern_body_in_one_cycle() {
+    let functions = "forward(x<f64>) => <f64> := count(x).\ncount(n<f64>) => <f64>\n  | 0 => 0\n  | n => 1 + forward(n - 1).\n";
+    for first in ["forward", "count"] {
+        execute_document(&format!("{functions}{first}(5)\n"), f(5.0));
+    }
+}
+
+#[test]
 fn recursive_target_cannot_capture_its_own_scrutinee() {
     for source in [
         "zero(n<f64>) => <f64>\n  | 0 => n\n  | x => zero(x - 1).\nzero(3)\n",
         "zero(n<f64>) => <f64>\n  | 0 => 0\n  | * => zero(n - 1).\nzero(3)\n",
+        "zero(n<f64>) => <f64>\n  | 0 => n\n  | x => helper(x - 1).\nhelper(v<f64>) => <f64> := zero(v).\nzero(3)\n",
     ] {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x556), Revision(1), source).unwrap(),
@@ -492,7 +501,68 @@ fn non_tail_recursive_frame_limit_rolls_back_and_allows_retry() {
 #[test]
 fn non_tail_depth_boundary_uses_the_default_host_stack_and_recovers() {
     let source = "countdown(n<f64>) => <f64>\n  | 0 => 0\n  | n => 1 + countdown(n - 1).\ncountdown(signal<f64>)\n";
-    let original = compile_document(source).compile_artifact().unwrap();
+    check_non_tail_depth(compile_document(source));
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_pattern_arms_own_the_recursive_frame() {
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let mut builder = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut builder).unwrap();
+    let catalog = Arc::new(builder.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    for source in [
+        "countdown(n<f64>) => <f64>\n  | 0 => 0\n  | n => 1 + countdown(n - 1).\ncountdown(signal<f64>)\n",
+        "countdown(n<f64>, step<f64>) => <f64>\n  | (0, *) => 0\n  | (n, step) => 1 + countdown(n - step, step).\ncountdown(signal<f64>, 1)\n",
+    ] {
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(0x558), Revision(1), source).unwrap(),
+            ParseConfig::default(),
+        );
+        let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = frontend
+                .compile_document_projection_with_grants(
+                    "app",
+                    &document,
+                    Some(catalog.clone()),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap();
+            let artifact = graph.compile_artifact().unwrap();
+            let target = artifact
+                .nodes()
+                .iter()
+                .find_map(|node| match &node.body {
+                    ExecutableNodeBody::Match(control) => Some(control),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(target.arms.len(), 2, "synthetic frame enclosing {source}");
+            assert!(
+                target.arms[1]
+                    .body
+                    .operations
+                    .iter()
+                    .any(|op| matches!(op.body, ControlOperationBody::Recur(_)))
+            );
+            check_non_tail_depth(graph);
+        }
+    }
+}
+
+fn check_non_tail_depth(graph: CanonicalSourceProgram) {
+    let original = graph.compile_artifact().unwrap();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
     let mut catalog = FunctionCatalogBuilder::new();

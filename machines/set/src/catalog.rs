@@ -151,7 +151,7 @@ pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "not_equals")]
     install_operation(
         builder,
-        "set/not_equals",
+        "set/not-equals",
         SetNotEquals {},
         FunctionExposure::Prelude,
     )?;
@@ -172,7 +172,7 @@ pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "proper_subset")]
     install_operation(
         builder,
-        "set/proper_subset",
+        "set/proper-subset",
         SetProperSubset {},
         FunctionExposure::Prelude,
     )?;
@@ -551,9 +551,9 @@ macro_rules! for_each_set_runtime_factory {
         $callback!(feature = "insert"; "set/insert"; register_set_insert_fxn; install_set_insert_fxn; "SetInsertFxn"; crate::modify::insert::SetInsertFxn; ["insert"]; RuntimeFunctionContract::canonical_custom("set_insert", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_insert));
         $callback!(feature = "intersection"; "set/intersection"; register_set_intersection_fxn; install_set_intersection_fxn; "SetIntersectionFxn"; crate::operations::intersection::SetIntersectionFxn; ["intersection"]; RuntimeFunctionContract::canonical_custom("set_intersection", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_intersection));
         $callback!(feature = "not_element_of"; "set/not-element-of"; register_set_not_element_of_fxn; install_set_not_element_of_fxn; "SetNotElementOfFxn"; crate::membership::not_element_of::SetNotElementOfFxn; ["not_element_of"]; RuntimeFunctionContract::canonical_custom("set_not_element_of", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_element_of));
-        $callback!(feature = "not_equals"; "set/not_equals"; register_set_not_equals_fxn; install_set_not_equals_fxn; "SetNotEqualsFxn"; crate::relations::not_equals::SetNotEqualsFxn; ["not_equals"]; RuntimeFunctionContract::canonical_custom("set_not_equals", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_equals));
+        $callback!(feature = "not_equals"; "set/not-equals"; register_set_not_equals_fxn; install_set_not_equals_fxn; "SetNotEqualsFxn"; crate::relations::not_equals::SetNotEqualsFxn; ["not_equals"]; RuntimeFunctionContract::canonical_custom("set_not_equals", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_equals));
         $callback!(feature = "powerset"; "set/powerset"; register_set_powerset_fxn; install_set_powerset_fxn; "SetPowersetFxn"; crate::operations::powerset::SetPowersetFxn; ["powerset"]; RuntimeFunctionContract::canonical_custom("set_powerset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_powerset));
-        $callback!(feature = "proper_subset"; "set/proper_subset"; register_set_proper_subset_fxn; install_set_proper_subset_fxn; "SetProperSubsetFxn"; crate::relations::proper_subset::SetProperSubsetFxn; ["proper_subset"]; RuntimeFunctionContract::canonical_custom("set_proper_subset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_subset));
+        $callback!(feature = "proper_subset"; "set/proper-subset"; register_set_proper_subset_fxn; install_set_proper_subset_fxn; "SetProperSubsetFxn"; crate::relations::proper_subset::SetProperSubsetFxn; ["proper_subset"]; RuntimeFunctionContract::canonical_custom("set_proper_subset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_subset));
         $callback!(feature = "proper_superset"; "set/proper-superset"; register_set_proper_superset_fxn; install_set_proper_superset_fxn; "SetProperSupersetFxn"; crate::relations::proper_superset::SetProperSupersetFxn; ["proper_superset"]; RuntimeFunctionContract::canonical_custom("set_proper_superset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_superset));
         $callback!(feature = "remove"; "set/remove"; register_set_remove_fxn; install_set_remove_fxn; "SetRemoveFxn"; crate::modify::remove::SetRemoveFxn; ["remove"]; RuntimeFunctionContract::canonical_custom("set_remove", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_remove));
         $callback!(all(feature = "size", feature = "u64"); "set/size"; register_set_size_fxn; install_set_size_fxn; "SetSizeFxn"; crate::setdata::size::SetSizeFxn; ["size"]; RuntimeFunctionContract::canonical_custom("set_size", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_size));
@@ -632,6 +632,44 @@ pub mod __mech_native {
     for_each_set_runtime_factory!(export_set_runtime_factory);
 }
 
+#[cfg(all(test, feature = "size", feature = "u64", feature = "native-plan"))]
+#[test]
+fn size_factory_plan_supplies_the_result_representation() {
+    use mech_core::{FunctionValueRepresentation, RuntimeFunctionId, RuntimeFunctionSignature};
+
+    let mut builder = FunctionCatalogBuilder::new();
+    install_runtime(&mut builder).unwrap();
+    let catalog = builder.build().unwrap();
+    let id = RuntimeFunctionId::from_name("SetSizeFxn");
+    let entry = catalog.runtime_entry(id).unwrap();
+    assert_eq!(
+        entry.signature(),
+        RuntimeFunctionSignature::unary(
+            FunctionValueRepresentation::U64,
+            FunctionValueRepresentation::Set,
+        )
+    );
+    let linkage = entry.native_linkage.as_ref().unwrap();
+    assert_eq!(
+        linkage.installer_path,
+        "mech_set::__mech_native::install_set_size_fxn"
+    );
+    assert_eq!(
+        linkage.cargo_features,
+        ["native-link", "runtime", "set", "size", "u64"]
+    );
+}
+
+#[cfg(all(test, feature = "size", feature = "u64", feature = "native-link"))]
+#[test]
+fn size_installer_links_with_its_declared_features() {
+    let mut builder = FunctionCatalogBuilder::new();
+    crate::__mech_native::install_set_size_fxn(&mut builder).unwrap();
+    let catalog = builder.build().unwrap();
+    let id = mech_core::RuntimeFunctionId::from_name("SetSizeFxn");
+    assert!(catalog.runtime_entry(id).is_some());
+}
+
 #[cfg(all(
     test,
     feature = "source",
@@ -668,9 +706,9 @@ mod tests {
         "set/equals",
         "set/insert",
         "set/intersection",
-        "set/not_equals",
+        "set/not-equals",
         "set/powerset",
-        "set/proper_subset",
+        "set/proper-subset",
         "set/remove",
         "set/size",
         "set/subset",
@@ -718,6 +756,38 @@ mod tests {
                 FunctionExposure::Internal,
                 "{canonical_name}",
             );
+        }
+    }
+
+    #[cfg(all(feature = "native-plan", feature = "native-link"))]
+    #[test]
+    fn native_installers_bind_only_the_current_set_operations() {
+        let mut planned = FunctionCatalogBuilder::new();
+        install_runtime(&mut planned).unwrap();
+        let planned = planned.build().unwrap();
+        let mut linked = FunctionCatalogBuilder::new();
+        crate::__mech_native::install_set_not_equals_fxn(&mut linked).unwrap();
+        crate::__mech_native::install_set_proper_subset_fxn(&mut linked).unwrap();
+        let linked = linked.build().unwrap();
+        for (name, item, feature) in [
+            ("SetNotEqualsFxn", "not-equals", "not_equals"),
+            ("SetProperSubsetFxn", "proper-subset", "proper_subset"),
+        ] {
+            let entry = runtime_entry(&planned, name);
+            let plan = entry.native_linkage.as_ref().unwrap();
+            assert!(plan.cargo_features.contains(&feature));
+            assert_eq!(
+                plan.installer_path,
+                format!("mech_set::__mech_native::install_set_{feature}_fxn")
+            );
+            let current = OperationId::from_name(&format!("set/{item}"));
+            let obsolete = OperationId::from_name(&format!("set/{feature}"));
+            let installed = runtime_entry(&linked, name);
+            assert_eq!(installed.signature(), entry.signature());
+            for factory in [entry, installed] {
+                assert!(factory.operation_contract(current).is_some(), "{name}");
+                assert!(factory.operation_contract(obsolete).is_none(), "{name}");
+            }
         }
     }
 

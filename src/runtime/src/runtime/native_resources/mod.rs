@@ -82,6 +82,9 @@ impl MechRuntime {
                 ResourceIntent::Read => "read",
                 ResourceIntent::Send => "write",
                 ResourceIntent::Assign => return invalid("native ports do not support assignment"),
+                ResourceIntent::Consume => {
+                    return invalid("native ports require a resident participant for consumption");
+                }
             };
             if request.delivery != ResourceDelivery::Snapshot
                 && !(allow_driverless_live_reads

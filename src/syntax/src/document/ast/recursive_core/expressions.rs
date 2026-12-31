@@ -147,6 +147,12 @@ impl ApplicationStageSyntax {
         child(self.syntax())
     }
 
+    /// A bare stage has one implicit input. An explicit stage keeps the
+    /// ordinary argument list, including labels and source ranges.
+    pub fn arguments(&self) -> Option<super::ArgumentListSyntax> {
+        child(self.syntax())
+    }
+
     pub fn operator(&self) -> Option<ApplicationOperatorSyntax> {
         child(self.syntax())
     }
@@ -207,7 +213,23 @@ fn selected_expression_body(syntax: &SyntaxNode) -> Option<ExpressionBodySyntax>
     })
 }
 
+recursive_ast_node!(LambdaExpressionSyntax, LambdaExpression);
+
+impl LambdaExpressionSyntax {
+    pub fn inputs(&self) -> Vec<crate::document::FunctionArgSyntax> {
+        children(&self.0)
+    }
+
+    pub fn body(&self) -> Option<ExpressionSyntax> {
+        child(&self.0)
+    }
+}
+
 impl ExpressionSyntax {
+    pub fn lambda(&self) -> Option<LambdaExpressionSyntax> {
+        child(self.syntax())
+    }
+
     pub fn body(&self) -> Option<ExpressionBodySyntax> {
         selected_expression_body(self.syntax())
     }

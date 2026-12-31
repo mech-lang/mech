@@ -1,9 +1,9 @@
 {
-  "dependency_count": 395,
+  "dependency_count": 396,
   "distribution": "standard",
   "native_planning_owner_count": 6,
-  "runtime_factory_count": 1723,
-  "runtime_surface_digest": "32e4acbfd68e37cea65b63f1a62d941856014362293bc06999ab1d138cfb73ac",
+  "runtime_factory_count": 1736,
+  "runtime_surface_digest": "826a5cd9f3165a082ce369623934801b543addbce94de60c819f1e83b52b9349",
   "runtime_surface_digest_algorithm": "sha256-canonical-id-tab-name-lf-v1",
   "schema": "mech.distribution-contract.v1",
   "selected_hosts": [
@@ -43,6 +43,7 @@
       "atan2",
       "cos",
       "div",
+      "exp",
       "mod",
       "mul",
       "neg",
@@ -192,7 +193,7 @@
     "vectord",
     "web_host"
   ],
-  "source_specializer_count": 93,
-  "surface_digest": "5ee63786c48efa02aa9c49cc54ec84c1c2576c9357f4fed7d3771367c0b80b65",
+  "source_specializer_count": 102,
+  "surface_digest": "d5eceff59d16d6f347708b3a704ac2fa449c368da0453ac5f840ba40e7604e97",
   "surface_digest_algorithm": "sha256-canonical-selected-cargo-surface-v1"
 }

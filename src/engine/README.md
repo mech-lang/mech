@@ -33,22 +33,26 @@ compiler-enabled distributions inject `mech_stdlib::source_catalog()`. The
 engine itself has no `mech-stdlib` dependency and no standard-catalog fallback.
 
 Custom distributions can compose the engine's own catalog entries through
-`install_intrinsic_runtime` and, with the `source` feature,
+`install_intrinsic_runtime` and, with the `semantic-compiler` feature,
 `install_intrinsic_source`.
 
 ## Feature profiles
 
 - `runtime` enables retained execution, plans, checkpoints, bytecode decoding,
   and function-catalog runtime lookup without the parser or bytecode compiler.
-- `source` adds `mech-syntax` and source elaboration.
-- `compiler` adds bytecode lowering on top of the source layer.
-- `runtime_default`, `source_default`, and `compiler_default` add the package's
-  corresponding default value, shape, and language surfaces.
+- `source` enables the same checker as `semantic-compiler`. Both provide
+  retained syntax, document interfaces, checked quantity planning and live
+  interval checks without bytecode generation. A distribution that selects
+  individual operation crates must enable their semantic compiler support
+  when compiling source. `mech-stdlib/source` selects the matching features.
+- `compiler` adds bytecode generation.
+- `runtime_default`, `source_default` and `compiler_default` select the usual
+  values, shapes and operations for each profile. Both `source_default` and
+  `full_source` include `semantic-compiler`.
 
-The package default is `source_default`; compiler/tooling distributions select
-`compiler_default` explicitly. Machine-owned operation features in the engine
-are syntax markers only. They do not install an implementation or activate a
-machine.
+The package has an empty Cargo default. Select a profile explicitly.
+Machine-owned operation features in the engine are syntax markers only.
+They do not install an implementation or activate a machine.
 
 Host services, scheduling, file watching, persistence, and concrete standard
 distribution selection belong outside this package.

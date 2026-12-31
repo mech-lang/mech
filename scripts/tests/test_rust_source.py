@@ -68,6 +68,13 @@ class RustSourceTests(unittest.TestCase):
         self.assertEqual(rust_code("left/**/right"), "left    right")
         self.assertEqual(rust_code('left"text"right'), "left      right")
 
+    def test_adjacent_literal_prefixes_and_lifetimes(self):
+        before = "fn read<'b>(x: &'b str) { let data = "
+        tokens = ['br#"/"#', 'c"/*"', "b'/'", 'r"//"']
+        source = before + ",".join(tokens) + "; }"
+        self.assertEqual(rust_code(source), before + ",".join(" " * len(t) for t in tokens) + "; }")
+        self.assertEqual(rust_code(source, preserve_literals=True), source)
+
     def test_unterminated_comments_and_strings_are_masked_to_end(self):
         for non_code in (
             "// hidden", "/* outer /* nested */ hidden", '"hidden\\',

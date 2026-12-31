@@ -88,6 +88,7 @@ struct ServerSourceRegistry {
     capability_subject: Option<String>,
     compiler_hosts: Vec<mech_runtime::HostInstanceConfig>,
     compiler_config: RuntimeConfig,
+    compiler_defaults: mech_runtime::CompilerConfigPatch,
     compiler_roots: Option<BTreeSet<PathBuf>>,
 }
 
@@ -320,6 +321,18 @@ impl ServerSourceRegistry {
         }
         if let Some(asset) = self.assets.get(&normalized) {
             return Some((asset.clone(), format!("asset `{}`", normalized)));
+        }
+        // Explicit source paths have no project overlay. The document controller
+        // still needs the compiler option, without serving the user's config file.
+        if normalized == mech_runtime::DEFAULT_CONFIG_FILENAME
+            && let Some(enabled) = self.compiler_defaults.ieee_intermediates
+        {
+            let mode = if enabled { "ieee" } else { "checked" };
+            let config = format!(r#"config := {{compiler: {{float-intermediates: "{mode}"}}}}"#);
+            return Some((
+                asset(config.as_bytes(), "text/x-mech", None, Vec::new()),
+                "source compiler defaults".to_owned(),
+            ));
         }
         if normalized.ends_with(".html") || normalized.ends_with(".htm") {
             let stem = Path::new(&normalized).with_extension("");
@@ -594,14 +607,12 @@ impl ServerSourceRegistry {
             }
         }
         let mut compiler = if shim.contains("{{DOCUMENT_SCRIPT}}") && !root_uris.is_empty() {
-            Some(
-                crate::configured_browser_compiler_builder(
-                    &self.compiler_hosts,
-                    self.compiler_config.clone(),
-                )?
-                .source_resolver(resolver)
-                .build_compiler()?,
-            )
+            Some(crate::browser_planning::browser_source_compiler(
+                &self.compiler_hosts,
+                self.compiler_config.clone(),
+                self.compiler_defaults,
+                resolver,
+            )?)
         } else {
             None
         };
@@ -1264,6 +1275,10 @@ impl MechServer {
             .write()
             .unwrap()
             .set_document_controller(document_controller, shipped_document_shim);
+    }
+
+    pub(crate) fn set_compiler_defaults(&mut self, defaults: mech_runtime::CompilerConfigPatch) {
+        self.registry.write().unwrap().compiler_defaults = defaults;
     }
 
     /// Selects the initial presentation of generated source documents.
@@ -3015,6 +3030,30 @@ result\n",
             assert!(html.contains("fetch(`/code/${sourceUrlKey}`)"), "{html}");
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn browser_compiler_defaults_are_the_only_fallback_without_a_project_overlay() {
+        let mut registry = document_registry();
+        assert!(registry.get_route("/mech.mcfg").is_none());
+        for enabled in [true, false] {
+            registry.compiler_defaults.ieee_intermediates = Some(enabled);
+            let asset = registry.get_route("/mech.mcfg").unwrap();
+            let config = mech_runtime::parse_config_document(
+                "mech.mcfg",
+                std::str::from_utf8(&asset.bytes).unwrap(),
+                Default::default(),
+            )
+            .unwrap();
+            assert_eq!(config.compiler, registry.compiler_defaults);
+            assert!(config.hosts.is_empty());
+            assert!(config.capabilities.is_empty());
+            assert!(config.run.is_none());
+        }
+
+        let project = b"config := {run: {paths: [\"main.mec\"]}}";
+        registry.insert_generated_asset("mech.mcfg", asset(project, "text/x-mech", None, vec![]));
+        assert_eq!(registry.get_route("/mech.mcfg").unwrap().bytes, project);
     }
 
     #[test]

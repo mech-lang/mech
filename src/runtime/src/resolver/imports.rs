@@ -100,11 +100,7 @@ pub fn source_request_for_import(
     import: &SourceImportDeclaration,
     referrer: Option<&str>,
 ) -> SourceRequest {
-    let mut request = SourceRequest::new(normalize_import_specifier(&import.specifier));
-    if let Some(referrer) = referrer {
-        request = request.with_referrer(referrer.to_string());
-    }
-    request
+    SourceRequest::import(normalize_import_specifier(&import.specifier), referrer)
 }
 
 #[cfg(feature = "source")]

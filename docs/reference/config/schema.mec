@@ -5,6 +5,7 @@ A config file is a Mech source file that defines a top-level `config` record.
 
 ```mech
 config := {
+  compiler: {float-intermediates: "checked"}
   runtime: {...}
   run: {...}
   serve: {...}
@@ -19,6 +20,7 @@ All sections are optional unless a command requires a specific section. For exam
 
 | Field | Kind | Description |
 |-------|------|-------------|
+| `compiler` | record | Source compilation defaults. `float-intermediates` accepts `"checked"` (default) or `"ieee"`. |
 | `runtime` | record | Runtime name, limits, and diagnostics. |
 | `run` | record | Run source paths and grants. |
 | `serve` | record | Server and browser-serving options. |

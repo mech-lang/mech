@@ -83,6 +83,11 @@ pub(crate) static DOCUMENT_RULES: &[DocumentRule] = &[
         expression: GrammarExpression::Sequence(&[
             GrammarExpression::Rule(rules::ASYNC_TRANSITION_OPERATOR),
             GrammarExpression::Rule(rules::EXPRESSION),
+            GrammarExpression::ZeroOrMore(&GrammarExpression::Sequence(&[
+                GrammarExpression::Rule(rules::LIST_SEPARATOR),
+                GrammarExpression::Rule(rules::WHITESPACE0),
+                GrammarExpression::Rule(rules::EXPRESSION),
+            ])),
             GrammarExpression::Rule(rules::WHITESPACE0),
             GrammarExpression::Choice(&[
                 GrammarExpression::Sequence(&[

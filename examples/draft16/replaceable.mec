@@ -1,0 +1,13 @@
++> relay/{<logger>, <writer>, <limited>, <quiet>, log, emit}
++> @out := cli/stdout
+echo(@o<logger>, s<string>) => <string> := s.
+twice(@o<logger>, s<string>) => (result<string>) :=
+  @o/line <- "audit"
+  @o/line <- s
+  result := s.
+<+ echo
+<+ twice
+~slot<limited> := echo
+~> tick {
+  slot(@out, "x")
+}

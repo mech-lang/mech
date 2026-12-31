@@ -26,6 +26,8 @@ pub struct SchemaHandle {
 #[derive(Clone, Debug, Default)]
 pub struct SchemaTableBuilder {
     schemas: Vec<Schema>,
+    // Only entries whose entire projection closure was inserted successfully.
+    projections: BTreeMap<SchemaKey, SchemaHandle>,
 }
 
 #[derive(Clone, Debug)]
@@ -55,6 +57,7 @@ impl SchemaTableBuilder {
     pub const fn new() -> Self {
         Self {
             schemas: Vec::new(),
+            projections: BTreeMap::new(),
         }
     }
 
@@ -64,6 +67,33 @@ impl SchemaTableBuilder {
 
     pub fn insert(&mut self, schema: Schema) -> Result<SchemaHandle, SemanticModelError> {
         self.insert_with_limit(schema, usize::MAX)
+    }
+
+    /// Retain one root and all schemas that can be projected by a checked
+    /// pattern, including the Boolean result of testing optional presence.
+    /// Ordinary insertions still receive a distinct handle per request.
+    pub fn insert_with_projections(
+        &mut self,
+        schema: Schema,
+    ) -> Result<SchemaHandle, SemanticModelError> {
+        let key = schema.key();
+        if let Some(&handle) = self.projections.get(&key) {
+            if self.schemas[handle.ordinal as usize] != schema {
+                return Err(SemanticModelError::SchemaKeyCollision { key });
+            }
+            return Ok(handle);
+        }
+        let handle = self.insert(schema.clone())?;
+        let mut retain = |body: &SchemaBody| {
+            let child = schema.canonical_component_schema(body)?;
+            self.insert_with_projections(child).map(drop)
+        };
+        if matches!(schema.body(), SchemaBody::Option(_)) {
+            retain(&SchemaBody::Bool)?;
+        }
+        visit_components(schema.body(), &mut retain)?;
+        self.projections.insert(key, handle);
+        Ok(handle)
     }
 
     fn insert_with_limit(
@@ -166,6 +196,33 @@ mod tests {
     }
 
     #[test]
+    fn repeated_projections_share_handles_and_preserve_canonical_order() {
+        let cell = SchemaBody::UnsignedInteger(IntegerWidth::W64);
+        let optional = SchemaBody::Option(Box::new(cell.clone()));
+        let pair = SchemaBody::Tuple(vec![optional.clone(), optional.clone()].into_boxed_slice());
+        let root = schema(pair);
+        let mut builder = SchemaTableBuilder::new();
+        let handle = builder.insert_with_projections(root.clone()).unwrap();
+        assert_eq!(
+            builder.insert_with_projections(root.clone()).unwrap(),
+            handle
+        );
+        assert_eq!(builder.schemas.len(), 4);
+        let table = builder.finish().unwrap();
+        let mut reference = SchemaTableBuilder::new();
+        for body in [cell, optional, SchemaBody::Bool] {
+            reference.insert(schema(body)).unwrap();
+        }
+        let other = reference.insert(root).unwrap();
+        let reference = reference.finish().unwrap();
+        assert_eq!(table.resolve(handle), reference.resolve(other));
+        assert_eq!(table.table.len(), reference.table.len());
+        for (entry, other) in table.table.entries().zip(reference.table.entries()) {
+            assert_eq!(entry.canonical_bytes(), other.canonical_bytes());
+        }
+    }
+
+    #[test]
     fn test_only_limit_proves_schema_id_exhaustion() {
         let mut builder = SchemaTableBuilder::new();
         builder.insert(schema(SchemaBody::Bool)).unwrap();
@@ -257,7 +314,9 @@ mod tests {
         );
 
         let mut collision = extension.clone();
-        Arc::make_mut(&mut collision.entries)[0].schema.canonical_key = base.entries[0].key();
+        Arc::make_mut(&mut collision.entries)[0]
+            .schema
+            .canonical_key = base.entries[0].key();
         Arc::make_mut(&mut collision.entries)[0].canonical_bytes = Box::new([1]);
         assert!(matches!(
             base.extend_preserving_ids_preallocated(&collision),
@@ -635,7 +694,7 @@ mod tests {
                     payload: Some(record.clone()),
                 },
             ]
-            .into_boxed_slice(),
+            .into(),
         };
         assert_eq!(
             body_clone_heap_bytes(&variants),
@@ -1126,6 +1185,13 @@ fn retain_component_children(
     body: &SchemaBody,
     entries: &mut Vec<SchemaEntry>,
 ) -> Result<(), SemanticModelError> {
+    visit_components(body, &mut |child| retain_component(parent, child, entries))
+}
+
+fn visit_components(
+    body: &SchemaBody,
+    visit: &mut impl FnMut(&SchemaBody) -> Result<(), SemanticModelError>,
+) -> Result<(), SemanticModelError> {
     match body {
         SchemaBody::IntegerInterval(_) => {}
         SchemaBody::Enum { variants, .. } => {
@@ -1133,15 +1199,15 @@ fn retain_component_children(
                 .iter()
                 .filter_map(|variant| variant.payload.as_ref())
             {
-                retain_component(parent, child, entries)?;
+                visit(child)?;
             }
         }
         SchemaBody::Option(child)
         | SchemaBody::Matrix { element: child, .. }
-        | SchemaBody::Set { element: child, .. } => retain_component(parent, child, entries)?,
+        | SchemaBody::Set { element: child, .. } => visit(child)?,
         SchemaBody::Tuple(children) => {
             for child in children {
-                retain_component(parent, child, entries)?;
+                visit(child)?;
             }
         }
         SchemaBody::Record(fields)
@@ -1149,12 +1215,12 @@ fn retain_component_children(
             columns: fields, ..
         } => {
             for field in fields {
-                retain_component(parent, &field.schema, entries)?;
+                visit(&field.schema)?;
             }
         }
         SchemaBody::Map { key, value, .. } => {
-            retain_component(parent, key, entries)?;
-            retain_component(parent, value, entries)?;
+            visit(key)?;
+            visit(value)?;
         }
         SchemaBody::Dynamic
         | SchemaBody::Bool
@@ -1395,7 +1461,7 @@ fn component_closure_cost_for_roots_with_budget(
                 let mut clone_bytes =
                     clone_slice_bytes::<super::EnumVariantSchema>(variants.len())?;
                 let mut encoding_bytes = 37_u64;
-                for variant in variants {
+                for variant in variants.iter() {
                     clone_bytes =
                         clone_bytes.checked_add(u64::try_from(variant.name.len()).ok()?)?;
                     encoding_bytes = encoding_bytes

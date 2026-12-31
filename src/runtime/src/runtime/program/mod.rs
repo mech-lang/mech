@@ -51,8 +51,8 @@ pub use bundle::{
 pub(crate) use compiler::ProgramCompilerView;
 #[cfg(feature = "resident-routing-source")]
 pub use compiler::{
-    CanonicalCompilationSource, CanonicalCompilationSources, ProgramCompiler,
-    RetainedCanonicalCompilation,
+    CanonicalCompilationSource, CanonicalCompilationSources, CanonicalProgramCompilationError,
+    ExecutableProgram, ProgramCompiler, RetainedCanonicalCompilation,
 };
 #[cfg(feature = "compute")]
 pub use compiler::{ComputeRegionCompilation, MixedProgramCompilation};

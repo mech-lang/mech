@@ -136,6 +136,7 @@ pub fn lower_pure_native_artifact(
             }
             ExecutableNodeBody::Match(_) => Some("Match"),
             ExecutableNodeBody::Activation(_) => Some("Activation scope"),
+            ExecutableNodeBody::Trigger(_) => Some("Activation trigger"),
             ExecutableNodeBody::Comprehension(_) => Some("comprehension"),
             ExecutableNodeBody::Iteration(_) => Some("counted application"),
             ExecutableNodeBody::Fsm(_) => Some("FSM"),
@@ -358,6 +359,12 @@ pub(super) fn validate_slot_initializers(
     parameterized: bool,
     check_schema: impl Fn(SchemaId) -> Result<(), NativeArtifactLoweringError>,
 ) -> Result<(), NativeArtifactLoweringError> {
+    if !artifact.opaque_outputs().is_empty() {
+        // The compact ABI currently exports untyped physical words.
+        return Err(NativeArtifactLoweringError::UnsupportedProgram {
+            feature: "opaque output in the native word ABI",
+        });
+    }
     for slot in artifact.slots() {
         if slot.role == SlotRole::State {
             return Err(NativeArtifactLoweringError::UnsupportedProgram {

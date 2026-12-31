@@ -127,7 +127,7 @@ fn body(value: &SchemaBody) -> Option<Geometry> {
             }
         }
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 g.nodes = g.nodes.checked_add(1)?;
                 if let Some(value) = &variant.payload {
                     g.child(body(value)?)?;

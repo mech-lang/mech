@@ -19,6 +19,8 @@ pub struct CapturedInputFact {
     /// Whether this observation scheduled activation control in the admitted
     /// turn. Sample-only facts remain part of the retained input snapshot.
     pub trigger: bool,
+    /// Attested producer version for this attempt, never the capture sequence.
+    pub sample_version: Option<core::num::NonZeroU64>,
     pub payload_hash: ValueHash,
     retained_bytes: usize,
 }
@@ -70,6 +72,7 @@ impl CapturedInputFact {
             shape,
             value,
             trigger,
+            sample_version: None,
             payload_hash,
             retained_bytes,
         })
@@ -138,7 +141,12 @@ impl CapturedInputBatch {
         retained_bytes: usize,
     ) -> Self {
         let mut hash = blake3::Hasher::new();
-        hash.update(b"mech-resident-input-batch-v2");
+        let versioned = facts.iter().any(|f| f.sample_version.is_some());
+        hash.update(if versioned {
+            b"mech-resident-input-batch-v3"
+        } else {
+            b"mech-resident-input-batch-v2"
+        });
         for fact in &facts {
             hash.update(&fact.sequence.get().to_le_bytes());
             hash.update(&fact.requirement.get().to_le_bytes());
@@ -147,6 +155,9 @@ impl CapturedInputBatch {
             hash.update(fact.schema_key.as_bytes());
             hash.update(fact.payload_hash.as_bytes());
             hash.update(&[u8::from(fact.trigger)]);
+            if versioned {
+                hash.update(&fact.sample_version.map_or(0, |v| v.get()).to_le_bytes());
+            }
         }
         Self {
             range,
@@ -197,6 +208,7 @@ pub(super) struct LiveInputFact {
     pub(super) slot: CellSlotId,
     pub(super) value: Value,
     pub(super) trigger: bool,
+    pub(super) sample_version: Option<core::num::NonZeroU64>,
     payload_hash: Option<ValueHash>,
     pub(super) retained_bytes: usize,
 }
@@ -226,6 +238,7 @@ impl LiveInputFact {
             slot,
             value,
             trigger,
+            sample_version: None,
             payload_hash,
             retained_bytes,
         })
@@ -241,6 +254,7 @@ impl LiveInputFact {
             shape: self.value.shape().clone(),
             value: self.value.clone(),
             trigger: self.trigger,
+            sample_version: self.sample_version,
             payload_hash: self
                 .payload_hash
                 .ok_or_else(|| invalid_error("missing retained payload hash"))?,

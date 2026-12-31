@@ -1,0 +1,12 @@
+<angle> ::= <dimension>
+<rad> ::= <unit(angle)>
+<degree> ::= <f64>
+in-radians(x<degree>) => (out<rad>) :=
+  d<f64> := x
+  out := d * (3.141592653589793 / 180.0) * 1<rad>.
+wrap-degrees(n<u64>) => <u64:0..360> := n % 360.
+
+<+ degree
+<+ <rad>
+<+ in-radians
+<+ wrap-degrees

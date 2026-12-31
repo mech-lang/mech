@@ -997,7 +997,7 @@ impl Flow<'_, '_, '_> {
             {
                 self.gather_text_row(*row, *index, output)
             }
-            (P::MatrixRangeAccess, [row, index], result)
+            (P::MatrixRangeAccess | P::MatrixColumns, [row, index], result)
                 if words(result)
                     && (words(self.schema(*row).body())
                         || wide::is_flat_word_matrix(self.schema(*row).body(), &U64))

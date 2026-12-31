@@ -300,7 +300,9 @@ impl CanonicalSourceProgram {
                     relocation.comprehension(declaration)
                 }
                 crate::SourceNodeBody::Iteration(declaration) => relocation.iteration(declaration),
-                crate::SourceNodeBody::Operation { .. } | crate::SourceNodeBody::Fsm(_) => {}
+                crate::SourceNodeBody::Operation { .. }
+                | crate::SourceNodeBody::Fsm(_)
+                | crate::SourceNodeBody::Trigger(_) => {}
             }
             for input in &mut node.inputs {
                 remap(input);
@@ -314,6 +316,10 @@ impl CanonicalSourceProgram {
             for input in &mut constraint.inputs {
                 remap(input);
             }
+        }
+        for &index in bound_constants.keys() {
+            self.observation_units
+                .remove(&self.program.inputs[index].name);
         }
         self.program.inputs = self
             .program
@@ -382,6 +388,7 @@ impl BindingRelocation<'_> {
                 | crate::ControlOperationBody::Recur(_)
                 | crate::ControlOperationBody::Suspend
                 | crate::ControlOperationBody::Assert
+                | crate::ControlOperationBody::RequireCurrent(_)
                 | crate::ControlOperationBody::Publish => {}
             }
         }
@@ -513,6 +520,7 @@ impl BindingRelocation<'_> {
                         | crate::ControlOperationBody::Recur(_)
                         | crate::ControlOperationBody::Suspend
                         | crate::ControlOperationBody::Assert
+                        | crate::ControlOperationBody::RequireCurrent(_)
                         | crate::ControlOperationBody::Publish => {}
                         crate::ControlOperationBody::Match(declaration) => {
                             self.match_declaration(declaration)

@@ -21,17 +21,37 @@ fn parse<T: AstNode>(source: &str) -> T {
     syntax
 }
 
-fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
-    let definition: VariableDefineSyntax = parse(definition);
-    let expression: ExpressionSyntax = parse(expression);
-    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-    builder
-        .declare_definition_input_annotations(&definition, &BTreeSet::new())
-        .unwrap();
-    builder.definition(&definition).unwrap();
-    let value = builder.expression(&expression).unwrap().0;
-    builder.publish("result", None, value, expression.syntax());
-    builder.finish().unwrap()
+pub(super) fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
+    let source = format!("{definition}\nresult := {expression}");
+    CanonicalSourceFrontend
+        .compile_document(&parse::<DocumentSyntax>(&source))
+        .unwrap_or_else(|error| panic!("{source}: {error}"))
+        .retain_static_outputs(&BTreeSet::from(["result".to_owned()]))
+        .unwrap()
+}
+
+#[test]
+fn lambda_annotations_do_not_become_document_inputs() {
+    for source in [
+        "apply(x => x<f32>, sample<f64>)",
+        "apply((x<f64>) => x<f32>, sample<f64>)",
+        "apply(x => apply(y => y<f32>, x), sample<f64>)",
+    ] {
+        let expression: ExpressionSyntax = parse(source);
+        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
+        builder
+            .declare_input_annotations(expression.syntax(), &BTreeSet::new())
+            .unwrap();
+        assert_eq!(
+            builder
+                .input_declarations
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["sample"],
+            "{source}"
+        );
+    }
 }
 
 #[test]
@@ -294,18 +314,22 @@ fn optional_sets_activate_with_present_and_absent_keys() {
         );
         assert!(set.elements().iter().any(|element| matches!(element.data(), ValueData::Option(Some(value)) if matches!(value.as_ref(), ValueData::F64(value) if value.to_f64() == signal))));
     }
-    let duplicate = selected("a := 1", "{a a}").compile_artifact().unwrap();
-    // Constant kernels execute during activation; canonical duplicate keys fail
-    // before either an activation or a turn can publish the invalid set.
-    assert!(
-        activate(
+    for (source, count) in [("{a a}", 1), ("{a _ a _}", 2)] {
+        let duplicate = selected("a := 1", source).compile_artifact().unwrap();
+        let mut instance = activate(
             ReactiveInstanceId::new(0x545, 0),
             &duplicate,
             &catalog,
-            &ActivationFacts::default()
+            &ActivationFacts::default(),
         )
-        .is_err()
-    );
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let value = instance.copied_output(0).unwrap();
+        let ValueData::Set(set) = value.data() else {
+            panic!()
+        };
+        assert_eq!(set.elements().len(), count);
+    }
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -366,7 +390,12 @@ fn field_selections_activate_heterogeneous_records_and_table_columns() {
         ),
     ] {
         let compiled = selected(definition, expression);
-        let selector = compiled.program.nodes.last().unwrap().inputs[1];
+        let mut reads = compiled.program.nodes.iter().filter(|node| {
+            node.operation()
+                .is_some_and(|op| op.canonical_name().starts_with("access/"))
+        });
+        let selector = reads.next().expect("field projection").inputs[1];
+        assert!(reads.next().is_none());
         let SourceValue::Constant(selector) = selector else {
             panic!()
         };
@@ -508,12 +537,9 @@ fn latest_review_selection_rejects_nonpositional_and_mismatched_map_keys() {
         ("a := (1,2)", "a[\"x\"]"),
         ("a := {1: true}", "a{\"x\"}"),
     ] {
-        let definition: VariableDefineSyntax = parse(definition);
-        let expression: ExpressionSyntax = parse(source);
-        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
-        builder.definition(&definition).unwrap();
-        let error = builder
-            .expression(&expression)
+        let text = format!("{definition}\nresult := {source}");
+        let error = CanonicalSourceFrontend
+            .compile_document(&parse::<DocumentSyntax>(&text))
             .err()
             .unwrap_or_else(|| panic!("{source} accepted an incompatible selector"));
         assert_eq!(
@@ -830,27 +856,32 @@ fn complex_decoder_preserves_decimal_exponent_signs_and_based_component_separato
 }
 
 #[test]
-fn maintained_underscore_set_relation_infers_both_operand_positions() {
+fn maintained_set_relation_infers_both_operand_positions() {
     // The maintained semantic identity contains an underscore; that spelling
     // is not a canonical source identifier. Exercise the declared-call boundary
     // directly without extending the frozen grammar or adding a source alias.
     for reversed in [false, true] {
         let signal: ExpressionSyntax = parse("signal");
-        let peer: ExpressionSyntax = parse("{1}");
         let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(signal.syntax()));
-        let signal_value = builder.expression(&signal).unwrap().0;
-        let peer_value = builder.expression(&peer).unwrap().0;
+        let signal_value = builder
+            .input_for_name("signal".into(), signal.syntax())
+            .unwrap();
+        let one = builder.constant(
+            BuiltinSchema::F64,
+            ValueDataDraft::F64(F64Bits::from_f64(1.0)),
+        );
+        let peer_value = builder.pack_set(vec![Some(one)], signal.syntax()).unwrap();
         let inputs = if reversed {
             vec![peer_value, signal_value]
         } else {
             vec![signal_value, peer_value]
         };
         let (inputs, schema) = builder
-            .resolve_maintained_call("set/not_equals", inputs, signal.syntax())
+            .resolve_maintained_call("set/not-equals", inputs, signal.syntax())
             .unwrap()
             .unwrap();
         let value = builder.emit_with_schema_draft(
-            "set/not_equals",
+            "set/not-equals",
             inputs,
             schema,
             signal.syntax(),

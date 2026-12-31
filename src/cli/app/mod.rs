@@ -104,6 +104,8 @@ pub(crate) fn build_cli() -> Command {
     #[cfg(feature = "run")]
     let cli_command =
         cli_command.arg(crate::cli::run::payload_arguments_arg().requires("mech_paths"));
+    #[cfg(feature = "run")]
+    let cli_command = cli_command.subcommand(crate::cli::commands::run::check_command());
     #[cfg(feature = "formatter")]
     let cli_command = cli_command.subcommand(crate::cli::commands::format::command());
     #[cfg(feature = "build")]
@@ -205,14 +207,10 @@ pub(crate) fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
     // Historical CLI behavior treats unmatched root arguments as run inputs.
     #[cfg(feature = "run")]
     {
-        let args = crate::cli::run_options::RunCliArgs::from_matches(
-            flags,
-            &cli_matches,
-            cli_matches.subcommand_matches("run"),
-        )?;
-        let config_matches = cli_matches
-            .subcommand_matches("run")
-            .unwrap_or(&cli_matches);
+        let check = cli_matches.subcommand_matches("check");
+        let command = cli_matches.subcommand_matches("run").or(check);
+        let args = crate::cli::run_options::RunCliArgs::from_matches(flags, &cli_matches, command)?;
+        let config_matches = command.unwrap_or(&cli_matches);
         let plan = std::thread::scope(|scope| {
             // Catalog construction and CLI configuration use independent inputs.
             let catalog = std::thread::Builder::new()
@@ -226,7 +224,11 @@ pub(crate) fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
             }
             plan
         })?;
-        let outcome = crate::cli::commands::run::run(plan)?;
+        let outcome = if let Some(check) = check {
+            crate::cli::commands::run::check(plan, check.get_flag("run"))?
+        } else {
+            crate::cli::commands::run::run(plan)?
+        };
         if !matches!(outcome, CliOutcome::Success) {
             return Ok(outcome);
         }

@@ -3,6 +3,19 @@
 
 use mech_core::{ConstantId, OperationContractId, SchemaId};
 
+/// A collection visits matrix cells in row-major order. Native storage
+/// and scalar indexing use the column-major offset of each cell.
+#[cfg(any(
+    feature = "resident-artifact",
+    feature = "semantic-compiler"
+))]
+pub(crate) fn collection_offset(rows: usize, columns: usize, ordinal: usize) -> Option<usize> {
+    ordinal
+        .checked_rem(columns)?
+        .checked_mul(rows)?
+        .checked_add(ordinal / columns)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub enum ComprehensionValue {
     Constant(ConstantId),
@@ -127,6 +140,9 @@ impl<C> ComprehensionDeclaration<C> {
                             ComprehensionStep::Operation(ComprehensionOperation {
                                 local: operation.local,
                                 body: match &operation.body {
+                                    super::ControlOperationBody::RequireCurrent(id) => {
+                                        super::ControlOperationBody::RequireCurrent(id.clone())
+                                    }
                                     super::ControlOperationBody::Assert => {
                                         super::ControlOperationBody::Assert
                                     }
@@ -364,6 +380,15 @@ pub(super) fn validate_comprehension_inner(
         .checked_add(1)
         .ok_or_else(|| invalid("block count overflow"))?;
     let mut locals = Vec::new();
+    let mut unchecked = Vec::new();
+    let require_checked = |value, unchecked: &[bool]| {
+        if super::validation::ieee::raw_local(value, unchecked) {
+            return Err(invalid(
+                "IEEE intermediate must pass through core/require-finite before collection use",
+            ));
+        }
+        Ok(())
+    };
     if declaration
         .steps
         .iter()
@@ -415,6 +440,7 @@ pub(super) fn validate_comprehension_inner(
     for step in &declaration.steps {
         match step {
             ComprehensionStep::Generator { source, pattern } => {
+                require_checked(*source, &unchecked)?;
                 let source = value_schema(*source, &draft.constants, inputs, &locals)
                     .and_then(|id| draft.schemas.get(id))
                     .ok_or_else(|| invalid("unknown generator source"))?;
@@ -429,10 +455,12 @@ pub(super) fn validate_comprehension_inner(
                     .ok_or_else(|| invalid("collection pattern admission limit"))?;
                 let element = component_schema(source, element)
                     .ok_or_else(|| invalid("invalid generator component schema"))?;
-                validate_pattern(draft, pattern, &element, inputs, &mut locals)
+                validate_pattern(draft, pattern, &element, inputs, &mut locals, &unchecked)
                     .ok_or_else(|| invalid("invalid collection pattern or binding"))?;
+                unchecked.resize(locals.len(), false);
             }
             ComprehensionStep::Filter(value) => {
+                require_checked(*value, &unchecked)?;
                 if !value_schema(*value, &draft.constants, inputs, &locals)
                     .and_then(|id| draft.schemas.get(id))
                     .is_some_and(|schema| matches!(schema.body(), SchemaBody::Bool))
@@ -455,7 +483,8 @@ pub(super) fn validate_comprehension_inner(
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 match &operation.body {
-                    super::ControlOperationBody::Assert => {
+                    super::ControlOperationBody::Assert
+                    | super::ControlOperationBody::RequireCurrent(_) => {
                         if !super::control::is_assertion_signature(
                             &draft.schemas,
                             &operation_inputs,
@@ -470,7 +499,16 @@ pub(super) fn validate_comprehension_inner(
                         operation: reference,
                         contract: contract_id,
                     } => {
-                        super::validation::validate_operation(reference)?;
+                        super::validation::validate_call(
+                            draft,
+                            node,
+                            reference,
+                            &operation.inputs,
+                            |input| match input {
+                                ComprehensionValue::Constant(id) => Some(*id),
+                                _ => None,
+                            },
+                        )?;
                         let Some(ResolvedOperationContract::Declared(contract)) =
                             draft.contracts.get(*contract_id)
                         else {
@@ -558,10 +596,21 @@ pub(super) fn validate_comprehension_inner(
                         ));
                     }
                 }
+                let raw = operation
+                    .inputs
+                    .iter()
+                    .any(|value| super::validation::ieee::raw_local(*value, &unchecked));
+                unchecked.push(super::validation::ieee::local(
+                    draft,
+                    node,
+                    &operation.body,
+                    raw,
+                )?);
                 locals.push(operation.schema);
             }
         }
     }
+    require_checked(declaration.yield_value, &unchecked)?;
     let yielded = value_schema(declaration.yield_value, &draft.constants, inputs, &locals)
         .and_then(|id| draft.schemas.get(id))
         .ok_or_else(|| invalid("unknown collection yield"))?;
@@ -866,6 +915,7 @@ fn validate_pattern(
     expected: &mech_core::Schema,
     inputs: &[SchemaId],
     locals: &mut Vec<SchemaId>,
+    unchecked: &[bool],
 ) -> Option<()> {
     use mech_core::SchemaBody;
     let compatible = |schema: &mech_core::Schema| {
@@ -883,6 +933,9 @@ fn validate_pattern(
             locals.push(*schema);
         }
         CollectionPattern::Equal(value) => {
+            if super::validation::ieee::raw_local(*value, unchecked) {
+                return None;
+            }
             let schema = value_schema(*value, &draft.constants, inputs, locals)?;
             if !compatible(draft.schemas.get(schema)?) {
                 return None;
@@ -899,35 +952,35 @@ fn validate_pattern(
             let SchemaBody::Enum { variants, .. } = enum_expected.body() else {
                 return None;
             };
-            let payload_schema = variants.get(*ordinal as usize)?.payload.as_ref();
-            match (payload_schema, payload) {
-                (Some(schema), Some(pattern)) => validate_pattern(
+            if let Some(pattern) = payload {
+                let schema = PatternComponent::Payload(*ordinal).body(enum_expected.body())?;
+                validate_pattern(
                     draft,
                     pattern,
                     &component_schema(&enum_expected, schema)?,
                     inputs,
                     locals,
-                )?,
-                (None, None) => {}
-                _ => return None,
+                    unchecked,
+                )?;
+            } else if variants.get(*ordinal as usize)?.payload.is_some() {
+                return None;
             }
         }
         CollectionPattern::Tuple(items) => {
-            let fields = match expected.body() {
-                SchemaBody::Tuple(fields) if fields.len() == items.len() => Some(fields),
-                SchemaBody::Dynamic => None,
-                _ => return None,
-            };
+            if !matches!(expected.body(), SchemaBody::Dynamic)
+                && !matches!(expected.body(), SchemaBody::Tuple(fields) if fields.len() == items.len())
+            {
+                return None;
+            }
             for (index, item) in items.iter().enumerate() {
+                let field = PatternComponent::Field(index).body(expected.body())?;
                 validate_pattern(
                     draft,
                     item,
-                    &component_schema(
-                        expected,
-                        fields.map_or(&SchemaBody::Dynamic, |fields| &fields[index]),
-                    )?,
+                    &component_schema(expected, field)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
         }
@@ -936,13 +989,12 @@ fn validate_pattern(
             rest,
             suffix,
         } => {
-            let element = match expected.body() {
-                SchemaBody::Matrix { element, .. } => element.as_ref(),
-                SchemaBody::Set { element, .. }
-                    if prefix.len() == 1 && rest.is_none() && suffix.is_empty() => element.as_ref(),
-                SchemaBody::Dynamic => expected.body(),
-                _ => return None,
-            };
+            if matches!(expected.body(), SchemaBody::Set { .. })
+                && (prefix.len() != 1 || rest.is_some() || !suffix.is_empty())
+            {
+                return None;
+            }
+            let element = PatternComponent::Element.body(expected.body())?;
             for item in prefix.iter() {
                 validate_pattern(
                     draft,
@@ -950,6 +1002,7 @@ fn validate_pattern(
                     &component_schema(expected, element)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
             if let Some(rest) = rest {
@@ -959,6 +1012,7 @@ fn validate_pattern(
                     &array_rest_schema(expected, element, None)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
             for item in suffix.iter() {
@@ -968,6 +1022,7 @@ fn validate_pattern(
                     &component_schema(expected, element)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
         }
@@ -975,53 +1030,144 @@ fn validate_pattern(
     Some(())
 }
 
+/// A structural step from a pattern subject to a child binding.
+#[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+#[derive(Clone, Copy)]
+pub(crate) enum PatternComponent {
+    Field(usize),
+    Payload(u32),
+    Element,
+    Rest,
+}
+
+#[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+impl PatternComponent {
+    /// Resolve the selected child before rebasing its dimension parameters.
+    /// A rest binding wraps that element in a new row.
+    pub(crate) fn body(self, parent: &mech_core::SchemaBody) -> Option<&mech_core::SchemaBody> {
+        use mech_core::SchemaBody;
+        match (self, parent) {
+            (Self::Field(i), SchemaBody::Tuple(fields)) => fields.get(i),
+            (Self::Payload(i), SchemaBody::Enum { variants, .. }) => {
+                variants.get(i as usize)?.payload.as_ref()
+            }
+            (
+                Self::Element | Self::Rest,
+                SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. },
+            ) => Some(element),
+            (Self::Element | Self::Rest | Self::Field(_), SchemaBody::Dynamic) => Some(parent),
+            _ => None,
+        }
+    }
+}
+
 impl<S, V> CollectionPattern<S, V> {
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn map<T, W>(
         &self,
         schema: &impl Fn(&S) -> T,
         value: &impl Fn(&V) -> W,
     ) -> CollectionPattern<T, W> {
-        match self {
+        self.try_map(
+            &mut |local, s| Ok::<_, std::convert::Infallible>((local, schema(s))),
+            &mut |v| Ok(value(v)),
+        )
+        .unwrap_or_else(|never| match never {})
+    }
+
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+    pub(crate) fn try_map<T, W, E>(
+        &self,
+        binding: &mut impl FnMut(u32, &S) -> Result<(u32, T), E>,
+        value: &mut impl FnMut(&V) -> Result<W, E>,
+    ) -> Result<CollectionPattern<T, W>, E> {
+        self.try_map_with(
+            &(),
+            &|_, _| Ok(()),
+            &mut |i, schema, ()| binding(i, schema),
+            value,
+        )
+    }
+
+    /// Project storage along the checked layout without parsing the pattern
+    /// again. A child can carry dimensions unavailable on the lexical kind.
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+    pub(crate) fn try_map_with<C, T, W, E>(
+        &self,
+        parent: &C,
+        project: &impl Fn(&C, PatternComponent) -> Result<C, E>,
+        binding: &mut impl FnMut(u32, &S, &C) -> Result<(u32, T), E>,
+        value: &mut impl FnMut(&V) -> Result<W, E>,
+    ) -> Result<CollectionPattern<T, W>, E> {
+        use PatternComponent::*;
+        let mut part =
+            |item: &Self, step| item.try_map_with(&project(parent, step)?, project, binding, value);
+        Ok(match self {
             Self::Wildcard => CollectionPattern::Wildcard,
-            Self::Bind { local, schema: s } => CollectionPattern::Bind {
-                local: *local,
-                schema: schema(s),
-            },
-            Self::Equal(v) => CollectionPattern::Equal(value(v)),
+            Self::Bind { local, schema } => {
+                let (local, schema) = binding(*local, schema, parent)?;
+                CollectionPattern::Bind { local, schema }
+            }
+            Self::Equal(v) => CollectionPattern::Equal(value(v)?),
             Self::Enum { ordinal, payload } => CollectionPattern::Enum {
                 ordinal: *ordinal,
                 payload: payload
-                    .as_ref()
-                    .map(|payload| Box::new(payload.map(schema, value))),
+                    .as_deref()
+                    .map(|item| part(item, Payload(*ordinal)))
+                    .transpose()?
+                    .map(Box::new),
             },
-            Self::Tuple(items) => {
-                CollectionPattern::Tuple(items.iter().map(|item| item.map(schema, value)).collect())
-            }
+            Self::Tuple(items) => CollectionPattern::Tuple(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, item)| part(item, Field(i)))
+                    .collect::<Result<_, _>>()?,
+            ),
             Self::Array {
                 prefix,
                 rest,
                 suffix,
             } => CollectionPattern::Array {
-                prefix: prefix.iter().map(|item| item.map(schema, value)).collect(),
-                rest: rest.as_ref().map(|item| Box::new(item.map(schema, value))),
-                suffix: suffix.iter().map(|item| item.map(schema, value)).collect(),
+                prefix: prefix
+                    .iter()
+                    .map(|item| part(item, Element))
+                    .collect::<Result<_, _>>()?,
+                rest: rest
+                    .as_deref()
+                    .map(|item| part(item, Rest))
+                    .transpose()?
+                    .map(Box::new),
+                suffix: suffix
+                    .iter()
+                    .map(|item| part(item, Element))
+                    .collect::<Result<_, _>>()?,
             },
-        }
+        })
     }
 
-    #[cfg(any(feature = "source", feature = "resident-artifact"))]
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn bindings(&self, visit: &mut impl FnMut(u32, &S)) {
+        self.visit_operands(visit, &mut |_| {});
+    }
+
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+    pub(crate) fn visit_operands(
+        &self,
+        visit: &mut impl FnMut(u32, &S),
+        compare: &mut impl FnMut(&V),
+    ) {
         match self {
+            Self::Equal(value) => compare(value),
             Self::Bind { local, schema } => visit(*local, schema),
             Self::Enum { payload, .. } => {
                 if let Some(payload) = payload {
-                    payload.bindings(visit);
+                    payload.visit_operands(visit, compare);
                 }
             }
             Self::Tuple(items) => {
                 for item in items {
-                    item.bindings(visit);
+                    item.visit_operands(visit, compare);
                 }
             }
             Self::Array {
@@ -1034,7 +1180,7 @@ impl<S, V> CollectionPattern<S, V> {
                     .chain(rest.iter().map(Box::as_ref))
                     .chain(suffix.iter())
                 {
-                    item.bindings(visit);
+                    item.visit_operands(visit, compare);
                 }
             }
             _ => {}
@@ -1098,6 +1244,7 @@ mod schema_tests {
                 expected,
                 &[],
                 &mut locals,
+                &[],
             )
             .is_none()
         );

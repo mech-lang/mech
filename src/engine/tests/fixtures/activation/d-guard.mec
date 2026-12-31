@@ -1,0 +1,13 @@
+@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>), :read(c<u64>), :read(limit<u64>)}
+a := @feed/a
+b := @feed/b
+c := @feed/c
+limit := @feed/limit
+
+~selected<u64> := 0u64
+
+~> a, b, c
+  | (x, y, z), z > limit => { selected = x + y + z }
+  | (x, *, *) => { selected = x }
+
+selected

@@ -28,7 +28,11 @@
     "outputs",
     "constraints",
     "compute_regions",
-    "source_nominal_declarations"
+    "source_nominal_declarations",
+    "slot_units",
+    "sample_producers",
+    "opaque_outputs",
+    "callback_selectors"
   ],
   "artifact_internal_sidecars": [
     {

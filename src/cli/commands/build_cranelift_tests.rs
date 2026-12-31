@@ -8,6 +8,7 @@ fn options(path: &Path) -> BuildOptions {
         native_compile_limits: None,
         native_scalar: false,
         native_loop_fma: false,
+        ieee_intermediates: None,
         name: Some("canonical-cli-test".into()),
         output_path: None,
         target: None,
@@ -146,6 +147,44 @@ fn retained_source_bundle_survives_deletion_and_bytecode_is_explicitly_unpaired(
         "invalid bytecode must not enter another frontend"
     );
 }
+#[test]
+fn managed_compiler_defaults_do_not_grant_launch_authority() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("activation.mec");
+    let config = directory.path().join("mech.mcfg");
+    fs::write(&source, "value := 1.0 / (1.0 / 0.0)\n<+ value\n").unwrap();
+    fs::write(
+        &config,
+        r#"config := {compiler: {float-intermediates: "ieee"}}"#,
+    )
+    .unwrap();
+    let mut build = options(&source);
+    build.config_path = Some(config.to_string_lossy().into_owned());
+    build.no_config = false;
+    validate_options(&build).unwrap();
+    prepare_build_input(&build, "activation", 0, true).unwrap();
+
+    build.ieee_intermediates = Some(false);
+    let error = prepare_build_input(&build, "activation", 0, true)
+        .err()
+        .expect("the checked override must reject division by zero");
+    assert!(
+        error.display_message().contains("division by zero"),
+        "{error:?}"
+    );
+
+    for extra in [
+        r#"runtime: {name: "other"}"#,
+        r#"run: {paths: ["activation.mec"]}"#,
+        r#"hosts: [{name: "terminal", provider: "terminal"}]"#,
+    ] {
+        let mixed = format!(r#"config := {{compiler: {{float-intermediates: "ieee"}}, {extra}}}"#);
+        fs::write(&config, mixed).unwrap();
+        let loaded = crate::load_mech_config_path(config.clone(), None).unwrap();
+        assert!(validate_prepared_build_config(Some(&loaded), "native", true).is_err());
+    }
+}
+
 #[test]
 fn discovered_runtime_configuration_is_not_native_launch_authority() {
     let temporary = tempfile::tempdir().unwrap();

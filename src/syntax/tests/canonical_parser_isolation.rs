@@ -33,6 +33,7 @@ const REQUIRED_CANONICAL_SOURCES: &[&str] = &[
     "declarations/continuation.rs",
     "document/mod.rs",
     "document/continuation.rs",
+    "document/platform.rs",
     "document_grammar.rs",
     "subscript_primitives.rs",
     "pattern_primitives.rs",
@@ -81,6 +82,7 @@ const EXECUTABLE_PRODUCTION_SOURCES: &[&str] = &[
     "recursive_core/expressions.rs",
     "recursive_core/fsm.rs",
     "recursive_core/kinds/continuation.rs",
+    "recursive_core/kinds/extension.rs",
     "recursive_core/kinds/mod.rs",
     "recursive_core/literals.rs",
     "recursive_core/mod.rs",
@@ -650,16 +652,18 @@ fn canonical_expression_operator_source_is_present_and_directly_isolated() {
         );
         if *relative == "operators/continuation.rs" {
             let constructors = tokens
-                .windows(10)
-                .filter(|window| {
-                    window[..6] == ["statements", "::", "Continuation", "::", "new", "("]
+                .windows(6)
+                .enumerate()
+                .filter_map(|(index, window)| {
+                    (window == ["statements", "::", "Continuation", "::", "new", "("])
+                        .then_some(&tokens[index + 6..])
                 })
                 .collect::<Vec<_>>();
             assert_eq!(constructors.len(), 1, "one canonical sigil guard owner");
-            assert_eq!(
-                &constructors[0][6..10],
-                ["rules", "::", "COMMENT_SIGIL", ")"]
-            );
+            let arguments = constructors[0];
+            assert_eq!(arguments[..3], ["rules", "::", "COMMENT_SIGIL"]);
+            // A multiline call can have a trailing comma after its only argument.
+            assert!(arguments[3] == ")" || arguments[3..5] == [",", ")"]);
         } else {
             assert!(
                 statement_calls.is_empty(),

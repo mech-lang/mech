@@ -43,8 +43,7 @@ fn declared_enum_matrix_to_set_runs_in_source_preparation_and_managed_update() {
                 name: "word".into(),
                 payload: Some(SchemaBody::String),
             },
-        ]
-        .into_boxed_slice(),
+        ].into(),
     };
     let schema = matrix(event.clone(), 3);
     let cell = |values: Vec<ValueDataDraft>| {

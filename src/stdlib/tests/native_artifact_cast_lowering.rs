@@ -13,7 +13,7 @@ use mech_syntax::document::{
     AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
     parse_canonical_document,
 };
-fn compile(source: &str) -> [ProgramArtifact; 2] {
+fn parse(source: &str) -> DocumentSyntax {
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x43415354), Revision(1), source).unwrap(),
         ParseConfig::default(),
@@ -23,11 +23,12 @@ fn compile(source: &str) -> [ProgramArtifact; 2] {
         "{source}: {:?}",
         parsed.diagnostics
     );
+    DocumentSyntax::cast(parsed.syntax()).unwrap()
+}
+
+fn compile(source: &str) -> [ProgramArtifact; 2] {
     let original = CanonicalSourceFrontend
-        .compile_document_with_catalog(
-            &DocumentSyntax::cast(parsed.syntax()).unwrap(),
-            mech_stdlib::source_catalog(),
-        )
+        .compile_document_with_catalog(&parse(source), mech_stdlib::source_catalog())
         .unwrap()
         .compile_artifact()
         .unwrap();
@@ -53,10 +54,15 @@ fn six_actual_scalar_casts_keep_exact_contract_and_native_host_storage() {
                 lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
             assert_eq!(plan.inputs().len(), 1);
             assert_eq!(plan.inputs()[0].ty().kind(), input);
-            assert_eq!(plan.lets().len(), 1);
-            assert_eq!(plan.lets()[0].op(), op);
-            assert_eq!(plan.lets()[0].ty().kind(), output);
-            let memory = plan.lets()[0].memory_plan();
+            let receiver = usize::from(input == F64);
+            assert_eq!(plan.lets().len(), receiver + 1);
+            if receiver != 0 {
+                assert_eq!(plan.lets()[0].op(), F64RequireWhole);
+                assert_eq!(plan.lets()[0].ty().kind(), F64);
+            }
+            assert_eq!(plan.lets()[receiver].op(), op);
+            assert_eq!(plan.lets()[receiver].ty().kind(), output);
+            let memory = plan.lets()[receiver].memory_plan();
             assert_eq!(memory.target.kind, mech_core::MemoryTargetKind::NativeHost);
             assert_eq!(memory.bound_call.target(), ExecutionTarget::Native);
             let storage = |kind| {
@@ -78,7 +84,7 @@ fn six_actual_scalar_casts_keep_exact_contract_and_native_host_storage() {
             assert!(memory.deferred_witnesses.is_empty());
             let ResolvedOperationContract::Declared(contract) = artifact
                 .contracts()
-                .get(artifact.nodes()[0].as_operation().unwrap().contract)
+                .get(artifact.nodes()[receiver].as_operation().unwrap().contract)
                 .unwrap()
             else {
                 panic!()
@@ -136,7 +142,6 @@ fn other_cast_domains_and_computed_activation_stay_unsupported() {
         "answer<[f64]> := value<[u64]:1,1>\nanswer\n",
         "answer<string> := value<u64>\nanswer\n",
         "~answer<u64> := 0u64\nanswer\n",
-        "unused := 1u64 / 0u64\nanswer<f64> := value<u64>\nanswer\n",
     ] {
         for artifact in compile(source) {
             assert!(
@@ -145,4 +150,15 @@ fn other_cast_domains_and_computed_activation_stay_unsupported() {
             );
         }
     }
+}
+
+#[test]
+fn known_zero_divisor_is_rejected_before_native_conversion_lowering() {
+    let document = parse("unused := 1u64 / 0u64\nanswer<f64> := value<u64>\nanswer\n");
+    let error = CanonicalSourceFrontend
+        .compile_document_with_catalog(&document, mech_stdlib::source_catalog())
+        .err()
+        .expect("static zero divisor");
+    assert_eq!(error.code, "source-semantics/zero-divisor");
+    assert!(error.message.contains("math/div"));
 }

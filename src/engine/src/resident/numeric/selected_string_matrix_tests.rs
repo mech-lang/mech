@@ -166,8 +166,16 @@ fn range_summary_uncertainty_preserves_ordered_cell_errors_and_matrix_geometry()
         assert_eq!(seen, expected);
         if count == 0 {
             assert_eq!(result.unwrap().count, 0);
-        } else {
+        } else if start == 0 {
             assert_eq!(result.unwrap_err(), ResidentKernelError::InvalidInput);
+        } else {
+            assert_eq!(
+                result.unwrap_err(),
+                ResidentKernelError::IndexOutOfRange {
+                    index: 7,
+                    upper_bound: 6,
+                }
+            );
         }
     }
     let mut seen = Vec::new();

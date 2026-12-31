@@ -185,8 +185,11 @@ def main() -> None:
                     value = int(dom.split(marker, 1)[1].split('"', 1)[0])
                     if value < 2:
                         fail(f"delayed completion evidence {name} was only {value}; artifacts: {work}")
-                if 'data-mech-gpu-smoke-readback-bytes="0"' not in dom:
-                    fail(f"report-only elementwise dispatch copied output data to the CPU; artifacts: {work}")
+                # Validation transfers a two-word fault record on each completed
+                # turn. Particle positions and velocities must stay on device.
+                for metric in ("gpu-to-cpu-output-bytes", "logical-outputs", "physical-output-buffers"):
+                    if f'data-mech-compute-{metric}="0"' not in dom:
+                        fail(f"report-only dispatch expected zero {metric}; artifacts: {work}")
                 if 'data-mech-gpu-smoke-state-advanced="true"' not in dom:
                     fail(f"completion-backed turns did not advance rendered GPU state; artifacts: {work}")
                 marker = 'data-mech-gpu-smoke-accepted-dispatches="'
@@ -195,6 +198,9 @@ def main() -> None:
                 accepted = int(dom.split(marker, 1)[1].split('"', 1)[0])
                 if accepted < 2:
                     fail(f"only {accepted} GPU completions reached the resident host; artifacts: {work}")
+                if f'data-mech-gpu-smoke-readback-bytes="{8 * accepted}"' not in dom:
+                    fail(f"expected one 8-byte integrity record per accepted turn; artifacts: {work}")
+                print(f"GPU readback for {accepted} turns was {8 * accepted} integrity bytes, zero output bytes")
                 if 'data-mech-gpu-smoke-last-accepted-dispatch-token="' not in dom:
                     fail(f"the accepted resident dispatch identity is missing; artifacts: {work}")
                 if 'data-mech-gpu-smoke-disposed="true"' not in dom:

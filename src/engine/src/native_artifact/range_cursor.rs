@@ -166,7 +166,6 @@ pub(crate) fn lower(plan: &mut Plan) -> Result<(), &'static str> {
 
 #[cfg(all(
     test,
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler",
     feature = "resident-artifact",

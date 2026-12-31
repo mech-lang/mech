@@ -21,7 +21,8 @@ fn ordinary_source_and_bytecode_close_the_same_frozen_artifact() -> MResult<()> 
         compilation.decoded_artifact.revision()
     );
     assert_eq!(compilation.source_closure, compilation.decoded_closure);
-    assert_eq!(compilation.source_artifact.nodes().len(), 25);
+    assert_eq!(compilation.source_closure.finite_checks.len(), 15);
+    assert_eq!(compilation.source_artifact.nodes().len(), 40);
     assert!(compilation.source_artifact.inputs().is_empty());
     assert_eq!(compilation.source_closure.resident_kernels.len(), 15);
     assert_eq!(compilation.source_closure.integrity_predicates.len(), 3);

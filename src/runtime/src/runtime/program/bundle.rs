@@ -786,6 +786,81 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(not(feature = "no_std"))]
+    #[test]
+    fn inline_products_keep_transitive_imports_for_bundle_freshness() -> MResult<()> {
+        use crate::{InMemorySourceResolver, RuntimeBuilder, SourceRequest, SourceResolver};
+
+        const ROOT: &str = "+> relay/{forward}\nforward(4<m>)";
+        const RELAY: &str = "+> measures/{offset}\nforward(x<m>) => <m> := offset(x).\n<+ forward";
+        const MEASURES: &str = "offset(x<m>) => <m> := x + 2<m>.\n<+ offset";
+        const CHANGED: &str = "offset(x<m>) => <m> := x + 3<m>.\n<+ offset";
+        let build = |resolver: InMemorySourceResolver| {
+            RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .source_resolver(resolver)
+                .build_compiler()
+        };
+
+        // Only the retained URI locates these sibling modules.
+        let mut sources = InMemorySourceResolver::new();
+        sources.insert_canonical_string("app/main.mec", ROOT)?;
+        sources.insert_canonical_string("app/relay.mec", RELAY)?;
+        sources.insert_canonical_string("app/measures.mec", MEASURES)?;
+        let request = SourceRequest::new("app/main.mec");
+        let root = sources.resolve(&request)?.unwrap();
+        let document = root.source_document().unwrap();
+        assert_eq!(document.canonical_uri(), Some("memory:app/main.mec"));
+        let mut compiler = build(sources)?;
+        let expected = BTreeMap::from([
+            (
+                "memory:app/relay.mec".to_owned(),
+                mech_core::hash_str(RELAY),
+            ),
+            (
+                "memory:app/measures.mec".to_owned(),
+                mech_core::hash_str(MEASURES),
+            ),
+        ]);
+        for product in [
+            compiler.compile_canonical_root(request)?,
+            compiler.compile_document(document)?,
+            compiler.compile_interactive_document(document)?,
+        ] {
+            assert_eq!(product.source_dependencies(), &expected);
+            let bundle =
+                CanonicalProgramBundle::from_product(&root.canonical_uri, document, &product)?;
+            let decoded = CanonicalProgramBundle::decode(&bundle.encode()?, Some(ROOT))?;
+            let validate = |leaf| {
+                decoded.validate_dependency_sources(|uri| match uri {
+                    "memory:app/relay.mec" => Some(RELAY),
+                    "memory:app/measures.mec" => leaf,
+                    _ => panic!("unexpected dependency {uri}"),
+                })
+            };
+            validate(Some(MEASURES))?;
+            assert!(validate(Some(CHANGED)).is_err());
+            assert!(validate(None).is_err());
+        }
+
+        // A source string has no memory URI. Keep the resolver's exact names.
+        let mut sources = InMemorySourceResolver::new();
+        sources.insert_canonical_string("./relay.mec", RELAY)?;
+        sources.insert_canonical_string("./measures.mec", MEASURES)?;
+        let product = build(sources)?.compile_source(ROOT)?;
+        assert_eq!(
+            product.source_dependencies(),
+            &BTreeMap::from([
+                ("memory:./relay.mec".to_owned(), mech_core::hash_str(RELAY)),
+                (
+                    "memory:./measures.mec".to_owned(),
+                    mech_core::hash_str(MEASURES),
+                ),
+            ])
+        );
+        Ok(())
+    }
+
     #[test]
     fn canonical_bundle_fsm_dependency_freshness_includes_compiled_provenance() -> MResult<()> {
         let root_source = "+> ./dep.mec\nanswer := dep/value\nanswer\n";

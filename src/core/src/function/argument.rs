@@ -63,7 +63,7 @@ macro_rules! scalar_function_port_backing {
 scalar_function_port_backing!(u8, "u8");
 scalar_function_port_backing!(u16, "u16");
 scalar_function_port_backing!(u32, "u32");
-scalar_function_port_backing!(u64, "u64");
+scalar_function_port_backing!(u64, "word-ports");
 scalar_function_port_backing!(u128, "u128");
 scalar_function_port_backing!(i8, "i8");
 scalar_function_port_backing!(i16, "i16");

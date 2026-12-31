@@ -30,7 +30,17 @@ REQUIRED = TYPE_MODULES + (
     "src/core/src/cell_binding.rs",
     "src/core/src/function/catalog.rs",
     "src/core/src/function/specialization.rs",
+    "src/engine/src/draft16/eval.rs",
+    "src/engine/src/draft16/aggregate.rs",
+    "src/engine/src/draft16/catalog.rs",
+    "src/engine/src/draft16/call.rs",
+    "src/engine/src/source_semantics/emission/invocation.rs",
+    "src/engine/src/source_semantics/emission/values.rs",
     "src/engine/src/source_semantics/frontend.rs",
+    "src/engine/src/source_semantics/ordered_effects.rs",
+    "src/engine/src/source_semantics/numeric_boundaries.rs",
+    "src/engine/src/source_semantics/numeric_emission.rs",
+    "src/engine/src/source_semantics/checked_numeric.rs",
     "src/engine/src/intrinsics/aggregate.rs",
     "src/engine/src/function/resolver.rs",
     "src/engine/src/intrinsics/kind_conversion.rs",
@@ -82,7 +92,10 @@ def _brace_end(code: str, opening: int) -> int | None:
 
 
 def extract_item_body(source: str, pattern: Pattern[str]) -> str | None:
-    code = rust_code(source)
+    return _item_body_from_code(rust_code(source), pattern)
+
+
+def _item_body_from_code(code: str, pattern: Pattern[str]) -> str | None:
     match = pattern.search(code)
     if match is None:
         return None
@@ -151,6 +164,90 @@ def _rust_files(root: Path, relative: str):
         yield from path.rglob("*.rs")
 
 
+
+
+def operator_failures(sources: dict[str, str]) -> list[str]:
+    """Check the numeric and catalog branches from infix selection through emission."""
+    files = {
+        name: strip_cfg_test_modules(sources[f"src/engine/src/{directory}/{name}.rs"])
+        for directory, modules in (
+            ("draft16", ("eval", "aggregate", "catalog")),
+            ("source_semantics", ("numeric_boundaries", "numeric_emission", "checked_numeric")),
+            ("source_semantics/emission", ("values",)),
+        )
+        for name in modules
+    }
+    failures = []
+
+    def route(module, function, *calls):
+        body = _item_body_from_code(files[module], re.compile(rf"\bfn\s+{function}\b")) or ""
+        for call in calls:
+            if not re.search(rf"\b{re.escape(call)}\s*\(", body):
+                failures.append(f"formula + lost semantic call {function} -> {call}")
+        return body
+
+    # Verify the symbolic visit, its occurrence record and the readers of
+    # that record. Emission must never select another overload or plan.
+    front = route("eval", "binary_step", "operand_pair", "check_binary")
+    record = route("eval", "check_binary", "binary_with_plan", "get_or_init")
+    decision = route("eval", "binary_with_plan", "CheckedOperation::resolve",
+                     "CheckedOperation::arithmetic", "operator_call")
+    catalog = route("aggregate", "operator_call", "CatalogBinding::operator", "select_call")
+    select = route("catalog", "select_call", "declared_operation", "select_catalog_call")
+    pair = route("values", "producer", "checked_call", "emit_numeric_pair")
+
+    def compact(code):
+        return re.sub(r"\s+", "", code)
+
+    selected = compact(catalog)
+    emitted = compact(pair)
+    if ("Box::new(CheckedBinary{" not in compact(record)
+            or "CheckedOperation::WholeEquality(operator,Box::new(call))" not in compact(decision)
+            or "target:Dispatch::Catalog(selected)" not in selected
+            or not 0 <= selected.find(".select_call(") < selected.find("Ok(CheckedCall{")
+            or "letchecked=site.get()" not in emitted
+            or "letoperation=checked.operation.as_ref()" not in emitted
+            or "CheckedOperation::WholeEquality(op,call)=>self.checked_call(" not in emitted
+            or ".emit_numeric_pair(operation,[a.edge,b.edge],syntax)" not in emitted
+            or re.search(r"\b(?:select_call|resolve_maintained_call|select_catalog_call)\s*\(", pair)):
+        failures.append("formula + lost checked operator selection before emission")
+    route("numeric_boundaries", "emit_checked_operation", "emit_numeric_operation")
+    route("numeric_boundaries", "emit_numeric_operation", "emit_with_schema_draft")
+
+    dispatch = route("numeric_boundaries", "emit_numeric_pair", "numeric_arithmetic",
+                     "numeric_comparison", "refine_numeric_result")
+    comparison = route("numeric_emission", "numeric_comparison", "emit_resolved_comparison",
+                       "verify_resolved_operator")
+    comparison_emission = route("numeric_boundaries", "emit_resolved_comparison",
+                                "verify_resolved_operator", "emit_with_schema_draft")
+    if not re.search(r"\barithmetic\s*\(\s*Arithmetic\s*,\s*"
+                     r"Number::resolve_binary_with_intermediates\s*\)"
+                     r"\s*\{[^}]*\bAdd\s*=>", files["checked_numeric"]):
+        failures.append("formula + does not select the core numeric planner")
+    arithmetic = route("numeric_emission", "numeric_arithmetic", "emit_resolved_arithmetic",
+                       "verify_resolved_operator", "numeric_result")
+    emission = route("numeric_boundaries", "emit_resolved_arithmetic", "verify_resolved_operator",
+                     "emit_numeric_operation")
+    # The checked decision owns the plan. Neither routing nor emission
+    # may re-plan the operands through a second call or a direct Number API.
+    # A non-recording value evaluation can still evaluate a literal after
+    # the selected operation has returned. Only exclude that exact fallback.
+    chosen = _item_body_from_code(decision, re.compile(r"\bif\s+let\s+Some\(operator\)\s*=\s*operator\b")) or ""
+    routing = "\n".join((front, record, decision, catalog, select, pair, dispatch,
+                         arithmetic, emission, comparison, comparison_emission))
+    routing = re.sub(r"return Ok\(Value::numeric\(a\.binary\(op, b, target\)\?\)\);", "", routing, count=1)
+    if (len(re.findall(r"\bCheckedOperation::resolve\s*\(", routing)) != 1
+            or "letplan=CheckedOperation::resolve(" not in compact(chosen)
+            or "*cell=Some(plan);" not in compact(chosen)
+            or not compact(chosen).endswith("returnOk(result);")
+            or re.search(r"\bbinary\s*\(", chosen)
+            or re.search(r"\b(?:binary|resolve_binary(?:_with_intermediates)?)\s*\(", routing)):
+        failures.append("formula + must resolve numeric operands exactly once")
+    route("numeric_boundaries", "verify_resolved_operator", "verify_checked_declaration")
+
+    if re.search(r"\.\s*representation\b|\b(?:runtime_type|storage)\b", routing, re.I):
+        failures.append("formula + inspects runtime representation or storage while routing")
+    return failures
 
 
 def failures(root: Path) -> list[str]:
@@ -376,13 +473,7 @@ def failures(root: Path) -> list[str]:
         found.append("resident convert/kind execution is missing the semantic conversion executor")
 
     frontend = sources["src/engine/src/source_semantics/frontend.rs"]
-    add_route = extract_item_body(
-        frontend, re.compile(r"\bfn\s+emit_operator\b"),
-    ) or ""
-    if "resolve_maintained_call" not in add_route or "emit_with_schema_draft" not in add_route:
-        found.append("formula + does not select its operation through semantic schemes")
-    if re.search(r"\b(?:representation|runtime_type|storage)\b", add_route, re.IGNORECASE):
-        found.append("formula + inspects runtime representation or storage while routing")
+    found.extend(operator_failures(sources))
 
     specialization_messages = "\n".join(
         extract_item_body_raw(
@@ -410,18 +501,41 @@ def failures(root: Path) -> list[str]:
         found.append("source-facing expression diagnostics expose physical binding types")
     if "semantic_name" not in generator_error:
         found.append("ComprehensionGeneratorError does not format a semantic type name")
-    match_lowering = extract_item_body_raw(
-        frontend, re.compile(r"\bfn\s+lower_match_expression_inner\b"),
+    arms = extract_item_body_raw(
+        sources["src/engine/src/draft16/call.rs"], re.compile(r"\bfn\s+match_arms\b"),
     ) or ""
+    match_lowering = extract_item_body_raw(
+        sources["src/engine/src/source_semantics/emission/invocation.rs"],
+        re.compile(r"\bfn\s+match_result\b"),
+    ) or ""
+    guards = re.sub(r"\s+", "", rust_code(arms))
+    lowered = re.sub(r"\s+", "", rust_code(match_lowering))
     if (
-        "schema.body != SchemaBody::Bool" not in rust_code(match_lowering)
-        or '"source-semantics/non-boolean-operator-kind"' not in match_lowering
+        not re.search(r"self\.expr\(guard,Some\(&Kind::Bool\),Destination::Operand\)(?:\.map_err\(.+?\))?\?;", guards)
+        or "self.finish_receiver(guard,operand,Some(&Kind::Bool),Destination::Operand)" not in guards
+        or '"source-semantics/non-boolean-operator-kind"' not in arms
+        or "frame.value(module,expr,&Kind::Bool,Destination::Operand)" not in lowered
     ):
         found.append("source match guard does not require the semantic Boolean schema")
+    join = extract_item_body_raw(frontend, re.compile(r"\bfn\s+join_arm_result\b")) or ""
+    selected = extract_item_body_raw(
+        sources["src/engine/src/source_semantics/ordered_effects.rs"],
+        re.compile(r"\bfn\s+guarded_case_values\b"),
+    ) or ""
+    checked = re.sub(r"\s+", "", rust_code(join))
     if (
-        "expected != &schema_identity" not in rust_code(match_lowering)
-        or not re.search(r"\blet\s+schema_identity\s*=\s*schema\.finalize_ref\(\)", rust_code(match_lowering))
-        or '"source-semantics/incompatible-match-result-kind"' not in match_lowering
+        # Packed alternatives and the ordinary result each require their own checked join.
+        "letselected=self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|a|a.guard.is_some())),None," not in lowered
+        or "self.builder.guarded_case_values(inputs,patterns.into_iter().zip(alternatives.iter().map(|arm|arm.guard.is_some())),declared.as_ref()," not in lowered
+        or "self.join_arm_result(" not in rust_code(selected)
+        or "letfinalize=|schema:&SchemaDraft|{schema.finalize_ref()" not in checked
+        or "letcandidate=finalize(&schema)?;" not in checked
+        or "*output=Some((schema,candidate))" not in checked
+        or "if*identity==candidate||body.specialize_tail_recur_result(" not in checked
+        or "selected_matrix_result::admits(expected,target)&&selected_matrix_result::admits(&schema,target)" not in checked
+        or "self.reify_selected_result(&mutarm.body,selected,syntax)?" not in checked
+        or "self.reify_selected_result(body,selected,syntax)?" not in checked
+        or '"source-semantics/incompatible-match-result-kind"' not in join
     ):
         found.append("source match arms do not require one exact semantic result schema")
 

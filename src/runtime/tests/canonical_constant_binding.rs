@@ -900,7 +900,7 @@ fn fixed_integer_interval_literal_publishes_exact_source_and_decoded_identity() 
 }
 
 #[test]
-fn fixed_integer_interval_addition_preserves_bounds_in_source_and_bytecode() {
+fn fixed_integer_interval_addition_propagates_bounds_in_source_and_bytecode() {
     for (name, width, data) in [
         ("u8", IntegerWidth::W8, D::U8(6)),
         ("u16", IntegerWidth::W16, D::U16(6)),
@@ -910,8 +910,8 @@ fn fixed_integer_interval_addition_preserves_bounds_in_source_and_bytecode() {
     ] {
         let body = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Unsigned {
             width,
-            lower: 1,
-            upper: 10,
+            lower: 2,
+            upper: 20,
             upper_inclusive: true,
         });
         assert_public_interval_source(
@@ -928,9 +928,9 @@ fn fixed_integer_interval_addition_preserves_bounds_in_source_and_bytecode() {
     ] {
         let body = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Signed {
             width,
-            lower: -5,
-            upper: 5,
-            upper_inclusive: false,
+            lower: -10,
+            upper: 8,
+            upper_inclusive: true,
         });
         assert_public_interval_source(
             &format!("foo⟨{name}:-5..5⟩ := -3\nbar⟨{name}:-5..5⟩ := 1\nbar + foo\n"),
@@ -939,8 +939,8 @@ fn fixed_integer_interval_addition_preserves_bounds_in_source_and_bytecode() {
     }
     let body = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Unsigned {
         width: IntegerWidth::W8,
-        lower: 1,
-        upper: 10,
+        lower: 2,
+        upper: 20,
         upper_inclusive: true,
     });
     assert_public_interval_source(
@@ -950,30 +950,51 @@ fn fixed_integer_interval_addition_preserves_bounds_in_source_and_bytecode() {
 }
 
 #[test]
-fn fixed_integer_interval_addition_rejects_out_of_range_constants() {
-    for source in [
-        "8⟨u8:1..=10⟩ + 3⟨u8:1..=10⟩\n",
-        "5⟨u8:1..10⟩ + 5⟨u8:1..10⟩\n",
+fn arithmetic_has_its_own_interval_and_a_separate_checked_receiver() {
+    for (source, value, high) in [
+        ("8⟨u8:1..=10⟩ + 3⟨u8:1..=10⟩\n", 11, 20),
+        ("5⟨u8:1..10⟩ + 5⟨u8:1..10⟩\n", 10, 18),
+    ] {
+        let body = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Unsigned {
+            width: IntegerWidth::W8,
+            lower: 2,
+            upper: high,
+            upper_inclusive: true,
+        });
+        assert_public_interval_source(source, &snapshot(body, D::U8(value)));
+    }
+    let body = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Signed {
+        width: IntegerWidth::W8,
+        lower: -10,
+        upper: 10,
+        upper_inclusive: true,
+    });
+    assert_public_interval_source(
         "-4⟨i8:-5..=5⟩ + -3⟨i8:-5..=5⟩\n",
+        &snapshot(body, D::I8(-7)),
+    );
+    for source in [
+        "x<u8:1..=10> := 8⟨u8:1..=10⟩ + 3⟨u8:1..=10⟩\n",
+        "x<u8:1..10> := 5⟨u8:1..10⟩ + 5⟨u8:1..10⟩\n",
+        "x<i8:-5..=5> := -4⟨i8:-5..=5⟩ + -3⟨i8:-5..=5⟩\n",
         "200⟨u8:0..=255⟩ + 100⟨u8:0..=255⟩\n",
         "-100⟨i8:-128..=127⟩ + -100⟨i8:-128..=127⟩\n",
     ] {
-        // These are well-typed operations on identical interval kinds. The
-        // checked result must be refused by both public execution routes.
-        let artifact = compile_source(source).compile_artifact().unwrap();
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
-        for bytecode in [false, true] {
-            let mut runtime = RuntimeBuilder::new()
-                .function_catalog(mech_stdlib::source_catalog())
-                .build()
-                .unwrap();
-            let result = if bytecode {
-                runtime.load_bytecode_program(&bytes, ResidentDurabilityPolicy::Volatile)
-            } else {
-                runtime.load_source_program(source, ResidentDurabilityPolicy::Volatile)
-            };
-            assert!(result.is_err(), "out-of-range sum was published: {source}");
-        }
+        let doc = SourceDocument::parse_resolved(
+            "constant-interval.mec",
+            Revision(0),
+            source,
+            ParseConfig::default(),
+        )
+        .unwrap();
+        let err = CanonicalSourceFrontend
+            .compile_document_with_catalog(&doc.document(), mech_stdlib::source_catalog())
+            .err()
+            .expect("invalid constant must fail before activation");
+        assert_eq!(
+            err.code, "source-semantics/integer-interval-violation",
+            "{source}: {err:?}"
+        );
     }
 }
 
@@ -1539,8 +1560,7 @@ fn exact_generic_enum_input_and_binding() {
         variants: vec![EnumVariantSchema {
             name: "value".into(),
             payload: Some(SchemaBody::FloatingPoint(FloatWidth::W64)),
-        }]
-        .into_boxed_slice(),
+        }].into(),
     };
     let data = |ordinal, payload| {
         D::Enum(EnumDraft {
