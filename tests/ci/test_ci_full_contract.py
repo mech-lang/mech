@@ -216,7 +216,13 @@ class FullWorkflowContractTests(unittest.TestCase):
                            if "Inventory and execute native composition contracts" in step)
         self.assertIn("if: ${{ matrix.suite == 'composition' }}", composition)
         self.assertIn("--test-threads=1 --nocapture", composition)
-        self.assertIn('" -eq 655', composition)
+        for selector, count in (
+            ("::composition_tests::.*", 691),
+            ("cfg_cleanup.*", 169),
+            ("", 982),
+        ):
+            selection = f"rg -c '{selector}: test$' native-composition-tests.txt"
+            self.assertIn(f'{selection})" -eq {count}', composition)
         self.assertIn("gap_proof::tests::", composition)
         self.assertNotIn("continue-on-error", composition)
         gate = job_block(FULL, "cargo")
