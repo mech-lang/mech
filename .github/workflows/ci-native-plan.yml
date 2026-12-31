@@ -175,9 +175,9 @@ jobs:
   canonical-hosted:
     name: Canonical hosted native applications
     runs-on: ubuntu-latest
-    # All serial step ceilings total 198 minutes; reserve thirteen more for
+    # All serial step ceilings total 244 minutes; reserve thirteen more for
     # orchestration so no valid inner deadline is cut short by this job.
-    timeout-minutes: 211
+    timeout-minutes: 257
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-03-03
       CARGO_BUILD_JOBS: "1"
@@ -251,17 +251,16 @@ jobs:
             linked::complete_original_and_decoded_knucleotide_linked_processes_are_secured_and_pinned
           python3 -c 'from pathlib import Path; lines = Path("target/native-plan-logs/canonical-hosted-selection.log").read_text().splitlines(); expected = "linked::complete_original_and_decoded_knucleotide_linked_processes_are_secured_and_pinned: test"; assert lines.count(expected) == 1, lines'
       - name: Qualify original and decoded secured hosted standalone applications
-        timeout-minutes: 127
+        timeout-minutes: 173
         env:
           MECH_CANONICAL_HOSTED_SOURCE_COMMIT: ${{ steps.checkout.outputs.commit }}
           MECH_CANONICAL_HOSTED_EVIDENCE_DIR: ${{ runner.temp }}/canonical-hosted-evidence
         run: |
-          # Existing inner bounds: 2x900s initial builds, 2x120s metadata,
-          # 2x300s compiled launcher test suites,
-          # 26x120s launches, 10x120s pin/recovery builds and 4x15s git checks.
-          # 7020s total ceilings leave 300s inside this stage for generation,
-          # supervision and cleanup; the Actions step leaves another 300s.
-          python3 scripts/run-native-plan-stage.py --stage canonical-hosted-linked --timeout-secs 7320 \
+          # Two app builds (120s metadata + 900s build) and two launcher
+          # suites (120s metadata + 1080s compile + 300s tests) run serially.
+          # Add 26 launches and 13 pin/recovery builds at 120s each plus four
+          # 15s source checks. Reserve 300s beyond the 9780s of child budgets.
+          python3 scripts/run-native-plan-stage.py --stage canonical-hosted-linked --timeout-secs 10080 \
             --test-executable-file target/native-plan-logs/canonical-hosted-executable -- \
             --ignored --exact \
             linked::complete_original_and_decoded_knucleotide_linked_processes_are_secured_and_pinned \
@@ -279,13 +278,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # An explicit experiment in the SAME required reusable gate. This separate
-  # job does not lengthen the production CLI/hosted jobs or weaken their gates.
-  canonical-policy:
-    name: Same-binary native policy controls
+  # These library tests share no generated projects or test executables
+  # with the linked applications. Their own checkout and logs keep both jobs
+  # within six hours even when all supervised processes use their full limits.
+  canonical-policy-library:
+    name: Native policy, owner counts and ARM64 epilogues
     runs-on: ubuntu-latest
-    # Serial Actions ceilings total 317 minutes, with orchestration headroom.
-    timeout-minutes: 329
+    timeout-minutes: 94
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-03-03
       CARGO_BUILD_JOBS: "1"
@@ -339,17 +338,6 @@ jobs:
             --no-default-features --features std,unwind,arm64,experimental-cmp-reuse \
             --lib isa::aarch64::cold_
           python3 -c 'from pathlib import Path; import re; text = Path("target/native-plan-logs/cold-epilogues.log").read_text(); assert re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored;", text) == [("13", "0", "0")]'
-      - name: Compile benchmark policy contracts without execution
-        timeout-minutes: 20
-        run: |
-          python3 scripts/run-native-plan-stage.py --stage canonical-policy-compile --timeout-secs 1080 \
-            --record-test-executable canonical_hosted_artifact \
-            --test-executable-file target/native-plan-logs/canonical-policy-executable -- \
-            cargo +nightly-2026-03-03 test --locked --offline \
-            -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu \
-            --no-default-features \
-            --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy \
-            --test canonical_hosted_artifact --no-run --message-format=json-render-diagnostics
       - name: Execute benchmark policy kernel contracts
         timeout-minutes: 30
         run: |
@@ -366,6 +354,76 @@ jobs:
             --no-default-features --features canonical-native-benchmark-policy \
             --lib native_artifact::program::compact::owner_counts::tests:: -- --test-threads=1 --nocapture
           python3 -c 'from pathlib import Path; import re; text = Path("target/native-plan-logs/canonical-policy-owner-counts.log").read_text(); assert re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored;", text) == [("5", "0", "0")]'
+      - name: Retain native policy library diagnostics
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v4
+        with:
+          name: canonical-policy-library-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/native-plan-logs
+          if-no-files-found: error
+          retention-days: 14
+
+  # An explicit experiment in the SAME required reusable gate. This separate
+  # job does not lengthen the production CLI/hosted jobs or weaken their gates.
+  canonical-policy:
+    name: Same-binary native policy controls
+    runs-on: ubuntu-latest
+    # Serial Actions ceilings total 319 minutes, with orchestration headroom.
+    timeout-minutes: 331
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-03-03
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 8
+        with:
+          ref: ${{ inputs.validation_ref }}
+          # Reuse GitHub's advertised branch pack; shallow merge-SHA fetches
+          # repeatedly exhausted the checkout bound for this evidence tree.
+          fetch-depth: 0
+      - name: Record exact benchmark policy checkout
+        timeout-minutes: 2
+        env:
+          VALIDATION_REF: ${{ inputs.validation_ref }}
+          CHECKOUT_SHA: ${{ steps.checkout.outputs.commit }}
+        run: |
+          mkdir -p target/native-plan-logs
+          actual=$(git rev-parse HEAD)
+          expected=$(git rev-parse "$VALIDATION_REF^{commit}")
+          test "$actual" = "$expected"
+          test "$actual" = "$CHECKOUT_SHA"
+          git status --porcelain=v1 --untracked-files=all
+      - name: Install pinned policy compiler and process tools
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install nightly-2026-03-03 --profile minimal
+          sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+          sudo apt-get install --yes strace ripgrep build-essential m4
+      - name: Verify policy Unix process targeting before generation
+        timeout-minutes: 3
+        run: |
+          python3 -B scripts/tests/test_probe_unix_kill_targeting.py
+          python3 scripts/probe-unix-kill-targeting.py
+      - name: Fetch locked benchmark policy dependencies
+        timeout-minutes: 10
+        run: |
+          cargo +nightly-2026-03-03 fetch --locked
+      - name: Compile benchmark policy contracts without execution
+        timeout-minutes: 20
+        run: |
+          python3 scripts/run-native-plan-stage.py --stage canonical-policy-compile --timeout-secs 1080 \
+            --record-test-executable canonical_hosted_artifact \
+            --test-executable-file target/native-plan-logs/canonical-policy-executable -- \
+            cargo +nightly-2026-03-03 test --locked --offline \
+            -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu \
+            --no-default-features \
+            --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy \
+            --test canonical_hosted_artifact --no-run --message-format=json-render-diagnostics
       - name: Execute benchmark generation and ordinary hosted contracts
         timeout-minutes: 10
         run: |
@@ -381,17 +439,17 @@ jobs:
             linked::benchmark::complete_original_and_decoded_knucleotide_same_binary_policy_controls
           python3 -c 'from pathlib import Path; lines = Path("target/native-plan-logs/canonical-policy-selection.log").read_text().splitlines(); expected = "linked::benchmark::complete_original_and_decoded_knucleotide_same_binary_policy_controls: test"; assert lines.count(expected) == 1, lines'
       - name: Qualify same-binary policies and secured production controls
-        timeout-minutes: 202
+        timeout-minutes: 248
         env:
           MECH_CANONICAL_POLICY_SOURCE_COMMIT: ${{ steps.checkout.outputs.commit }}
           MECH_CANONICAL_POLICY_EVIDENCE_DIR: ${{ runner.temp }}/canonical-policy-evidence
           MECH_CANONICAL_HOSTED_PROFILE: release
         run: |
-          # Three builds/metadata checks, two generated-template suites, 55
-          # launches including production negatives and four zero-sample scale
-          # driver protocol controls, ten pin/recovery builds and four source
-          # checks: 11520s ceilings plus 300s stage headroom. No CI timings.
-          python3 scripts/run-native-plan-stage.py --stage canonical-policy-linked --timeout-secs 11820 \
+          # Three app builds (120s metadata + 900s build) and two launcher
+          # suites (120s metadata + 1080s compile + 300s tests) run serially.
+          # Add 55 launches and 13 pin/recovery builds at 120s each plus four
+          # 15s source checks. Reserve 300s beyond the 14280s of child budgets.
+          python3 scripts/run-native-plan-stage.py --stage canonical-policy-linked --timeout-secs 14580 \
             --test-executable-file target/native-plan-logs/canonical-policy-executable -- \
             --ignored --exact \
             linked::benchmark::complete_original_and_decoded_knucleotide_same_binary_policy_controls \

@@ -65,6 +65,17 @@ SIZE_PROFILES = (
 )
 
 
+def hosted_child_seconds(*, applications: int, launches: int) -> int:
+    # Both original and decoded applications compile and run the launcher tests.
+    # The policy job also builds the secured production application.
+    app = 120 + 900
+    launcher = 120 + 1080 + 300
+    # Nine common inputs and all three descriptor/resource images are mutated
+    # in the first variant, followed by one successful recovery build.
+    provenance = (9 + 3 + 1) * 120
+    return applications * app + 2 * launcher + launches * 120 + provenance + 4 * 15
+
+
 def job_block(source: str, job: str) -> str:
     match = re.search(
         rf"(?ms)^  {re.escape(job)}:\n(?P<body>.*?)(?=^  [a-z0-9][a-z0-9-]*:\n|\Z)",
@@ -1254,7 +1265,7 @@ class FullWorkflowContractTests(unittest.TestCase):
         # Two variants each run twelve input cases plus closed stdout. Include
         # the unused-argv acquisition/memory denials without shortening any
         # existing child bound to fit the enclosing supervisor.
-        inner_ceilings = 2 * 900 + 2 * 120 + 2 * 300 + 26 * 120 + 10 * 120 + 4 * 15
+        inner_ceilings = hosted_child_seconds(applications=2, launches=26)
         self.assertGreaterEqual(
             int(re.search(r"--timeout-secs (\d+)", qualify).group(1)),
             inner_ceilings + 300,
@@ -1285,6 +1296,49 @@ class FullWorkflowContractTests(unittest.TestCase):
             self.assertIn(f'("{label}", GGTA_INPUT,', fixture)
 
 
+    def test_native_policy_library_job_is_required_independent_and_bounded(self):
+        job = "canonical-policy-library"
+        native = job_block(NATIVE, job)
+        settings = native.split("    steps:\n", 1)[0]
+        self.assertNotRegex(settings, r"(?m)^    (if|needs):")
+        for forbidden in ("continue-on-error", "--skip", "CARGO_HOME"):
+            self.assertNotIn(forbidden, native)
+        for required in (
+            "ref: ${{ inputs.validation_ref }}",
+            'test "$actual" = "$expected"', 'test "$actual" = "$CHECKOUT_SHA"',
+            "rustup toolchain install nightly-2026-03-03",
+            "cargo +nightly-2026-03-03 fetch --locked\n",
+            "fetch --locked --manifest-path vendor/cranelift-codegen/Cargo.toml",
+        ):
+            self.assertIn(required, native)
+        steps = job_steps(NATIVE, job)
+        for stage, selector, count in (
+            ("cold-epilogues", "isa::aarch64::cold_", 13),
+            ("canonical-policy-kernel", "native_artifact::benchmark_policy::", 13),
+            ("canonical-policy-owner-counts", "native_artifact::program::compact::owner_counts::tests::", 5),
+        ):
+            selected, = [step for step in steps if f"--stage {stage} " in step]
+            self.assertNotRegex(selected, r"(?m)^        if:")
+            self.assertIn("cargo +nightly-2026-03-03 test --locked --offline", selected)
+            self.assertIn(f"--lib {selector}", selected)
+            self.assertIn(f'target/native-plan-logs/{stage}.log', selected)
+            self.assertIn(f'[("{count}", "0", "0")]', selected)
+            if stage != "cold-epilogues":
+                self.assertIn("--no-default-features --features canonical-native-benchmark-policy", selected)
+        total = 0
+        for step in steps:
+            limit = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
+            total += limit
+            for timeout in re.findall(r"--timeout-secs (\d+)", step):
+                self.assertGreater(limit * 60, int(timeout) + 30 + 5 + 15)
+        job_limit = int(re.search(r"timeout-minutes: (\d+)", settings).group(1))
+        self.assertGreaterEqual(job_limit, total + 10)
+        self.assertLessEqual(job_limit, 360)
+        upload, = [step for step in steps if "uses: actions/upload-artifact@" in step]
+        for required in ("if: always()", "name: canonical-policy-library-", "path: target/native-plan-logs",
+                         "if-no-files-found: error", "retention-days: 14"):
+            self.assertIn(required, upload)
+
     def test_same_binary_policy_job_is_required_explicit_nonempty_and_bounded(self):
         native = job_block(NATIVE, "canonical-policy")
         settings = native.split("    steps:\n", 1)[0]
@@ -1301,9 +1355,6 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn("mech-gpu/canonical-native-benchmark-policy", compile_step)
         self.assertIn("--record-test-executable canonical_hosted_artifact", compile_step)
         self.assertIn("--no-run --message-format=json-render-diagnostics", compile_step)
-        kernel = named("Execute benchmark policy kernel contracts")
-        self.assertIn("--lib native_artifact::benchmark_policy::", kernel)
-        self.assertIn('[("13", "0", "0")]', kernel)
         case = "linked::benchmark::complete_original_and_decoded_knucleotide_same_binary_policy_controls"
         select = named("Verify linked benchmark policy selection is nonempty")
         qualify = named("Qualify same-binary policies and secured production controls")
@@ -1319,7 +1370,7 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn("MECH_CANONICAL_POLICY_EVIDENCE_DIR: ${{ runner.temp }}/canonical-policy-evidence", qualify)
         self.assertIn("MECH_CANONICAL_HOSTED_PROFILE: release", qualify)
         self.assertGreaterEqual(int(re.search(r"--timeout-secs (\d+)", qualify).group(1)),
-                                3 * 900 + 3 * 120 + 2 * 300 + 55 * 120 + 10 * 120 + 4 * 15 + 300)
+                                hosted_child_seconds(applications=3, launches=55) + 300)
         step_limits = []
         for step in steps:
             limit = re.search(r"(?m)^        timeout-minutes: ([1-9][0-9]*)$", step)
@@ -1328,7 +1379,9 @@ class FullWorkflowContractTests(unittest.TestCase):
             if "python3 scripts/run-native-plan-stage.py" in step:
                 timeout = int(re.search(r"--timeout-secs (\d+)", step).group(1))
                 self.assertGreater(int(limit.group(1)) * 60, timeout + 30 + 5 + 15)
-        self.assertGreaterEqual(int(re.search(r"timeout-minutes: (\d+)", settings).group(1)), sum(step_limits) + 10)
+        job_limit = int(re.search(r"timeout-minutes: (\d+)", settings).group(1))
+        self.assertGreaterEqual(job_limit, sum(step_limits) + 10)
+        self.assertLessEqual(job_limit, 360)
         upload = named("Retain benchmark policy diagnostics and qualification evidence")
         for marker in ("if: always()", "target/native-plan-logs", "${{ runner.temp }}/canonical-policy-evidence", "if-no-files-found: error"):
             self.assertIn(marker, upload)
@@ -1466,6 +1519,7 @@ class FullWorkflowContractTests(unittest.TestCase):
             self.assertIsNotNone(limit, step)
             step_limits.append(int(limit.group(1)))
         self.assertGreaterEqual(int(job_limit.group(1)), sum(step_limits) + 10)
+        self.assertLessEqual(int(job_limit.group(1)), 360)
 
     def test_planning_preparation_execution_and_deadlines_remain_separate(self):
         steps = job_steps(NATIVE, "native-plan")
