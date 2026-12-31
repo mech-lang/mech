@@ -142,3 +142,37 @@ impl ResolvedProfile {
         }
     }
 }
+
+#[test]
+fn selected_profile_retains_bytes_across_replacement_and_deletion() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("layout.json");
+    std::fs::write(&path, b"first").unwrap();
+    let first = SelectedProfiles::new();
+    assert!(first.report_identity().1.is_empty());
+    assert_eq!(first.resolve_selected(&path).bytes().unwrap(), b"first");
+    let identity = first.report_identity();
+    let retry = first.clone();
+
+    std::fs::write(&path, b"second").unwrap();
+    let second = SelectedProfiles::new();
+    assert_eq!(second.resolve_selected(&path).bytes().unwrap(), b"second");
+    assert_ne!(second.report_identity().0, identity.0);
+    std::fs::remove_file(&path).unwrap();
+    let missing = SelectedProfiles::new();
+    let failure = || missing.resolve_selected(&path).bytes().unwrap_err().kind();
+    assert_eq!(failure(), io::ErrorKind::NotFound);
+    std::fs::write(&path, b"third").unwrap();
+
+    assert_eq!(retry.resolve_selected(&path).bytes().unwrap(), b"first");
+    assert_eq!(second.resolve_selected(&path).bytes().unwrap(), b"second");
+    assert_eq!(failure(), io::ErrorKind::NotFound);
+    assert_eq!(retry.report_identity(), identity);
+    assert_eq!(
+        SelectedProfiles::new()
+            .resolve_selected(&path)
+            .bytes()
+            .unwrap(),
+        b"third"
+    );
+}
