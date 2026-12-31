@@ -2418,10 +2418,19 @@ class FullWorkflowContractTests(unittest.TestCase):
         )
 
     def test_windows_long_paths_are_enabled_during_checkout(self):
-        settings = job_block(CI, "standard-windows").split("    steps:", 1)[0]
-        self.assertIn('GIT_CONFIG_COUNT: "1"', settings)
-        self.assertIn("GIT_CONFIG_KEY_0: core.longpaths", settings)
-        self.assertIn('GIT_CONFIG_VALUE_0: "true"', settings)
+        for workflow, job in (
+            (CI, "standard-windows"),
+            (FULL, "native-windows"),
+            (FULL, "windows-runtime-paths"),
+            (FULL, "windows-cli-contracts"),
+            (FULL, "release-package-dry-run"),
+        ):
+            with self.subTest(job=job):
+                settings = job_block(workflow, job).split("    steps:", 1)[0]
+                self.assertIn("windows-latest", settings)
+                self.assertIn('GIT_CONFIG_COUNT: "1"', settings)
+                self.assertIn("GIT_CONFIG_KEY_0: core.longpaths", settings)
+                self.assertIn('GIT_CONFIG_VALUE_0: "true"', settings)
 
     def test_windows_cache_never_skips_the_current_product_or_source_smoke(self):
         steps = job_steps(CI, "standard-windows")
