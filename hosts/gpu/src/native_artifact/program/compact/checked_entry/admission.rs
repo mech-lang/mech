@@ -178,8 +178,9 @@ pub(super) fn derive_with_nested_tables(
         ));
     };
     if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
-        if let Some(production) = planning.production(facts, frames) {
-            let mut inventory = planning.report(facts, frames, None);
+        let (production, resources) = planning.production(facts, frames);
+        if let Some(production) = production {
+            let mut inventory = planning.report(facts, resources, None);
             if let Some(proof) = production.report().as_object_mut() {
                 inventory.as_object_mut().expect("planning inventory object")
                     .append(proof);
@@ -194,7 +195,7 @@ pub(super) fn derive_with_nested_tables(
             return Ok((admission, Flow::derive(plan)?));
         }
         let entry = planning.admit(facts);
-        *report = Some(planning.report(facts, frames, entry.as_ref().ok()));
+        *report = Some(planning.report(facts, resources, entry.as_ref().ok()));
         let entry = entry?;
         let admission = Admission {
             inputs: plan.inputs().iter().map(|p| port(p.ty().definition())).collect::<Result<_, _>>()?,

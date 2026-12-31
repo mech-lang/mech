@@ -163,24 +163,28 @@ pub(super) struct Planning {
 }
 
 impl Planning {
+    // Every plan publishes its inventory, including refusals. Produce the
+    // certificate and its diagnostics from the same resource derivation.
     pub(super) fn production(
         &self,
         facts: &Facts<'_>,
         frames: &super::BufferFrames,
-    ) -> Option<super::production_entry::ProductionEntry> {
-        self.production_scan(facts, frames)
+    ) -> (Option<super::production_entry::ProductionEntry>, serde_json::Value) {
+        let mut resources = serde_json::json!({});
+        let primary = self.production_scan(facts, frames, &mut resources)
             .or_else(|| {
                 let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
                 ReducedWriter::admit(&Shape::new(facts, Some(frames)), self)
-            })
-            .or_else(|| self.writer_resources(facts, frames, None))
+            });
+        let writer = self.writer_resources(facts, frames, &mut resources);
+        (primary.or(writer), resources)
     }
 
     fn writer_resources(
         &self,
         facts: &Facts<'_>,
         frames: &super::BufferFrames,
-        mut report: Option<&mut serde_json::Value>,
+        report: &mut serde_json::Value,
     ) -> Option<super::production_entry::ProductionEntry> {
         use serde_json::json;
         // A writer may use independent returns with no nested stored-block
@@ -506,9 +510,7 @@ impl Planning {
                 choices.direct(joined);
                 actions.writer(&joined.effects);
             }
-            if let Some(report) = &mut report {
-                report["short_writers"] = json!(short_writers);
-            }
+            report["short_writers"] = json!(short_writers);
             actions.token_selectors(parsed_selectors);
             for matched in matches.values().filter_map(|result| result.as_ref().ok()) {
                 actions.matched_codes(matched);
@@ -598,21 +600,19 @@ impl Planning {
             let mut assessment = actions.assess(
                 &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets, self, &intervals, &fills, &direct_writers, choices,
             );
-            if let Some(report) = &mut report {
-                // The fixed-entry refusal may describe a loop this writer
-                // already covers. Report its own first missing obligation.
-                if let Some((site, operation)) = assessment.first_uncovered() {
-                    report["writer_source_refusal"] = json!({
-                        "site": site, "operation": operation,
-                        "reason": "production writer lacks a proof for this action",
-                    });
-                }
-                report["writer_action_coverage"] = assessment.report();
-                report["writer_scope_coverage"] = json!({
-                    "budgets": scope_coverage,
-                    "uncovered": scope_coverage.uncovered(&shape),
+            // The fixed-entry refusal may describe a loop this writer
+            // already covers. Report its own first missing obligation.
+            if let Some((site, operation)) = assessment.first_uncovered() {
+                report["writer_source_refusal"] = json!({
+                    "site": site, "operation": operation,
+                    "reason": "production writer lacks a proof for this action",
                 });
             }
+            report["writer_action_coverage"] = assessment.report();
+            report["writer_scope_coverage"] = json!({
+                "budgets": scope_coverage,
+                "uncovered": scope_coverage.uncovered(&shape),
+            });
             let mut joined = publications.values().filter_map(|result| result.as_ref().ok());
             use writer_resources::publication::Publication;
             let binding = match (joined.next(), joined.next(), assessment.publication.take()) {
@@ -624,31 +624,27 @@ impl Planning {
                 match production_writer::Full::derive(&shape, &mut dag, &scope_coverage, assessment, publication) {
                     Ok(writer) => complete = Some(writer),
                     Err((site, reason)) => {
-                        if let Some(report) = &mut report {
-                            report["writer_source_refusal"] = json!({ "site": site, "reason": reason });
-                        }
+                        report["writer_source_refusal"] = json!({ "site": site, "reason": reason });
                     }
                 }
             }
         }
-        if let Some(report) = report {
-            report["writer_resources"] = json!({
-                "literal": literals, "standalone_stored": standalone, "full_span_stored": full_spans, "match_blocks": matches,
-                "short_windows": short_windows, "grid_intervals": intervals, "history_fills": fills, "direct_windows": direct, "direct_writers": direct_writers,
-                "regular_blocks": regular, "regular_writers": regular_writers,
-                "match_entry": match_entry, "match_output": match_outputs,
-                "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
-                "publications": publications,
-                "match_refills": match_refills, "sampled_bounds": sampled_bounds,
-                "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
-                "wide_resources": wide_resources, "dense_interiors": dense_interiors,
-                "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
-                "parser_pricing": parser_pricing,
-                "screening": screening, "word_scans": word_scans, "short_samples": short_samples, "repeated_anchors": anchors,
-                "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
-                "expressions": dag.records(), "selected_code": "pending",
-            });
-        }
+        report["writer_resources"] = json!({
+            "literal": literals, "standalone_stored": standalone, "full_span_stored": full_spans, "match_blocks": matches,
+            "short_windows": short_windows, "grid_intervals": intervals, "history_fills": fills, "direct_windows": direct, "direct_writers": direct_writers,
+            "regular_blocks": regular, "regular_writers": regular_writers,
+            "match_entry": match_entry, "match_output": match_outputs,
+            "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
+            "publications": publications,
+            "match_refills": match_refills, "sampled_bounds": sampled_bounds,
+            "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
+            "wide_resources": wide_resources, "dense_interiors": dense_interiors,
+            "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
+            "parser_pricing": parser_pricing,
+            "screening": screening, "word_scans": word_scans, "short_samples": short_samples, "repeated_anchors": anchors,
+            "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
+            "expressions": dag.records(), "selected_code": "pending",
+        });
         complete.map(|writer| ReducedWriter::complete(writer, dag))
     }
 
@@ -656,10 +652,9 @@ impl Planning {
         &self,
         facts: &Facts<'_>,
         frames: &super::BufferFrames,
+        report: &mut serde_json::Value,
     ) -> Option<super::production_entry::ProductionEntry> {
-        let mut scans = self.scanned_cursors.iter();
-        let (&id, step) = scans.next()?;
-        if scans.next().is_some() {
+        if self.scanned_cursors.is_empty() {
             return None;
         }
         let bounds = self.phase_scopes(facts);
@@ -673,9 +668,22 @@ impl Planning {
             precode: &self.header_precode,
             header_runs: &self.header_runs,
         };
-        let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
-        let inventory = step.resource_facts(facts, Some(frames), id, &members)?;
-        super::production_scan::ScanCertificate::admit(inventory, facts.plan())
+        let frames = super::buffer_frames(facts, frames).as_ref().ok();
+        let mut scans = serde_json::Map::new();
+        let mut entry = None;
+        for (&id, step) in &self.scanned_cursors {
+            let Some(inventory) = step.resource_facts(facts, frames, id, &members) else {
+                continue;
+            };
+            scans.insert(id.to_string(), inventory.report());
+            // Multiple scans or a failed frame proof can supply diagnostics
+            // but cannot be certified as a single production entry.
+            if self.scanned_cursors.len() == 1 && frames.is_some() {
+                entry = super::production_scan::ScanCertificate::admit(inventory, facts.plan());
+            }
+        }
+        report["production_resources"] = serde_json::Value::Object(scans);
+        entry
     }
 
     fn phase_scopes(&self, facts: &Facts<'_>) -> BTreeMap<u32, member_scopes::Scope> {
@@ -1088,7 +1096,7 @@ impl Planning {
         })
     }
 
-    pub(super) fn report(&self, facts: &Facts<'_>, frames: &super::BufferFrames, entry: Option<&FixedEntry>) -> serde_json::Value {
+    pub(super) fn report(&self, facts: &Facts<'_>, mut resources: serde_json::Value, entry: Option<&FixedEntry>) -> serde_json::Value {
         use serde_json::json;
         let origin = |site: u32| facts.plan().blocks()[site as usize].origin();
         let rows: Vec<_> = self.decisions.iter().map(|(&id, decision)| match decision {
@@ -1221,25 +1229,8 @@ impl Planning {
                 })).collect::<Vec<_>>()
             );
         }
-        if !self.scanned_cursors.is_empty() {
-            let phase_scopes = self.phase_scopes(facts);
-            let phase_writes = self.phase_writes();
-            let members = ResourceMembers {
-                tables: &self.decisions, tallies: &self.tallies, phase_scopes: &phase_scopes,
-                phase_writes: &phase_writes,
-                lengths: &self.huffman_lengths,
-                canonical_words: &self.huffman_canonical,
-                phases: &self.phases,
-                precode: &self.header_precode,
-                header_runs: &self.header_runs,
-            };
-            let buffer_frames = super::buffer_frames(facts, frames).as_ref().ok();
-            let resource_inventory: BTreeMap<_, _> = self.scanned_cursors.iter()
-                .filter_map(|(&id, step)| Some((id, step.resource_inventory(facts, buffer_frames, id, &members)?)))
-                .collect();
-            report["production_resources"] = json!(resource_inventory);
-        }
-        self.writer_resources(facts, frames, Some(&mut report));
+        report.as_object_mut().expect("planning inventory object")
+            .append(resources.as_object_mut().expect("resource inventory object"));
         if !self.header_runs.is_empty() {
             report["huffman_header_runs"] = json!(
                 self.header_runs.iter().map(|(&id, decision)| match decision {

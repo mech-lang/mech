@@ -75,16 +75,6 @@ impl Step {
         Some(self.production.as_ref()?.resource_facts(self, facts, frames, scan, members))
     }
 
-    pub(super) fn resource_inventory(
-        &self,
-        facts: &super::Facts<'_>,
-        frames: Option<&mech_engine::native_artifact::NativeBufferFrames>,
-        scan: u32,
-        members: &super::ResourceMembers<'_>,
-    ) -> Option<serde_json::Value> {
-        Some(self.resource_facts(facts, frames, scan, members)?.report())
-    }
-
     pub(super) fn outstanding(&self) -> &'static str {
         if self.latest_write.is_some() && self.match_lengths.is_none() {
             "checked packed-skip scan lacks a bound on the latest match length"
