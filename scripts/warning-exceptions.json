@@ -4,6 +4,162 @@
     {
       "directive": "allow",
       "expires_release": "0.5.0",
+      "expiry_condition": "Remove when probe clients share one measurement API.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 2,
+      "owner": "Managed allocation probes",
+      "path": "src/core/tests/support/allocation_probe.rs",
+      "production_or_test": "test",
+      "reason": "shared probes select count-only or intermediate measurements independently"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove after regenerating v7 countdown objects with this witness.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Compact checked arithmetic",
+      "path": "hosts/gpu/tests/support/compact_checked_countdown_driver.rs",
+      "production_or_test": "test",
+      "reason": "the retained v7 objects predate the later-addition witness"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the linked witnesses import their per-port helpers separately.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_macros",
+      "occurrences": 1,
+      "owner": "Compact linked modules",
+      "path": "hosts/gpu/tests/support/compact_module_binding.rs",
+      "production_or_test": "test",
+      "reason": "only linked byte witnesses construct byte loans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove after separating flight qualification data from timing utilities.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 3,
+      "owner": "Draft 16 temporal qualification",
+      "path": "hosts/gpu/tests/support/temporal_flight.rs",
+      "production_or_test": "test",
+      "reason": "conformance reuses the flight reader and oracle without timing the benchmark"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when prebuild and project emission share one compilation unit.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 4,
+      "owner": "Native project packaging",
+      "path": "src/cli/commands/thin_sources.rs",
+      "production_or_test": "production",
+      "reason": "host prebuild and project emission consume different portions of this shared layout"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "hosts/gpu/tests/support/compact_runtime_import.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "hosts/gpu/tests/support/compact_runtime_import.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when adapter layouts generate the exact set of payload variants.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "scripts/polybench_compact/worker.rs",
+      "production_or_test": "test",
+      "reason": "generated layouts construct only the scalar and matrix variants present in this object"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "standalone objects use only the runtime services selected by their plans"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when the standalone adapter imports only the linked runtime exports.",
+      "introduced_release": "0.4.0",
+      "lint": "unused_imports",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "standalone objects use a subset of the shared runtime reexports"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
+      "expiry_condition": "Remove when adapter layouts generate the exact set of payload variants.",
+      "introduced_release": "0.4.0",
+      "lint": "dead_code",
+      "occurrences": 1,
+      "owner": "Standalone compact runtime",
+      "path": "src/cli/commands/compact_numeric_host.rs",
+      "production_or_test": "production",
+      "reason": "generated layouts construct only the scalar and matrix variants present in this object"
+    },
+    {
+      "directive": "allow",
+      "expires_release": "0.5.0",
       "expiry_condition": "Remove when scalar-profile coverage uses generated per-feature helpers without unselected macros.",
       "introduced_release": "0.4.0",
       "lint": "unused_macros",
@@ -961,7 +1117,7 @@
       ],
       "owner": "Pinned Cranelift/regalloc2 upstream policy",
       "path": "vendor/cranelift-codegen/src/context.rs",
-      "sha256": "e693bf7b36b5c23ed679c2822e72ce36db0f193a278df2d702bd6a2e211ee075"
+      "sha256": "f50f810b05290db7df96ee49e9fc16b72570973449e01e3cee22f28501dcf98b"
     },
     {
       "attributes": [
@@ -1107,7 +1263,7 @@
       ],
       "owner": "Pinned Cranelift/regalloc2 upstream policy",
       "path": "vendor/cranelift-codegen/src/timing.rs",
-      "sha256": "707fbd2387058425ea16d17cccafc5e7ca5073bcb8f8b76e7911646f1a826bea"
+      "sha256": "c58b27ea459262a43e7c429403776d53e81c879e94530069eded4a26ec10e762"
     },
     {
       "attributes": [
@@ -1115,7 +1271,7 @@
       ],
       "owner": "Pinned Cranelift/regalloc2 upstream policy",
       "path": "vendor/cranelift-codegen-meta/src/shared/instructions.rs",
-      "sha256": "f175a549ef5e3a4c30c07c9aa23f7092f5313573ea067eaf9300bede316b23a3"
+      "sha256": "05fb5bd1fd0f948ebce7f8cbd49e90d96fd1c2996240a230e4c95c4c2bda1f23"
     }
   ]
 }

@@ -50,11 +50,18 @@ unsafe impl GlobalAlloc for ProbeAllocator {
 }
 
 /// Snapshot the current thread's running totals inside measured_with_bytes.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "shared probes select count-only or intermediate measurements independently"
+)]
 pub fn current_counts() -> (usize, usize) {
     (COUNT.get().unwrap(), BYTES.get().unwrap())
 }
 
+#[allow(
+    dead_code,
+    reason = "shared probes select count-only or intermediate measurements independently"
+)]
 pub fn measured<T>(run: impl FnOnce() -> T) -> (T, usize) {
     let (result, count, _) = measured_with_bytes(run);
     (result, count)

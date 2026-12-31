@@ -1,7 +1,5 @@
 //! Linked compact Object for a masked map that returns both the new and old matrix.
-#![allow(dead_code, unused_imports)]
-#[path = "../../src/native_artifact/compact_runtime/mod.rs"]
-mod compact_runtime;
+include!("compact_runtime_import.rs");
 #[cfg(source_work)]
 #[path = "../../src/native_artifact/compact_runtime/work_diagnostic.rs"]
 mod work_diagnostic;

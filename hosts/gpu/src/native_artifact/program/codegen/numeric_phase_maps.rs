@@ -31,7 +31,6 @@ pub(super) struct MapEmission {
 /// Reconstruct the strictly same-cell part of a transactional map directly
 /// from the immutable admitted source recipe. This fact grants no ownership or
 /// span authority: emission must check every actual view before any store.
-#[allow(dead_code)]
 pub(super) fn transactional_mask(
     plan: &Plan,
     proof: &Proof,
@@ -1558,7 +1557,6 @@ fn checked_transaction_inputs(
 /// Emit the selected same-cell map into an already admitted private bank.
 /// The enclosing whole-phase transaction owns rollback of every miss, and the
 /// caller has charged this exact source action before entering this routine.
-#[allow(dead_code)]
 pub(super) fn emit_transactional(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -1757,7 +1755,6 @@ pub(super) fn mark_transaction_bank(
 
 /// Restore a dirtied fresh bank to its exact all-zero allocation state. The
 /// caller attributes this bounded loop to the map that dirtied the bank.
-#[allow(dead_code)]
 pub(super) fn reset_dirty_bank(
     b: &mut FunctionBuilder<'_>,
     pointer: cranelift_codegen::ir::Value,

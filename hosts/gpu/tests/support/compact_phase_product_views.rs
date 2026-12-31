@@ -1,6 +1,4 @@
-#![allow(dead_code, unused_imports)]
-#[path = "../../src/native_artifact/compact_runtime/mod.rs"]
-mod compact_runtime;
+include!("compact_runtime_import.rs");
 use compact_runtime::{Heap, NativeStatus, OwnerStorage, View};
 use std::{
     ffi::c_void,

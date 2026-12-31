@@ -3,7 +3,6 @@
 
 use crate::draft16::{Host, Interface, Module, Number, Program, Repr, State, Unit};
 
-#[allow(dead_code)]
 #[path = "../../../core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
 

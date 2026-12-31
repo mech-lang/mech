@@ -2,9 +2,15 @@
 pub(super) const SMALL_SLOTS: usize = 16;
 // Apple Silicon prebuilt storage classes. The generated crate checks that
 // its actual Value layout meets these capacities before shipping the CLI.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "host prebuild and project emission consume different portions of this shared layout"
+)]
 pub(super) const STACK_SLOTS: usize = 2048 / 40;
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "host prebuild and project emission consume different portions of this shared layout"
+)]
 pub(super) const INLINE_LINES: usize = 4;
 pub(super) const MAIN: &str = include_str!("templates/thin_main.rs.in");
 const FLOW: &str = include_str!("templates/thin_flow.rs.in");
@@ -87,7 +93,10 @@ codegen-units = 1
     )
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "host prebuild and project emission consume different portions of this shared layout"
+)]
 pub(super) fn manifest(name: &str) -> String {
     format!(
         r#"[package]
@@ -104,7 +113,10 @@ publish = false
     )
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "host prebuild and project emission consume different portions of this shared layout"
+)]
 pub(super) fn library(name: &str) -> String {
     format!(
         r#"[package]

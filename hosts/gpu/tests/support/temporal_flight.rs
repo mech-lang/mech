@@ -1,12 +1,21 @@
 //! Replay the flight example using the benchmark's reader, delivery
 //! assertions and independent row and velocity oracle.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "conformance reuses the flight reader and oracle without timing the benchmark"
+)]
 #[path = "../../src/bin/draft16_gps_imu/common.rs"]
 mod common;
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "conformance reuses the flight reader and oracle without timing the benchmark"
+)]
 #[path = "../../src/bin/draft16_gps_imu/graph_sensor.rs"]
 mod graph_sensor;
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "conformance reuses the flight reader and oracle without timing the benchmark"
+)]
 #[path = "../../src/bin/draft16_gps_imu/sensor.rs"]
 mod sensor;
 

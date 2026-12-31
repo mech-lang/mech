@@ -1,10 +1,8 @@
 //! Link against an observed compact Object and compare actual stores to the simultaneous source map.
-#![allow(dead_code, unused_imports)]
-#[path = "../../src/native_artifact/compact_runtime/mod.rs"]
-mod compact_runtime;
+include!("compact_runtime_import.rs");
 #[path = "../../src/native_artifact/compact_runtime/work_diagnostic.rs"]
 mod work_diagnostic;
-use compact_runtime::{Heap, NativeStatus, Owner, OwnerStorage, View, mech_compact_release_owner};
+use compact_runtime::{Heap, NativeStatus, Owner, OwnerStorage, mech_compact_release_owner};
 
 unsafe extern "C" {
     fn mech_compact_closed_v2(

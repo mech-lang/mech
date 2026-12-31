@@ -11,7 +11,10 @@ macro_rules! bind {
     }};
 }
 
-#[allow(unused_macros)]
+#[allow(
+    unused_macros,
+    reason = "only linked byte witnesses construct byte loans"
+)]
 macro_rules! initialized_byte_loan {
     ($slice:ident) => {{
         // SAFETY: the initialized slice establishes at least this capacity.

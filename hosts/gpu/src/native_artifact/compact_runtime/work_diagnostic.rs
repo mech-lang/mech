@@ -6,12 +6,15 @@ use std::{cell::RefCell, collections::BTreeMap};
 mod events;
 
 fn decode(event: u64) -> Option<(u8, Option<u32>)> {
-    (event >> 56 == events::PREFIX >> 56).then(|| {
-        (
-            ((event >> 48) & 255) as u8,
-            (event & (1 << 32) != 0).then_some(event as u32),
-        )
-    })
+    let kind = (event >> 48) as u8;
+    let source = (event & (1 << 32) != 0).then_some(event as u32);
+    // Legacy observers share this callback. Switch the active accounting
+    // site only for a complete event from the source-work encoder.
+    (matches!(
+        kind,
+        events::BACKING | events::CELLS | events::COPY | events::PHASE
+    ) && event == events::encode(kind, source))
+    .then_some((kind, source))
 }
 
 #[derive(Clone, Copy, Default, Debug)]

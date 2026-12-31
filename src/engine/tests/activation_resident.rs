@@ -9,7 +9,6 @@ use mech_syntax::document::{
     AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
     parse_canonical_document,
 };
-#[allow(dead_code)]
 #[path = "../../core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
 

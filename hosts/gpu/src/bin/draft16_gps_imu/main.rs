@@ -1,7 +1,6 @@
 //! Compile the typed GPS/IMU program, then replay the ordinary bytecode graph.
 //! Timed turns include acquisition, packet admission, commit and delivery.
 //! A separate replay measures allocation traffic with the same pinned reader.
-#[allow(dead_code)]
 #[path = "../../../../../src/core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
 mod boundaries;
