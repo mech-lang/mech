@@ -1938,6 +1938,7 @@ gps := @feed/row
     );
     crate::each_recovery_executor(|ex, opt| {
         for choice in [
+            "read<reader> := (flag? | true => first | false => second)\nn<u64 ~ :on(gps)> := read(0u64)",
             "read<reader> := flag? | true => first | false => second.\nn<u64 ~ :on(gps)> := read(0u64)",
             "left<reader> := first\nread<reader> := flag? | true => left | * => second.\nn<u64 ~ :on(gps)> := run(read)",
             "n<u64 ~ :on(gps)> := run((flag? | true => first | false => second))",
@@ -1973,6 +1974,33 @@ gps := @feed/row
                 assert!(error.kind_message().contains(diagnostic), "{error:?}");
             }
         }
+    });
+}
+
+#[test]
+fn temporal_stored_callback_dispatches_only_the_selected_arm() {
+    let source = r#"increment(x<f64>) => <f64> := x + 11.0.
+divide(x<f64>) => <f64> := 22.0 / x.
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~flag<bool> := false
+~> gps { flag = gps >= 0.0 }
+chosen<f64 => f64> := (flag? | true => increment | false => divide)
+n := chosen(gps)
+n"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, source, Default::default(), &[], Some(GPS), |rt| {
+            for (input, expected) in [(0., 11.), (-1., -22.), (2., 13.)] {
+                ex.reset_stats();
+                one(GPS, rt, input).unwrap();
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(expected))
+                );
+                let stats = ex.stats();
+                assert_eq!(stats.dispatched_lanes + stats.host_lanes, 1, "{stats:?}");
+            }
+        });
     });
 }
 
