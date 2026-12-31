@@ -18,22 +18,27 @@ static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllo
 
 #[test]
 fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
-    exercise_arrivals(false);
+    exercise_arrivals(None);
 }
 
 #[test]
 fn activation_trigger_review_identity_migration_retains_latest_tag() {
-    exercise_arrivals(true);
+    exercise_arrivals(Some("a || b"));
 }
 
-fn exercise_arrivals(migrate: bool) {
+#[test]
+fn activation_trigger_followup_formatting_preserves_pending_choice() {
+    exercise_arrivals(Some("a     ||    b"));
+}
+
+fn exercise_arrivals(choice: Option<&str>) {
     use mech_engine::ExecutableNodeBody;
     use mech_engine::resident::CapturedValueInput;
     let source = include_str!("fixtures/activation/c-latest.mec");
     let (_, body) = source.split_once("\n\n").unwrap();
     let source = format!("a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\n{body}");
     let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0xC03), Revision(1), source).unwrap(),
+        TextSnapshot::new(DocumentId(0xC03), Revision(1), source.clone()).unwrap(),
         ParseConfig::default(),
     );
     assert!(parsed.is_strictly_clean());
@@ -178,7 +183,7 @@ fn exercise_arrivals(migrate: bool) {
             .unwrap()
             .publish()
             .unwrap();
-        if migrate {
+        if let Some(choice) = choice {
             use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy};
             let mapping = engine
                 .plan
@@ -244,9 +249,16 @@ fn exercise_arrivals(migrate: bool) {
                     .is_err()
             );
             assert_eq!(old, engine.published_state_hash());
+            let mut edited_source = source.replace("a || b", choice);
+            if choice != "a || b" {
+                edited_source.insert_str(0, "\n\n\n");
+            }
+            let edited = compile_activation(&edited_source);
+            let wire = mech_engine::encode_program_artifact_bytecode_v1(&edited).unwrap();
+            let restored = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
             engine
                 .reactivate_with_state_map(
-                    graph,
+                    &restored,
                     &catalog,
                     &ActivationFacts::default(),
                     StateMigrationPolicy::PreserveCompatibleRejectIncompatible,
@@ -495,4 +507,122 @@ fn activation_trigger_review_expansion_is_bounded_before_construction() {
         format!("{err:?}").contains("activation-schema-limit"),
         "{err:?}"
     );
+}
+
+fn compile_activation(source: &str) -> mech_engine::ProgramArtifact {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0xC03), Revision(3), source.to_owned()).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+    CanonicalSourceFrontend
+        .compile_document(&DocumentSyntax::cast(parsed.syntax()).unwrap())
+        .unwrap()
+        .compile_artifact()
+        .unwrap()
+}
+
+#[test]
+fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
+    use mech_core::snapshot::{F64Bits, ValueDraft};
+    use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy as Policy};
+    use mech_engine::resident::CapturedValueInput;
+    let source = "@feed := sensor://flight/events{:read(a<cm>), :read(b<m>)}\na := @feed/a\nb := @feed/b\n~total<m> := 0\n~> a, b\n  | (x,y) => { total = x + y }\ntotal";
+    let graph = compile_activation(source);
+    for edit in [
+        source.replace("<cm>", "<m>"),
+        source.replace("sensor://flight/events", "sensor://alternate/events"),
+    ] {
+        let changed = compile_activation(&edit);
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = catalog.build().unwrap();
+        let mut engine = activate(
+            ReactiveInstanceId::new(0xC07, 0),
+            &graph,
+            &catalog,
+            &ActivationFacts::for_resource_values(),
+        )
+        .unwrap();
+        let mapping = engine
+            .plan
+            .slots
+            .iter()
+            .filter(|s| s.role == mech_engine::SlotRole::State)
+            .map(|s| StateMigrationMapping {
+                source: s.artifact_id,
+                target: s.artifact_id,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(mapping.len(), 1);
+        let send = |engine: &mut mech_engine::resident::ReactiveInstance, port: Option<usize>| {
+            assert_eq!(engine.plan.inputs.len(), 2);
+            let inputs = [&engine.plan.inputs[0], &engine.plan.inputs[1]];
+            let ports = inputs.map(|p| p.artifact_slot);
+            let values = [100., 2.]
+                .into_iter()
+                .zip(inputs)
+                .map(|(v, p)| {
+                    ValueDraft {
+                        schema: p.schema,
+                        shape_values: Box::new([]),
+                        data: mech_core::ValueDataDraft::F64(F64Bits::from_f64(v)),
+                    }
+                    .finalize(&engine.plan.snapshot_validation_context())
+                    .unwrap()
+                })
+                .collect::<Vec<_>>();
+            let captures = values
+                .iter()
+                .zip(inputs)
+                .map(|(value, p)| CapturedValueInput {
+                    slot: p.slot,
+                    value,
+                })
+                .collect::<Vec<_>>();
+            if let Some(i) = port {
+                engine
+                    .prepare_turn_values_with_activation_triggers(&captures, &ports[i..=i])
+                    .unwrap()
+                    .publish()
+                    .unwrap();
+            } else {
+                engine
+                    .prepare_initial_turn_values(&captures)
+                    .unwrap()
+                    .publish()
+                    .unwrap();
+            }
+        };
+        send(&mut engine, None);
+        send(&mut engine, Some(0));
+        assert_eq!(engine.take_activation_counts().0, 0);
+        let prior = engine.published_state_hash();
+        assert!(
+            engine
+                .reactivate_with_state_map(
+                    &changed,
+                    &catalog,
+                    &ActivationFacts::for_resource_values(),
+                    Policy::PreserveCompatibleRejectIncompatible,
+                    &mapping
+                )
+                .is_err(),
+            "strict migration accepted an incompatible observation in {edit}"
+        );
+        assert_eq!(engine.published_state_hash(), prior);
+        engine
+            .reactivate_with_state_map(
+                &changed,
+                &catalog,
+                &ActivationFacts::for_resource_values(),
+                Policy::PreserveCompatibleResetIncompatible,
+                &mapping,
+            )
+            .unwrap();
+        send(&mut engine, Some(1));
+        assert_eq!(engine.take_activation_counts().0, 0);
+        send(&mut engine, Some(0));
+        assert_eq!(engine.take_activation_counts().0, 1);
+    }
 }

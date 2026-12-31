@@ -97,6 +97,7 @@ pub(crate) struct RowProgram<'a> {
     pub keep_if_true: bool,
 }
 impl RowProgram<'_> {
+    #[cfg(feature = "canonical-native-program")]
     pub(crate) fn emit(self, name: &str) -> Result<Vec<u8>, BatchedExecutionError> {
         self.emit_checked(name, &[])
     }

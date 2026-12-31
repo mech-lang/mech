@@ -131,6 +131,7 @@ impl FixedShapeKernel {
 // The array planner has already proved the two matrix shapes and the
 // ordered contraction at the tensor level. Do not expand a long reduction
 // to millions of scalar operands just to rediscover its induction variable.
+#[cfg(feature = "canonical-native-program")]
 pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<Vec<u8>, String> {
     product_object(rows, depth, columns, false)
 }

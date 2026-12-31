@@ -26,9 +26,19 @@ pub(super) struct Reductions {
 struct PendingOwner {
     trigger: NodeId,
     ops: Box<[TriggerOp]>,
+    inputs: Box<[Box<[PendingInput]>]>,
     output: CellSlotId,
     writes: BTreeSet<CellSlotId>,
     slots: std::ops::Range<usize>,
+}
+
+// Immutable linked contracts, never versions, grants or attempt evidence.
+// Keep the boundary of each leaf even when two leaves share an input.
+#[derive(Clone, Debug)]
+struct PendingInput {
+    slot: CellSlotId,
+    request: Option<mech_core::ExecutionResourceRequest>,
+    observation: Option<crate::artifact::SampleRequirement>,
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +189,8 @@ impl Reductions {
         let mut steps = Vec::with_capacity(tree.len());
         let start = self.decisions;
         let first = self.reserved;
+        let retains = tree.iter().any(|op| matches!(op, TriggerOp::Rendezvous(_)));
+        let mut sources = Vec::new();
         for op in tree {
             let step = match op {
                 TriggerOp::Input { .. } => {
@@ -191,6 +203,18 @@ impl Reductions {
                         &mut BTreeSet::new(),
                         &mut roots,
                     )?;
+                    if retains {
+                        sources.push(
+                            roots
+                                .iter()
+                                .map(|&slot| PendingInput {
+                                    slot,
+                                    request: artifact.observation_request(slot).cloned(),
+                                    observation: artifact.sample_producers().get(&slot).cloned(),
+                                })
+                                .collect::<Box<[_]>>(),
+                        );
+                    }
                     self.leaves
                         .entry(node)
                         .or_default()
@@ -246,6 +270,7 @@ impl Reductions {
                 PendingOwner {
                     trigger: node,
                     ops: tree.into(),
+                    inputs: sources.into_boxed_slice(),
                     output: output.artifact_id,
                     writes: BTreeSet::new(),
                     slots: first..self.reserved,
@@ -321,6 +346,19 @@ impl ReactiveInstance {
                 let from = &source.plan.slots[old.output.get() as usize];
                 let to = &self.plan.slots[new.output.get() as usize];
                 old.ops == new.ops
+                    && old.inputs.len() == new.inputs.len()
+                    && old.inputs.iter().zip(&new.inputs).all(|(a, b)| {
+                        a.len() == b.len()
+                            && a.iter().zip(b.iter()).all(|(before, after)| {
+                                before.request == after.request
+                                    && before.observation == after.observation
+                                    && self.plan.can_migrate(
+                                        &self.plan.slots[after.slot.get() as usize],
+                                        &source.plan,
+                                        &source.plan.slots[before.slot.get() as usize],
+                                    )
+                            })
+                    })
                     && old.slots.len() == new.slots.len()
                     && self.plan.can_migrate(to, &source.plan, from)
                     && old.writes.len() == new.writes.len()

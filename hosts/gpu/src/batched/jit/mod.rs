@@ -504,6 +504,7 @@ pub(crate) fn comparison_code(operation: ComparisonOperation) -> FloatCC {
 
 /// Remainder needs a scalar library call. The other operations also
 /// accept vectors when each lane represents an independent instance.
+#[cfg(feature = "canonical-native-program")]
 pub(crate) fn binary_arithmetic(
     builder: &mut FunctionBuilder<'_>,
     operation: BinaryOperation,
