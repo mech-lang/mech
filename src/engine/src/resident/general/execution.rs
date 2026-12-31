@@ -362,7 +362,7 @@ impl MechErrorKind for ResidentEffectPayloadError {
 }
 
 #[cfg(feature = "resident-recovery")]
-#[path = "recovery.rs"]
+#[path = "recovery/mod.rs"]
 mod recovery;
 #[cfg(feature = "resident-recovery")]
 pub use recovery::ResidentCheckpoint;

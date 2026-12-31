@@ -9,7 +9,6 @@ use mech_core::{
 };
 use std::sync::atomic::Ordering;
 
-#[path = "recovery/continuations.rs"]
 mod continuations;
 
 /// A checkpoint can contain private state. Only the coordinator holding
