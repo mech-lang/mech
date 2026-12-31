@@ -8,21 +8,19 @@
 
 **Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
 The [unchanged Level 12 library](#first-checked-level-12-object) emitted
-a 173,776-byte AArch64 object under its shipping limits. All 67 focused
-native checks passed. The nested-row control now reaches the expected
-native refusal. Level 6 and the source and decoded production suites are
-running. The [linked collection check](#linked-collection-and-recovery-rechecks)
-passed both forms on an earlier build.
+a 173,776-byte AArch64 object under shipping limits. The Level 6 public
+source reaches [269 unproved regions](#production-export-and-admission-checks)
+starting with a nested loop at site 98. Trace the token choice, input
+owner and prefix bounds before admitting the complete entry.
 
-**Current blockers** · Verify both production exports with real callers,
-exact output bytes, exhausted budgets and history reuse. The separate
-assembled encoder still refuses private row ownership at site 162.
-The [resource and hardware controls](#admission-and-hardware-reproductions)
-also exposed undercounted generated frames and a zero-step FP32 overflow.
-Both extended hosted cases, CI and review remain open.
+**Current blockers** · Both public callers need exact bytes, exhausted
+budgets and history reuse. The separate assembled inventory still refuses
+private row ownership at site 162. Two extended hosted cases, CI and
+review remain open.
 
-**Next** · Compare both checked modules at their public C boundary. Repeat
-the full graph, hardware and hosted suites together after the repairs.
+**Next** · Rebuild both exports with the saved configurations. Recheck
+the repaired numeric limits, all five PolyBench sizes and the graph,
+hardware and hosted suites together on a fixed compiler.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -150,6 +148,40 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Production export and admission checks
+
+December 31 development results. The fixed-candidate rerun remains open.
+
+- At `4361710575` the default Level 6 assembly reached 71,881 blocks and
+  43,645 values. Under the Level 6 shipping limits the first refusal was
+  loop 98, backedge 99 → 98. Of 269 nested regions still uncertified,
+  255 lack an enclosing or sibling proof. The rest cover seven header
+  writes, five tally spans, one stored block and one guarded read.
+  The writer report separately identifies the deferred probe at 4017,
+  relative token writer at 15409 and short parser at 49001.
+- The public command also rejected the saved profile name at line 248.
+  `2cb633f149` quotes literal keys and symbols containing underscores so
+  they cannot be parsed as projections. The configuration now loads.
+  Check both packages with the rebuilt parser.
+- `6590444677` counts history work in the runtime tests. In the isolated
+  89-test run a fresh call, retry and reuse each joined two workers,
+  installed a page and consumed one group of four tokens. A stale floor
+  installed a page but consumed no groups. One successful application
+  also consumed two groups of eight tokens total. A linked production
+  run still needs to demonstrate actual history use.
+- The retained object measurement in `d6759e2b9b` gave 8,656 bytes of
+  peak generated stack and 23,724 bytes of function code in the isolated
+  source and decoded product probe. Both rejected the 8,239-byte cap.
+  Recheck exact and adjacent limits in the full suite.
+- The initializer change in `416b5924c0` passed six isolated example
+  tests and 40 checks on CPU and physical Apple M3 Metal with the SDK
+  declaration workaround below. Both zero and one step refused overflow,
+  including the last lane, without replacing the prior output.
+- In each of checked and IEEE modes 100 of 150 PolyBench programs reached
+  the native plan in both artifact forms. Across all five sizes nine
+  machine-local writes and the Jacobi-2D state payload failed per size.
+  This is a compilation inventory. Execution comparisons remain open.
 
 ### First checked Level 12 object
 
