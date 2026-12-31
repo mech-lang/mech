@@ -832,7 +832,6 @@ impl CanonicalSourceProgram {
                         ..declaration.clone()
                     })
                 })
-            })
             .collect::<Result<Vec<_>, ArtifactBuildError>>()?;
         let mut units = BTreeMap::new();
         // State ordinals survive independently of publication. A static
