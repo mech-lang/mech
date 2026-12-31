@@ -1247,6 +1247,16 @@ impl Flow<'_, '_, '_> {
                 self.check_status(status);
                 self.write(output, &[target])
             }
+            (P::MatrixConversion, [source], result)
+                if shapes::open_words(result)
+                    && crate::native_artifact::program::opens_row(
+                        template,
+                        self.schema(*source),
+                        self.schema(output),
+                    ) =>
+            {
+                self.copy(*source, output)
+            }
             (P::MatrixConversion, [source], _)
                 if wide::is_widening_conversion(template) =>
             {

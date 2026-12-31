@@ -672,37 +672,13 @@ impl<'a, 'p> Shape<'a, 'p> {
                 } = self.action(site)
                     && template.primitive() == Primitive::MatrixConversion =>
             {
-                use mech_core::{DimensionExpr as D, SchemaBody as Body};
                 let [input] = operands.as_ref() else {
                     return None;
                 };
                 let from = self.plan().values()[input.get() as usize].definition();
                 let to = self.plan().values()[seed.get() as usize].definition();
-                let (
-                    Body::Matrix {
-                        element: a,
-                        dimensions: rows,
-                    },
-                    Body::Matrix {
-                        element: b,
-                        dimensions: open,
-                    },
-                ) = (from.body(), to.body())
-                else {
-                    return None;
-                };
                 if *output != seed
-                    || a != b
-                    || !matches!(rows.as_ref(), [D::Constant(1), _])
-                    || !matches!(open.as_ref(), [D::Parameter(m), D::Parameter(n)] if m != n)
-                    || to.dimension_parameters().len() != 2
-                    || !to.dimension_parameters().iter().all(|dim| {
-                        dim.lifetime() == mech_core::DimensionLifetime::Turn
-                            && dim.lower_bound() == &D::Constant(0)
-                            && dim.upper_bound().is_none()
-                    })
-                    || template.inputs() != std::slice::from_ref(from)
-                    || template.output() != to
+                    || !crate::native_artifact::program::opens_row(template, from, to)
                     || self.scope(site) != scope
                     || !self.current_precedes(&[site], at, scope)
                 {
