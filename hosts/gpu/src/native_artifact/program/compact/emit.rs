@@ -1,4 +1,5 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
+use crate::native_artifact::program::compact::object::ResourceModule;
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -34,7 +35,7 @@ use crate::native_artifact::{
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{FuncId, Linkage};
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeF64Math, NativeIterationAction as Action,
     NativeIterationTerminator as Term, NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
@@ -84,7 +85,7 @@ pub(super) struct Shared<'a> {
     scalar_math: BTreeMap<NativeF64Math, FuncId>,
 }
 
-pub(in crate::native_artifact) fn define<M: Module>(
+pub(in crate::native_artifact) fn define<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -105,7 +106,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
     )
 }
 
-pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
+pub(in crate::native_artifact::program) fn define_with_isa<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -143,7 +144,7 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
     )
 }
 
-fn define_with_pool<M: Module>(
+fn define_with_pool<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -223,7 +224,7 @@ fn define_with_pool<M: Module>(
                 true,
                 true,
             )?
-            .0,
+            .id,
         )
     };
     let matrix_word = (!observe
@@ -429,7 +430,7 @@ enum InputOwnership {
 
 const OWNED_ENTRY_FALLBACK: &str = "mech_compact_owned_input_fallback";
 
-fn define_entry<M: Module>(
+fn define_entry<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -3340,6 +3341,9 @@ fn define_entry<M: Module>(
         module
             .define_function(function, &mut context)
             .map_err(backend)?;
+        if worker.is_some() {
+            module.published_activation(function, super::super::footprint::Activation::Worker)?;
+        }
         let compiled = context
             .compiled_code()
             .ok_or_else(|| backend("compact function lacks native code"))?;
@@ -3413,16 +3417,12 @@ fn define_entry<M: Module>(
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
             if let Some(entry) = shadow_report {
                 direct_shadow_returns.push(shadow_entry.as_ref().expect("emitted shadow entry").header());
-                report["code_bytes"] = entry["code_bytes"].clone();
-                report["stack_bytes"] = entry["stack_bytes"].clone();
                 report["shadow_entry"] = serde_json::json!({
                     "ordinary_entry": entry,
                     "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
                 });
             }
             if let Some(entry) = connected_report {
-                report["code_bytes"] = entry["code_bytes"].clone();
-                report["stack_bytes"] = entry["stack_bytes"].clone();
                 report["connected_product_terminal"] = serde_json::json!({
                     "ordinary_entry": entry,
                     "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
@@ -3450,8 +3450,6 @@ fn define_entry<M: Module>(
                 shared["dynamic_fallback"] = serde_json::json!({
                     "symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes,
                 });
-                report["code_bytes"] = shared["ordinary_entry"]["code_bytes"].clone();
-                report["stack_bytes"] = shared["ordinary_entry"]["stack_bytes"].clone();
                 report["shared_matrix_vector_products"] = shared;
             } else if let Some(shared) = &shared_products {
                 report["shared_matrix_vector_products"] = shared.summary();
@@ -3463,8 +3461,6 @@ fn define_entry<M: Module>(
             }
             if let Some(mut automatic) = automatic_report {
                 automatic["dynamic_fallback"] = serde_json::json!({"symbol":checked_symbol,"code_bytes":code_bytes,"stack_bytes":stack_bytes});
-                report["code_bytes"] = automatic["ordinary_entry"]["code_bytes"].clone();
-                report["stack_bytes"] = automatic["ordinary_entry"]["stack_bytes"].clone();
                 report["automatic_matrix_storage"] = automatic;
             } else if let Some(reason) = storage_refusal {
                 report["automatic_matrix_storage"] = serde_json::json!({"selected":false,"reason":reason});

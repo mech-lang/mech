@@ -1,6 +1,7 @@
 //! Existing same-Plan numeric phases through a compact concrete array boundary.
 //! The generic source CFG remains the fallback when an actual writable owner
 //! is shared. Real unit append growth uses the existing concrete array helper.
+use crate::native_artifact::program::compact::object::ResourceModule;
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::Arrays,
@@ -1361,7 +1362,7 @@ impl Phase {
         Ok(())
     }
 }
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,

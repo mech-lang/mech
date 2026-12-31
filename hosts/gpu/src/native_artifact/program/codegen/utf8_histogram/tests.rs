@@ -20,7 +20,7 @@ impl Kernel {
         )
         .unwrap();
         let mut module = cranelift_jit::JITModule::new(builder);
-        let (id, _, _) = define(
+        let body = define(
             &mut module,
             "borrowed_utf8_histogram",
             vectorized,
@@ -33,7 +33,7 @@ impl Kernel {
         // SAFETY: the live module owns the complete one-pointer leaf ABI.
         let entry = unsafe {
             std::mem::transmute::<*const u8, unsafe extern "C" fn(*mut Frame) -> u64>(
-                module.get_finalized_function(id),
+                module.get_finalized_function(body.id),
             )
         };
         Self {

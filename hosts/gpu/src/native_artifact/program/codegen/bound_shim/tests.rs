@@ -45,6 +45,7 @@ fn preserving_calls_bridge_keeps_live_scalar_vector_values_result_and_status() {
         crate::native_artifact::codegen::options::OptimizationOptions::default(),
     );
     let shim = define(
+        &mut Default::default(),
         &controls,
         &mut module,
         "bridge_test",

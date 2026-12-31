@@ -1,4 +1,5 @@
 //! Function-local machine compilation, with coordinator-owned Object publication.
+use crate::native_artifact::program::compact::object::ResourceModule;
 use super::object::DirectRuntimeCalls;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
@@ -439,7 +440,7 @@ pub(super) fn compile(
     Ok(context)
 }
 
-pub(super) fn publish<M: Module>(
+pub(super) fn publish<M: ResourceModule>(
     module: &mut M,
     function: FuncId,
     context: &Context,
@@ -460,7 +461,9 @@ pub(super) fn publish<M: Module>(
             code.buffer.data(),
             &relocs,
         )
-        .map_err(backend)
+        .map_err(backend)?;
+    module.published_frame(function, crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer));
+    Ok(())
 }
 
 enum Event {
@@ -469,6 +472,8 @@ enum Event {
     Data(DataId, String, Linkage, bool, bool),
     AnonymousData(DataId, bool, bool),
     DefineFunction(FuncId, u64, Vec<u8>, Vec<ModuleReloc>),
+    Activation(FuncId, super::super::footprint::Activation),
+    Frame(FuncId, Result<u64, NativeCompileError>),
     DefineData(DataId, DataDescription),
 }
 
@@ -521,7 +526,7 @@ impl RecordedModule {
         })
     }
 
-    pub(super) fn replay<M: Module>(self, module: &mut M) -> Result<(), NativeCompileError> {
+    pub(super) fn replay<M: ResourceModule>(self, module: &mut M) -> Result<(), NativeCompileError> {
         for event in self.events {
             match event {
                 Event::Function(expected, name, linkage, signature) => {
@@ -553,12 +558,29 @@ impl RecordedModule {
                         .define_function_bytes(id, alignment, &bytes, &relocs)
                         .map_err(backend)?;
                 }
+                Event::Activation(id, activation) => module.published_activation(id, activation)?,
+                Event::Frame(id, frame) => module.published_frame(id, frame),
                 Event::DefineData(id, description) => {
                     module.define_data(id, &description).map_err(backend)?;
                 }
             }
         }
         Ok(())
+    }
+}
+
+impl ResourceModule for RecordedModule {
+    fn published_activation(
+        &mut self,
+        id: FuncId,
+        activation: super::super::footprint::Activation,
+    ) -> Result<(), NativeCompileError> {
+        self.events.push(Event::Activation(id, activation));
+        Ok(())
+    }
+
+    fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
+        self.events.push(Event::Frame(id, frame));
     }
 }
 
@@ -631,6 +653,7 @@ impl Module for RecordedModule {
     ) -> ModuleResult<()> {
         let code = context.compile(self.isa.as_ref(), control)?;
         let alignment = code.buffer.alignment as u64;
+        let frame = crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer);
         let relocs = context
             .compiled_code()
             .unwrap()
@@ -642,6 +665,7 @@ impl Module for RecordedModule {
         let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
         self.events
             .push(Event::DefineFunction(id, alignment, bytes, relocs));
+        self.published_frame(id, frame);
         Ok(())
     }
     fn define_function_bytes(

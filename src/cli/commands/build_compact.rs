@@ -39,20 +39,18 @@ fn outputs(ty: &Json, offset: u64, leaves: &mut Vec<String>) -> MResult<()> {
     Ok(())
 }
 
-// Reserve the smallest fitting runtime tier only for the entry that can
-// consume it. Charge both adapters (including the shape-miss adapter) and
-// the largest alternative arithmetic or replay frame. As for direct results,
-// leave at least half the configured stack available to the host.
+// Generated code already accounted for all live adapters, helpers and
+// replay branches. Reserve only the extra host storage here.
 fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str> {
-    let (request, stack) = if let Some(request) = metadata.get("result_reservation") {
-        if metadata["symbol"] != symbol {
+    let stack = metadata["entry_stack_bytes"][symbol].as_u64()?;
+    let request = if metadata["symbol"] == symbol {
+        &metadata["result_reservation"]
+    } else {
+        let plan = &metadata["automatic_matrix_storage"];
+        if plan["borrowed_f64_packet"]["symbol"] != symbol {
             return None;
         }
-        let frames = metadata["stack_bytes"].as_u64()?
-            .checked_add(request["kernel_stack_bytes"].as_u64()?)?;
-        (request, frames)
-    } else {
-        product_reservation(metadata, symbol)?
+        &plan["result_reservation"]
     };
     let capacity = request["capacity_bytes"].as_u64()?;
     if stack.checked_add(capacity)? > limit / 2 {
@@ -63,27 +61,6 @@ fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str
         "compact-native-inline-dense-output" => Some("compact-native-inline-dense-output"),
         _ => None,
     }
-}
-
-fn product_reservation<'a>(metadata: &'a Json, symbol: &str) -> Option<(&'a Json, u64)> {
-    let plan = &metadata["automatic_matrix_storage"];
-    let entry = &plan["borrowed_f64_packet"];
-    if entry["symbol"] != symbol {
-        return None;
-    }
-    let request = &plan["result_reservation"];
-    let mut stack = entry["stack_bytes"].as_u64()?;
-    if let Some(adapter) = plan.get("generic_borrowed_product") {
-        stack = stack.checked_add(adapter["stack_bytes"].as_u64()?)?;
-    }
-    let mut body = plan["arithmetic"]["stack_bytes"].as_u64()?
-        .max(plan["dynamic_fallback"]["stack_bytes"].as_u64()?);
-    for key in ["packed_intermediate", "streamed_column_product"] {
-        if let Some(alternative) = plan.get(key) {
-            body = body.max(alternative["arithmetic"]["stack_bytes"].as_u64()?);
-        }
-    }
-    Some((request, stack.checked_add(body)?))
 }
 
 fn generate_host(
@@ -221,7 +198,7 @@ fn generate_host(
     if let Some(direct) = direct
         && (direct["input_layout"] == "borrowed_f64_inputs") == (word != "u64")
         && let Some(cells) = direct["cells"].as_u64().filter(|&n| n > 0)
-        && let Some(stack) = direct["stack_bytes"].as_u64()
+        && let Some(stack) = metadata["entry_stack_bytes"]["mech_compact_f64_group_into_v1"].as_u64()
         && let Some(total) = cells.checked_mul(8).and_then(|b| b.checked_add(stack))
         && total <= limits.max_stack_bytes / 2
         && let Some(shapes) = direct["shapes"].as_array()

@@ -1,4 +1,5 @@
 //! Share repeated checked regions with explicit continuation boundaries.
+use crate::native_artifact::program::compact::object::ResourceModule;
 use super::{body_relocations::matching_relocations, checked_byte_append::ShortAppend};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::{
@@ -1207,7 +1208,7 @@ struct Prepared {
     short_append: Option<ShortAppend>,
 }
 
-pub(super) fn share<M: Module>(
+pub(super) fn share<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1286,7 +1287,7 @@ impl CaptureBindings {
     }
 }
 
-pub(super) fn share_controllers<M: Module>(
+pub(super) fn share_controllers<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1309,7 +1310,7 @@ pub(super) fn share_controllers<M: Module>(
     )
 }
 
-pub(super) fn share_phase_regions<M: Module>(
+pub(super) fn share_phase_regions<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1330,7 +1331,7 @@ pub(super) fn share_phase_regions<M: Module>(
     )
 }
 
-pub(super) fn share_continuations<M: Module>(
+pub(super) fn share_continuations<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1365,7 +1366,7 @@ fn direct_input_limit(
     Ok(limit)
 }
 
-fn prepare_bodies<M: Module>(
+fn prepare_bodies<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &Function,
@@ -1622,7 +1623,7 @@ fn prepare_bodies<M: Module>(
     Ok(groups)
 }
 
-fn share_families<M: Module>(
+fn share_families<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1861,6 +1862,7 @@ fn share_families<M: Module>(
                     &selected.relocs,
                 )
                 .map_err(backend)?;
+            module.published_frame(selected.function, Ok(selected.stack));
         }
     }
     let mut report = Vec::new();

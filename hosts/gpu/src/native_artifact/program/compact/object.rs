@@ -10,10 +10,47 @@ use cranelift_module::{
 use cranelift_object::{ObjectModule, ObjectProduct};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::super::footprint::Activation;
 use super::phase_layout;
+use crate::native_artifact::NativeCompileError;
+#[path = "object_stack.rs"]
+mod stack;
+
+/// Precompiled functions carry the same frame evidence as functions compiled
+/// directly by PreparedObject. JIT tests publish no persistent compact image.
+pub(in crate::native_artifact) trait ResourceModule: Module {
+    fn published_frame(&mut self, _id: FuncId, _frame: Result<u64, NativeCompileError>) {}
+    fn published_activation(&mut self, _id: FuncId, _activation: Activation) -> Result<(), NativeCompileError> {
+        Ok(())
+    }
+}
+#[cfg(test)]
+impl ResourceModule for ObjectModule {}
+#[cfg(test)]
+impl ResourceModule for cranelift_jit::JITModule {}
+
+impl ResourceModule for PreparedObject {
+    fn published_activation(&mut self, id: FuncId, activation: Activation) -> Result<(), NativeCompileError> {
+        let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) else {
+            return Err(NativeCompileError::StackMetadata {
+                reason: "missing generated entry body",
+            });
+        };
+        text.activation = activation;
+        Ok(())
+    }
+
+    fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
+        if let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) {
+            text.frame = Some(frame);
+        }
+    }
+}
 
 struct Text {
+    activation: Activation,
     alignment: u64,
+    frame: Option<Result<u64, NativeCompileError>>,
     bytes: Box<[u8]>,
     relocs: Vec<ModuleReloc>,
 }
@@ -136,6 +173,33 @@ impl PreparedObject {
                 .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
                 .map(|_| BTreeMap::new()),
         }
+    }
+
+    fn retained_sizes(&mut self, retained: &BTreeSet<FuncOrDataId>) -> Result<BTreeMap<FuncId, u64>, NativeCompileError> {
+        let mut sizes = BTreeMap::new();
+        let profiles = (self.isa().name() == "aarch64"
+            && self.isa().flags().enable_regalloc_spill_pairs())
+        .then(|| phase_layout::profiles(&self.compiler_inputs))
+        .flatten();
+        for &id in retained {
+            if let (FuncOrDataId::Func(id), Some(Body::Text(text))) = (id, self.bodies.get_mut(&id))
+            {
+                let decl = self.declarations.get_function_decl(id);
+                if let (Some(profiles), Some(name)) = (&profiles, &decl.name)
+                    && decl.linkage == Linkage::Local
+                {
+                    phase_layout::pad_object_tail(
+                        &self.selected_profiles,
+                        profiles,
+                        name,
+                        &mut text.bytes,
+                    )
+                    .map_err(crate::native_artifact::compiler::backend)?;
+                }
+                sizes.insert(id, text.bytes.len() as u64);
+            }
+        }
+        Ok(sizes)
     }
 
     fn inline_private_helpers(
@@ -480,10 +544,6 @@ impl PreparedObject {
             };
             symbols.insert(id, emitted);
         }
-        let tail_layout = (self.isa().name() == "aarch64"
-            && self.isa().flags().enable_regalloc_spill_pairs())
-        .then(|| phase_layout::profiles(&self.compiler_inputs))
-        .flatten();
         for id in self.definition_order {
             let body = self.bodies.remove(&id).unwrap();
             let Some(&emitted) = symbols.get(&id) else {
@@ -493,20 +553,6 @@ impl PreparedObject {
                 (FuncOrDataId::Func(emitted), Body::Text(mut text)) => {
                     for reloc in &mut text.relocs {
                         relocate(&symbols, &mut reloc.name)?;
-                    }
-                    if let (Some(profiles), FuncOrDataId::Func(id)) = (&tail_layout, id) {
-                        let decl = self.declarations.get_function_decl(id);
-                        if decl.linkage == Linkage::Local
-                            && let Some(name) = &decl.name
-                        {
-                            phase_layout::pad_object_tail(
-                                &self.selected_profiles,
-                                profiles,
-                                name,
-                                &mut text.bytes,
-                            )
-                            .map_err(|error| ModuleError::Backend(error.into()))?;
-                        }
                     }
                     self.object.define_function_bytes(
                         emitted,
@@ -670,6 +716,8 @@ impl Module for PreparedObject {
             bodies.insert(id, context.func.clone());
         }
         let buffer = &context.compiled_code().unwrap().buffer;
+        #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+        super::super::footprint::raw_frames::record(self, id, context);
         let mut bytes = buffer.data().into();
         if checked_root
             && context.func.aarch64_branch_on_zero
@@ -693,7 +741,9 @@ impl Module for PreparedObject {
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {
+                activation: Activation::Ordinary,
                 alignment: u64::from(buffer.alignment),
+                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
                 bytes,
                 relocs,
             }),
@@ -710,7 +760,9 @@ impl Module for PreparedObject {
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {
+                activation: Activation::Ordinary,
                 alignment,
+                frame: None,
                 bytes: bytes.into(),
                 relocs: relocs.to_vec(),
             }),
@@ -763,6 +815,49 @@ mod tests {
         builder.seal_all_blocks();
         builder.finalize();
         module.define_function(function, &mut context).unwrap();
+    }
+
+    #[test]
+    fn worker_address_starts_a_separate_stack_with_its_own_helpers() {
+        let mut module = module();
+        let entry = function(&mut module, "entry", Linkage::Export);
+        let child = function(&mut module, "child", Linkage::Local);
+        let worker = function(&mut module, "worker", Linkage::Local);
+        define(&mut module, child, &[]);
+        define(&mut module, worker, &[child]);
+        module.published_activation(worker, Activation::Worker).unwrap();
+        let mut signature = module.make_signature();
+        let pointer = module.isa().pointer_type();
+        signature.params.push(ir::AbiParam::new(pointer));
+        let spawn = module.declare_function("spawn", Linkage::Import, &signature).unwrap();
+        let mut context = module.make_context();
+        let mut builder_context = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let block = b.create_block();
+        b.switch_to_block(block);
+        let target = module.declare_func_in_func(worker, b.func);
+        let address = b.ins().func_addr(pointer, target);
+        let launch = module.declare_func_in_func(spawn, b.func);
+        b.ins().call(launch, &[address]);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(entry, &mut context).unwrap();
+        // Fix the three frame sizes to isolate stack-domain composition from
+        // the target architecture. The call and address relocations are real.
+        for (id, bytes) in [(entry, 64), (worker, 96), (child, 160)] {
+            module.published_frame(id, Ok(bytes));
+        }
+        let (usage, entries) = module.retained_footprint().unwrap();
+        assert_eq!(usage.stack_bytes, 256);
+        assert_eq!(entries["entry"], 64);
+
+        let illegal = function(&mut module, "caller", Linkage::Export);
+        define(&mut module, illegal, &[worker]);
+        module.published_frame(illegal, Ok(32));
+        assert!(matches!(module.retained_footprint(), Err(NativeCompileError::StackMetadata {
+            reason: "worker root called on its parent's stack",
+        })));
     }
 
     #[test]

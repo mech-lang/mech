@@ -1,5 +1,6 @@
 //! Same-artifact metadata for generated ABI16, not an evaluator.
 use crate::native_artifact::iteration_abi::NativeIterationVisit;
+use super::NativeCodeFootprint;
 use mech_core::SchemaTable;
 use mech_engine::native_artifact::{NativeIterationAction, NativeProgramArtifactPlan};
 
@@ -13,11 +14,6 @@ pub struct NativeProgramDescriptor {
         crate::native_artifact::program::prepare::ProgramMetadata,
     pub(in crate::native_artifact) footprint: NativeCodeFootprint,
     pub(in crate::native_artifact) identity: [u8; 32],
-}
-#[derive(Clone, Copy, Debug)]
-pub(in crate::native_artifact) struct NativeCodeFootprint {
-    pub stack_bytes: u64,
-    pub code_bytes: u64,
 }
 // Public Serialize is a compatibility boundary, independent of Rust nesting.
 impl serde::Serialize for NativeProgramDescriptor {

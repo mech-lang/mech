@@ -61,7 +61,7 @@ impl Compiled {
         let mut module = cranelift_jit::JITModule::new(builder);
         let vectorized =
             module.isa().name() == "aarch64" && module.isa().endianness() == Endianness::Little;
-        let (id, ir, _, _) = if histogram && reference {
+        let (body, ir) = if histogram && reference {
             define_with(&mut module, &regions[0], histogram_reference::emit)
         } else if reference {
             define_impl(&mut module, &regions[0], false)
@@ -77,7 +77,7 @@ impl Compiled {
         // SAFETY: define emits precisely this five-word/read-only signature;
         // this owner retains the generated code through every call.
         let entry =
-            unsafe { std::mem::transmute::<*const u8, Entry>(module.get_finalized_function(id)) };
+            unsafe { std::mem::transmute::<*const u8, Entry>(module.get_finalized_function(body.id)) };
         Self {
             entry,
             _module: module,

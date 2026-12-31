@@ -306,6 +306,7 @@ fn numeric_phase_outlining_declines_without_changing_the_finite_envelope() {
         );
         let mut report = CodegenReport::default();
         let functions = numeric_outlined::define_functions(
+            &mut Default::default(),
             &CompilationControls::new(OptimizationOptions::default()),
             &mut module,
             "finite_outline_decline",
@@ -319,5 +320,67 @@ fn numeric_phase_outlining_declines_without_changing_the_finite_envelope() {
         assert!(report.numeric_outlines.is_empty());
         // A refused optional definition must not leave an unresolved symbol.
         module.finalize_definitions().unwrap();
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[test]
+fn managed_native_admission_retains_the_outlined_phase_and_its_alignment() {
+    use crate::native_artifact::{
+        NativeCompileError, emit_program_object_with_limits,
+        program::footprint::raw_frames::{capture, read},
+    };
+    let catalog = mech_stdlib::source_catalog();
+    for image in artifacts(SOURCE) {
+        let limits = NativeProgramLimitMode::NoLimits.compilation();
+        let (result, trace) = capture(|| emit_program_object_with_limits(&image, &catalog, limits));
+        let object = result.unwrap();
+        let emitted = read(object.bytes(), &trace);
+        // This fixture has a single export and one level of phase calls.
+        // Read BL relocations and prologues independently of the descriptor.
+        assert_eq!(emitted.roots.len(), 1);
+        assert_eq!(emitted.calls.len(), 1);
+        let entry = emitted.roots.first().unwrap();
+        let helpers = &emitted.calls[entry];
+        assert!(helpers.iter().any(|name| name.contains("_numeric_phase_")));
+        let frame = emitted.frames[entry];
+        let child = helpers.iter().map(|id| emitted.frames[id]).max().unwrap();
+        assert!(emitted.text > emitted.unpadded);
+        assert_eq!(object.descriptor().code_bytes(), emitted.text);
+        assert_eq!(object.descriptor().stack_bytes(), frame + child);
+
+        for jit in [false, true] {
+            let compile = |limits| {
+                if jit {
+                    JitProgramArtifact::compile_with_limits(&image, &catalog, limits)
+                        .map(|code| (code.descriptor().stack_bytes(), code.descriptor().code_bytes()))
+                } else {
+                    emit_program_object_with_limits(&image, &catalog, limits)
+                        .map(|code| (code.descriptor().stack_bytes(), code.descriptor().code_bytes()))
+                }
+            };
+            let (stack, code) = compile(limits).unwrap();
+            eprintln!("managed jit={jit} stack={stack} text={code}");
+            for (label, required) in [("Iteration stack", stack), ("Iteration code", code)] {
+                for cap in [required - 1, required, required + 1] {
+                    let mut finite = limits;
+                    if label == "Iteration stack" {
+                        finite.max_stack_bytes = cap;
+                    } else {
+                        finite.max_code_bytes = cap;
+                    }
+                    let result = compile(finite);
+                    if cap < required {
+                        assert!(matches!(
+                            result,
+                            Err(NativeCompileError::Limit { dimension, required: actual, limit })
+                                if (dimension, actual, limit) == (label, required, cap)
+                        ), "{result:?}");
+                    } else {
+                        assert_eq!(result.unwrap(), (stack, code));
+                    }
+                }
+            }
+        }
     }
 }

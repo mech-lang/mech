@@ -1,6 +1,7 @@
 //! Generated hash/count work over pinned UTF8 cells and a private slot bank.
 //! This kernel grants no selected-call, publication or source-visit authority.
 //! Entry/finalization must admit and retain both owners for the entire call.
+use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::runtime::maps::utf8_read::{Cell, HASH_OFFSET};
@@ -133,7 +134,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
     funding: Funding,
     halfwords: bool,
     classified: bool,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<CompiledBody, NativeCompileError> {
     if module.target_config().pointer_type() != types::I64 {
         return Err(NativeCompileError::UnsupportedHost);
     }
@@ -173,15 +174,7 @@ pub(in crate::native_artifact) fn define<M: Module>(
         }
     }
     context.verify(module.isa()).map_err(backend)?;
-    module.define_function(id, &mut context).map_err(backend)?;
-    let code = context
-        .compiled_code()
-        .ok_or_else(|| backend("UTF8 histogram code missing"))?;
-    Ok((
-        id,
-        crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer)?,
-        code.code_info().total_size as u64,
-    ))
+    CompiledBody::compile(module, id, &mut context)
 }
 
 fn emit(

@@ -724,3 +724,106 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
         }
     }
 }
+
+#[test]
+fn numeric_limits_cover_the_retained_product_code_and_peak_live_stack() {
+    use crate::native_artifact::{
+        NativeCompileError, NativeCompileLimits, emit_compact_numeric_object_with_limits,
+    };
+    let catalog = mech_stdlib::source_catalog();
+    let source = "a := A<[f64]>\nb := B<[f64]>\nc := C<[f64]>\nd := D<[f64]>\ne := a ** b\nf := c ** d\ne ** f\n";
+    let mut prior = None;
+    for image in super::artifacts(source) {
+        let compile = |limits| {
+            emit_compact_numeric_object_with_limits(&image, &catalog, std::iter::empty(), limits)
+                .map(|(_, metadata)| metadata)
+        };
+        let baseline = compile(NativeCompileLimits::default()).unwrap();
+        let route = &baseline["automatic_matrix_storage"];
+        assert_eq!(route["selected"], true);
+        let wrapper = &route["ordinary_entry"];
+        let helper = &route["arithmetic"];
+        let replay = &route["dynamic_fallback"];
+        let frame = |node: &serde_json::Value| node["stack_bytes"].as_u64().unwrap();
+        let entry = wrapper["symbol"].as_str().unwrap();
+        let ordinary = baseline["entry_stack_bytes"][entry].as_u64().unwrap();
+        assert!(frame(helper) > frame(wrapper));
+        assert!(ordinary >= frame(wrapper) + frame(helper).max(frame(replay)));
+        let stack = frame(&baseline);
+        assert!(stack >= ordinary);
+        let code = baseline["code_bytes"].as_u64().unwrap();
+        let distinct = [wrapper, helper, replay]
+            .map(|node| {
+                (
+                    node["symbol"].as_str().unwrap(),
+                    node["code_bytes"].as_u64().unwrap(),
+                )
+            })
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(distinct.len(), 3);
+        assert!(code >= distinct.values().sum::<u64>());
+        let blocks = baseline["source_blocks"].as_u64().unwrap();
+        assert!(blocks > image.nodes().len() as u64);
+        if let Some(previous) = prior.replace((stack, code, blocks)) {
+            assert_eq!(previous, (stack, code, blocks));
+        }
+        for (dimension, required) in [
+            ("stack_bytes", stack),
+            ("code_bytes", code),
+            ("Iteration blocks", blocks),
+        ] {
+            for cap in [required - 1, required, required + 1] {
+                let mut limits = NativeCompileLimits::default();
+                match dimension {
+                    "stack_bytes" => limits.max_stack_bytes = cap,
+                    "code_bytes" => limits.max_code_bytes = cap,
+                    _ => limits.max_nodes = cap,
+                }
+                match compile(limits) {
+                    Err(NativeCompileError::Limit {
+                        dimension: name,
+                        required: need,
+                        limit,
+                    }) => {
+                        assert_eq!((name, need, limit), (dimension, required, required - 1));
+                        assert_eq!(limit, cap);
+                    }
+                    Ok(actual) => {
+                        assert!(cap >= required);
+                        assert_eq!(actual["code_bytes"], code);
+                        assert_eq!(actual["stack_bytes"], stack);
+                        assert_eq!(actual["entry_stack_bytes"], baseline["entry_stack_bytes"]);
+                    }
+                    Err(error) => panic!("unexpected {dimension} refusal at {cap}: {error:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn planned_scalar_values_have_their_own_preflight_boundary() {
+    use crate::native_artifact::{
+        NativeCompileError, NativeCompileLimits, codegen::control::preflight_counts,
+    };
+    let limits = NativeCompileLimits {
+        max_nodes: 5,
+        ..NativeCompileLimits::default()
+    };
+    for count in [39, 40, 41] {
+        let result = preflight_counts(5, 0, 0, count, limits);
+        if count <= 40 {
+            result.unwrap();
+        } else {
+            assert!(matches!(
+                result,
+                Err(NativeCompileError::Limit {
+                    dimension: "Iteration scalar values",
+                    required: 41,
+                    limit: 40,
+                })
+            ));
+        }
+    }
+}

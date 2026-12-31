@@ -1,5 +1,6 @@
 //! One scalar/SIMD mapping algebra for ordinary and joined mapping leaves.
 //! A small dispatch chooses the prepared representation once per invocation.
+use crate::native_artifact::program::footprint::{Activation, CompiledBody, MachineBodies};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::runtime::maps::ascii as plan;
@@ -117,10 +118,11 @@ impl Tables {
 /// Only one leaf executes; all code remains admitted, including the fallback.
 pub(in crate::native_artifact::program) fn dispatch<M: Module>(
     module: &mut M,
+    bodies: &mut MachineBodies,
     symbol: &str,
-    full: (FuncId, u64, u64),
-    projected: (FuncId, u64, u64),
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+    full: CompiledBody,
+    projected: CompiledBody,
+) -> Result<(FuncId, u64), NativeCompileError> {
     let mut signature = module.make_signature();
     signature.params = vec![AbiParam::new(types::I64); 5];
     signature.returns.push(AbiParam::new(types::I64));
@@ -129,8 +131,8 @@ pub(in crate::native_artifact::program) fn dispatch<M: Module>(
         .map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
-    let full_ref = module.declare_func_in_func(full.0, &mut context.func);
-    let projected_ref = module.declare_func_in_func(projected.0, &mut context.func);
+    let full_ref = module.declare_func_in_func(full.id, &mut context.func);
+    let projected_ref = module.declare_func_in_func(projected.id, &mut context.func);
     let mut fb = FunctionBuilderContext::new();
     {
         let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
@@ -154,19 +156,14 @@ pub(in crate::native_artifact::program) fn dispatch<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("ASCII map dispatch code missing"))?;
-    let stack = crate::native_artifact::compiler::compiled_stack_bytes(&compiled.buffer)?;
-    let stack = stack
-        .checked_add(full.1.max(projected.1))
-        .ok_or_else(|| backend("ASCII map dispatch stack overflow"))?;
-    let code = (compiled.code_info().total_size as u64)
-        .checked_add(full.2)
-        .and_then(|n| n.checked_add(projected.2))
-        .ok_or_else(|| backend("ASCII map dispatch code overflow"))?;
-    Ok((function, stack, code))
+    let dispatch = CompiledBody::compile(module, function, &mut context)?;
+    // Retain both alternatives. Preserve their unpadded symbol subtotal
+    // for the join diagnostic, independent of the whole object budget.
+    let mut symbols = 0u64;
+    for body in [full, projected, dispatch] {
+        let usage = bodies.retain(body, Activation::Ordinary)?;
+        symbols = symbols.checked_add(usage.code_bytes)
+            .ok_or_else(|| backend("map symbol sizes overflow"))?;
+    }
+    Ok((function, symbols))
 }

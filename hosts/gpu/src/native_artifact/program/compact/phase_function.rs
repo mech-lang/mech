@@ -127,7 +127,7 @@ impl General {
             Self::Deferred(ready) => &ready.input.entry_bounds,
         }
     }
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -250,7 +250,7 @@ impl GeneralPending {
         vector.start(pool).map(VectorCompilation::Pending)
     }
 
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, Context), NativeCompileError> {
@@ -281,7 +281,7 @@ impl GeneralPending {
 }
 
 impl VectorCompilation {
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
         general: &Context,
@@ -314,7 +314,7 @@ impl Prepared {
         self.details.composed
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         mut self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -348,12 +348,12 @@ impl Prepared {
     }
 }
 impl Pending {
-    pub(super) fn finish<M: Module>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
+    pub(super) fn finish<M: ResourceModule>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
         self.finish_with_context(module)
             .map(|(compiled, _)| compiled)
     }
 
-    fn finish_with_context<M: Module>(
+    fn finish_with_context<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, Context), NativeCompileError> {
@@ -415,7 +415,7 @@ impl Details {
     }
 }
 
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -460,7 +460,7 @@ pub(super) fn define<M: Module>(
     .define(module, bodies)
 }
 
-pub(super) fn prepare<M: Module>(
+pub(super) fn prepare<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -508,7 +508,7 @@ pub(super) fn prepare<M: Module>(
     }
 }
 
-pub(super) fn prepare_general<M: Module>(
+pub(super) fn prepare_general<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -738,7 +738,7 @@ pub(super) fn refused_general_bounds(
     Some(entry_bounds(proof, &bounds))
 }
 
-fn prepare_impl<M: Module>(
+fn prepare_impl<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,

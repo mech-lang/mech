@@ -990,7 +990,7 @@ fn decode_inner<
             line_matrices: w.line_matrices.into(),
             prefix: w.prefix.map(Into::into),
         },
-        footprint: native::program::image::NativeCodeFootprint {
+        footprint: native::program::NativeCodeFootprint {
             stack_bytes: w.stack,
             code_bytes: w.code,
         },
