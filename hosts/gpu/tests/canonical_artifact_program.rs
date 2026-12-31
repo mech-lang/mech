@@ -319,6 +319,19 @@ fn embedded_parse_config() -> ParseConfig {
     parse
 }
 
+// The source frontend traverses the entire assembled compressor. Reserve the
+// same host-thread stack used by its release qualification instead of relying
+// on the test runner's smaller platform default. This is outside evaluation.
+fn with_compiler_stack(run: fn()) {
+    std::thread::Builder::new()
+        .name("compressor-compiler".into())
+        .stack_size(32 * 1024 * 1024)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn embedded_artifacts(source: &str) -> ([ProgramArtifact; 2], usize) {
     artifacts_config(source, false, embedded_parse_config())
 }

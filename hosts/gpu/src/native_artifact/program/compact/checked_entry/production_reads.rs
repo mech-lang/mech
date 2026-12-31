@@ -5,7 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    codegen::common::unsigned_guard_facts::intrinsic_range_at,
+    codegen::common::unsigned_guard_facts::GuardRanges,
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
@@ -244,13 +244,19 @@ pub(in crate::native_artifact::program::compact) struct CompactedRead {
 pub(in crate::native_artifact::program::compact) struct ReadControl {
     cfg: ControlFlowGraph,
     dom: DominatorTree,
+    // All reads in a verification pass see the same immutable CFG.
+    ranges: std::cell::OnceCell<GuardRanges>,
 }
 
 impl ReadControl {
     pub fn new(function: &ir::Function) -> Self {
         let cfg = ControlFlowGraph::with_function(function);
         let dom = DominatorTree::with_function(function, &cfg);
-        Self { cfg, dom }
+        Self {
+            cfg,
+            dom,
+            ranges: std::cell::OnceCell::new(),
+        }
     }
 }
 
@@ -633,18 +639,23 @@ fn verify(
         return Ok((address, Some(guard), selector));
     }
 
-    // A compile-time initialized length is the current row's length operand
-    // captured alongside the data pointer, rather than a capacity or the
-    // extent of another allocation. Both arithmetic operands remain checked.
+    // Recheck both sides of an elided comparison. An uncertain row
+    // length can only justify its minimum over all reaching paths.
+    // The operand is the initialized length captured with this data
+    // pointer, never the capacity or the extent of another allocation.
     if let Some((_, high)) = unsigned_ordinal_range(f, control, load_block, &zero_based) {
-        let initialized = match length {
+        let exact = match length {
             Operand::Constant(length) => Some(length as u64),
-            _ if selected.is_some() => access.source.fixed_initialized,
-            _ => None,
+            _ => selected.and(access.source.fixed_initialized),
         };
-        if initialized.is_some_and(|length| {
-            high < length && length.checked_mul(u64::from(width)).is_some()
-        }) {
+        let initialized = exact
+            .map(|n| (n, n))
+            .or_else(|| unsigned_ordinal_range(f, control, load_block, &length));
+        // The smallest row must contain the element. Even the largest
+        // row must have a representable byte extent.
+        if initialized
+            .is_some_and(|(min, max)| high < min && max.checked_mul(u64::from(width)).is_some())
+        {
             return Ok((address, None, selector));
         }
     }
@@ -678,7 +689,12 @@ fn verify(
         block = parent;
     }
     if selected.is_some_and(|(context, _)| context.want_disasm) {
-        eprintln!("compact-stage: read {} requires ordinal {zero_based:?} below {length:?}", access.source.site);
+        let ordinal_range = unsigned_ordinal_range(f, control, load_block, &zero_based);
+        let initialized_range = unsigned_ordinal_range(f, control, load_block, &length);
+        eprintln!(
+            "compact-stage: read {} requires ordinal {zero_based:?} {ordinal_range:?} below {length:?} {initialized_range:?} at width {width}",
+            access.source.site,
+        );
         for edge in cfg.pred_iter(load_block) {
             if let Some((condition, destinations)) = branch(f, edge.inst) {
                 let comparison = operands.bound_comparison(condition);
@@ -872,9 +888,10 @@ fn unsigned_ordinal_range(
             Operand::ShiftRight(_, amount) => (0, u64::MAX >> amount),
             // Guard elimination can leave a select or a joined block
             // parameter. Include every reachable incoming alternative.
-            Operand::CurrentWord(value) => {
-                intrinsic_range_at(f, &control.cfg, &control.dom, load_block, value)
-            }
+            Operand::CurrentWord(value) => control
+                .ranges
+                .get_or_init(|| GuardRanges::selected(f, &control.cfg, &control.dom))
+                .range_at(f, &control.cfg, &control.dom, load_block, value),
             _ => (0, u64::MAX),
         };
         let a = i128::from(min) * i128::from(factor);
@@ -940,8 +957,29 @@ impl Operands<'_> {
             Some(InstructionData::Binary {
                 opcode: Opcode::Iadd | Opcode::UaddOverflow,
                 args: [a, b],
-            }) => {
-                Operand::add(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
+            }) => Operand::add(
+                self.index_word(a, remaining)?,
+                self.index_word(b, remaining)?,
+            ),
+            Some(InstructionData::Unary {
+                opcode: Opcode::Ineg,
+                arg,
+            }) => Operand::difference(Operand::Constant(0), self.index_word(arg, remaining)?),
+            Some(InstructionData::Ternary {
+                opcode: Opcode::Select,
+                args: [condition, yes, no],
+            }) if exact_integer(f, yes) == Some(1) && exact_integer(f, no) == Some(0) => {
+                // Selection can erase select(widened_cmp == 1, 1, 0).
+                // Capture the same SSA comparison before and after selection.
+                let Some((word, _)) =
+                    producer(f, condition).and_then(|inst| asserted_comparison(f, inst))
+                else {
+                    return self.root(base);
+                };
+                if f.dfg.value_type(word) != types::I64 {
+                    return self.root(base);
+                }
+                self.index_word(word, remaining)?
             }
             Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
                 Operand::difference(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
@@ -1044,25 +1082,8 @@ impl Operands<'_> {
     fn bound_comparison(&mut self, condition: ir::Value) -> Option<(IntCC, Operand, Operand)> {
         let f = self.f;
         let inst = producer(f, comparison_word(f, condition)?)?;
-        let asserted = match f.dfg.insts[inst] {
-            InstructionData::IntCompare { opcode: Opcode::Icmp, cond: IntCC::Equal, args: [a, b] } => {
-                if exact_integer(f, b) == Some(1) {
-                    Some(a)
-                } else if exact_integer(f, a) == Some(1) {
-                    Some(b)
-                } else {
-                    None
-                }
-            }
-            InstructionData::IntCompareImm { opcode: Opcode::IcmpImm, cond: IntCC::Equal, arg, imm }
-                if imm.bits() == 1 => Some(arg),
-            _ => None,
-        };
-        // The checked Boolean carrier may compare a widened bit to one.
-        // Only a scalar integer comparison proves that the bit is 0 or 1.
-        let inst = asserted
-            .and_then(|word| widened_integer_comparison(f, word, |value| f.dfg.try_resolve_aliases(value)))
-            .and_then(|word| producer(f, word))
+        let inst = asserted_comparison(f, inst)
+            .and_then(|(_, bit)| producer(f, bit))
             .unwrap_or(inst);
         match f.dfg.insts[inst] {
             InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [a, b] } => {
@@ -1082,9 +1103,44 @@ impl Operands<'_> {
         }
         match (left, right) {
             (Operand::Constant(1), value) | (value, Operand::Constant(1)) => Some(value),
+            // Selection can move an additive bias to the literal side.
+            // On i64 words, x == c iff x + (1 - c) == 1 modulo 2^64.
+            (Operand::Constant(c), value) | (value, Operand::Constant(c)) => {
+                Some(Operand::add(value, Operand::Constant(1i64.wrapping_sub(c))))
+            }
             _ => None,
         }
     }
+}
+
+// A comparison to one is an identity only for a proven zero-or-one word.
+// Keep the widened word for the address and the predicate for a branch.
+fn asserted_comparison(f: &ir::Function, inst: ir::Inst) -> Option<(ir::Value, ir::Value)> {
+    let asserted = match f.dfg.insts[inst] {
+        InstructionData::IntCompare {
+            opcode: Opcode::Icmp,
+            cond: IntCC::Equal,
+            args: [a, b],
+        } => {
+            if exact_integer(f, b) == Some(1) {
+                Some(a)
+            } else if exact_integer(f, a) == Some(1) {
+                Some(b)
+            } else {
+                None
+            }
+        }
+        InstructionData::IntCompareImm {
+            opcode: Opcode::IcmpImm,
+            cond: IntCC::Equal,
+            arg,
+            imm,
+        } if imm.bits() == 1 => Some(arg),
+        _ => None,
+    };
+    let word = f.dfg.try_resolve_aliases(asserted?)?;
+    let bit = widened_integer_comparison(f, word, |value| f.dfg.try_resolve_aliases(value))?;
+    Some((word, bit))
 }
 
 fn masking_word(f: &ir::Function, current: ir::Value, masked: ir::Value) -> Option<i64> {
@@ -1222,6 +1278,11 @@ mod tests {
         MatrixColumns,
         MatrixSplit,
         UnitRows,
+        ShiftedColumnCheck(i64),
+        NegatedRow(i64),
+        SelectedBit(bool, i64, i64),
+        SelectedLength(i64),
+        GuardedOffset(i64, bool),
         Static(i64, i64),
         Reused,
         Nonempty(u64),
@@ -1300,7 +1361,71 @@ mod tests {
         } else {
             rows
         };
+        let (columns, length) = if matches!(change, Change::ShiftedColumnCheck(_)) {
+            let extent = b.ins().iadd_imm(columns, 2);
+            (extent, extent)
+        } else {
+            (columns, length)
+        };
+        let mut reselected = None;
         let (selector, length) = match change {
+            Change::SelectedLength(other) => {
+                let short = b.ins().iconst(types::I64, other);
+                let long = b.ins().iconst(types::I64, 15);
+                let extent = b.ins().select(other_selector, short, long);
+                let initialized = b.ins().iadd_imm(extent, 2);
+                (b.ins().iconst(types::I64, 2), initialized)
+            }
+            Change::GuardedOffset(minimum, bypass) => {
+                let start = b.create_block();
+                let admitted = b.create_block();
+                let bounded = b.create_block();
+                let read = b.create_block();
+                if bypass {
+                    b.ins().brif(other_selector, start, &[], read, &[]);
+                } else {
+                    b.ins().jump(start, &[]);
+                }
+                b.switch_to_block(start);
+                let long = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum);
+                let fits_bytes = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    length,
+                    (u64::MAX / 4) as i64,
+                );
+                let admissible = b.ins().band(long, fits_bytes);
+                b.ins().brif(admissible, admitted, &[], bad, &[]);
+                b.switch_to_block(admitted);
+                let offset = b.ins().iadd_imm(other_length, -3);
+                let fits = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, offset, 255);
+                b.ins().brif(fits, bounded, &[], bad, &[]);
+                b.switch_to_block(bounded);
+                let stop = b.ins().iadd_imm(other_length, -2);
+                let within = b.ins().icmp(IntCC::UnsignedLessThan, selector, stop);
+                b.ins().brif(within, read, &[], bad, &[]);
+                b.switch_to_block(read);
+                (b.ins().iadd_imm(selector, 4), length)
+            }
+            Change::NegatedRow(ordinal) => (b.ins().iconst(types::I64, ordinal + 1), length),
+            Change::SelectedBit(comparison, check, fallback) => {
+                let bit = if comparison {
+                    b.ins()
+                        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, selector, 9)
+                } else {
+                    b.ins().ireduce(types::I8, selector)
+                };
+                let word = b.ins().uextend(types::I64, bit);
+                let test = b.ins().icmp_imm(IntCC::Equal, word, check);
+                let yes = b.ins().iconst(types::I64, 1);
+                let no = b.ins().iconst(types::I64, fallback);
+                let selected = b.ins().select(test, yes, no);
+                reselected = Some(b.ins().iadd_imm(word, 8));
+                (b.ins().iadd_imm(selected, 9), length)
+            }
             Change::Static(ordinal, initialized) => (
                 b.ins().iconst(types::I64, ordinal),
                 b.ins().iconst(types::I64, initialized),
@@ -1389,7 +1514,10 @@ mod tests {
         } else {
             b.ins().icmp(IntCC::UnsignedLessThan, index, limit)
         };
-        let guard = if matches!(change, Change::LostBound) {
+        let guard = if matches!(
+            change,
+            Change::LostBound | Change::SelectedLength(_) | Change::GuardedOffset(..)
+        ) {
             b.ins().jump(good, &[])
         } else {
             b.ins().brif(valid, good, &[], bad, &[])
@@ -1397,6 +1525,7 @@ mod tests {
         b.switch_to_block(good);
         let address_index = match change {
             Change::Selector => b.ins().iadd_imm(other_selector, -1),
+            Change::SelectedBit(..) => reselected.unwrap(),
             Change::Masked(changed) => {
                 let original = b.block_params(entry)[2];
                 let mask = b.ins().iconst(types::I64, if changed { 65534 } else { 65535 });
@@ -1418,14 +1547,23 @@ mod tests {
             } else {
                 columns
             };
-            let one_column = b.ins().icmp_imm(IntCC::Equal, column_test, 1);
+            let one_column = if let Change::ShiftedColumnCheck(literal) = change {
+                let unshifted = b.block_params(entry)[7];
+                b.ins().icmp_imm(IntCC::Equal, unshifted, literal)
+            } else {
+                b.ins().icmp_imm(IntCC::Equal, column_test, 1)
+            };
             let contiguous = b.ins().bor(one_row, one_column);
             b.ins()
                 .brif(contiguous, selected, &[address_index.into()], general, &[]);
             b.switch_to_block(general);
             let column = b.ins().udiv(address_index, rows);
             let consumed = b.ins().imul(column, rows);
-            let row = b.ins().isub(address_index, consumed);
+            let row = if matches!(change, Change::NegatedRow(_)) {
+                b.ins().ineg(consumed)
+            } else {
+                b.ins().isub(address_index, consumed)
+            };
             let row_stride = if matches!(change, Change::MatrixColumns) {
                 rows
             } else {
@@ -1566,6 +1704,45 @@ mod tests {
             assert!(witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none());
         }
     }
+    #[test]
+    fn selected_matrix_address_rechecks_the_ordinal_after_simplification() {
+        for (change, valid) in [
+            (Change::NegatedRow(0), true),
+            (Change::NegatedRow(1), false),
+            (Change::SelectedBit(true, 1, 0), true),
+            (Change::SelectedBit(true, 0, 0), false),
+            (Change::SelectedBit(true, 1, 2), false),
+            (Change::SelectedBit(false, 1, 0), false),
+        ] {
+            let (context, anchor, _) =
+                fixture(false, 4, change, cranelift_codegen::isa::CallConv::SystemV);
+            let bound = observe(context, anchor).is_ok_and(|(context, witness)| {
+                let control = ReadControl::new(&context.func);
+                witness
+                    .bind(&context, &control, witness.access.load)
+                    .is_some()
+            });
+            assert_eq!(bound, valid);
+        }
+    }
+
+    #[test]
+    fn shifted_column_check_requires_the_exact_unit_comparison() {
+        for (literal, valid) in [(-1, true), (0, false), (-2, false)] {
+            let (context, anchor, _) = fixture(
+                false,
+                8,
+                Change::ShiftedColumnCheck(literal),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                valid,
+                "unshifted value {literal}"
+            );
+        }
+    }
+
     #[test]
     fn runtime_unit_rows_accept_the_emitter_matrix_split() {
         let (context, anchor, _) = fixture(
@@ -1712,6 +1889,42 @@ mod tests {
         for (bound, valid) in [(16, true), (256, true), (257, false)] {
             let (context, anchor, _) = fixture(true, 1, Change::TightBound(bound), cc);
             assert_eq!(observe(context, anchor).is_ok(), valid);
+        }
+    }
+
+    #[test]
+    fn a_selected_extent_must_cover_the_read_on_every_path_without_wrapping() {
+        for (other, safe) in [(0, true), (7, true), (-1, false), (-2, false), (-3, false)] {
+            let (context, anchor, _) = fixture(
+                true,
+                8,
+                Change::SelectedLength(other),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                safe,
+                "other length {other}"
+            );
+        }
+    }
+
+    #[test]
+    fn offset_bounds_and_row_minimum_must_both_dominate_the_load() {
+        // (limit - 3) <= 255 and i < (limit - 2) give i + 3 <= 258.
+        for (minimum, bypass, safe) in [(259, false, true), (258, false, false), (547, true, false)]
+        {
+            let (context, anchor, _) = fixture(
+                true,
+                4,
+                Change::GuardedOffset(minimum, bypass),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                safe,
+                "length >= {minimum}, bypass {bypass}"
+            );
         }
     }
 

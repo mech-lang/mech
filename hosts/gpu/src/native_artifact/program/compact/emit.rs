@@ -1537,12 +1537,20 @@ fn define_entry<M: ResourceModule>(
             let classes = super::utf8_classes::State::reserve(&mut b, &class_proofs, &flow);
             // Native partition workers keep their caller-owned inputs.
             let reusable_owners = worker.is_none().then_some(&owner_flow);
-            // A selected projection already owns its closed map computations.
-            // Its ordinary source path handles a declined projection.
-            let owns_specialized_map = |site| projections.iter().any(|group| {
-                group.sites.contains(&site)
-                    || group.preceding.as_ref().is_some_and(|map| map.sites.contains(&site))
-            });
+            // A checked collection charges visits at its certified cursor.
+            // An independent whole-map helper would add an unbound cycle.
+            // As for a closed projection, keep this header with its owner.
+            let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
+            let owns_specialized_map = |site| {
+                cursor.and_then(|p| p.header(site)).is_some()
+                    || projections.iter().any(|group| {
+                        group.sites.contains(&site)
+                            || group
+                                .preceding
+                                .as_ref()
+                                .is_some_and(|map| map.sites.contains(&site))
+                    })
+            };
             #[cfg(feature = "early-region-emission")]
             let mut collections = if let Some(unit) = unit {
                 Collections::new_scoped(
@@ -3441,7 +3449,6 @@ fn define_entry<M: ResourceModule>(
                         } else {
                             None
                         };
-                        let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
                         let control = b.current_block();
                         let materialized = collections.header(
                             module,

@@ -246,6 +246,10 @@ impl Operand {
                 opcode: Opcode::Isub,
                 args,
             } => Self::difference(scalar(args[0])?, scalar(args[1])?),
+            InstructionData::Unary {
+                opcode: Opcode::Ineg,
+                arg,
+            } => Self::difference(Self::Constant(0), scalar(arg)?),
             InstructionData::Binary {
                 opcode: Opcode::Umin,
                 args,
