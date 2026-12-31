@@ -164,33 +164,19 @@ pub fn statement(n: &Node) -> Result<Statement> {
             if let Some(body) = handler.body() {
                 collect(body.syntax(), &mut statements)?;
             } else if !alternatives.is_empty() {
-                let mut updates = Vec::with_capacity(alternatives.len());
+                let mut arms = Vec::with_capacity(alternatives.len());
                 for alternative in alternatives {
-                    let mut choice = arm(alternative.syntax())?;
                     let body = alternative
                         .body()
                         .ok_or_else(|| unsupported(alternative.syntax()))?;
                     let mut items = Vec::new();
                     collect(body.syntax(), &mut items)?;
-                    let mut items = items.into_iter();
-                    let (
-                        Some(Form::Update {
-                            target,
-                            operator,
-                            value,
-                        }),
-                        None,
-                    ) = (items.next().map(|s| s.form), items.next())
-                    else {
-                        return Err(unsupported(alternative.syntax()));
-                    };
-                    choice.value = value;
-                    updates.push((target, operator, choice));
+                    arms.push((arm(alternative.syntax())?, items));
                 }
                 statements.push(Statement {
                     line: line(n),
                     node: n.clone(),
-                    form: Form::MatchUpdate { updates },
+                    form: Form::ActivationMatch(arms),
                 });
             }
             if statements

@@ -248,7 +248,14 @@ impl Module {
     pub(super) fn collect_writers(&mut self) {
         let mut writers = BTreeMap::<String, BTreeSet<(Event, usize)>>::new();
         let mut scan = |statements: &[Statement], event: Event| {
-            for stmt in statements {
+            for stmt in statements.iter().flat_map(|s| {
+                std::iter::once(s).chain(
+                    s.activation_arms()
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|a| &a.block),
+                )
+            }) {
                 if let Form::Update { target, .. } = &stmt.form
                     && let Some(name) = target.place_root()
                 {

@@ -219,6 +219,7 @@ struct Trigger {
     checks: BTreeMap<mech_core::type_system::kind::Event, CheckPoint>,
     name: String,
     leaves: Vec<String>,
+    states: BTreeMap<String, u32>,
     dispatched: bool,
     edge: PendingValue,
 }
@@ -1115,6 +1116,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
                             .collect(),
                         name: event.into(),
                         leaves: contract.producers.keys().cloned().collect(),
+                        states: handler
+                            .body
+                            .iter()
+                            .filter_map(Statement::activation_arms)
+                            .flat_map(crate::draft16::Arm::destinations)
+                            .filter_map(|name| {
+                                frame.states.get(name).map(|id| (name.to_owned(), *id))
+                            })
+                            .collect(),
                         dispatched: false,
                         edge: trigger,
                     }),
@@ -1692,7 +1702,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         let statements = &handler.body;
         let mut build = |builder: &mut SemanticBuilder| {
             for stmt in statements {
-                frame.statement(
+                let result = frame.statement(
                     module,
                     stmt,
                     builder,
@@ -1702,6 +1712,29 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     &mut candidates,
                     None,
                 )?;
+                if let Some(arms) = stmt.activation_arms() {
+                    let Some(Operand::Value(edge, _, _)) = result else {
+                        return Err(internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "missing activation result".into(),
+                        ));
+                    };
+                    let outputs = crate::draft16::Arm::destinations(arms);
+                    for (i, name) in outputs.iter().enumerate() {
+                        let state = frame.states.get(name).ok_or_else(|| {
+                            internal(
+                                SourceSemanticAnchor::for_node(syntax),
+                                "missing activation destination".into(),
+                            )
+                        })?;
+                        let value = if outputs.len() == 1 {
+                            edge
+                        } else {
+                            builder.tuple_member(edge, i, syntax)?
+                        };
+                        candidates.insert(*state, value);
+                    }
+                }
             }
             frame.check_publication(builder, self.modules, &mut self.emission, syntax)?;
             builder

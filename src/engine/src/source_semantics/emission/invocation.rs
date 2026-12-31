@@ -1318,6 +1318,39 @@ impl Emitter<'_> {
             } else {
                 scope
             };
+            let mut block;
+            let scope = if !guard && !arm.block.is_empty() {
+                let trigger = emission.trigger.as_ref().ok_or_else(|| {
+                    internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "missing activation block owner".into(),
+                    )
+                })?;
+                block = Bindings {
+                    values: scope.clone(),
+                    states: scope
+                        .keys()
+                        .filter_map(|&name| trigger.states.get(name).map(|id| (name, *id)))
+                        .collect(),
+                };
+                let mut writes = BTreeMap::new();
+                for statement in &arm.block {
+                    block.statement(
+                        module,
+                        statement,
+                        builder,
+                        program,
+                        emission,
+                        syntax,
+                        &mut writes,
+                        None,
+                    )?;
+                }
+                block.check_publication(builder, program, emission, syntax)?;
+                &block.values
+            } else {
+                scope
+            };
             let mut frame = Emitter {
                 depth,
                 builder,

@@ -55,11 +55,8 @@ pub enum Form {
         operator: String,
         value: SyntaxNode,
     },
-    /// Each arm retains its target and its own value occurrence. The
-    /// checker resolves the destination in the enclosing state scope.
-    MatchUpdate {
-        updates: Vec<(SyntaxNode, String, Arm)>,
-    },
+    /// Each selected arm owns its ordinary lexical statement block.
+    ActivationMatch(Vec<(Arm, Vec<Statement>)>),
     Assert(String, SyntaxNode),
     Evaluate(SyntaxNode),
 }
