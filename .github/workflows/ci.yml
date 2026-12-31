@@ -100,15 +100,43 @@ jobs:
           then
             bash scripts/ci-fetch-impact-base.sh "$PR_BASE" "$GITHUB_SHA"
             python3 scripts/ci-impact.py --base "$PR_BASE" --head "$GITHUB_SHA" \
-              --labels "$PR_LABELS" | tee /tmp/ci-impact.json
+              --labels "$PR_LABELS" > /tmp/ci-impact.json
           elif test "$GITHUB_EVENT_NAME" = workflow_dispatch
           then
             python3 scripts/ci-impact.py --representative-paths "$REPRESENTATIVE_PATHS" \
-              --expected-revision "$EXPECTED_REVISION" | tee /tmp/ci-impact.json
+              --expected-revision "$EXPECTED_REVISION" > /tmp/ci-impact.json
           else
             exit 1
           fi
-          cat /tmp/ci-impact.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize the selected validation jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A large integration can exceed the 1 MiB step summary limit.
+          # Keep path lists in the exact classifier report attached below.
+          python3 - /tmp/ci-impact.json <<'PYTHON' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          import sys
+          from pathlib import Path
+
+          result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          required = sorted(key.removesuffix("_required").replace("_", " ")
+                            for key, value in result.items() if key.endswith("_required") and value)
+          print("### Validation selection")
+          print(f"{len(result['paths']):,} changed paths, {len(result['unmatched_paths']):,} unmatched")
+          print()
+          print(f"- Required checks — {', '.join(required) or 'none'}")
+          print(f"- Contract families — {', '.join(result['contract_families']) or 'none'}")
+          print(f"- Owner shards ({len(result['owner_shards'])}) — {', '.join(result['changed_owners']) or 'none'}")
+          PYTHON
+      - name: Retain the complete impact report
+        if: ${{ !cancelled() && steps.classify.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-impact-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/ci-impact.json
+          if-no-files-found: error
+          retention-days: 14
 
   native-codegen-contract:
     name: Native codegen contract
