@@ -1066,3 +1066,141 @@ fn activation_tree_review_bound_tick_remains_a_producer() {
         );
     });
 }
+
+const MEASURED_CHOICE: &str = r#"@feed := sensor://flight/events{:read(gps<m>), :read(imu<cm>)}
+gps := @feed/gps
+imu := @feed/imu
+~hit<u64> := 0
+~> gps || imu
+  | :both((x,x)) => { hit = 1u64 }
+  | * => { hit = 0u64 }
+hit"#;
+
+#[test]
+fn activation_tree_followup_repeated_name_checks_dimensions() {
+    let invalid = MEASURED_CHOICE.replace("imu<cm>", "imu<m/s^2>");
+    let failure = mech_engine::draft16::Module::compile("main", &invalid, &[])
+        .err()
+        .expect("incompatible repeated binding was accepted");
+    assert!(
+        failure.contains("dimension") || failure.contains("unit"),
+        "{failure}"
+    );
+}
+
+#[test]
+fn activation_tree_followup_repeated_name_normalizes_units() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["gps", "imu"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            MEASURED_CHOICE,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                for (cm, hit) in [(100., 1), (1., 0)] {
+                    batch(
+                        rt,
+                        feed.base,
+                        [("gps", Input::F64(1.)), ("imu", Input::F64(cm))],
+                    )
+                    .unwrap();
+                    assert_eq!(output(rt), Data::U64(hit), "1 m and {cm} cm");
+                }
+            },
+        );
+    });
+}
+
+#[test]
+fn activation_tree_followup_arm_blocks_write_distinct_state() {
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b"],
+    };
+    let source = r#"@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
+a := @feed/a
+b := @feed/b
+~left<u64> := 0
+~right<u64> := 0
+~> a || b
+  | :a(x) => { left = x }
+  | :b(y) => { right = y }
+  | :both((x,y)) => {
+      left = x
+      right = y
+    }
+answer := left * 10u64 + right
+answer"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
+            for (fields, want) in [
+                (&[("a", 2)][..], 20),
+                (&[("b", 3)], 23),
+                (&[("b", 6), ("a", 4)], 46),
+            ] {
+                let prior = rt.resident_production_probe().activation_firings;
+                numbers(rt, fields);
+                assert_eq!(output(rt), Data::U64(want));
+                assert_eq!(rt.resident_production_probe().activation_firings - prior, 1);
+            }
+        })
+    });
+}
+
+#[test]
+fn activation_tree_followup_alias_uses_same_current_observation() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let source = DUAL.replace("~total", "fix := gps\n~total").replace(
+        "\n  | (x,y) => { total = fuse(x + y)",
+        " { total = fuse(fix + imu)",
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                let prior = rt.resident_production_probe().live_sample_checks;
+                assert!(versioned(rt, &[("row", 10., Some(1)), ("accel", 2., None)]).is_err());
+                let failed = rt.resident_production_probe().live_sample_checks;
+                assert_eq!(failed - prior, 2);
+                versioned(rt, &[("row", 10., Some(1)), ("accel", 2., Some(1))]).unwrap();
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(12.))
+                );
+                assert_eq!(
+                    rt.resident_production_probe().live_sample_checks - failed,
+                    2
+                );
+            },
+        );
+    });
+}
+
+#[test]
+fn activation_tree_followup_fixed_producer_dormant_on_explicit_step() {
+    let source = "fixed<u64> := 7\n~count<u64> := 0\n~steps<u64> := 0\n~> fixed { count += 1u64 }\n~> tick { steps += 1u64 }\nanswer := count * 10u64 + steps\nanswer";
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, source, Default::default(), &[], None, |rt| {
+            for i in 1..=2 {
+                let prior = rt.resident_production_probe().activation_firings;
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(i));
+                assert_eq!(rt.resident_production_probe().activation_firings - prior, 1);
+            }
+        });
+    });
+}
