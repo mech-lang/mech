@@ -48,10 +48,18 @@ fn dimension_free(body: &SchemaBody) -> bool {
         SchemaBody::Tuple(items) => items.iter().all(dimension_free),
         SchemaBody::Option(inner) => dimension_free(inner),
         SchemaBody::Record(fields) => fields.iter().all(|f| dimension_free(&f.schema)),
-        SchemaBody::Table { .. }
-        | SchemaBody::Map { .. }
-        | SchemaBody::Set { .. }
-        | SchemaBody::Matrix { .. } => false,
+        // Constant axes are already normal and have no parameter to rebase.
+        // A hole, arithmetic expression or parameter still needs the full walk.
+        SchemaBody::Matrix {
+            element,
+            dimensions,
+        } => {
+            dimensions
+                .iter()
+                .all(|axis| matches!(axis, crate::DimensionExpr::Constant(_)))
+                && dimension_free(element)
+        }
+        SchemaBody::Table { .. } | SchemaBody::Map { .. } | SchemaBody::Set { .. } => false,
         _ => true,
     }
 }
@@ -68,7 +76,9 @@ pub(super) fn finalize_schema(
         normalize_body_dimensions(body, dimension_parameters.len())?
     };
     let mut references = Vec::new();
-    collect_body_dimension_references(&body, &mut references);
+    if !closed {
+        collect_body_dimension_references(&body, &mut references);
+    }
     let environment = canonicalize_dimension_environment(dimension_parameters, &references)?;
     let body = if closed {
         body
@@ -161,12 +171,20 @@ fn validate_names_and_keyability(body: &SchemaBody) -> Result<(), SemanticModelE
 }
 
 fn validate_unique_names<'a>(
-    names: impl IntoIterator<Item = &'a String>,
+    names: impl ExactSizeIterator<Item = &'a String> + Clone,
     category: SchemaNameCategory,
 ) -> Result<(), SemanticModelError> {
+    // Short products and binary choices have at most three comparisons.
+    // Keep the same first duplicate and source order for every arity.
+    let small = names.len() <= 3;
     let mut seen = BTreeSet::new();
-    for name in names {
-        if !seen.insert(name) {
+    for (i, name) in names.clone().enumerate() {
+        let duplicate = if small {
+            names.clone().take(i).any(|prior| prior == name)
+        } else {
+            !seen.insert(name)
+        };
+        if duplicate {
             return Err(SemanticModelError::DuplicateSchemaNameV1 {
                 category,
                 name: name.clone(),

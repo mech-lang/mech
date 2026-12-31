@@ -1,0 +1,14 @@
+@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
+a := @feed/a
+b := @feed/b
+~left<u64> := 0
+~right<u64> := 0
+~> a || b
+  | :a(x) => { left = x }
+  | :b(y) => { right = y }
+  | :both((x,y)) => {
+      left = x
+      right = y
+    }
+answer := left * 10u64 + right
+answer

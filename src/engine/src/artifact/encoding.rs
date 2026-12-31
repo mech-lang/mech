@@ -10,34 +10,38 @@ use super::{
     SourceNominalDeclaration,
 };
 
+// Revision identity consumes the canonical stream in order. The schema
+// table already owns every encoded body, including shared projections.
 struct CanonicalArtifactWriter {
-    bytes: Vec<u8>,
+    hash: Sha256,
 }
 
 impl CanonicalArtifactWriter {
     fn new() -> Self {
-        Self { bytes: Vec::new() }
+        Self {
+            hash: Sha256::new_with_prefix(b"mech-program-v1\0"),
+        }
     }
 
     fn u8(&mut self, value: u8) {
-        self.bytes.push(value);
+        self.hash.update([value]);
     }
 
     fn u16(&mut self, value: u16) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
+        self.hash.update(value.to_le_bytes());
     }
 
     fn u32(&mut self, value: u32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
+        self.hash.update(value.to_le_bytes());
     }
 
     fn u64(&mut self, value: u64) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
+        self.hash.update(value.to_le_bytes());
     }
 
     fn bytes(&mut self, value: &[u8]) {
         self.u64(value.len() as u64);
-        self.bytes.extend_from_slice(value);
+        self.hash.update(value);
     }
 
     fn string(&mut self, value: &str) {
@@ -869,8 +873,5 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         }
     }
 
-    let mut hash = Sha256::new();
-    hash.update(b"mech-program-v1\0");
-    hash.update(writer.bytes);
-    Ok(ProgramRevision::from_bytes(hash.finalize().into()))
+    Ok(ProgramRevision::from_bytes(writer.hash.finalize().into()))
 }
