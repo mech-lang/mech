@@ -889,6 +889,18 @@ pub(crate) struct CheckedAxes {
 }
 
 impl CheckedAxes {
+    /// A paired selector constrains an unranked input to two live axes.
+    /// Keep each extent dynamic until its producer supplies the shape.
+    pub(super) fn rectangular(axes: &[Size]) -> Result<&[Size; 2]> {
+        static OPEN: [Size; 2] = [Size::Any, Size::Any];
+        match axes {
+            [] => Ok(&OPEN),
+            pair => pair
+                .try_into()
+                .map_err(|_| "expected a rectangular matrix".into()),
+        }
+    }
+
     pub(super) fn result(
         matrix: &Kind,
         inputs: &[Option<Kind>],
@@ -915,10 +927,10 @@ impl CheckedAxes {
             let count = aggregate::selector_extent(matrix).map_or(Size::Any, Size::Fixed);
             return Ok(Kind::Matrix(element.clone(), vec![count, Size::Fixed(1)]));
         }
-        if inputs.len() != 2 || axes.len() != 2 {
+        if inputs.len() != 2 {
             return Err("expected a paired matrix selector".into());
         }
-        let mut result = axes.clone();
+        let mut result = Self::rectangular(axes)?.to_vec();
         let mut scalar = true;
         for ((size, input), population) in result.iter_mut().zip(inputs).zip(populations) {
             match input {

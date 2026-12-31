@@ -579,7 +579,7 @@ impl Frame<'_> {
             let Kind::Matrix(element, axes) = representation else {
                 return Err("axis selection requires a matrix".into());
             };
-            let size = axes.get(axis).ok_or("expected a rectangular matrix")?;
+            let size = &instruction::CheckedAxes::rectangular(axes)?[axis];
             let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
             let input = self.position_input(index, &extent)?;
             if let Kind::Matrix(cell, _) = &input.kind {

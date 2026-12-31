@@ -39,6 +39,19 @@ fn compiled(source: &str) -> CanonicalSourceProgram {
 }
 
 #[test]
+fn paired_selectors_preserve_open_matrix_extents_through_row_blocks() {
+    for source in [
+        "a := A<[f32]>\n[a[i,:]' | i <- 1u64..=2u64]'\n",
+        "a := A<[f32]>\na[:,2u64]\n",
+    ] {
+        let artifact = compiled(source).compile_artifact().unwrap();
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        assert_eq!(artifact.revision(), decoded.revision());
+    }
+}
+
+#[test]
 fn canonical_documents_emit_complete_equivalent_bytecode_artifacts() {
     let mut executable_node_count = 0;
     for source in [
