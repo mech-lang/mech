@@ -154,6 +154,13 @@ pub(super) fn derive(
         if !place.fields.is_empty() {
             return None;
         }
+        // A checked row view keeps the element and owner. Account for
+        // both values and prove the initializer dominates the view.
+        let (row, at) = shape.row_input(place.value, place.at, shape.scope(place.at))?;
+        if row != place.value {
+            pending.push(Place::value(row, at));
+            continue;
+        }
         if let Some((id, builder)) = shape
             .plan()
             .collections()

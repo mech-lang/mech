@@ -98,12 +98,15 @@ independent := {items: wide, cursor: 3u64}
 (selected.items[1u64], independent.items[1u64])
 "#;
     for plan in plans(source) {
-        let frames = plan.facts().buffer_frames();
+        let facts = plan.facts();
+        let frames = facts.buffer_frames();
         let mut layouts = Vec::new();
         let mut accesses = Vec::new();
         for (i, block) in plan.blocks().iter().enumerate() {
             let Action::LibraryCall {
-                template, output, ..
+                template,
+                operands,
+                output,
             } = block.action()
             else {
                 continue;
@@ -117,7 +120,18 @@ independent := {items: wide, cursor: 3u64}
                         frames.slot(*output).is_some(),
                     ));
                 }
-                Primitive::RecordFieldAccess => accesses.push(frames.action(i).is_some()),
+                Primitive::RecordFieldAccess => {
+                    // Both field reads have a data origin. Only one owns a
+                    // private frame, and the join remains a distinct value.
+                    let (source, ordinal) = facts.unique_data_projection(*output).unwrap();
+                    assert_eq!(source, operands[0]);
+                    let SchemaBody::Record(fields) = template.inputs()[0].body() else {
+                        panic!("expected record input");
+                    };
+                    assert_eq!(fields[ordinal].name, "items");
+                    assert_eq!(facts.unique_data_projection(source), None);
+                    accesses.push(frames.action(i).is_some());
+                }
                 _ => {}
             }
         }
@@ -218,7 +232,26 @@ read-word(index<{string:u64}>, count<u64>) => (out<u64>) :=
 #[test]
 fn private_tagged_maps_have_disjoint_variant_payload_spans() {
     for plan in plans(TAGGED_MAP) {
-        let frames = plan.facts().buffer_frames();
+        let facts = plan.facts();
+        let frames = facts.buffer_frames();
+        for action in frames.actions.iter().flatten() {
+            match action.operation() {
+                NativeBufferFrameOperation::Observe { output, .. } => {
+                    assert_eq!(facts.unique_data_projection(*output), None);
+                }
+                NativeBufferFrameOperation::Project {
+                    source,
+                    ordinal,
+                    output,
+                } => {
+                    assert_eq!(
+                        facts.unique_data_projection(*output),
+                        Some((*source, *ordinal))
+                    );
+                }
+                _ => {}
+            }
+        }
         let mut tags = 0;
         for value in 0..plan.values().len() {
             let Some([field]) = frames.fields_at(value) else {

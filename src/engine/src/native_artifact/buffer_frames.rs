@@ -621,6 +621,25 @@ fn last_use(facts: &Facts<'_>, value: Value, frontier: u32) -> bool {
 }
 
 impl Facts<'_> {
+    /// Origin of one unguarded tuple item or constant record field. This
+    /// identifies data only. The caller must establish availability in the
+    /// current visit and prove storage ownership independently.
+    pub fn unique_data_projection(&self, value: Value) -> Option<(Value, usize)> {
+        let [definition] = self.definition_sites(value.get()).ok()? else {
+            return None;
+        };
+        if !matches!(definition.role(), Producer::Structural | Producer::Library) {
+            return None;
+        }
+        let action = self
+            .plan()
+            .blocks()
+            .get(definition.site()? as usize)?
+            .action();
+        let (source, ordinal, output) = projection(self.plan(), action)?;
+        (output == value).then_some((source, ordinal))
+    }
+
     /// Recomputed from the same validated plan on independent image loading.
     /// Existing retained-map transport has priority over canonical-owner lanes.
     pub fn buffer_frames(&self) -> NativeBufferFrames {

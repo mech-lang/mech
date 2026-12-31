@@ -3,7 +3,7 @@ use crate::native_artifact::program::prepare::collection_progress::CollectionPro
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as FrameOp, NativeBufferFrames, NativeCollectionSource as Source,
-    NativeProgramArtifactPlan as Plan, NativeStructuralObservation, NativeStructuralStep,
+    NativeProgramArtifactPlan as Plan,
 };
 
 pub(super) type Site = u32;
@@ -174,43 +174,14 @@ impl<'a, 'p> Shape<'a, 'p> {
             || b == source && self.u64(a) == Some(1))
     }
     pub(super) fn lane(&self, carrier: Value, value: Value) -> Option<u32> {
-        let (source, ordinal) = self.tuple_projection(value)?;
-        (source == carrier).then_some(ordinal)
-    }
-
-    // Trace the data of a single, unguarded tuple field independently
-    // of storage. Only frame_projection can establish frame ownership.
-    fn tuple_projection(&self, value: Value) -> Option<(Value, u32)> {
-        let site = self.site(value)?;
-        let Action::Structural {
-            source,
-            path,
-            output,
-            observation:
-                NativeStructuralObservation::CanonicalValue | NativeStructuralObservation::U64,
-        } = self.action(site)
-        else {
-            return None;
-        };
-        let [NativeStructuralStep::TupleItem { ordinal }] = path.as_ref() else {
-            return None;
-        };
-        if *output != value {
+        let (source, ordinal) = self.data_projection(value)?;
+        if source != carrier || !matches!(
+            self.plan().values()[source.get() as usize].definition().body(),
+            mech_core::SchemaBody::Tuple(_)
+        ) {
             return None;
         }
-        // Reuse the exact frame projection where the generic owner analysis
-        // supplied one. A raw canonical projection remains a checked alias.
-        if let Some(frame) = self.frames.and_then(|frames| frames.action(site as usize))
-            && let FrameOp::Project {
-                source: origin,
-                ordinal: framed,
-                output,
-            } = frame.operation()
-            && (origin != source || *output != value || *framed != *ordinal as usize)
-        {
-            return None;
-        }
-        Some((*source, *ordinal))
+        u32::try_from(ordinal).ok()
     }
     fn pack_at(&self, site: Site, value: Value) -> Option<&'p [Value]> {
         let Action::LibraryCall {
@@ -290,10 +261,11 @@ impl<'a, 'p> Shape<'a, 'p> {
     }
 
     pub(super) fn data_projection(&self, value: Value) -> Option<(Value, usize)> {
-        self.frame_projection(value).or_else(|| {
-            self.tuple_projection(value)
-                .map(|(source, ordinal)| (source, ordinal as usize))
-        })
+        let origin = self.facts.unique_data_projection(value)?;
+        if self.frame_projection(value).is_some_and(|frame| frame != origin) {
+            return None;
+        }
+        Some(origin)
     }
 
     pub(super) fn frame_projection(&self, value: Value) -> Option<(Value, usize)> {

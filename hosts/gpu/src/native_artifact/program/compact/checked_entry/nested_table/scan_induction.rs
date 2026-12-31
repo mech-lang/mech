@@ -515,7 +515,9 @@ fn allocation(
     };
     let init = parent.initialize();
     let seed = shape.pack(parent.seed(), init)?;
-    let row = seed[caller.outer_cache_lane as usize];
+    // Check the allocation that produced the selected cache. A shape
+    // conversion can expose a fixed row through the open recursive port.
+    let (row, at) = shape.row_input(seed[caller.outer_cache_lane as usize], init, parent.parent())?;
     let collection = shape
         .plan()
         .collections()
@@ -574,8 +576,9 @@ fn allocation(
     if first_fixed_length > position_cap {
         return None;
     }
-    let initializer =
-        shape.bounded_zero_row(collection, CompactPortKind::U32Row, None, init, end, cap)?;
+    let mut initializer =
+        shape.bounded_zero_row(collection, CompactPortKind::U32Row, None, at, end, cap)?;
+    initializer.open_row = (at != init).then_some(at);
     if initializer.yields != cap || initializer.filter_sites.contains(&0) {
         return None;
     }
