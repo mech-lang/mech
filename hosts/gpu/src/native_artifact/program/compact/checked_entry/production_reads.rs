@@ -439,6 +439,19 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
 
 
 impl ObservedRead {
+    // A join parameter can become a select during CFG cleanup, after
+    // capture. Reapply the same identity while its definition still exists
+    // and keep the replacement scoped to this load through selection.
+    pub fn observe_join_comparisons(&mut self, context: &mut Context) {
+        for index in self.index.words.values_mut() {
+            if let Some(word) = context.observed_value(*index)
+                .and_then(|value| selected_comparison(&context.func, value))
+            {
+                *index = context.observe_scoped_value(self.access.load, word);
+            }
+        }
+    }
+
     pub fn guard_extent(&self, context: &Context) -> Option<ReadExtent> {
         let source = self.access.source;
         if source.width == 1 || source.fixed_initialized.is_some() || source.initialized_selector.is_some() {
@@ -978,20 +991,10 @@ impl Operands<'_> {
                 opcode: Opcode::Ineg,
                 arg,
             }) => Operand::difference(Operand::Constant(0), self.index_word(arg, remaining)?),
-            Some(InstructionData::Ternary {
-                opcode: Opcode::Select,
-                args: [condition, yes, no],
-            }) if exact_integer(f, yes) == Some(1) && exact_integer(f, no) == Some(0) => {
-                // Selection can erase select(widened_cmp == 1, 1, 0).
-                // Capture the same SSA comparison before and after selection.
-                let Some((word, _)) =
-                    producer(f, condition).and_then(|inst| asserted_comparison(f, inst))
-                else {
+            Some(InstructionData::Ternary { opcode: Opcode::Select, .. }) => {
+                let Some(word) = selected_comparison(f, base) else {
                     return self.root(base);
                 };
-                if f.dfg.value_type(word) != types::I64 {
-                    return self.root(base);
-                }
                 self.index_word(word, remaining)?
             }
             Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
@@ -1124,6 +1127,25 @@ impl Operands<'_> {
             _ => None,
         }
     }
+}
+
+// Selection can erase select(widened_cmp == 1, 1, 0). Keep the exact
+// widened SSA word, never a noncanonical input or an inverted predicate.
+fn selected_comparison(f: &ir::Function, value: ir::Value) -> Option<ir::Value> {
+    let InstructionData::Ternary {
+        opcode: Opcode::Select,
+        args: [condition, yes, no],
+    } = f.dfg.insts[producer(f, value)?] else {
+        return None;
+    };
+    if f.dfg.value_type(value) != types::I64
+        || exact_integer(f, yes) != Some(1)
+        || exact_integer(f, no) != Some(0)
+    {
+        return None;
+    }
+    let (word, _) = asserted_comparison(f, producer(f, condition)?)?;
+    (f.dfg.value_type(word) == types::I64).then_some(word)
 }
 
 // A comparison to one is an identity only for a proven zero-or-one word.
@@ -1294,6 +1316,7 @@ mod tests {
         ShiftedColumnCheck(i64),
         NegatedRow(i64),
         SelectedBit(bool, i64, i64),
+        JoinedBit(bool, i64, i64),
         SelectedLength(i64),
         GuardedOffset(i64, bool),
         GuardedExtent(bool),
@@ -1440,7 +1463,8 @@ mod tests {
                 (b.ins().iadd_imm(selector, 4), length)
             }
             Change::NegatedRow(ordinal) => (b.ins().iconst(types::I64, ordinal + 1), length),
-            Change::SelectedBit(comparison, check, fallback) => {
+            Change::SelectedBit(comparison, check, fallback)
+            | Change::JoinedBit(comparison, check, fallback) => {
                 let bit = if comparison {
                     b.ins()
                         .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, selector, 9)
@@ -1451,8 +1475,22 @@ mod tests {
                 let test = b.ins().icmp_imm(IntCC::Equal, word, check);
                 let yes = b.ins().iconst(types::I64, 1);
                 let no = b.ins().iconst(types::I64, fallback);
-                let selected = b.ins().select(test, yes, no);
-                reselected = Some(b.ins().iadd_imm(word, 8));
+                let selected = if matches!(change, Change::JoinedBit(..)) {
+                    let left = b.create_block();
+                    let right = b.create_block();
+                    let join = b.create_block();
+                    let parameter = b.append_block_param(join, types::I64);
+                    b.ins().brif(test, left, &[], right, &[]);
+                    b.switch_to_block(left);
+                    b.ins().jump(join, &[yes.into()]);
+                    b.switch_to_block(right);
+                    b.ins().jump(join, &[no.into()]);
+                    b.switch_to_block(join);
+                    parameter
+                } else {
+                    reselected = Some(b.ins().iadd_imm(word, 8));
+                    b.ins().select(test, yes, no)
+                };
                 (b.ins().iadd_imm(selected, 9), length)
             }
             Change::Static(ordinal, initialized) => (
@@ -1733,6 +1771,36 @@ mod tests {
             assert!(witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none());
         }
     }
+    #[test]
+    fn a_join_folded_after_capture_keeps_only_a_proven_comparison_word() {
+        use crate::native_artifact::{
+            codegen::common::scalar_selects, program::codegen::cfg_cleanup::linear_blocks,
+        };
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        for (change, identity) in [
+            (Change::JoinedBit(true, 1, 0), true),
+            (Change::JoinedBit(true, 0, 0), false),
+            (Change::JoinedBit(true, 1, 2), false),
+            (Change::JoinedBit(false, 1, 0), false),
+        ] {
+            let (context, anchor, _) = fixture(false, 4, change, isa.default_call_conv());
+            let (mut context, mut witness) = observe(context, anchor).unwrap();
+            assert_eq!(scalar_selects::optimize(&mut context.func), 1);
+            assert_eq!(linear_blocks::merge(&mut context.func), 1);
+            let captured = witness.index.words.clone();
+            witness.observe_join_comparisons(&mut context);
+            assert_eq!(captured != witness.index.words, identity);
+            if identity {
+                context.flowgraph();
+                context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+                let control = ReadControl::new(&context.func);
+                assert!(witness.bind(&context, &control, witness.access.load).is_some());
+            }
+        }
+    }
+
     #[test]
     fn selected_matrix_address_rechecks_the_ordinal_after_simplification() {
         for (change, valid) in [

@@ -159,7 +159,10 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_reads(mut self, reads: Vec<ObservedRead>) -> Self {
+    pub(super) fn with_reads(mut self, mut reads: Vec<ObservedRead>) -> Self {
+        for read in &mut reads {
+            read.observe_join_comparisons(&mut self.context);
+        }
         self.reads = reads;
         self
     }
