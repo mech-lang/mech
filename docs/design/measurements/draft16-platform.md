@@ -161,10 +161,26 @@ the replacement passes the complete run.
   helper and the 336-byte fallback run separately. The peak is 8,656
   bytes. Six symbols use 23,724 bytes. Alignment adds 200 bytes to text.
   The single-product replay control peaks at 448 bytes.
-- The development probe after `d6759e2b9b` refused the old cap on source
-  and decoded input. Both returned 8,656 stack bytes and 23,924 text
-  bytes after including final alignment. The independent object reader,
-  adjacent limits and negative frame tests still need a combined run.
+- `e8f0aaa93c` uses retained machine frames, call edges and aligned
+  object text to admit compact numeric exports. On `0802ef7ca4`, 36
+  focused tests passed.
+  The independent Apple Silicon object reader agreed with the reported
+  8,656 stack bytes and 23,924 text bytes. Source and decoded products
+  refused the cap one byte below each limit and accepted the exact
+  limit and one byte more. Changing the calculation to take the larger
+  of the parent and child frames failed the test at 8,368 versus 8,656.
+- An explicit run of the ignored encoder profile on `0802ef7ca4`
+  stopped at source identity. Benchmark recipe `d57e243e04` for
+  `word-mismatch-order` pins the earlier codec (`653597f08f` SHA-256).
+  The production library has changed (`5ac618919d`). This leaves
+  historical profile replay open independently of public export.
+- The shared copy helper regression passed on `0802ef7ca4`. Two thin
+  flow tests failed before emission. The checker rejected a matrix
+  element change and a missing binding in the graph reduction.
+- On `4361710575`, 28 nested table and match tests and ten linked
+  native tests passed. The linked runs included bytecode, retained
+  output after denial and successful retry. Repeat these after moving
+  checked, thin and managed admission to the common frame calculation.
 - In isolated array builds the four-worker CPU and Apple M3 Metal
   rejected the overflowing checked velocity at zero turns. The tests
   caught removing the check, checking the copied position and delaying
@@ -180,6 +196,14 @@ the replacement passes the complete run.
   74 ordinary tests with two ignored. Its explicitly selected k-nucleotide
   test hit the 900-second build deadline in the first client. A retry
   with a populated build cache is separate evidence.
+- On the same revision, Apple M3 Metal passed nine F64 tests.
+  Conformance had 487 passes, six ignored cases and three turn
+  duration failures in the orbit and temporal comparisons. Rerun
+  those three with the original limits and the same executable.
+- The current work under [#1073](https://github.com/mech-lang/mech/issues/1073)
+  is to verify the checked library contract, thin exports and managed
+  entries against their respective emitted bodies. Both production
+  compressor levels still need independent inflation and refusal tests.
 
 ### Production export and admission checks
 
