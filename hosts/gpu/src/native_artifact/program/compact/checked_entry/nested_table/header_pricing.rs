@@ -1,7 +1,7 @@
 //! Bound read-only cost reductions over a fixed symbol interval.
 use super::super::{
     Kind, Loop, Op, Tail, Value, huffman_codes,
-    huffman_tree::{add_is, binary, scalar},
+    huffman_tree::{add_is, binary},
     shapes::{Shape, Site},
 };
 use super::{branches, effects, selection};
@@ -83,7 +83,7 @@ fn prove(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Proof> {
     } else {
         (total_width, None)
     };
-    let (counts, position, count_read) = word_read(shape, frequency, more, latch)?;
+    let (counts, position, count_read) = shape.active_integer(frequency, more, latch, Kind::U32)?;
     let (widths, width_index, width_read, width_bytes) = width_read(shape, width, more, latch)?;
     if width_index != rank {
         return None;
@@ -106,7 +106,7 @@ fn prove(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Proof> {
         record(widths, width_index, width_read, width_bytes)?,
     ];
     if let Some(extra) = extra {
-        let (row, index, site) = byte_read(shape, extra, more, latch)?;
+        let (row, index, site) = shape.active_integer(extra, more, latch, Kind::U8)?;
         reads.push(record(row, index, site, 1)?);
     }
     let read_sites: Vec<_> = reads.iter().map(|read| read.site).collect();
@@ -185,66 +185,16 @@ fn selector_range(
     Some([bounds[0].checked_sub(base)?, bounds[1].checked_sub(base)?])
 }
 
-fn active_read(
-    shape: &Shape<'_, '_>,
-    value: Value,
-    more: Value,
-    at: Site,
-) -> Option<(Value, Site, Value, Site)> {
-    let (guard, _, [(value, at), (zero, _)]) = selection(shape, value, at, |test, _| test == more)?;
-    Some((value, at, zero, guard))
-}
-
-fn word_read(
-    shape: &Shape<'_, '_>,
-    value: Value,
-    more: Value,
-    at: Site,
-) -> Option<(Value, Value, Site)> {
-    let (value, at, zero, guard) = active_read(shape, value, more, at)?;
-    let (widen, &[word]) = shape.primitive(value, Op::U32ToU64)? else {
-        return None;
-    };
-    if shape.u64(zero) != Some(0) || !shape.definition_precedes(widen, at) {
-        return None;
-    }
-    let (row, rank, read) = shape.guarded_u32(word, widen)?;
-    shape
-        .true_edge_precedes(guard, read)
-        .then_some((row, rank, read))
-}
-
-fn byte_read(
-    shape: &Shape<'_, '_>,
-    value: Value,
-    more: Value,
-    at: Site,
-) -> Option<(Value, Value, Site)> {
-    let (widen, &[byte]) = shape.primitive(value, Op::U8ToU64)? else {
-        return None;
-    };
-    if !shape.definition_precedes(widen, at) {
-        return None;
-    }
-    let (byte, at, zero, guard) = active_read(shape, byte, more, widen)?;
-    shape.is_zero_u8(zero).then_some(())?;
-    let (row, rank, read) = shape.guarded_integer(byte, at, Kind::U8)?;
-    shape
-        .true_edge_precedes(guard, read)
-        .then_some((row, rank, read))
-}
-
 fn width_read(
     shape: &Shape<'_, '_>,
     value: Value,
     more: Value,
     at: Site,
 ) -> Option<(Value, Value, Site, u64)> {
-    if scalar(shape, value, Op::U8ToU64, at).is_some() {
-        let (row, rank, read) = byte_read(shape, value, more, at)?;
+    if let Some((row, rank, read)) = shape.active_integer(value, more, at, Kind::U8) {
         return Some((row, rank, read, 1));
     }
-    let (value, at, zero, guard) = active_read(shape, value, more, at)?;
+    let (guard, _, [(value, at), (zero, _)]) = selection(shape, value, at, |test, _| test == more)?;
     shape.u64(zero).filter(|&zero| zero == 0)?;
     let (row, rank, read) = huffman_codes::shifted_u32_read(shape, value, 16, at)?;
     shape

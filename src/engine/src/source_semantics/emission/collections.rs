@@ -152,10 +152,9 @@ impl Emitter<'_> {
                     .ok()
                     .and_then(|n| n.checked_mul(source.len()))
                     .ok_or_else(|| self.error("table projection overflow"))?;
-                self.emission.remaining = self
-                    .emission
-                    .remaining
-                    .checked_sub(count)
+                self.emission
+                    .budget
+                    .charge(Expansion::Sites(count))
                     .ok_or_else(|| self.error("excessive table specialization"))?;
                 // Project each column once. Row indices refer to the same
                 // checked, immutable source edge throughout this store.
@@ -213,10 +212,9 @@ impl Emitter<'_> {
                 self.store_optional_payload(module, edge, a, b, site)
             }
             (Kind::Record(a), Kind::Record(b)) if !from.affine() && to.accepts(from) => {
-                self.emission.remaining = self
-                    .emission
-                    .remaining
-                    .checked_sub(a.len())
+                self.emission
+                    .budget
+                    .charge(Expansion::Sites(a.len()))
                     .ok_or_else(|| self.error("excessive record specialization"))?;
                 let mut members = Vec::with_capacity(a.len());
                 for ((name, source), (_, dest)) in a.iter().zip(b) {
@@ -227,10 +225,9 @@ impl Emitter<'_> {
                 self.builder.pack_record(members, self.syntax)
             }
             (Kind::Tuple(a), Kind::Tuple(b)) if a.len() == b.len() => {
-                self.emission.remaining = self
-                    .emission
-                    .remaining
-                    .checked_sub(a.len())
+                self.emission
+                    .budget
+                    .charge(Expansion::Sites(a.len()))
                     .ok_or_else(|| self.error("excessive tuple specialization"))?;
                 let mut members = Vec::with_capacity(a.len());
                 for (i, (source, dest)) in a.iter().zip(b).enumerate() {
@@ -1421,10 +1418,9 @@ impl<'g> Emitter<'g> {
                 if write.is_some() || fields != columns || fields.is_empty() {
                     return Err(self.error("invalid checked table row"));
                 }
-                self.emission.remaining = self
-                    .emission
-                    .remaining
-                    .checked_sub(fields.len())
+                self.emission
+                    .budget
+                    .charge(Expansion::Sites(fields.len()))
                     .ok_or_else(|| self.error("excessive table specialization"))?;
                 let values = self.builder.table_columns(
                     source,

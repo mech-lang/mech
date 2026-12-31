@@ -140,8 +140,10 @@ pub(super) fn prove(
     {
         return None;
     }
-    let (initializer, first_counts_write) =
-        initialized_counts(shape, tail.parent(), initial_counts, init, maximum, largest)?;
+    let (counts, before) = shape.row_source(initial_counts, tail)?;
+    let (mut initializer, first_counts_write) =
+        initialized_counts(shape, tail.parent(), counts, before, maximum, largest)?;
+    initializer.open_row = (before != init).then_some(before);
     shape.tail_geometry(id, tail)?;
 
     let &[next_row, next_counts, next_rank, limit] = shape.pack(tail.next(), tail.latch())? else {

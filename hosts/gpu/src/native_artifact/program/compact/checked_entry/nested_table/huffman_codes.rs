@@ -68,6 +68,7 @@ pub(super) fn prove(
         return None;
     }
     let maximum = count.depth_limits.iter().copied().max()?;
+    let (zero, before) = shape.row_source(zero, tail)?;
     let builder = shape
         .plan()
         .collections()
@@ -90,8 +91,14 @@ pub(super) fn prove(
     if last < maximum + 1 {
         return None;
     }
-    let initializer =
-        shape.zero_row(builder, CompactPortKind::U32Row, tail.parent(), init, last)?;
+    let mut initializer = shape.zero_row(
+        builder,
+        CompactPortKind::U32Row,
+        tail.parent(),
+        before,
+        last,
+    )?;
+    initializer.open_row = (before != init).then_some(before);
     if initializer.yields <= maximum {
         return None;
     }

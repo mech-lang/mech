@@ -6,7 +6,7 @@ use super::{
     phase_gather, phase_sort, phases,
     shapes::{Initializer, Shape, Site},
 };
-use mech_engine::native_artifact::{NativeCollectionSource as Source, NativeStructuralStep};
+use mech_engine::native_artifact::NativeStructuralStep;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -90,6 +90,7 @@ pub(super) struct CodeRow {
     canonical: u32,
     pub(super) append: Site,
     pub(super) degenerate_writes: [Site; 2],
+    pub(super) degenerate_view: Option<Site>,
     degenerate_read: Site,
     physical_length: u64,
     pub(super) prefix_copy_bytes: u64,
@@ -254,9 +255,16 @@ pub(super) fn derive(
                 .ok_or(code_error)?;
 
                 let row_error = fail("checked header token rows must cover both trimmed regions");
+                let initialize = |row, length| {
+                    shape
+                        .zero_initializer(row, tail, CompactPortKind::U32Row)
+                        .ok()
+                        .filter(|proof| proof.yields == length)
+                        .ok_or(row_error)
+                };
                 let initializers = [
-                    zero_row(shape, parent, freqs, at, code_row.frequencies).ok_or(row_error)?,
-                    zero_row(shape, parent, items, at, regions.total).ok_or(row_error)?,
+                    initialize(freqs, code_row.frequencies)?,
+                    initialize(items, regions.total)?,
                 ];
                 if initializers.iter().any(|initializer| {
                     visit_phases
@@ -331,33 +339,6 @@ pub(super) fn derive(
             Some((id, result))
         })
         .collect()
-}
-
-fn zero_row(
-    shape: &Shape<'_, '_>,
-    parent: u32,
-    row: Value,
-    at: Site,
-    count: u64,
-) -> Option<Initializer> {
-    let (id, builder) = shape
-        .plan()
-        .collections()
-        .iter()
-        .enumerate()
-        .find(|(_, builder)| builder.output() == row)?;
-    let &[cursor] = builder.generators() else {
-        return None;
-    };
-    let Loop::Collection(cursor) = &shape.plan().iterations()[cursor as usize] else {
-        return None;
-    };
-    let Source::U64Range(range) = cursor.source() else {
-        return None;
-    };
-    let last = shape.u64(range.operands()[1])?;
-    let initializer = shape.zero_row(id, CompactPortKind::U32Row, Some(parent), at, last)?;
-    (initializer.yields == count).then_some(initializer)
 }
 
 type Selection = (Site, Value, [(Value, Site); 2]);
@@ -517,8 +498,10 @@ fn assembled_codes(
         return None;
     };
 
+    let (blank, _) = shape.row_source(blank, widths)?;
     let degenerate = shape.packed_source(degenerate, deg_use);
-    let (second, first_row, one_code, selector) = row_write(shape, degenerate, deg_use)?;
+    let (row, before) = shape.row_input(degenerate, deg_use, Some(id))?;
+    let (second, first_row, one_code, selector) = row_write(shape, row, before)?;
     let (first, first_blank, zero_code, first_selector) = row_write(shape, first_row, second)?;
     if first_blank != blank
         || shape.u32(zero_code) != Some(1 << 16)
@@ -549,10 +532,10 @@ fn assembled_codes(
     // The literal-only arm contributes the scratch row and used=0. It
     // cannot select the guarded symbol read. Otherwise the row and count
     // come from the same proved gather and ordinal-preserving sort.
-    let (pair, 0) = shape.frame_projection(sorted)? else {
+    let (pair, 0) = shape.data_projection(sorted)? else {
         return None;
     };
-    if shape.frame_projection(used) != Some((pair, 1)) {
+    if shape.data_projection(used) != Some((pair, 1)) {
         return None;
     }
     let (_, _, [(empty, empty_at), (populated, populated_at)]) =
@@ -594,6 +577,7 @@ fn assembled_codes(
         canonical: canonical_id,
         append,
         degenerate_writes: [first, second],
+        degenerate_view: (before != deg_use).then_some(before),
         degenerate_read,
         physical_length: regions.total,
         prefix_copy_bytes: regions.split * 4,

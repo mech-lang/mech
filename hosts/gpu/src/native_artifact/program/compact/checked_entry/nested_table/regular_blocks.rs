@@ -327,6 +327,7 @@ fn full_tokens(
             header: progress.header,
             push,
             finish: builder.finish(),
+            open_row: None,
             yields,
             visits,
             maximum_copy_bytes_per_push: yields.checked_mul(8)?,

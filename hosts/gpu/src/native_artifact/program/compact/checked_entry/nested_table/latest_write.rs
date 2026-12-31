@@ -138,7 +138,7 @@ impl<'a, 'p> Resolver<'a, 'p> {
             }
             if let Some(value) = self.shape.facts.unique_identity_copy(place.value) {
                 place = place.copy_from(value, site);
-            } else if let Some((frame, ordinal)) = self.shape.frame_projection(place.value) {
+            } else if let Some((frame, ordinal)) = self.shape.data_projection(place.value) {
                 place = place.copy_from(frame, site);
                 place.fields.insert(0, ordinal);
             } else if let Some((&ordinal, remaining)) = place.fields.split_first()

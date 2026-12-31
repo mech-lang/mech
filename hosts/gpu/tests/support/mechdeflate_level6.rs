@@ -13,31 +13,7 @@ fn level6_artifacts(entry: &str) -> ([ProgramArtifact; 2], usize) {
     let definitions = shared.strip_suffix(LEVEL12_ENTRY).unwrap();
     let level6 = level6.strip_suffix(LEVEL6_ENTRY).unwrap();
     let source = format!("{definitions}\n\n{level6}\n{entry}\n");
-    // The CLI assembly retains only shared definitions reachable from L6.
-    // Keep all shared definitions for this embedded test and allow more parser work.
-    let mut parse = ParseConfig::default();
-    parse.limits.fuel *= 2;
-    parse.limits.max_events *= 2;
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0x4c365345), Revision(1), source).unwrap(),
-        parse,
-    );
-    assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
-    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let product = CanonicalSourceFrontend
-        .compile_document_with_catalog(&syntax, mech_stdlib::source_catalog())
-        .unwrap();
-    let result = product
-        .document_outputs()
-        .iter()
-        .rev()
-        .find(|output| output.kind == SourceDocumentOutputKind::Program)
-        .unwrap()
-        .output as usize;
-    let artifact = product.compile_artifact().unwrap();
-    let bytecode = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
-    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytecode).unwrap();
-    ([artifact, decoded], result)
+    embedded_artifacts(&source)
 }
 
 fn bytes(input: &[u8]) -> Data {

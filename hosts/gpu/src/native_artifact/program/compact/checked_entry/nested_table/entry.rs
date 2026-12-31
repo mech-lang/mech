@@ -148,9 +148,11 @@ impl FixedEntry {
 
         let mut copies = BTreeMap::new();
         let mut builders = BTreeSet::new();
+        let mut opened_rows = BTreeSet::new();
         let mut initialized_rows = BTreeMap::new();
         for &(initializer, width) in initializers.values() {
             builders.extend([initializer.begin, initializer.push, initializer.finish]);
+            opened_rows.extend(initializer.open_row);
             initialized_rows.insert(initializer.collection, initializer.yields);
             let bytes = initializer
                 .yields
@@ -180,6 +182,7 @@ impl FixedEntry {
             copies.insert(tally.write, FixedCopy::row(tally.initializer.maximum_copy_bytes_per_push, 4));
         }
         for gather in phase_gathers.values() {
+            opened_rows.extend(gather.open_row);
             copies.insert(gather.write, FixedCopy::row(gather.copy_bytes, 4));
         }
         for (write, bytes) in phase_sorts.values().filter_map(|sort| sort.replacement) {
@@ -195,6 +198,7 @@ impl FixedEntry {
                 copies.insert(site, FixedCopy::row(bytes, width));
             }
         }
+        opened_rows.extend(huffman_widths.values().filter_map(|proof| proof.open_row));
         for symbols in width_symbols.values() {
             copies.insert(symbols.write, FixedCopy::row(symbols.copy_bytes, 4));
         }
@@ -207,6 +211,7 @@ impl FixedEntry {
             }
         }
         for proof in header_runs.values() {
+            opened_rows.extend(proof.codes.degenerate_view);
             for (&write, initializer) in proof.writes.iter().zip(&proof.initializers) {
                 copies.insert(write, FixedCopy::row(initializer.maximum_copy_bytes_per_push, 4));
             }
@@ -245,6 +250,7 @@ impl FixedEntry {
                     Primitive::CompositePack(_)
                     | Primitive::SequenceLength
                     | Primitive::MatrixScalarAccess => {}
+                    Primitive::MatrixConversion if opened_rows.contains(&site) => {}
                     Primitive::MatrixIndexedReplace if copies.contains_key(&site) => {}
                     Primitive::SequenceAppendSublist
                         if copies.get(&site).is_some_and(|copy| copy.span_bytes.is_some()) => {}

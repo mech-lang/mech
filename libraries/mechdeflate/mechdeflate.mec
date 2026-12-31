@@ -98,7 +98,7 @@ bt-saturating-sub(a<u64>, b<u64>) => (out<u64>) :=
   out := ((a < b)? | true => 0u64 | false => a - b).
 bt-pack-entry(low<u64>, high<u64>) => (out<u32>) :=
   out := bt-narrow32(bits/or(bits/and(low, 65535u64), bits/shift-left-wrap(high, 16u64))).
-bt-put-entry(cache<[u32]:1,_>, ptr<u64>, length<u64>, offset<u64>) => (out<[u32]:1,_>) :=
+bt-put-entry(cache<[u32]>, ptr<u64>, length<u64>, offset<u64>) => (out<[u32]>) :=
   ~next := cache
   next[bits/wrapping-add(ptr, 1u64)] = bt-pack-entry(length, offset)
   out := next.
@@ -135,10 +135,10 @@ bt-descend(tables<[u16]>, input<[u8]>, in-next<u64>, match-at<u64>, cur-pos<u64>
   next := (stopped? | true => bt-clear(mf, lt, gt) | false => mf)
   out := (next, lt, gt, next-node, new-depth, new-best-lt, new-best-gt, new-length, !stopped).
 
-bt-search-after(tables<[u16]>, cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-next<u64>, match-at<u64>, cur-pos<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-search-turn>) :=
+bt-search-after(tables<[u16]>, cache<[u32]>, cache-ptr<u64>, input<[u8]>, in-next<u64>, match-at<u64>, cur-pos<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-search-turn>) :=
   (mf, lt, gt, new-node, new-depth, new-best-lt, new-best-gt, new-length, walking) := bt-descend(tables, input, in-next, match-at, cur-pos, pending-lt, pending-gt, node, depth, best-lt, best-gt, length)
   out := (mf, cache, cache-ptr, lt, gt, new-node, new-depth, new-best-lt, new-best-gt, new-length, best-length, walking).
-bt-search-step(tables<[u16]>, cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-search-turn>) :=
+bt-search-step(tables<[u16]>, cache<[u32]>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-search-turn>) :=
   distance := bits/and(bits/wrapping-sub(bits/wrapping-add(cur-pos, 32768u64), bt-word16(node)), 32767u64)
   match-at := bt-saturating-sub(in-next, distance)
   matched := byte(input, bits/wrapping-add(match-at, length)) == byte(input, bits/wrapping-add(in-next, length))
@@ -152,7 +152,7 @@ bt-search-step(tables<[u16]>, cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-
     | true => (bt-attach(tables, pending-lt, pending-gt, node), next-cache, next-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, new-best, false)
     | false => bt-search-after(tables, next-cache, next-ptr, input, in-next, match-at, cur-pos, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, new-best)).
 
-bt-search-loop(tables<[u16]>, cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, out-hash3<u64>, out-hash4<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-advanced>) :=
+bt-search-loop(tables<[u16]>, cache<[u32]>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, out-hash3<u64>, out-hash4<u64>, pending-lt<u64>, pending-gt<u64>, node<u16>, depth<u64>, best-lt<u64>, best-gt<u64>, length<u64>, best-length<u64>) => (out<bt-advanced>) :=
   (mf, next-cache, next-ptr, lt, gt, next-node, next-depth, next-best-lt, next-best-gt, next-length, next-best, walking) := ((length < maximum)?
     | true => bt-search-step(tables, cache, cache-ptr, input, in-next, cur-pos, maximum, nice, pending-lt, pending-gt, node, depth, best-lt, best-gt, length, best-length)
     | false => (tables, cache, cache-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, length, best-length, false))
@@ -173,13 +173,13 @@ bt-short-distance(input<[u8]>, in-next<u64>, in-base<u64>, cur-pos<u64>, node<u1
   out := ((bt-word16(node) > cur-pos)?
     | false => 0u64
     | true => bt-short-candidates(input, in-next, in-base, cur-pos, node, older)).
-bt-short-record(cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-next<u64>, in-base<u64>, cur-pos<u64>, node<u16>, older<u16>) => (out<([u32],u64)>) :=
+bt-short-record(cache<[u32]>, cache-ptr<u64>, input<[u8]>, in-next<u64>, in-base<u64>, cur-pos<u64>, node<u16>, older<u16>) => (out<([u32],u64)>) :=
   distance := bt-short-distance(input, in-next, in-base, cur-pos, node, older)
   next := ((distance > 0u64)? | true => bt-put-entry(cache, cache-ptr, 3u64, distance) | false => cache)
   ptr := ((distance > 0u64)? | true => bits/wrapping-add(cache-ptr, 1u64) | false => cache-ptr)
   out := (next, ptr).
 
-bt-get-matches(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, search-depth<u64>, cache<[u32]:1,_>, cache-ptr<u64>) => (out<bt-advanced>) :=
+bt-get-matches(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>, cur-pos<u64>, maximum<u64>, nice<u64>, search-depth<u64>, cache<[u32]>, cache-ptr<u64>) => (out<bt-advanced>) :=
   table-size! := sequence/length(tables) >= 262144u64
   in-next := bits/wrapping-add(in-base, cur-pos)
   window! := in-next + maximum <= sequence/length(input)
@@ -204,7 +204,7 @@ bt-get-matches(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>,
     | true => {tables: bt-clear(mf, lt, gt), next-hash3: next-hash3, next-hash4: next-hash4, cache: next-cache, cache-ptr: next-ptr}
     | false => bt-search-loop(mf, next-cache, next-ptr, input, in-next, cur-pos, maximum, nice, next-hash3, next-hash4, lt, gt, node4, search-depth, 0u64, 0u64, 0u64, 3u64)).
 
-bt-advance(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>, cur-pos<u64>, limit<u64>, searching<bool>, search-depth<u64>, cache<[u32]:1,_>, cache-ptr<u64>, previous-match<u64>) => (out<bt-advanced-prefix>) :=
+bt-advance(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>, cur-pos<u64>, limit<u64>, searching<bool>, search-depth<u64>, cache<[u32]>, cache-ptr<u64>, previous-match<u64>) => (out<bt-advanced-prefix>) :=
   table-size! := sequence/length(tables) >= 262144u64
   in-next := bits/wrapping-add(in-base, cur-pos)
   window! := in-next + limit <= sequence/length(input)
@@ -265,7 +265,7 @@ bt-skip-prefix-loop(tables<[u16]>, input<[u8]>, in-next<u64>, cur-pos<u64>, nice
     | true => bt-skip-prefix-loop(mf, input, in-next, cur-pos, nice, lt, gt, next-node, next-depth, next-best-lt, next-best-gt, next-length, previous-match)
     | false => (mf, verified)).
 
-bt-advance-skipped(tables<[u16]>, cache<[u32]:1,_>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, nice<u64>, next-hash3<u64>, next-hash4<u64>, lt<u64>, gt<u64>, node<u16>, depth<u64>, previous-match<u64>) => (out<bt-advanced-prefix>) :=
+bt-advance-skipped(tables<[u16]>, cache<[u32]>, cache-ptr<u64>, input<[u8]>, in-next<u64>, cur-pos<u64>, nice<u64>, next-hash3<u64>, next-hash4<u64>, lt<u64>, gt<u64>, node<u16>, depth<u64>, previous-match<u64>) => (out<bt-advanced-prefix>) :=
   (mf, verified) := bt-skip-prefix-loop(tables, input, in-next, cur-pos, nice, lt, gt, node, depth, 0u64, 0u64, 0u64, previous-match)
   out := {tables: mf, next-hash3: next-hash3, next-hash4: next-hash4, cache: cache, cache-ptr: cache-ptr, previous-match: verified}.
 
@@ -320,11 +320,11 @@ bt-skip-byte(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, in-base<u64>, c
 
 <optimal-position> := <{tables<[u16]> cache<[u32]> next-hash3<u64> next-hash4<u64> next-position<u64> cache-ptr<u64> base<u64> next-slide<u64> maximum<u64> nice<u64> skip<u64>}>
 
-optimal-skip-position(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, base<u64>, position<u64>, nice<u64>, cache<[u32]:1,_>, pointer<u64>) => (out<bt-advanced>) :=
+optimal-skip-position(tables<[u16]>, hash3<u64>, hash4<u64>, input<[u8]>, base<u64>, position<u64>, nice<u64>, cache<[u32]>, pointer<u64>) => (out<bt-advanced>) :=
   advanced := bt-skip-byte(tables, hash3, hash4, input, base, position, nice, 300u64)
   out := {tables: advanced.tables, next-hash3: advanced.next-hash3, next-hash4: advanced.next-hash4, cache: cache, cache-ptr: pointer}.
 
-optimal-collect-position(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, maximum<u64>, nice<u64>, skip<u64>, pointer<u64>) => (out<optimal-position>) :=
+optimal-collect-position(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, maximum<u64>, nice<u64>, skip<u64>, pointer<u64>) => (out<optimal-position>) :=
   remaining := bits/wrapping-sub(sequence/length(input), position)
   slide := position == next-slide
   mf := (slide? | true => rebase-nodes(tables) | false => tables)
@@ -353,7 +353,7 @@ optimal-collect-position(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>
 
 // The bounded witness uses the same consecutive transition and keeps the
 // table/cache separate at call sites, as the full compression loop does.
-optimal-collect-prefix-loop(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, maximum<u64>, nice<u64>, skip<u64>, pointer<u64>, end<u64>) => (out<optimal-position>) :=
+optimal-collect-prefix-loop(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, maximum<u64>, nice<u64>, skip<u64>, pointer<u64>, end<u64>) => (out<optimal-position>) :=
   collecting := position < end
   next := (collecting?
     | false => {tables: tables, cache: cache, next-hash3: hash3, next-hash4: hash4, next-position: position, cache-ptr: pointer, base: base, next-slide: next-slide, maximum: maximum, nice: nice, skip: skip}
@@ -387,10 +387,10 @@ optimal-collect-prefix(input<[u8]>, end<u64>) => (out<optimal-position>) :=
 <optimal-merged-frequencies> := <{total<[u32]> fresh<[u32]>}>
 <optimal-merged-observations> := <{new-observations<[u32]> observations<[u32]> num-new-observations<u64> num-observations<u64>}>
 
-optimal-counter(counters<[u32]:1,_>, index<u64>) => (out<u32>) :=
+optimal-counter(counters<[u32]>, index<u64>) => (out<u32>) :=
   out := ((index < sequence/length(counters))? | true => counters[index + 1u64] | false => 0u32).
 
-optimal-merge-frequency(total<[u32]:1,_>, fresh<[u32]:1,_>, index<u64>, amount<u32>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-frequency(total<[u32]>, fresh<[u32]>, index<u64>, amount<u32>) => (out<optimal-merged-frequencies>) :=
   merged := optimal-counter(total, index) + amount
   ~next-total := total
   next-total[index + 1u64] = merged
@@ -398,13 +398,13 @@ optimal-merge-frequency(total<[u32]:1,_>, fresh<[u32]:1,_>, index<u64>, amount<u
   next-fresh[index + 1u64] = 0u32
   out := {total: next-total, fresh: next-fresh}.
 
-optimal-merge-frequency-if(total<[u32]:1,_>, fresh<[u32]:1,_>, index<u64>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-frequency-if(total<[u32]>, fresh<[u32]>, index<u64>) => (out<optimal-merged-frequencies>) :=
   amount := optimal-counter(fresh, index)
   out := ((amount != 0u32)?
     | true => optimal-merge-frequency(total, fresh, index, amount)
     | false => {total: total, fresh: fresh}).
 
-optimal-merge-frequencies-loop(total<[u32]:1,_>, fresh<[u32]:1,_>, index<u64>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-frequencies-loop(total<[u32]>, fresh<[u32]>, index<u64>) => (out<optimal-merged-frequencies>) :=
   merged := ((index <= 258u64)?
     | true => optimal-merge-frequency-if(total, fresh, index)
     | false => {total: total, fresh: fresh})
@@ -414,10 +414,10 @@ optimal-merge-frequencies-loop(total<[u32]:1,_>, fresh<[u32]:1,_>, index<u64>) =
     | false => {total: next-total, fresh: next-fresh}
     | true => optimal-merge-frequencies-loop(next-total, next-fresh, index + 1u64)).
 
-optimal-merge-frequencies(total<[u32]:1,_>, fresh<[u32]:1,_>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-frequencies(total<[u32]>, fresh<[u32]>) => (out<optimal-merged-frequencies>) :=
   out := optimal-merge-frequencies-loop(total, fresh, 0u64).
 
-optimal-merge-observation(new-observations<[u32]:1,_>, new-base<u64>, observations<[u32]:1,_>, index<u64>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-observation(new-observations<[u32]>, new-base<u64>, observations<[u32]>, index<u64>) => (out<optimal-merged-frequencies>) :=
   merged := optimal-counter(observations, index) + optimal-counter(new-observations, new-base + index)
   ~next-total := observations
   next-total[index + 1u64] = merged
@@ -425,7 +425,7 @@ optimal-merge-observation(new-observations<[u32]:1,_>, new-base<u64>, observatio
   next-fresh[new-base + index + 1u64] = 0u32
   out := {total: next-total, fresh: next-fresh}.
 
-optimal-merge-observations-loop(new-observations<[u32]:1,_>, new-base<u64>, observations<[u32]:1,_>, index<u64>) => (out<optimal-merged-frequencies>) :=
+optimal-merge-observations-loop(new-observations<[u32]>, new-base<u64>, observations<[u32]>, index<u64>) => (out<optimal-merged-frequencies>) :=
   merged := ((index < 10u64)?
     | true => optimal-merge-observation(new-observations, new-base, observations, index)
     | false => {total: observations, fresh: new-observations})
@@ -435,7 +435,7 @@ optimal-merge-observations-loop(new-observations<[u32]:1,_>, new-base<u64>, obse
     | false => {total: next-total, fresh: next-fresh}
     | true => optimal-merge-observations-loop(next-fresh, new-base, next-total, index + 1u64)).
 
-optimal-merge-observations(new-observations<[u32]:1,_>, new-base<u64>, observations<[u32]:1,_>, num-new-observations<u64>, num-observations<u64>) => (out<optimal-merged-observations>) :=
+optimal-merge-observations(new-observations<[u32]>, new-base<u64>, observations<[u32]>, num-new-observations<u64>, num-observations<u64>) => (out<optimal-merged-observations>) :=
   merged := optimal-merge-observations-loop(new-observations, new-base, observations, 0u64)
   out := {new-observations: merged.fresh, observations: merged.total, num-new-observations: 0u64, num-observations: num-observations + num-new-observations}.
 
@@ -473,7 +473,7 @@ optimal-minimum-match(input<[u8]>, at<u64>, count<u64>) => (out<u64>) :=
 optimal-maximum-block-end(begin<u64>, end<u64>) => (out<u64>) :=
   out := ((end - begin < 305000u64)? | true => end | false => begin + 300000u64).
 
-optimal-observation-delta(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, num-total<u64>, index<u64>, delta<u64>) => (out<u64>) :=
+optimal-observation-delta(fresh<[u32]>, total<[u32]>, num-fresh<u64>, num-total<u64>, index<u64>, delta<u64>) => (out<u64>) :=
   expected := ((index < 10u64)? | true => bt-word32(optimal-counter(total, index)) * num-fresh | false => 0u64)
   actual := ((index < 10u64)? | true => bt-word32(optimal-counter(fresh, index)) * num-total | false => 0u64)
   difference := ((actual > expected)? | true => actual - expected | false => expected - actual)
@@ -481,7 +481,7 @@ optimal-observation-delta(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, nu
     | true => optimal-observation-delta(fresh, total, num-fresh, num-total, index + 1u64, delta + difference)
     | false => delta).
 
-optimal-end-check-present(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, num-total<u64>, block-length<u64>) => (out<u64>) :=
+optimal-end-check-present(fresh<[u32]>, total<[u32]>, num-fresh<u64>, num-total<u64>, block-length<u64>) => (out<u64>) :=
   delta := optimal-observation-delta(fresh, total, num-fresh, num-total, 0u64, 0u64)
   items := num-total + num-fresh
   initial-cutoff := (num-fresh * 200u64 / 512u64) * num-total
@@ -490,7 +490,7 @@ optimal-end-check-present(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, nu
     | false => initial-cutoff)
   out := ((delta + (block-length / 4096u64) * num-total >= cutoff)? | true => 1u64 | false => 0u64).
 
-optimal-end-block-check(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, num-total<u64>, block-length<u64>) => (out<u64>) :=
+optimal-end-block-check(fresh<[u32]>, total<[u32]>, num-fresh<u64>, num-total<u64>, block-length<u64>) => (out<u64>) :=
   out := ((num-total > 0u64)?
     | true => optimal-end-check-present(fresh, total, num-fresh, num-total, block-length)
     | false => 0u64).
@@ -507,13 +507,13 @@ optimal-end-block-check(fresh<[u32]:1,_>, total<[u32]:1,_>, num-fresh<u64>, num-
 <optimal-collected-block> := <{tables<[u16]> cache<[u32]> next-hash3<u64> next-hash4<u64> next-position<u64> cache-ptr<u64> base<u64> next-slide<u64> frequencies<[u32]> fresh-frequencies<[u32]> observations<[u32]> fresh-observations<[u32]> number-observations<u64> number-fresh<u64> block-begin<u64> block-end<u64> cache-end<u64> rewound<u64> is-final<u64> changed<u64> previous-check<u64> have-previous-check<u64>}>
 <optimal-carried-block> := <{cache<[u32]> cache-ptr<u64> frequencies<[u32]> fresh-frequencies<[u32]> observations<[u32]> fresh-observations<[u32]> number-observations<u64> number-fresh<u64> block-begin<u64>}>
 
-optimal-increment-counter(counters<[u32]:1,_>, index<u64>) => (out<[u32]:1,_>) :=
+optimal-increment-counter(counters<[u32]>, index<u64>) => (out<[u32]>) :=
   value := bt-narrow32(bits/wrapping-add(bt-word32(optimal-counter(counters, index)), 1u64))
   ~next := counters
   next[index + 1u64] = value
   out := next.
 
-optimal-sample-match(frequencies<[u32]:1,_>, observations<[u32]:1,_>, number<u64>, position<u64>, best<u64>) => (out<optimal-sample>) :=
+optimal-sample-match(frequencies<[u32]>, observations<[u32]>, number<u64>, position<u64>, best<u64>) => (out<optimal-sample>) :=
   kind := 8u64 + ((best >= 9u64)? | true => 1u64 | false => 0u64)
   fresh-observations := optimal-increment-counter(observations, kind)
   next-number := bits/wrapping-add(number, 1u64)
@@ -521,13 +521,13 @@ optimal-sample-match(frequencies<[u32]:1,_>, observations<[u32]:1,_>, number<u64
   fresh-frequencies := optimal-increment-counter(frequencies, best)
   out := {fresh-frequencies: fresh-frequencies, fresh-observations: fresh-observations, number-fresh: next-number, next-observation: next-observation}.
 
-optimal-sample-literal(frequencies<[u32]:1,_>, observations<[u32]:1,_>, number<u64>, position<u64>, input<[u8]>) => (out<optimal-sample>) :=
+optimal-sample-literal(frequencies<[u32]>, observations<[u32]>, number<u64>, position<u64>, input<[u8]>) => (out<optimal-sample>) :=
   literal := byte(input, position)
   kind := bits/or(bits/and(bits/shift-right-wrap(literal, 5u64), 6u64), bits/and(literal, 1u64))
   fresh := optimal-increment-counter(observations, kind)
   out := {fresh-frequencies: frequencies, fresh-observations: fresh, number-fresh: bits/wrapping-add(number, 1u64), next-observation: bits/wrapping-add(position, 1u64)}.
 
-optimal-sample-position(frequencies<[u32]:1,_>, observations<[u32]:1,_>, number<u64>, next-observation<u64>, position<u64>, best<u64>, minimum<u64>, input<[u8]>) => (out<optimal-sample>) :=
+optimal-sample-position(frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, position<u64>, best<u64>, minimum<u64>, input<[u8]>) => (out<optimal-sample>) :=
   out := ((position >= next-observation)?
     | false => {fresh-frequencies: frequencies, fresh-observations: observations, number-fresh: number, next-observation: next-observation}
     | true => ((best >= minimum)?
@@ -541,7 +541,7 @@ optimal-slide-step(remaining<u64>) => (out<u64>) :=
 
 // Both original limits start at 258. The input position advances even when
 // the block cache rewinds, so both stay at min(remaining, 258).
-optimal-advance-position(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, skip<u64>, pointer<u64>, frequencies<[u32]:1,_>, observations<[u32]:1,_>, number<u64>, next-observation<u64>, minimum<u64>) => (out<optimal-sampled-position>) :=
+optimal-advance-position(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, skip<u64>, pointer<u64>, frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, minimum<u64>) => (out<optimal-sampled-position>) :=
   remaining := bits/wrapping-sub(sequence/length(input), position)
   slide := position == next-slide
   mf := (slide? | true => rebase-nodes(tables) | false => tables)
@@ -581,12 +581,12 @@ optimal-advance-position(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>
   after-pointer := bits/wrapping-add(next-pointer, 1u64)
   out := {tables: next-tables, cache: with-header, next-hash3: next-hash3, next-hash4: next-hash4, next-position: next-position, cache-ptr: after-pointer, base: current-base, next-slide: slide-at, skip: next-skip-word, fresh-frequencies: fresh-frequencies, fresh-observations: fresh-observations, number-fresh: number-fresh, next-observation: observe-at}.
 
-optimal-merge-checkpoint(frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, position<u64>) => (out<optimal-block-decision>) :=
+optimal-merge-checkpoint(frequencies<[u32]>, fresh-frequencies<[u32]>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, position<u64>) => (out<optimal-block-decision>) :=
   ms := optimal-merge-observations(fresh-observations, 0u64, observations, number-fresh, number-observations)
   merged := optimal-merge-frequencies(frequencies, fresh-frequencies)
   out := {frequencies: merged.total, fresh-frequencies: merged.fresh, observations: ms.observations, fresh-observations: ms.new-observations, number-observations: ms.num-observations, number-fresh: ms.num-new-observations, previous-check: position, have-previous-check: 1u64, changed: 0u64, keep-going: true}.
 
-optimal-block-decision(frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, position<u64>, begin<u64>, maximum-end<u64>, pointer<u64>, end<u64>, previous-check<u64>, have-previous-check<u64>) => (out<optimal-block-decision>) :=
+optimal-block-decision(frequencies<[u32]>, fresh-frequencies<[u32]>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, position<u64>, begin<u64>, maximum-end<u64>, pointer<u64>, end<u64>, previous-check<u64>, have-previous-check<u64>) => (out<optimal-block-decision>) :=
   at-limit := (position >= maximum-end) || (pointer >= 1500000u64)
   check := !at-limit && (number-fresh >= 512u64) && (bits/wrapping-sub(position, begin) >= 5000u64) && (bits/wrapping-sub(end, position) >= 5000u64)
   changed := (check? | true => optimal-end-block-check(fresh-observations, observations, number-fresh, number-observations, bits/wrapping-sub(position, begin)) | false => 0u64)
@@ -594,12 +594,12 @@ optimal-block-decision(frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, obs
     | true => optimal-merge-checkpoint(frequencies, fresh-frequencies, observations, fresh-observations, number-observations, number-fresh, position)
     | false => {frequencies: frequencies, fresh-frequencies: fresh-frequencies, observations: observations, fresh-observations: fresh-observations, number-observations: number-observations, number-fresh: number-fresh, previous-check: previous-check, have-previous-check: have-previous-check, changed: changed, keep-going: !at-limit && (changed == 0u64)}).
 
-optimal-rewind-cache(cache<[u32]:1,_>, end<u64>, count<u64>) => (out<u64>) :=
+optimal-rewind-cache(cache<[u32]>, end<u64>, count<u64>) => (out<u64>) :=
   header-at := ((count != 0u64)? | true => end - 1u64 | false => end)
   previous := ((count != 0u64)? | true => header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 65535u64) | false => end)
   out := ((count != 0u64)? | true => optimal-rewind-cache(cache, previous, count - 1u64) | false => previous).
 
-optimal-finish-block(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, position<u64>, pointer<u64>, base<u64>, next-slide<u64>, frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, begin<u64>, end<u64>, previous-check<u64>, have-previous-check<u64>, changed<u64>) => (out<optimal-collected-block>) :=
+optimal-finish-block(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, position<u64>, pointer<u64>, base<u64>, next-slide<u64>, frequencies<[u32]>, fresh-frequencies<[u32]>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, begin<u64>, end<u64>, previous-check<u64>, have-previous-check<u64>, changed<u64>) => (out<optimal-collected-block>) :=
   rewind := (changed == 1u64) && (have-previous-check == 1u64)
   block-end := (rewind? | true => previous-check | false => position)
   cache-end := (rewind? | true => optimal-rewind-cache(cache, pointer, position - previous-check) | false => pointer)
@@ -611,7 +611,7 @@ optimal-finish-block(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, po
   final := ((!rewind && (position == end))? | true => 1u64 | false => 0u64)
   out := {tables: tables, cache: cache, next-hash3: hash3, next-hash4: hash4, next-position: position, cache-ptr: pointer, base: base, next-slide: next-slide, frequencies: merged.total, fresh-frequencies: merged.fresh, observations: ms.observations, fresh-observations: ms.new-observations, number-observations: ms.num-observations, number-fresh: ms.num-new-observations, block-begin: begin, block-end: block-end, cache-end: cache-end, rewound: rewound, is-final: final, changed: changed, previous-check: previous-check, have-previous-check: have-previous-check}.
 
-optimal-block-loop(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, pointer<u64>, frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, next-observation<u64>, skip<u64>, begin<u64>, maximum-end<u64>, minimum<u64>, previous-check<u64>, have-previous-check<u64>) => (out<optimal-collected-block>) :=
+optimal-block-loop(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, pointer<u64>, frequencies<[u32]>, fresh-frequencies<[u32]>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, next-observation<u64>, skip<u64>, begin<u64>, maximum-end<u64>, minimum<u64>, previous-check<u64>, have-previous-check<u64>) => (out<optimal-collected-block>) :=
   advanced := optimal-advance-position(tables, cache, hash3, hash4, input, position, base, next-slide, skip, pointer, fresh-frequencies, fresh-observations, number-fresh, next-observation, minimum)
   new-frequencies := advanced.fresh-frequencies
   new-observations := advanced.fresh-observations
@@ -642,7 +642,7 @@ optimal-block-loop(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, inpu
     | true => optimal-block-loop(next-tables, next-cache, next-hash3, next-hash4, input, next-position, next-base, next-slide-at, next-pointer, total-frequencies, fresh-freqs, total-observations, fresh-obs, num-total, num-fresh, observe-at, next-skip, begin, maximum-end, minimum, prev-check, have-prev)
     | false => optimal-finish-block(next-tables, next-cache, next-hash3, next-hash4, next-position, next-pointer, next-base, next-slide-at, total-frequencies, fresh-freqs, total-observations, fresh-obs, num-total, num-fresh, begin, sequence/length(input), prev-check, have-prev, changed)).
 
-optimal-collect-block(tables<[u16]>, cache<[u32]:1,_>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, pointer<u64>, frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, begin<u64>, previous-only-literals<u64>) => (out<optimal-collected-block>) :=
+optimal-collect-block(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, pointer<u64>, frequencies<[u32]>, fresh-frequencies<[u32]>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, begin<u64>, previous-only-literals<u64>) => (out<optimal-collected-block>) :=
   maximum-end := optimal-maximum-block-end(begin, sequence/length(input))
   minimum := ((previous-only-literals == 1u64)? | true => 259u64 | false => optimal-minimum-match(input, begin, maximum-end - begin))
   out := optimal-block-loop(tables, cache, hash3, hash4, input, position, base, next-slide, pointer, frequencies, fresh-frequencies, observations, fresh-observations, number-observations, number-fresh, position, 0u64, begin, maximum-end, minimum, 0u64, 0u64).
@@ -656,30 +656,30 @@ optimal-first-block(input<[u8]>) => (out<optimal-collected-block>) :=
   fresh-observations := [0u32 | index <- 0u64..=10u64, index < 10u64]
   out := optimal-collect-block(tables, cache, 0u64, 0u64, input, 0u64, 0u64, bt-minimum(sequence/length(input), 32768u64), 0u64, frequencies, fresh-frequencies, observations, fresh-observations, 0u64, 0u64, 0u64, 0u64).
 
-optimal-move-carry-entry(cache<[u32]:1,_>, index<u64>, value<u32>) => (out<[u32]:1,_>) :=
+optimal-move-carry-entry(cache<[u32]>, index<u64>, value<u32>) => (out<[u32]>) :=
   ~next := cache
   next[index + 1u64] = value
   out := next.
 
-optimal-move-carry(cache<[u32]:1,_>, source<u64>, count<u64>, index<u64>) => (out<[u32]:1,_>) :=
+optimal-move-carry(cache<[u32]>, source<u64>, count<u64>, index<u64>) => (out<[u32]>) :=
   value := ((index < count)? | true => optimal-counter(cache, source + index) | false => 0u32)
   next := ((index < count)? | true => optimal-move-carry-entry(cache, index, value) | false => cache)
   out := ((index < count)? | true => optimal-move-carry(next, source, count, index + 1u64) | false => next).
 
-optimal-carry-rewound(cache<[u32]:1,_>, cache-end<u64>, rewound<u64>, fresh-frequencies<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-fresh<u64>, block-end<u64>) => (out<optimal-carried-block>) :=
+optimal-carry-rewound(cache<[u32]>, cache-end<u64>, rewound<u64>, fresh-frequencies<[u32]>, fresh-observations<[u32]>, number-fresh<u64>, block-end<u64>) => (out<optimal-carried-block>) :=
   next-cache := optimal-move-carry(cache, cache-end, rewound, 0u64)
   observations := [0u32 | index <- 0u64..=10u64, index < 10u64]
   frequencies := [0u32 | index <- 0u64..=259u64, index < 259u64]
   out := {cache: next-cache, cache-ptr: rewound, frequencies: frequencies, fresh-frequencies: fresh-frequencies, observations: observations, fresh-observations: fresh-observations, number-observations: 0u64, number-fresh: number-fresh, block-begin: block-end}.
 
-optimal-carry-reset(cache<[u32]:1,_>, position<u64>) => (out<optimal-carried-block>) :=
+optimal-carry-reset(cache<[u32]>, position<u64>) => (out<optimal-carried-block>) :=
   fresh-observations := [0u32 | index <- 0u64..=10u64, index < 10u64]
   observations := [0u32 | index <- 0u64..=10u64, index < 10u64]
   fresh-frequencies := [0u32 | index <- 0u64..=259u64, index < 259u64]
   frequencies := [0u32 | index <- 0u64..=259u64, index < 259u64]
   out := {cache: cache, cache-ptr: 0u64, frequencies: frequencies, fresh-frequencies: fresh-frequencies, observations: observations, fresh-observations: fresh-observations, number-observations: 0u64, number-fresh: 0u64, block-begin: position}.
 
-optimal-carry-block(cache<[u32]:1,_>, cache-end<u64>, rewound<u64>, changed<u64>, have-previous-check<u64>, fresh-frequencies<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-fresh<u64>, position<u64>, block-end<u64>) => (out<optimal-carried-block>) :=
+optimal-carry-block(cache<[u32]>, cache-end<u64>, rewound<u64>, changed<u64>, have-previous-check<u64>, fresh-frequencies<[u32]>, fresh-observations<[u32]>, number-fresh<u64>, position<u64>, block-end<u64>) => (out<optimal-carried-block>) :=
   out := (((changed == 1u64) && (have-previous-check == 1u64))?
     | true => optimal-carry-rewound(cache, cache-end, rewound, fresh-frequencies, fresh-observations, number-fresh, block-end)
     | false => optimal-carry-reset(cache, position)).
@@ -820,7 +820,7 @@ optimal-packed-path-position(nodes<[u64]>, cur<u64>, cp<u64>, cache<[u32]>, cost
   node := bits/or(optimal-word32(choice.best), bits/shift-left-wrap(optimal-word32(choice.item), 32u64))
   out := (sequence/append(nodes, node), next-cur, choice.cache-ptr).
 
-optimal-packed-path-scan(nodes<[u64]:1,_>, cur<u64>, cp<u64>, cache<[u32]>, costs<[u32]>, slots<[u8]>) => (out<[u64]>) :=
+optimal-packed-path-scan(nodes<[u64]>, cur<u64>, cp<u64>, cache<[u32]>, costs<[u32]>, slots<[u8]>) => (out<[u64]>) :=
   more := cur != 0u64
   step := (more? | true => optimal-packed-path-position(nodes, cur, cp, cache, costs, slots) | false => (nodes, cur, cp))
   (next-nodes, next-cur, next-cp) := step
@@ -864,7 +864,7 @@ huff-set8(values<[u8]>, at<u64>, value<u8>) => (out<[u8]>) :=
   ~next := values
   next[bits/wrapping-add(at, 1u64)] = value
   out := next.
-huff-set32(values<[u32]:1,_>, at<u64>, value<u32>) => (out<[u32]>) :=
+huff-set32(values<[u32]>, at<u64>, value<u32>) => (out<[u32]>) :=
   ~next := values
   next[bits/wrapping-add(at, 1u64)] = value
   out := next.
@@ -985,7 +985,7 @@ huff-sort-symbols(n<u64>, freqs<[u32]>, lens0<[u8]>, words0<[u32]>) => (out<huff
   sorted := huff-heap-sort(words, base, size)
   out := {symout: sorted, lens: lens0, num-used-syms: used}.
 
-huff-tree-step(a<[u32]:1,_>, leaf<u64>, branch<u64>, built<u64>, last<u64>) => (out<([u32],u64,u64,u64)>) :=
+huff-tree-step(a<[u32]>, leaf<u64>, branch<u64>, built<u64>, last<u64>) => (out<([u32],u64,u64,u64)>) :=
   fi := huff-tree-frequency(a, leaf)
   fi1 := huff-tree-frequency(a, leaf + 1u64)
   branch-entry<u64> := huff-get32(a, branch)
@@ -1004,7 +1004,7 @@ huff-tree-step(a<[u32]:1,_>, leaf<u64>, branch<u64>, built<u64>, last<u64>) => (
   next := huff-set32(second, built, huff-packed(bits/or(frequency, sym-e)))
   out := (next, next-leaf, next-branch, built + 1u64).
 
-huff-build-tree-loop(a<[u32]:1,_>, leaf<u64>, branch<u64>, built<u64>, last<u64>) => (out<[u32]:1,_>) :=
+huff-build-tree-loop(a<[u32]>, leaf<u64>, branch<u64>, built<u64>, last<u64>) => (out<[u32]>) :=
   more := built < last
   step := (more? | true => huff-tree-step(a, leaf, branch, built, last) | false => (a, leaf, branch, built))
   (next, next-leaf, next-branch, next-built) := step
@@ -1014,7 +1014,7 @@ huff-build-tree(a<[u32]>, used<u64>) => (out<[u32]>) :=
 
 huff-clamp-depth(counts<[u64]>, depth<u64>) => <u64>
   | (counts, depth) => (((huff-get64(counts, depth - 1u64)) != 0u64)? | true => depth - 1u64 | false => huff-clamp-depth(counts, depth - 1u64)).
-huff-length-count-step(a<[u32]:1,_>, counts<[u64]>, node-plus-one<u64>, maximum<u64>) => (out<([u32],[u64],u64)>) :=
+huff-length-count-step(a<[u32]>, counts<[u64]>, node-plus-one<u64>, maximum<u64>) => (out<([u32],[u64],u64)>) :=
   node := node-plus-one - 1u64
   entry := huff-word(huff-get32(a, node))
   parent := bits/shift-right-wrap(entry, 10u64)
@@ -1027,7 +1027,7 @@ huff-length-count-step(a<[u32]:1,_>, counts<[u64]>, node-plus-one<u64>, maximum<
   plus := huff-get64(decremented, effective + 1u64) + 2u64
   next-counts := huff-set64(decremented, effective + 1u64, plus)
   out := (next-a, next-counts, node).
-huff-length-count-loop(a<[u32]:1,_>, counts<[u64]>, node-plus-one<u64>, maximum<u64>) => (out<([u32],[u64])>) :=
+huff-length-count-loop(a<[u32]>, counts<[u64]>, node-plus-one<u64>, maximum<u64>) => (out<([u32],[u64])>) :=
   more := node-plus-one >= 1u64
   step := (more? | true => huff-length-count-step(a, counts, node-plus-one, maximum) | false => (a, counts, node-plus-one))
   (next-a, next-counts, next-node) := step
@@ -1058,7 +1058,7 @@ huff-next-code-step(counts<[u64]>, codes<[u32]>, width<u64>) => (out<[u32]>) :=
   out := huff-set32(codes, width, huff-packed(bits/shift-left-wrap(huff-word(sum), 1u64))).
 huff-next-codes(counts<[u64]>, codes<[u32]>, maximum<u64>, width<u64>) => <[u32]>
   | (counts, codes, maximum, width) => ((width <= maximum)? | true => huff-next-codes(counts, huff-next-code-step(counts, codes, width), maximum, width + 1u64) | false => codes).
-huff-generate-active(codes<[u32]:1,_>, width<u64>, reversed<[u8]>) => (out<([u32],u32)>) :=
+huff-generate-active(codes<[u32]>, width<u64>, reversed<[u8]>) => (out<([u32],u32)>) :=
   code := huff-get32(codes, width)
   next-codes := huff-set32(codes, width, code + 1u32)
   word<u64> := huff-reverse-codeword(code, width, reversed)
@@ -1115,7 +1115,7 @@ huff-make-code(n<u64>, maximum<u64>, freqs<[u32]>, lens0<[u8]>, words0<[u32]>, r
 // See deflate-huffman-LICENSES.md for source attribution and licenses.
 <optimal-tally> := <{freqs-litlen<[u32]> freqs-offset<[u32]> litlen-lens<[u8]> litlen-codewords<[u32]> offset-lens<[u8]> offset-codewords<[u32]>}>
 
-optimal-tally-increment(freqs<[u32]:1,_>, at<u64>) => (out<[u32]:1,_>) :=
+optimal-tally-increment(freqs<[u32]>, at<u64>) => (out<[u32]>) :=
   count := huff-add-wrap32(huff-get32(freqs, at), 1u32)
   out := huff-set32(freqs, at, count).
 optimal-tally-match(litlen<[u32]>, offsets<[u32]>, length<u64>, offset<u64>, lengths<[u8]>, slots<[u8]>) => (out<([u32],[u32])>) :=
@@ -1373,7 +1373,7 @@ optimal-choose-default-costs-from-counts(counts<[u32]>, length<u64>, match-freqs
 
 block-header-run-end(lens<[u8]>, number<u64>, value<u8>, end<u64>) => <u64>
   | (lens, number, value, end) => (((end != number) && (value == huff-get8(lens, end)))? | true => block-header-run-end(lens, number, value, end + 1u64) | false => end).
-block-header-token(freqs<[u32]:1,_>, items<[u32]:1,_>, number<u64>, symbol<u64>, extra<u64>) => (out<([u32],[u32],u64)>) :=
+block-header-token(freqs<[u32]>, items<[u32]>, number<u64>, symbol<u64>, extra<u64>) => (out<([u32],[u32],u64)>) :=
   count := huff-get32(freqs, symbol) + 1u32
   next-freqs := huff-set32(freqs, symbol, count)
   item := huff-packed(bits/or(symbol, bits/shift-left-wrap(huff-word(huff-packed(extra)), 5u64)))
@@ -1492,7 +1492,7 @@ block-packed-header-trim(codes<[u32]>, end<u64>, minimum<u64>) => (out<u64>) :=
 block-packed-header-run-end(codes<[u32]>, literals<u64>, number<u64>, value<u8>, end<u64>) => <u64>
   | (codes, literals, number, value, end) => (((end != number) && (value == block-packed-header-width(codes, literals, end)))? | true => block-packed-header-run-end(codes, literals, number, value, end + 1u64) | false => end).
 
-block-packed-header-step(codes<[u32]:1,_>, literals<u64>, number<u64>, freqs<[u32]:1,_>, items<[u32]:1,_>, count<u64>, start<u64>, end<u64>, value<u8>) => (out<([u32],[u32],u64,u64,u64,u8)>) :=
+block-packed-header-step(codes<[u32]>, literals<u64>, number<u64>, freqs<[u32]>, items<[u32]>, count<u64>, start<u64>, end<u64>, value<u8>) => (out<([u32],[u32],u64,u64,u64,u8)>) :=
   first := start == end
   width := (first? | true => block-packed-header-width(codes, literals, start) | false => value)
   limit := (first? | true => block-packed-header-run-end(codes, literals, number, width, start + 1u64) | false => end)
@@ -1500,7 +1500,7 @@ block-packed-header-step(codes<[u32]:1,_>, literals<u64>, number<u64>, freqs<[u3
   (next-freqs, next-items, next-count) := block-header-token(freqs, items, count, symbol, extra)
   out := (next-freqs, next-items, next-count, start + consumed, limit, width).
 
-block-packed-header-runs(codes<[u32]:1,_>, literals<u64>, number<u64>, freqs<[u32]:1,_>, items<[u32]:1,_>, count<u64>, start<u64>, end<u64>, value<u8>) => (out<block-precode-items>) :=
+block-packed-header-runs(codes<[u32]>, literals<u64>, number<u64>, freqs<[u32]>, items<[u32]>, count<u64>, start<u64>, end<u64>, value<u8>) => (out<block-precode-items>) :=
   more := start != number
   step := (more? | true => block-packed-header-step(codes, literals, number, freqs, items, count, start, end, value) | false => (freqs, items, count, start, end, value))
   (next-freqs, next-items, next-count, next-start, limit, width) := step
@@ -1576,12 +1576,12 @@ optimal-price-with-header(precode<block-precode>, litlen-lens<[u8]>, offset-lens
 // See deflate-huffman-LICENSES.md for source attribution and licenses.
 <optimal-literal-choice> := <{freqs-litlen<[u32]> freqs-offset<[u32]> litlen-lens<[u8]> litlen-codewords<[u32]> offset-lens<[u8]> offset-codewords<[u32]>}>
 
-optimal-literal-count-step(input<[u8]>, begin<u64>, at<u64>, frequencies<[u32]:1,_>) => (out<[u32]:1,_>) :=
+optimal-literal-count-step(input<[u8]>, begin<u64>, at<u64>, frequencies<[u32]>) => (out<[u32]>) :=
   position := begin + at
   symbol<u64> := huff-get8(input, position)
   count := huff-get32(frequencies, symbol) + 1u32
   out := huff-set32(frequencies, symbol, count).
-optimal-literal-counts(input<[u8]>, begin<u64>, length<u64>, at<u64>, frequencies<[u32]:1,_>) => (out<[u32]:1,_>) :=
+optimal-literal-counts(input<[u8]>, begin<u64>, length<u64>, at<u64>, frequencies<[u32]>) => (out<[u32]>) :=
   more := at < length
   next := (more? | true => optimal-literal-count-step(input, begin, at, frequencies) | false => frequencies)
   out := (more? | true => optimal-literal-counts(input, begin, length, at + 1u64, next) | false => frequencies).
@@ -1687,7 +1687,7 @@ block-compute-full-length-codewords(litlen-lens<[u8]>, litlen-words<[u32]>, slot
 // 671077457ff7ef3a3d44caf715a3fc595addf379 (lines 711–746).
 // Include deflate-huffman-level12.mec and deflate-optimal-path.mec first.
 // See deflate-huffman-LICENSES.md for source attribution and licenses.
-<path-written> := <{bytes<[u8]> bitbuf<u64> bitcount<u64>}>
+<path-written> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64>}>
 
 path-write-flush(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>) => (out<path-written>) :=
   n := bits/shift-right-wrap(bitcount, 3u64)
@@ -1769,9 +1769,9 @@ path-write-items(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, items<[u64]>, bloc
 // Include deflate-huffman-level12.mec and deflate-matchfinder.mec first.
 // See deflate-huffman-LICENSES.md for source attribution and licenses.
 <block-sequence> := <{litrunlen-and-length<u32> offset<u16> offset-slot<u16>}>
-<block-writer-state> := <{bytes<[u8]> bitbuf<u64> bitcount<u64> in-next<u64>}>
-<block-literal-state> := <{bytes<[u8]> bitbuf<u64> bitcount<u64> in-next<u64> left<u64>}>
-<block-written> := <{bytes<[u8]> bitbuf<u64> bitcount<u64>}>
+<block-writer-state> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64> in-next<u64>}>
+<block-literal-state> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64> in-next<u64> left<u64>}>
+<block-written> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64>}>
 
 block-write-literals-4(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, in-next<u64>, packed<[u64]>) => (out<block-writer-state>) :=
   word<u64> := load-prefix(input, in-next)
@@ -2015,7 +2015,7 @@ block-write-packed(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, beg
   offsets := block-pad-packed(block-pack-offsets(offset-words, offset-lens, offset-extra, offset-bases), 32u64)
   packed := [[literals lengths] offsets]
   out := block-write-sequences(bytes, bitbuf, bitcount, input, begin, seqs, packed).
-<block-flushed> := <{bytes<[u8]> bitbuf<u64> bitcount<u64> seqs<[block-sequence]> items<[u64]> litlen-lens<[u8]> litlen-codewords<[u32]> offset-lens<[u8]> offset-codewords<[u32]> static-litlen-lens<[u8]> static-litlen-codewords<[u32]> static-offset-lens<[u8]> static-offset-codewords<[u32]>}>
+<block-flushed> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64> seqs<[block-sequence]> items<[u64]> litlen-lens<[u8]> litlen-codewords<[u32]> offset-lens<[u8]> offset-codewords<[u32]> static-litlen-lens<[u8]> static-litlen-codewords<[u32]> static-offset-lens<[u8]> static-offset-codewords<[u32]>}>
 // The literal-only selection contains one run over the whole input span.
 // The encoder uses at most fourteen bits per literal. Four literals and
 // the existing partial byte use at most sixty-three bits.
@@ -2124,7 +2124,7 @@ block-write-compressed(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>,
   width := bits/shift-right-wrap(entry, 16u64)
   out := path-write-flush(payload.bytes, buf, payload.bitcount + width).
 
-block-write-combined(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, begin<u64>, length<u64>, items<[u64]>, use-items<u64>, final<u64>, use-static<bool>, precode<block-precode>, codewords<[u32]:1,_>, static-codewords<[u32]:1,_>, permutation<[u8]>, extra-precode<[u8]>, recipes<[u32]>, offset-slots<[u8]>) => (out<path-written>) :=
+block-write-combined(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, begin<u64>, length<u64>, items<[u64]>, use-items<u64>, final<u64>, use-static<bool>, precode<block-precode>, codewords<[u32]>, static-codewords<[u32]>, permutation<[u8]>, extra-precode<[u8]>, recipes<[u32]>, offset-slots<[u8]>) => (out<path-written>) :=
   header := (use-static? | true => block-write-static-header(bytes, bitbuf, bitcount, final) | false => block-write-dynamic-header(bytes, bitbuf, bitcount, final, precode, permutation, extra-precode))
   words := (use-static? | true => static-codewords | false => codewords)
   top := bits/wrapping-sub(sequence/length(items), 1u64)
@@ -2265,7 +2265,7 @@ optimal-packed-blend-offset-step(values<[u32]>, weight<u64>, i<u64>, extras<[u8]
 optimal-packed-blend-offsets(values<[u32]>, weight<u64>, i<u64>, extras<[u8]>) => <[u32]>
   | (values, weight, i, extras) => ((i < 32u64)? | true => optimal-packed-blend-offsets(optimal-packed-blend-offset-step(values, weight, i, extras), weight, i + 1u64, extras) | false => values).
 
-optimal-update-packed-code-prices(values<[u32]:1,_>, words<[u32]:1,_>, entries<[u16]>, at<u64>) => (out<[u32]:1,_>) :=
+optimal-update-packed-code-prices(values<[u32]>, words<[u32]>, entries<[u16]>, at<u64>) => (out<[u32]>) :=
   more := at < 547u64
   entry<u64> := (more? | true => entries[at + 1u64] | false => 0u16)
   sym := bits/and(entry, 511u64)
@@ -2307,7 +2307,7 @@ optimal-packed-tally-match(freqs<[u32]>, length<u64>, offset<u64>, lengths<[u8]>
   slot := optimal-offset-slot(offset, slots)
   out := optimal-tally-increment(next, bits/wrapping-add(288u64, slot)).
 
-optimal-packed-tally-step(nodes<[u64]>, top<u64>, at<u64>, freqs<[u32]:1,_>, lengths<[u8]>, slots<[u8]>) => (out<([u32],u64)>) :=
+optimal-packed-tally-step(nodes<[u64]>, top<u64>, at<u64>, freqs<[u32]>, lengths<[u8]>, slots<[u8]>) => (out<([u32],u64)>) :=
   item := huff-packed(bits/shift-right-wrap(optimal-get64(nodes, bits/wrapping-sub(top, at)), 32u64))
   length := bits/and(huff-word(item), 511u64)
   offset := bits/shift-right-wrap(huff-word(item), 9u64)
@@ -2316,7 +2316,7 @@ optimal-packed-tally-step(nodes<[u64]>, top<u64>, at<u64>, freqs<[u32]:1,_>, len
     | false => optimal-packed-tally-match(freqs, length, offset, lengths, slots))
   out := (next, bits/wrapping-add(at, length)).
 
-optimal-packed-tally-loop(nodes<[u64]>, top<u64>, at<u64>, end<u64>, freqs<[u32]:1,_>, lengths<[u8]>, slots<[u8]>) => (out<[u32]:1,_>) :=
+optimal-packed-tally-loop(nodes<[u64]>, top<u64>, at<u64>, end<u64>, freqs<[u32]>, lengths<[u8]>, slots<[u8]>) => (out<[u32]>) :=
   more := at != end
   step := (more? | true => optimal-packed-tally-step(nodes, top, at, freqs, lengths, slots) | false => (freqs, at))
   (next, next-at) := step
@@ -2349,7 +2349,7 @@ huff-packed-place-symbols(freqs<[u32]>, freq-start<u64>, n<u64>, counts<[u64]>, 
   (next-counts, next-words) := step
   out := (more? | true => huff-packed-place-symbols(freqs, freq-start, n, next-counts, next-words, sym + 1u64, top) | false => (counts, words)).
 
-huff-pack-active-symbols(freqs<[u32]>, freq-start<u64>, n<u64>, sym<u64>, words<[u32]:1,_>, used<u64>) => (out<([u32],u64)>) :=
+huff-pack-active-symbols(freqs<[u32]>, freq-start<u64>, n<u64>, sym<u64>, words<[u32]>, used<u64>) => (out<([u32],u64)>) :=
   more := sym < n
   frequency<u64> := (more? | true => huff-get32(freqs, bits/wrapping-add(freq-start, sym)) | false => 0u32)
   active := frequency != 0u64
@@ -2358,7 +2358,7 @@ huff-pack-active-symbols(freqs<[u32]>, freq-start<u64>, n<u64>, sym<u64>, words<
   next-used := (active? | true => used + 1u64 | false => used)
   out := (more? | true => huff-pack-active-symbols(freqs, freq-start, n, sym + 1u64, next, next-used) | false => (next, next-used)).
 
-huff-insert-gapped-key(words<[u32]:1,_>, gap<u64>, at<u64>, key<u32>) => (out<[u32]>) :=
+huff-insert-gapped-key(words<[u32]>, gap<u64>, at<u64>, key<u32>) => (out<[u32]>) :=
   can-move := at >= gap
   previous := (can-move? | true => at - gap | false => at)
   prior := (can-move? | true => huff-get32(words, previous) | false => key)
@@ -2367,35 +2367,35 @@ huff-insert-gapped-key(words<[u32]:1,_>, gap<u64>, at<u64>, key<u32>) => (out<[u
   updated := huff-set32(words, at, value)
   out := (moving? | true => huff-insert-gapped-key(updated, gap, previous, key) | false => updated).
 
-huff-sort-key-gap(words<[u32]:1,_>, used<u64>, gap<u64>, at<u64>) => (out<[u32]>) :=
+huff-sort-key-gap(words<[u32]>, used<u64>, gap<u64>, at<u64>) => (out<[u32]>) :=
   more := at < used
   next := (more?
     | true => huff-insert-gapped-key(words, gap, at, huff-get32(words, at))
     | false => words)
   out := (more? | true => huff-sort-key-gap(next, used, gap, at + 1u64) | false => next).
 
-huff-sort-key-gaps(words<[u32]:1,_>, used<u64>, gaps<u64>) => (out<[u32]>) :=
+huff-sort-key-gaps(words<[u32]>, used<u64>, gaps<u64>) => (out<[u32]>) :=
   gap := bits/and(gaps, 255u64)
   more := gap != 0u64
   next := ((more && (gap < used))? | true => huff-sort-key-gap(words, used, gap, gap) | false => words)
   out := (more? | true => huff-sort-key-gaps(next, used, bits/shift-right-wrap(gaps, 8u64)) | false => next).
 
-huff-packed-sort-symbols(n<u64>, freqs<[u32]>, freq-start<u64>, scratch<[u32]:1,_>) => (out<([u32],u64)>) :=
+huff-packed-sort-symbols(n<u64>, freqs<[u32]>, freq-start<u64>, scratch<[u32]>) => (out<([u32],u64)>) :=
   (words, used) := huff-pack-active-symbols(freqs, freq-start, n, 0u64, scratch, 0u64)
   sorted := huff-sort-key-gaps(words, used, 4362938489u64)
   out := (sorted, used).
 
-huff-count-width-entry(sorted<[u32]:1,_>, entries<[u32]:1,_>, width<u64>, at<u64>) => (out<[u32]:1,_>) :=
+huff-count-width-entry(sorted<[u32]>, entries<[u32]>, width<u64>, at<u64>) => (out<[u32]>) :=
   sym := bits/and(huff-word(huff-get32(sorted, at)), 1023u64)
   entry := huff-packed(bits/shift-left-wrap(width, 16u64))
   out := huff-set32(entries, sym, entry).
 
-huff-assign-packed-symbols(sorted<[u32]:1,_>, entries<[u32]:1,_>, width<u64>, at<u64>, left<u64>) => <([u32],u64)>
+huff-assign-packed-symbols(sorted<[u32]>, entries<[u32]>, width<u64>, at<u64>, left<u64>) => <([u32],u64)>
   | (sorted, entries, width, at, left) => ((left > 0u64)?
       | true => huff-assign-packed-symbols(sorted, huff-count-width-entry(sorted, entries, width, at), width, at + 1u64, left - 1u64)
       | false => (entries, at)).
 
-huff-assign-packed-widths(sorted<[u32]:1,_>, entries<[u32]:1,_>, counts<[u64]>, width<u64>, at<u64>) => (out<[u32]:1,_>) :=
+huff-assign-packed-widths(sorted<[u32]>, entries<[u32]>, counts<[u64]>, width<u64>, at<u64>) => (out<[u32]>) :=
   more := width >= 1u64
   (next, next-at) := (more? | true => huff-assign-packed-symbols(sorted, entries, width, at, huff-get64(counts, width)) | false => (entries, at))
   out := (more? | true => huff-assign-packed-widths(sorted, next, counts, width - 1u64, next-at) | false => next).
@@ -2411,14 +2411,14 @@ huff-reverse-code-bits(input<u64>) => (out<u64>) :=
   group-16 := bits/or(bits/shift-left-wrap(bits/and(group-8, 281470681808895u64), 16u64), bits/and(bits/shift-right-wrap(group-8, 16u64), 281470681808895u64))
   out := bits/or(bits/shift-left-wrap(bits/and(group-16, 4294967295u64), 32u64), bits/and(bits/shift-right-wrap(group-16, 32u64), 4294967295u64)).
 
-huff-canonicalize-packed-entry(entries<[u32]:1,_>, next-code<[u32]:1,_>, reversed<[u8]>, sym<u64>, width<u64>) => (out<([u32],[u32])>) :=
+huff-canonicalize-packed-entry(entries<[u32]>, next-code<[u32]>, reversed<[u8]>, sym<u64>, width<u64>) => (out<([u32],[u32])>) :=
   code := huff-get32(next-code, width)
   updated := huff-set32(next-code, width, code + 1u32)
   word := bits/shift-right-wrap(huff-reverse-code-bits(huff-word(code)), bits/wrapping-sub(64u64, width))
   entry := huff-packed(bits/or(word, bits/shift-left-wrap(width, 16u64)))
   out := (huff-set32(entries, sym, entry), updated).
 
-huff-canonicalize-packed-words(entries<[u32]:1,_>, next-code<[u32]:1,_>, reversed<[u8]>, n<u64>, sym<u64>) => (out<[u32]:1,_>) :=
+huff-canonicalize-packed-words(entries<[u32]>, next-code<[u32]>, reversed<[u8]>, n<u64>, sym<u64>) => (out<[u32]>) :=
   more := sym < n
   width := (more? | true => block-precode-width(entries, sym) | false => 0u64)
   (updated, next) := ((width == 0u64)? | true => (entries, next-code) | false => huff-canonicalize-packed-entry(entries, next-code, reversed, sym, width))
@@ -2480,7 +2480,7 @@ block-compute-packed-prices(dynamic-price<u64>, freqs<[u32]>, block-length<u64>,
   stored := 3u64 + bits/and(bits/wrapping-sub(0u64, bitcount + 3u64), 7u64) + 32u64 + 40u64 * (blocks - 1u64) + 8u64 * block-length
   out := {dynamic: dynamic, fixed: fixed, stored: stored, kind: block-choose-kind(dynamic, fixed, stored)}.
 
-block-flush-packed(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, begin<u64>, length<u64>, freqs<[u32]>, codewords<[u32]:1,_>, static-codewords<[u32]:1,_>, items<[u64]>, use-items<u64>, final<u64>, precode<block-precode>, priced<u64>, permutation<[u8]>, extra-precode<[u8]>, recipes<[u32]>, offset-slots<[u8]>) => (out<path-written>) :=
+block-flush-packed(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, begin<u64>, length<u64>, freqs<[u32]>, codewords<[u32]>, static-codewords<[u32]>, items<[u64]>, use-items<u64>, final<u64>, precode<block-precode>, priced<u64>, permutation<[u8]>, extra-precode<[u8]>, recipes<[u32]>, offset-slots<[u8]>) => (out<path-written>) :=
   costs := block-compute-packed-prices(priced, freqs, length, bitcount)
   in-end := begin + length
   out := ((costs.kind == 0u64)? | true => block-store-at(bytes, bitbuf, bitcount, input, begin, in-end, final) | false => block-write-combined(bytes, bitbuf, bitcount, input, begin, length, items, use-items, final, costs.kind == 1u64, precode, codewords, static-codewords, permutation, extra-precode, recipes, offset-slots)).
@@ -2488,7 +2488,7 @@ block-flush-packed(bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, input<[u8]>, beg
 <optimal-parse-tally> := <{freqs<[u32]> codewords<[u32]>}>
 <optimal-parse-codes> := <{tallied<optimal-parse-tally> precode<block-precode>}>
 
-optimal-build-parse-alphabet(alphabet<u64>, literals-only<bool>, freqs<[u32]:1,_>, all-freqs<[u32]:1,_>, words<[u32]:1,_>, precode-freqs<[u32]:1,_>, items<[u32]:1,_>, num-items<u64>, num-litlen-syms<u64>, num-offset-syms<u64>, permutation<[u8]>, reversed<[u8]>) => (out<optimal-parse-codes>) :=
+optimal-build-parse-alphabet(alphabet<u64>, literals-only<bool>, freqs<[u32]>, all-freqs<[u32]>, words<[u32]>, precode-freqs<[u32]>, items<[u32]>, num-items<u64>, num-litlen-syms<u64>, num-offset-syms<u64>, permutation<[u8]>, reversed<[u8]>) => (out<optimal-parse-codes>) :=
   offset-alphabet := alphabet == 1u64
   symbols := (alphabet? | 0u64 => 288u64 | 1u64 => 32u64 | * => 19u64)
   maximum := (alphabet? | 0u64 => 14u64 | 1u64 => 15u64 | * => 7u64)
@@ -2513,7 +2513,7 @@ optimal-price-fixed-nodes(nodes<[u64]>) => (out<u64>) :=
   last := ((count != 0u64)? | true => nodes[count] | false => 0u64)
   out := bits/and(last, 4294967295u64) / 16u64 + 7u64.
 
-optimal-blend-packed-price-at(values<[u32]:1,_>, entries<[u16]>, literal-price<u64>, length-price<u64>, weight<u64>, at<u64>) => (out<[u32]:1,_>) :=
+optimal-blend-packed-price-at(values<[u32]>, entries<[u16]>, literal-price<u64>, length-price<u64>, weight<u64>, at<u64>) => (out<[u32]>) :=
   more := at < 547u64
   entry<u64> := (more? | true => entries[at + 1u64] | false => 0u16)
   extra := bits/shift-right-wrap(entry, 9u64)
@@ -2523,7 +2523,7 @@ optimal-blend-packed-price-at(values<[u32]:1,_>, entries<[u16]>, literal-price<u
   next := (more? | true => huff-set32(values, at, price) | false => values)
   out := (more? | true => optimal-blend-packed-price-at(next, entries, literal-price, length-price, weight, at + 1u64) | false => values).
 
-optimal-initialize-parse(first<u64>, frequencies<[u32]>, previous-observations<[u32]:1,_>, previous-number<u64>, observations<[u32]:1,_>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, freqs-litlen<[u32]>, length<u64>, costs<[u32]>) => (out<[u32]>) :=
+optimal-initialize-parse(first<u64>, frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, freqs-litlen<[u32]>, length<u64>, costs<[u32]>) => (out<[u32]>) :=
   defaults := optimal-choose-default-costs-from-counts(freqs-litlen, length, frequencies, 300u64, table0, table1, table2, symbol-costs)
   weight := ((first == 1u64)? | true => 8u64 | false => optimal-default-weight(previous-observations, previous-number, observations, number))
   out := optimal-blend-packed-price-at(costs, deflate-main-price-entries, defaults.lit-cost, defaults.len-sym-cost, weight, 3u64).
@@ -2552,7 +2552,7 @@ optimal-fixed-floor(frequencies<[u32]>, length<u64>, cache-end<u64>) => (out<u64
   savings := 12u64 * threes + 20u64 * fours + 2052u64 * bt-saturating-sub(cache-end, seen)
   out := ((seen <= cache-end)? | true => bt-saturating-sub(8u64 * length + 7u64, savings) | false => 0u64).
 
-optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequencies<[u32]>, previous-observations<[u32]:1,_>, previous-number<u64>, observations<[u32]:1,_>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, optimizing<bool>, rebuild<bool>, nodes<[u64]:1,_>, model-costs<[u32]:1,_>, saved-costs<[u32]:1,_>, best<u64>, remaining<u64>, previous-freqs<[u32]>, previous-codewords<[u32]:1,_>, previous-valid<bool>, length<u64>, cache<[u32]>, cache-end<u64>, literal-freqs<[u32]:1,_>, only-literals-cost<u64>, static-cost<u64>, length-slots<[u8]>, offset-slots<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, previous-header-freqs<[u32]:1,_>, previous-header-codewords<[u32]:1,_>, previous-header-items<[u32]:1,_>, previous-header-num-items<u64>, previous-header-num-litlen-syms<u64>, previous-header-num-offset-syms<u64>, previous-header-num-explicit-lens<u64>) => (out<optimal-planned-block>) :=
+optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, optimizing<bool>, rebuild<bool>, nodes<[u64]>, model-costs<[u32]>, saved-costs<[u32]>, best<u64>, remaining<u64>, previous-freqs<[u32]>, previous-codewords<[u32]>, previous-valid<bool>, length<u64>, cache<[u32]>, cache-end<u64>, literal-freqs<[u32]>, only-literals-cost<u64>, static-cost<u64>, length-slots<[u8]>, offset-slots<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, previous-header-freqs<[u32]>, previous-header-codewords<[u32]>, previous-header-items<[u32]>, previous-header-num-items<u64>, previous-header-num-litlen-syms<u64>, previous-header-num-offset-syms<u64>, previous-header-num-explicit-lens<u64>) => (out<optimal-planned-block>) :=
   seed := pass-kind == 1u64
   pricing := pass-kind == 2u64
   restoring-literals := pass-kind == 4u64
@@ -2633,7 +2633,7 @@ optimal-bounded-literal-price(freqs<[u32]>, length<u64>, target<u64>) => (out<u6
   bound := bits/wrapping-add(bits/wrapping-mul(6u64, length), bits/wrapping-add(lower-power, lower-power))
   out := ((target <= bound)? | true => optimal-literal-price-lower-bound(freqs, lead + 1u64, target, 0u64, 0u64) | false => 0u64).
 
-optimal-default-weight(previous-observations<[u32]:1,_>, previous-number<u64>, observations<[u32]:1,_>, number<u64>) => (out<u64>) :=
+optimal-default-weight(previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>) => (out<u64>) :=
   delta := optimal-observation-delta(observations, previous-observations, number, previous-number, 0u64, 0u64)
   cutoff := previous-number * number * 200u64 / 512u64
   out := ((delta > 3u64 * cutoff)? | true => 8u64
@@ -2665,7 +2665,7 @@ optimal-prove-stored(counts<[u32]>, length<u64>, frequencies<[u32]>, cache-end<u
   possible := (length <= 65535u64) && (cache-end == length + matches) && (q >= 8u64) && (q >= 8u64 * matches)
   out := (possible? | true => optimal-stored-budget(counts, q, 0u64, 84u64 * matches) | false => false).
 
-optimal-plan-block(input<[u8]>, begin<u64>, length<u64>, first<u64>, frequencies<[u32]>, cache<[u32]>, cache-end<u64>, nodes<[u64]:1,_>, costs<[u32]:1,_>, saved<[u32]:1,_>, previous-observations<[u32]:1,_>, previous-number<u64>, observations<[u32]:1,_>, number<u64>, length-slots<[u8]>, offset-slots<[u8]>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, final-literals<bool>) => (out<optimal-planned-block>) :=
+optimal-plan-block(input<[u8]>, begin<u64>, length<u64>, first<u64>, frequencies<[u32]>, cache<[u32]>, cache-end<u64>, nodes<[u64]>, costs<[u32]>, saved<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, length-slots<[u8]>, offset-slots<[u8]>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, final-literals<bool>) => (out<optimal-planned-block>) :=
   counts := optimal-count-packed-literals(input, begin, length)
   stored := ((length == sequence/length(input))? | true => optimal-prove-stored(counts, length, frequencies, cache-end) | false => false)
   out := optimal-solve-and-select(1u64, final-literals || stored, first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, false, false, nodes, costs, saved, 18446744073709551615u64, 10u64, counts, counts, false, length, cache, cache-end, counts, 0u64, 18446744073709551615u64, length-slots, offset-slots, permutation, extra-precode, reversed, counts, counts, counts, 0u64, 0u64, 0u64, 0u64).
@@ -2705,7 +2705,7 @@ optimal-carry-parts(cache<[u32]>, cache-end<u64>, rewound<u64>, changed<u64>, ha
 
 <optimal-written> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64>}>
 
-optimal-compress-blocks(input<[u8]>, bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, tables<[u16]>, cache<[u32]:1,_>, nodes<[u64]:1,_>, hash3<u64>, hash4<u64>, position<u64>, begin<u64>, base<u64>, next-slide<u64>, pointer<u64>, costs<[u32]:1,_>, saved<[u32]:1,_>, frequencies<[u32]:1,_>, fresh-frequencies<[u32]:1,_>, previous-observations<[u32]:1,_>, previous-number<u64>, observations<[u32]:1,_>, fresh-observations<[u32]:1,_>, number-observations<u64>, number-fresh<u64>, previous-only-literals<u64>, static-codewords<[u32]:1,_>) => (out<optimal-written>) :=
+optimal-compress-blocks(input<[u8]>, bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, tables<[u16]>, cache<[u32]>, nodes<[u64]>, hash3<u64>, hash4<u64>, position<u64>, begin<u64>, base<u64>, next-slide<u64>, pointer<u64>, costs<[u32]>, saved<[u32]>, frequencies<[u32]>, fresh-frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, previous-only-literals<u64>, static-codewords<[u32]>) => (out<optimal-written>) :=
   collected := optimal-collect-block(tables, cache, hash3, hash4, input, position, base, next-slide, pointer, frequencies, fresh-frequencies, observations, fresh-observations, number-observations, number-fresh, begin, previous-only-literals)
   block-length := collected.block-end - collected.block-begin
   first := ((collected.block-begin == 0u64)? | true => 1u64 | false => 0u64)

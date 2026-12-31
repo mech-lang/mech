@@ -191,10 +191,47 @@ impl<'a> Bindings<'a> {
     }
 }
 
+/// Projection and unrolling create new sites. Walking the existing
+/// checked body also costs compiler work, even for a call or operand
+/// that disappears from the graph. Bound those visits independently
+/// using the control format's operation and operand ceilings.
+#[derive(Clone, Copy)]
+struct ExpansionBudget {
+    sites: usize,
+    calls: usize,
+    operands: usize,
+}
+
+enum Expansion {
+    Sites(usize),
+    Call,
+    Operand,
+}
+
+impl ExpansionBudget {
+    fn new() -> Self {
+        Self {
+            sites: numeric_emission::SPECIALIZATION_BUDGET,
+            calls: crate::MAX_CONTROL_OPERATIONS,
+            operands: crate::MAX_CONTROL_OPERANDS,
+        }
+    }
+
+    fn charge(&mut self, expansion: Expansion) -> Option<()> {
+        let (remaining, cost) = match expansion {
+            Expansion::Sites(count) => (&mut self.sites, count),
+            Expansion::Call => (&mut self.calls, 1),
+            Expansion::Operand => (&mut self.operands, 1),
+        };
+        *remaining = remaining.checked_sub(cost)?;
+        Some(())
+    }
+}
+
 /// Compiler evidence for the active entry. Physical resource nodes remain
-/// ordinary graph operations. Calls share the specialization budget.
+/// ordinary graph operations. All handlers share one expansion budget.
 struct Emission {
-    remaining: usize,
+    budget: ExpansionBudget,
     requirements: Vec<crate::draft16::ProviderAccess>,
     used: BTreeSet<usize>,
     samples: BTreeMap<String, PendingValue>,
@@ -225,11 +262,22 @@ struct Trigger {
 }
 
 impl Emission {
+    fn enter_handler(&mut self) -> Self {
+        let mut local = Self::new();
+        local.budget = self.budget;
+        std::mem::replace(self, local)
+    }
+
+    fn leave_handler(&mut self, mut outer: Self) {
+        outer.budget = self.budget;
+        *self = outer;
+    }
+
     fn new() -> Self {
         #[cfg(test)]
         TEST_EMISSIONS.set(TEST_EMISSIONS.get() + 1);
         Self {
-            remaining: numeric_emission::SPECIALIZATION_BUDGET,
+            budget: ExpansionBudget::new(),
             requirements: Vec::new(),
             used: BTreeSet::new(),
             samples: BTreeMap::new(),
@@ -239,6 +287,27 @@ impl Emission {
             trigger: None,
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn expansion_limits_follow_the_entry_across_handlers() {
+    let mut entry = Emission::new();
+    let sites = numeric_emission::SPECIALIZATION_BUDGET;
+    entry.budget.charge(Expansion::Sites(sites - 1)).unwrap();
+    let outer = entry.enter_handler();
+    assert!(entry.budget.charge(Expansion::Sites(2)).is_none());
+    entry.budget.charge(Expansion::Sites(1)).unwrap();
+    for _ in 0..crate::MAX_CONTROL_OPERATIONS {
+        entry.budget.charge(Expansion::Call).unwrap();
+    }
+    entry.leave_handler(outer);
+    assert!(entry.budget.charge(Expansion::Call).is_none());
+    assert!(entry.budget.charge(Expansion::Sites(1)).is_none());
+    for _ in 0..crate::MAX_CONTROL_OPERANDS {
+        entry.budget.charge(Expansion::Operand).unwrap();
+    }
+    assert!(entry.budget.charge(Expansion::Operand).is_none());
 }
 
 /// One graph keeps state identities and producer edges for every requested
@@ -1078,7 +1147,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 let syntax = &handler.syntax;
                 let required = &contract.required;
                 let mut frame = env.clone();
-                let mut outer = std::mem::replace(&mut self.emission, Emission::new());
+                let outer = self.emission.enter_handler();
                 let inputs = self.bind_observations(
                     module,
                     required,
@@ -1092,7 +1161,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 if let Some(kind) = &contract.payload {
                     frame.bind_edge(crate::draft16::ACTIVATION_PAYLOAD, trigger, kind);
                 }
-                self.emission.remaining = outer.remaining;
                 // Keep a compound check together so that a later missing
                 // observation cannot mask an earlier failure.
                 let lexical = contract.live_samples.keys().any(|id| shared[id]);
@@ -1188,8 +1256,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     }
                 }
                 self.finish_effects(module, contract.writes)?;
-                outer.remaining = self.emission.remaining;
-                self.emission = outer;
+                self.emission.leave_handler(outer);
                 covered.extend_from_slice(required);
             }
             let Some(stmt) = module.globals.get(i) else {

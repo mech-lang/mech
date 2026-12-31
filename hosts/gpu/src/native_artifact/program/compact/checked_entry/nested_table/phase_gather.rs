@@ -17,6 +17,7 @@ pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
     pub(super) write: Site,
+    pub(super) open_row: Option<Site>,
     pub(super) copy_bytes: u64,
     pub(super) visits: Vec<u64>,
     pub(super) phase: u32,
@@ -48,18 +49,25 @@ pub(super) fn derive(
             let bound_lane = shape.lane(tail.carrier(), bound)?;
             let symbols =
                 parent.constants(shape, *seed.get(bound_lane as usize)?, tail.initialize())?;
-            let (row_lane, scratch) = seed.iter().enumerate().find_map(|(lane, &value)| {
-                parent
-                    .rows
-                    .iter()
-                    .find(|row| {
-                        row.lengths == symbols
-                            && shape.plan().collections()[row.initializer.collection as usize]
-                                .output()
-                                == value
-                    })
-                    .map(|row| (lane as u32, row))
-            })?;
+            let (row_lane, scratch, before) =
+                seed.iter().enumerate().find_map(|(lane, &value)| {
+                    let (source, before) = shape.row_source(value, tail)?;
+                    parent
+                        .rows
+                        .iter()
+                        .find(|row| {
+                            row.lengths == symbols
+                                && shape.plan().collections()[row.initializer.collection as usize]
+                                    .output()
+                                    == source
+                                && shape.current_precedes(
+                                    &[row.initializer.finish],
+                                    before,
+                                    Some(phase),
+                                )
+                        })
+                        .map(|row| (lane as u32, row, before))
+                })?;
             Some((
                 id,
                 prove(
@@ -69,7 +77,7 @@ pub(super) fn derive(
                     phase,
                     parent,
                     (rank, bound),
-                    (row_lane, scratch),
+                    (row_lane, scratch, before),
                 ),
             ))
         })
@@ -83,7 +91,7 @@ fn prove(
     phase: u32,
     parent: &phases::Proof,
     (rank, bound): (Value, Value),
-    (row_lane, scratch): (u32, &phases::Row),
+    (row_lane, scratch, before): (u32, &phases::Row, Site),
 ) -> Result<Proof, Missing> {
     let rank_error = (tail.header(), RANK);
     shape.tail_geometry(id, tail).ok_or(rank_error)?;
@@ -181,15 +189,9 @@ fn prove(
     if shape.u64(zero) != Some(0) {
         return Err(bad);
     }
-    let (widen, &[word]) = shape.primitive(frequency, Op::U32ToU64).ok_or(bad)? else {
-        return Err(bad);
-    };
-    let (_, [(active_word, present_at), (terminal, _)]) = shape
-        .values_selected_by(word, guard, widen)
-        .ok_or((widen, READ))?;
-    if !shape.is_zero_u32(terminal) {
-        return Err((widen, READ));
-    }
+    let (_, active_word, present_at) = shape
+        .guarded_widening(frequency, guard, active_at, super::Kind::U32)
+        .ok_or((active_at, READ))?;
     let available = shape.packed_source(active_word, present_at);
     let (read_guard, has_frequency, [read, fallback]) = shape
         .boolean_selection(available, present_at)
@@ -286,7 +288,6 @@ fn prove(
     if bits != 10
         || symbol != rank
         || upper != frequency
-        || !shape.definition_precedes(widen, active_at)
         || !shape.definition_precedes(shift, packed)
         || !shape.definition_precedes(packed, narrow)
         || !shape.definition_precedes(narrow, write)
@@ -305,6 +306,7 @@ fn prove(
         copy_bytes: scratch.initializer.maximum_copy_bytes_per_push,
         visits,
         phase,
+        open_row: (before != tail.initialize()).then_some(before),
         scratch_collection: scratch.initializer.collection,
         frequency_starts: starts,
         symbols: scratch.lengths.clone(),

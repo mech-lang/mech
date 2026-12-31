@@ -601,6 +601,7 @@ fn sentinel_initializer(
             header: progress.header,
             push,
             finish: builder.finish(),
+            open_row: None,
             yields: count,
             visits: count,
             maximum_copy_bytes_per_push: count.checked_mul(4)?,

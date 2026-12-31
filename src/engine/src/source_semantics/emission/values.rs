@@ -351,10 +351,9 @@ impl<'g> Emitter<'g> {
     where
         'g: 'a,
     {
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(1)
+        self.emission
+            .budget
+            .charge(Expansion::Operand)
             .ok_or_else(|| self.error("excessive expression specialization"))?;
         let (edge, kind) = match expr {
             Expr::Tag {

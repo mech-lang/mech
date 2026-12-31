@@ -3,7 +3,7 @@ use crate::native_artifact::program::prepare::collection_progress::CollectionPro
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as FrameOp, NativeBufferFrames, NativeCollectionSource as Source,
-    NativeProgramArtifactPlan as Plan, NativeStructuralStep,
+    NativeProgramArtifactPlan as Plan, NativeStructuralObservation, NativeStructuralStep,
 };
 
 pub(super) type Site = u32;
@@ -29,6 +29,7 @@ pub(super) struct Initializer {
     pub(super) header: Site,
     pub(super) push: Site,
     pub(super) finish: Site,
+    pub(super) open_row: Option<Site>,
     pub yields: u64,
     pub(super) visits: u64,
     pub(super) maximum_copy_bytes_per_push: u64,
@@ -173,12 +174,20 @@ impl<'a, 'p> Shape<'a, 'p> {
             || b == source && self.u64(a) == Some(1))
     }
     pub(super) fn lane(&self, carrier: Value, value: Value) -> Option<u32> {
+        let (source, ordinal) = self.tuple_projection(value)?;
+        (source == carrier).then_some(ordinal)
+    }
+
+    // Trace the data of a single, unguarded tuple field independently
+    // of storage. Only frame_projection can establish frame ownership.
+    fn tuple_projection(&self, value: Value) -> Option<(Value, u32)> {
         let site = self.site(value)?;
         let Action::Structural {
             source,
             path,
             output,
-            ..
+            observation:
+                NativeStructuralObservation::CanonicalValue | NativeStructuralObservation::U64,
         } = self.action(site)
         else {
             return None;
@@ -186,22 +195,22 @@ impl<'a, 'p> Shape<'a, 'p> {
         let [NativeStructuralStep::TupleItem { ordinal }] = path.as_ref() else {
             return None;
         };
-        if *source != carrier || *output != value {
+        if *output != value {
             return None;
         }
         // Reuse the exact frame projection where the generic owner analysis
         // supplied one. A raw canonical projection remains a checked alias.
         if let Some(frame) = self.frames.and_then(|frames| frames.action(site as usize))
             && let FrameOp::Project {
-                source,
+                source: origin,
                 ordinal: framed,
                 output,
             } = frame.operation()
-            && (*source != carrier || *output != value || *framed != *ordinal as usize)
+            && (origin != source || *output != value || *framed != *ordinal as usize)
         {
             return None;
         }
-        Some(*ordinal)
+        Some((*source, *ordinal))
     }
     fn pack_at(&self, site: Site, value: Value) -> Option<&'p [Value]> {
         let Action::LibraryCall {
@@ -268,7 +277,7 @@ impl<'a, 'p> Shape<'a, 'p> {
                 frontier = site;
                 continue;
             }
-            let Some((source, ordinal)) = self.frame_projection(value) else {
+            let Some((source, ordinal)) = self.data_projection(value) else {
                 break;
             };
             let Some(field) = self.pack(source, site).and_then(|args| args.get(ordinal)) else {
@@ -278,6 +287,13 @@ impl<'a, 'p> Shape<'a, 'p> {
             frontier = site;
         }
         value
+    }
+
+    pub(super) fn data_projection(&self, value: Value) -> Option<(Value, usize)> {
+        self.frame_projection(value).or_else(|| {
+            self.tuple_projection(value)
+                .map(|(source, ordinal)| (source, ordinal as usize))
+        })
     }
 
     pub(super) fn frame_projection(&self, value: Value) -> Option<(Value, usize)> {
@@ -633,22 +649,104 @@ impl<'a, 'p> Shape<'a, 'p> {
         self.zero_initializer(seed, tail, CompactPortKind::U8)
     }
 
+    pub(super) fn row_source(&self, seed: Value, tail: &Tail) -> Option<(Value, Site)> {
+        self.row_input(seed, tail.initialize(), tail.parent())
+    }
+
+    /// A matrix view may forget the row extent at recursive entry or at a
+    /// branch join. Require the same elements, independent open turn axes
+    /// and a definition on this path. The caller must establish the input
+    /// before the returned frontier and account for the view separately.
+    pub(super) fn row_input(
+        &self,
+        seed: Value,
+        at: Site,
+        scope: Option<u32>,
+    ) -> Option<(Value, Site)> {
+        Some(match self.site(seed) {
+            Some(site)
+                if let Action::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } = self.action(site)
+                    && template.primitive() == Primitive::MatrixConversion =>
+            {
+                use mech_core::{DimensionExpr as D, SchemaBody as Body};
+                let [input] = operands.as_ref() else {
+                    return None;
+                };
+                let from = self.plan().values()[input.get() as usize].definition();
+                let to = self.plan().values()[seed.get() as usize].definition();
+                let (
+                    Body::Matrix {
+                        element: a,
+                        dimensions: rows,
+                    },
+                    Body::Matrix {
+                        element: b,
+                        dimensions: open,
+                    },
+                ) = (from.body(), to.body())
+                else {
+                    return None;
+                };
+                if *output != seed
+                    || a != b
+                    || !matches!(rows.as_ref(), [D::Constant(1), _])
+                    || !matches!(open.as_ref(), [D::Parameter(m), D::Parameter(n)] if m != n)
+                    || to.dimension_parameters().len() != 2
+                    || !to.dimension_parameters().iter().all(|dim| {
+                        dim.lifetime() == mech_core::DimensionLifetime::Turn
+                            && dim.lower_bound() == &D::Constant(0)
+                            && dim.upper_bound().is_none()
+                    })
+                    || template.inputs() != std::slice::from_ref(from)
+                    || template.output() != to
+                    || self.scope(site) != scope
+                    || !self.current_precedes(&[site], at, scope)
+                {
+                    return None;
+                }
+                (*input, site)
+            }
+            _ => (seed, at),
+        })
+    }
+
     pub(super) fn zero_initializer(
         &self,
         seed: Value,
         tail: &Tail,
         kind: CompactPortKind,
     ) -> Result<Initializer, Missing> {
-        let bad = (tail.initialize(), "checked byte-table seed must be a fresh zero row of known initialized length");
-        let (id, builder) = self.plan().collections().iter().enumerate()
-            .find(|(_, builder)| builder.output() == seed).ok_or(bad)?;
-        let [cursor] = builder.generators() else { return Err(bad) };
+        let bad = (
+            tail.initialize(),
+            "checked byte-table seed must be a fresh zero row of known initialized length",
+        );
+        let (source, frontier) = self.row_source(seed, tail).ok_or(bad)?;
+        let (id, builder) = self
+            .plan()
+            .collections()
+            .iter()
+            .enumerate()
+            .find(|(_, builder)| builder.output() == source)
+            .ok_or(bad)?;
+        let [cursor] = builder.generators() else {
+            return Err(bad);
+        };
         let Loop::Collection(cursor) = &self.plan().iterations()[*cursor as usize] else {
             return Err(bad);
         };
-        let Source::U64Range(range) = cursor.source() else { return Err(bad) };
+        let Source::U64Range(range) = cursor.source() else {
+            return Err(bad);
+        };
         let last = self.u64(range.operands()[1]).ok_or(bad)?;
-        self.zero_row(id, kind, tail.parent(), tail.initialize(), last).ok_or(bad)
+        let mut proof = self
+            .zero_row(id, kind, tail.parent(), frontier, last)
+            .ok_or(bad)?;
+        proof.open_row = (frontier != tail.initialize()).then_some(frontier);
+        Ok(proof)
     }
 
     pub(super) fn zero_row(
@@ -802,6 +900,7 @@ impl<'a, 'p> Shape<'a, 'p> {
             header: progress.header,
             push: builder.push(),
             finish: builder.finish(),
+            open_row: None,
             visits,
             yields,
             filter_sites,
@@ -1111,6 +1210,65 @@ impl<'a, 'p> Shape<'a, 'p> {
         self.guarded_integer(value, use_site, Kind::U32)
     }
 
+    /// An exact unsigned widening may sit inside the selected arm or
+    /// after the join. In either case the untaken read must contribute
+    /// zero at the width of the join. Keep the actual arm and use site.
+    pub(super) fn guarded_widening(
+        &self,
+        value: Value,
+        guard: Value,
+        at: Site,
+        kind: Kind,
+    ) -> Option<(Site, Value, Site)> {
+        let op = match kind {
+            Kind::U8 => Op::U8ToU64,
+            Kind::U32 => Op::U32ToU64,
+            _ => return None,
+        };
+        let widen = |value, at| {
+            let (site, &[word]) = self.primitive(value, op)? else {
+                return None;
+            };
+            self.definition_precedes(site, at).then_some((word, site))
+        };
+        if let Some((word, site)) = widen(value, at) {
+            let (branch, [(live, before), (terminal, _)]) =
+                self.values_selected_by(word, guard, site)?;
+            self.zero_integer(terminal, kind)
+                .then_some((branch, live, before))
+        } else {
+            let (branch, [(live, before), (terminal, _)]) =
+                self.values_selected_by(value, guard, at)?;
+            let (word, site) = widen(live, before)?;
+            self.zero_integer(terminal, Kind::U64)
+                .then_some((branch, word, site))
+        }
+    }
+
+    fn zero_integer(&self, value: Value, kind: Kind) -> bool {
+        match kind {
+            Kind::U8 => self.is_zero_u8(value),
+            Kind::U32 => self.is_zero_u32(value),
+            Kind::U64 => self.u64(value) == Some(0),
+            _ => false,
+        }
+    }
+
+    /// Both the loop guard and the bounds guard must dominate the
+    /// selected read. Widening may occur on either side of the join.
+    pub(super) fn active_integer(
+        &self,
+        value: Value,
+        guard: Value,
+        at: Site,
+        kind: Kind,
+    ) -> Option<(Value, Value, Site)> {
+        let (branch, word, site) = self.guarded_widening(value, guard, at, kind)?;
+        let (row, rank, read) = self.guarded_integer(word, site, kind)?;
+        self.true_edge_precedes(branch, read)
+            .then_some((row, rank, read))
+    }
+
     /// The guard and physical selector address the same initialized row.
     pub(super) fn guarded_integer(
         &self,
@@ -1120,13 +1278,7 @@ impl<'a, 'p> Shape<'a, 'p> {
     ) -> Option<(Value, Value, Site)> {
         let value = self.packed_source(value, use_site);
         let (guard, predicate, [word, zero]) = self.boolean_selection(value, use_site)?;
-        let zero = match kind {
-            Kind::U8 => self.is_zero_u8(zero),
-            Kind::U32 => self.is_zero_u32(zero),
-            Kind::U64 => self.u64(zero) == Some(0),
-            _ => return None,
-        };
-        if !zero || self.kind(word) != Some(kind) {
+        if !self.zero_integer(zero, kind) || self.kind(word) != Some(kind) {
             return None;
         }
         let (compare, &[ordinal, length]) = self.primitive(predicate, Op::U64Lt)? else {
@@ -1214,6 +1366,12 @@ impl<'a, 'p> Shape<'a, 'p> {
             if let Some(source) = self.facts.unique_identity_copy(row) {
                 row = source;
                 frontier = definition;
+                continue;
+            }
+            let (input, before) = self.row_input(row, frontier, scope)?;
+            if input != row {
+                row = input;
+                frontier = before;
                 continue;
             }
             let Loop::Tail(parent) = &self.plan().iterations()[scope? as usize] else {

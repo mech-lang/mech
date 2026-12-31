@@ -655,13 +655,15 @@ fn bind_conversion(
         }
         _ => false,
     };
-    // A selected fixed matrix may be stored densely even when the arm
-    // publishes a snapshot with a free axis. Establish the exact same
-    // geometry and element type before planning this storage conversion.
+    // A fixed dense argument can bind a free axis in a dense call frame
+    // or a selected snapshot. The frame must already have the exact
+    // geometry. A snapshot instead records it in its output metadata.
+    let dense_frame = request.output.kind == input.kind && request.output.shape == input.shape;
+    let snapshot_result = request.output.kind == ResidentValueKind::Snapshot
+        && request.output.shape == mech_core::ResidentShape::SCALAR;
     let dense_shape = if !wrap_present
         && input.kind != ResidentValueKind::Snapshot
-        && request.output.kind == ResidentValueKind::Snapshot
-        && request.output.shape == mech_core::ResidentShape::SCALAR
+        && (dense_frame || snapshot_result)
         && source_schema.dimension_parameters().is_empty()
         && matches!(source_schema.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
         && layout_matches_schema(input.kind, source_schema.body())
@@ -674,7 +676,9 @@ fn bind_conversion(
         let closed = target_schema
             .closed_body(&shape)
             .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-        if &closed != source_schema.body() {
+        if &closed != source_schema.body()
+            || (dense_frame && shape != request.output.shape_instance)
+        {
             return Err(ResidentKernelBindError::UnsupportedLayout);
         }
         Some(shape)

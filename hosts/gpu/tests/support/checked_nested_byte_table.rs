@@ -68,6 +68,7 @@ fn proof(artifact: &ProgramArtifact, form: &str, cap: u64) -> Json {
     assert_eq!(region["status"], "certified", "{error:?}, {tables}");
     assert_eq!(region["consumed"], true);
     let proof = &region["proof"];
+    assert!(proof["carrier_frame"].is_array(), "{proof}");
     assert_eq!(proof["seed"], 0);
     assert_eq!(proof["cap"], cap);
     assert_eq!(proof["work"]["active_writes"], cap);
@@ -906,7 +907,7 @@ gather-probe(frequencies<[u32]>, symbols<u64>, frequency-start<u64>) => (out<(u6
 gather-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
 "
     );
-    let (programs, output) = artifacts(&probe);
+    let (programs, output) = embedded_artifacts(&probe);
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let catalog = mech_stdlib::source_catalog();
         let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
@@ -966,7 +967,7 @@ tree-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
 ",
         huffman_tree_definitions()
     );
-    let (programs, output) = artifacts(&source);
+    let (programs, output) = embedded_artifacts(&source);
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         let mut merge_cases = [false; 3];
@@ -1083,7 +1084,7 @@ fn checked_huffman_tree_requires_the_exact_queue_and_row_transitions() {
         if case != "original" {
             assert_ne!(probe, source, "{case}");
         }
-        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&probe).0) {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(embedded_artifacts(&probe).0) {
             let (_, tables) = decision(&artifact);
             let [tree] = tables["huffman_trees"].as_array().unwrap().as_slice() else {
                 panic!("{form}/{case}: {tables}");

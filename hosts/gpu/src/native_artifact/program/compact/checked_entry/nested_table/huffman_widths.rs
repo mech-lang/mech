@@ -16,6 +16,7 @@ pub(super) struct Proof {
     pub(super) count_walk: u32,
     pub(super) visits: Vec<u64>,
     pub(super) symbols: Symbols,
+    pub(super) open_row: Option<Site>,
     count_read: Site,
     maximum_total_symbol_updates: Vec<u64>,
 }
@@ -75,11 +76,12 @@ pub(super) fn proof(
     let &(count_walk, counter) = resolve.tails.get(&source.value.get())?;
     let count = counts.get(&count_walk)?;
     let counter_seed = shape.pack(counter.seed(), counter.initialize())?;
+    let (entries, before) = shape.row_source(entries, tail)?;
     let copy_bytes = match (destination, base) {
         (Destination::Phase(phase), []) => {
             let blank_row = phase.rows.iter().find(|row| {
                 let builder = &shape.plan().collections()[row.initializer.collection as usize];
-                builder.output() == entries && shape.definition_precedes(builder.finish(), init)
+                builder.output() == entries && shape.definition_precedes(builder.finish(), before)
             })?;
             if blank_row.lengths != count.maximum_slots {
                 return None;
@@ -192,6 +194,7 @@ pub(super) fn proof(
         count_walk,
         visits: count.depth_limits.iter().map(|depth| depth + 1).collect(),
         symbols,
+        open_row: (before != init).then_some(before),
         count_read,
         maximum_total_symbol_updates: count.maximum_slots.clone(),
     })

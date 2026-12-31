@@ -308,9 +308,29 @@ fn artifacts(source: &str) -> ([ProgramArtifact; 2], usize) {
     artifacts_mode(source, false)
 }
 fn artifacts_mode(source: &str, interactive: bool) -> ([ProgramArtifact; 2], usize) {
+    artifacts_config(source, interactive, ParseConfig::default())
+}
+
+fn embedded_parse_config() -> ParseConfig {
+    // These tests retain the full library, including unused definitions.
+    let mut parse = ParseConfig::default();
+    parse.limits.fuel *= 2;
+    parse.limits.max_events *= 2;
+    parse
+}
+
+fn embedded_artifacts(source: &str) -> ([ProgramArtifact; 2], usize) {
+    artifacts_config(source, false, embedded_parse_config())
+}
+
+fn artifacts_config(
+    source: &str,
+    interactive: bool,
+    parse: ParseConfig,
+) -> ([ProgramArtifact; 2], usize) {
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x50524f47), Revision(1), source).unwrap(),
-        ParseConfig::default(),
+        parse,
     );
     assert!(
         parsed.is_strictly_clean(),

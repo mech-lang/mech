@@ -1,7 +1,7 @@
 //! Execute the frozen match-cache transitions independently of checked admission.
 use super::{
     Data, JitProgramArtifact, Json, NativeCompilationReport, NativeCompileLimits,
-    NativeCompilerConfiguration, artifacts, call_with_limits, limits,
+    NativeCompilerConfiguration, call_with_limits, embedded_artifacts, limits,
 };
 use mech_gpu::native_artifact::emit_checked_compact_library_object;
 
@@ -60,7 +60,7 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
     // The inclusive cursor visits the filter at 262144 before it finishes.
     policy.library.max_output_elements = Some(262_145);
     let repeated = [65_u8; 270];
-    let (programs, output) = artifacts(&source("advance"));
+    let (programs, output) = embedded_artifacts(&source("advance"));
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         for (name, len, history, after) in [
@@ -94,14 +94,14 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
             println!("per-block JIT {form}/{name} = {after:?}");
         }
     }
-    let (programs, output) = artifacts(&source("reuse"));
+    let (programs, output) = embedded_artifacts(&source("reuse"));
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         let result = call_with_limits(&jit, &artifact, output, &repeated, 7, 2, policy).unwrap();
         assert_eq!(result, tuple(&[9, 256, (258 << 16) | 1]), "{form}/reuse");
         println!("per-block JIT {form}/reconstructed reuse: {result:?}");
     }
-    let (programs, output) = artifacts(&source("skip-tail"));
+    let (programs, output) = embedded_artifacts(&source("skip-tail"));
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         for (len, from, incoming, after) in [
@@ -115,7 +115,7 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
             assert_eq!(result, tuple(&after), "{form}/skip-tail/N={len}/c={incoming}");
         }
     }
-    let (programs, output) = artifacts(&source("carry"));
+    let (programs, output) = embedded_artifacts(&source("carry"));
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         for (changed, expected) in [(0, [0, 8, 11, 22]), (1, [2, 7, 33, 44])] {
@@ -131,7 +131,7 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
         ("rewind", 8, 7, tuple(&[8, 7, 2, 1])),
     ];
     for (name, offset, requested, expected) in boundary {
-        let (programs, output) = artifacts(&source(name));
+        let (programs, output) = embedded_artifacts(&source(name));
         for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
             let jit =
                 JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
@@ -251,7 +251,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
     ];
     for (case, source, has_cursor, has_read, has_packing, has_latest) in cases {
         assert_eq!(source == ENCODER, case == "frozen", "{case}");
-        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+        for (form, artifact) in ["source", "decoded"]
+            .into_iter()
+            .zip(embedded_artifacts(&source).0)
+        {
             let mut report = NativeCompilationReport::default();
             let result = emit_checked_compact_library_object(
                 &artifact,
@@ -492,7 +495,10 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
     ] {
         let source = ENCODER.replace(old, new);
         assert_ne!(source, ENCODER);
-        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+        for (form, artifact) in ["source", "decoded"]
+            .into_iter()
+            .zip(embedded_artifacts(&source).0)
+        {
             let mut report = NativeCompilationReport::default();
             assert!(emit_checked_compact_library_object(
                 &artifact, &mech_stdlib::source_catalog(), &NativeCompilerConfiguration::capture([]),

@@ -183,7 +183,7 @@ header-probe(codes<[u32]>)
         widths[5..5 + size].fill(15);
         cases.push((format!("nonzero/{size}"), widths));
     }
-    let (programs, output) = artifacts(&source);
+    let (programs, output) = embedded_artifacts(&source);
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         for (name, widths) in &cases {
@@ -232,7 +232,7 @@ header-build(frequencies<[u32]>, literal-only<bool>)
     normal[256] = 16;
     normal[288] = 8;
     normal[302] = 3;
-    let (programs, output) = artifacts(&source);
+    let (programs, output) = embedded_artifacts(&source);
     for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         for (case, frequencies, literals_only) in [
@@ -280,7 +280,10 @@ header-build(frequencies<[u32]>, literal-only<bool>)
 #[test]
 fn checked_packed_header_binds_tokens_to_run_progress_and_initialized_rows() {
     let source = packed_header_frontier();
-    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+    for (form, artifact) in ["source", "decoded"]
+        .into_iter()
+        .zip(embedded_artifacts(&source).0)
+    {
         let (_, tables) = decision(&artifact);
         let [region] = tables["huffman_header_runs"].as_array().unwrap().as_slice() else {
             panic!("{form}: {tables}");
@@ -359,12 +362,56 @@ fn checked_packed_header_binds_tokens_to_run_progress_and_initialized_rows() {
     ] {
         let mutated = source.replace(from, to);
         assert_ne!(mutated, source, "{name}");
-        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&mutated).0) {
+        for (form, artifact) in ["source", "decoded"]
+            .into_iter()
+            .zip(embedded_artifacts(&mutated).0)
+        {
             let (_, tables) = decision(&artifact);
             let [region] = tables["huffman_header_runs"].as_array().unwrap().as_slice() else {
                 panic!("{name}/{form}: {tables}");
             };
             assert_eq!(region["status"], "refused", "{name}/{form}: {region}");
+        }
+    }
+}
+
+#[test]
+fn checked_header_widening_requires_a_zero_terminal_arm() {
+    let source = packed_header_frontier();
+    for (case, from, to) in [
+        (
+            "frequency",
+            "bits/wrapping-add(freq-start, sym)) | false => 0u32",
+            "bits/wrapping-add(freq-start, sym)) | false => 1u32",
+        ),
+        (
+            "permutation",
+            "huff-get8(permutation, number - 1u64) | false => 0u8",
+            "huff-get8(permutation, number - 1u64) | false => 1u8",
+        ),
+    ] {
+        assert_eq!(source.matches(from).count(), 1, "{case}");
+        let changed = source.replace(from, to);
+        for (form, artifact) in ["source", "decoded"]
+            .into_iter()
+            .zip(embedded_artifacts(&changed).0)
+        {
+            let (_, tables) = decision(&artifact);
+            if case == "frequency" {
+                assert_eq!(
+                    tables["phase_gathers"][0]["status"], "refused",
+                    "{form}: {tables}"
+                );
+            } else {
+                assert_eq!(
+                    tables["huffman_header_runs"][0]["consumed"], true,
+                    "{form}: {tables}"
+                );
+                assert!(
+                    tables["huffman_header_precode"].is_null(),
+                    "{form}: {tables}"
+                );
+            }
         }
     }
 }
@@ -377,7 +424,10 @@ fn checked_precode_trim_requires_a_bounded_permutation() {
         "deflate-table-permutation := [16u8 17u8 19u8",
     );
     assert_ne!(invalid, source);
-    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&invalid).0) {
+    for (form, artifact) in ["source", "decoded"]
+        .into_iter()
+        .zip(embedded_artifacts(&invalid).0)
+    {
         let (_, tables) = decision(&artifact);
         assert_eq!(
             tables["huffman_header_runs"][0]["consumed"], true,
@@ -396,7 +446,10 @@ fn checked_header_pricing_preserves_rank_and_read_only_row_lineage() {
         "size := sequence/length(build.tallied.codewords)",
         "size := block-price-precode(build.precode.freqs, build.precode.codewords, deflate-table-precode-extra, 0u64, 0u64)",
     );
-    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+    for (form, artifact) in ["source", "decoded"]
+        .into_iter()
+        .zip(embedded_artifacts(&source).0)
+    {
         let (_, tables) = decision(&artifact);
         let [price] = tables["huffman_header_prices"]
             .as_array()
@@ -446,7 +499,10 @@ fn checked_header_pricing_preserves_rank_and_read_only_row_lineage() {
     ] {
         let changed = source.replace(from, to);
         assert_ne!(changed, source, "{name}");
-        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&changed).0) {
+        for (form, artifact) in ["source", "decoded"]
+            .into_iter()
+            .zip(embedded_artifacts(&changed).0)
+        {
             let (_, tables) = decision(&artifact);
             assert!(
                 tables["huffman_header_prices"].is_null(),

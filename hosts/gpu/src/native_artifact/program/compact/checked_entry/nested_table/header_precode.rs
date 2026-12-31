@@ -169,21 +169,15 @@ fn check_trim(
         selection(shape, last, zero_at, |test, _| test == more)?;
     let (source, symbol, codeword_read) =
         huffman_codes::shifted_u32_read(shape, width, 16, use_site)?;
-    let (widen, &[selected]) = shape.primitive(symbol, Op::U8ToU64)? else {
-        return None;
-    };
-    let (permutation_guard, _, [(entry, entry_at), (otherwise, _)]) =
-        selection(shape, selected, widen, |test, _| test == more)?;
-    let (perm_row, ordinal, permutation_read) = shape.guarded_integer(entry, entry_at, Kind::U8)?;
+    let (perm_row, ordinal, permutation_read) =
+        shape.active_integer(symbol, more, codeword_read, Kind::U8)?;
     if source != words
         || perm_row != carried
         || shape.u64(one) != Some(1)
         || shape.u64(zero) != Some(0)
-        || !shape.is_zero_u8(otherwise)
         || !binary(shape, ordinal, Op::U64Sub, permutation_read)
             .is_some_and(|[previous, amount]| previous == rank && shape.u64(amount) == Some(1))
         || !shape.true_edge_precedes(width_guard, codeword_read)
-        || !shape.true_edge_precedes(permutation_guard, permutation_read)
         || !effects(
             shape,
             id,
