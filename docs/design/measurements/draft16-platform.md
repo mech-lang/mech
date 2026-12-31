@@ -24,9 +24,9 @@ now parse within the default limits.
 count and stride after instruction selection. Verify exported calls,
 budget refusal and reuse on both compressor levels.
 
-**Language recheck** · 66 focused CPU graph cases passed. In the wider
-run, 474 of 475 passed. The indexed recursive argument regression
-[passed in isolation after repair](#parser-and-dependent-call-rechecks).
+**Language recheck** · The [full CPU graph rerun](#parser-and-dependent-call-rechecks)
+passed all 475 cases after the recursive argument repair. This run
+predates the new suspension checkpoint tests.
 The conformance ledger still records 282 of 283 original groups,
 22 partial temporal cases and 12 partial activation cases.
 
@@ -42,7 +42,7 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
 2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
    Run both extended k-nucleotide cases and repeat all 76 cases on a
-   fixed build. Finish the CI, packaging and formatting checks. Keep
+   fixed build. Finish the [CI](#ci-and-hosted-execution-rechecks), packaging and formatting checks. Keep
    all 20 map fixes passing.
 3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
    Close C-0603. Verify conversions, type evidence, ownership and
@@ -161,12 +161,31 @@ under test. Repeat the affected gates after combining the changes.
 | [Production parsing](https://github.com/mech-lang/mech/commit/7e3d8c7901) | Level 12 fell from 4,062,187 to 3,849,603 parser steps. Level 6 fell from 3,433,996 to 3,204,683. Both sources parsed without recovery under the original 4,000,000-step and 1,000,000-event limits. All 24 Draft 16 syntax cases passed. |
 | [Nested accounting](https://github.com/mech-lang/mech/commit/1d25deb5f9) | The source test measured a 48-byte second owner descriptor. With 63 bytes of payload headroom the second child allocation failed. With 64 bytes the growth failed. The two calls released 1,432 and 1,512 bytes respectively and each retained the previous 64-byte result. Each spent 100,684 work. |
 | [Dependent checks and counted calls](https://github.com/mech-lang/mech/commit/f50af6021f) | The verifier now reconstructs the expected size checks from the declaration. It rejects a removed pair or a redirected witness. All 66 selected CPU graph cases passed, including the consumed witness, retry and counted-stage timing. |
-| [Recursive capture](https://github.com/mech-lang/mech/commit/91643e1a40) | The first full graph run passed 474 of 475. The indexed recursive argument had captured the initial row. The specific regression passed after the source checker included slice stems in free-variable analysis. A full repeat is pending. |
-| [Workflow contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | 231 local Python checks passed after four initial failures. This includes a Windows checkout regression. The separate static audits and hosted gates remain open. |
+| [Recursive capture](https://github.com/mech-lang/mech/commit/91643e1a40) | The first full graph run passed 474 of 475. The indexed recursive argument had captured the initial row. The source checker now includes slice stems in free-variable analysis. The regression passed in isolation and all 475 CPU graph tests passed in 693.67 seconds on the repeat. |
+| [Workflow contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | 231 local Python checks passed after four initial failures. This includes a Windows checkout regression. The latest local repeat also passed 231 tests in 33.90 seconds. |
 
 See the [case ledger](draft16-platform.csv) for the per-case evidence.
 A CPU graph run exercises source, compiled and decoded inputs with
 optimization off and on. The standalone and device measurements are separate.
+
+### CI and hosted execution rechecks
+
+The December 31 development runs passed both distribution contracts,
+560 syntax library tests, six incremental document tests and 24 Draft 16
+syntax cases. The streaming stress tests are separate.
+
+- The [safety audit](https://github.com/mech-lang/mech/commit/58118c55b5)
+  passed after the [terminal lease](https://github.com/mech-lang/mech/commit/4f0d0479a7)
+  stopped relying on a manual thread-safety assertion. Negative tests
+  cover forbidden operations in files with approved unsafe boundaries.
+- The [hosted benchmark](https://github.com/mech-lang/mech/commit/4de0195f1d)
+  now uses the resident executor for its reference results. The separate
+  register interpreter and generated dispatch table were removed.
+  Repeat the example and check the linked hosts before qualification.
+- The [Linux composition selection](https://github.com/mech-lang/mech/commit/5e8e2e0891)
+  now checks 691 composition tests and 169 control-flow cleanup tests
+  within 982 selected tests. The previous count was 655. Declaration
+  and target-feature checks agree. Linux execution is still pending.
 
 ### Native read and hosted policy rechecks
 
