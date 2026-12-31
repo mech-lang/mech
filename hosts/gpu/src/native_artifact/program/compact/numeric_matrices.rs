@@ -183,6 +183,9 @@ pub(super) mod storage;
 #[path = "ordered_reductions.rs"]
 pub(super) mod reductions;
 
+#[path = "range_tail.rs"]
+pub(super) mod range_tail;
+
 #[path = "scaled_pointwise.rs"]
 pub(super) mod scaled_pointwise;
 
@@ -395,12 +398,16 @@ impl View {
         Self { data, len, capacity, rows, columns, owner }
     }
     fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
+        self.disjoint_span(b, peer.data, peer.len)
+    }
+
+    fn disjoint_span(&self, b: &mut FunctionBuilder<'_>, data: Value, len: Value) -> Value {
         // The complete current spans passed the overflow check.
         let source_bytes = b.ins().ishl_imm(self.len, 3);
-        let peer_bytes = b.ins().ishl_imm(peer.len, 3);
+        let peer_bytes = b.ins().ishl_imm(len, 3);
         let source_end = b.ins().iadd(self.data, source_bytes);
-        let peer_end = b.ins().iadd(peer.data, peer_bytes);
-        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
+        let peer_end = b.ins().iadd(data, peer_bytes);
+        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, data);
         let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, self.data);
         b.ins().bor(source_first, peer_first)
     }
@@ -433,6 +440,139 @@ impl View {
         let address = b.ins().band(address, in_range);
         guard(b, address, error, INVALID);
     }
+}
+
+/// A finite matrix check validates the entire backing and forwards the
+/// same view. Follow a sole-use chain of those checks to a local operation.
+/// This proves provenance only. No check or ownership action is bypassed.
+pub(super) struct LocalMatrix {
+    pub producer: u32,
+    pub unchecked_product: bool,
+}
+
+pub(super) fn local_matrix(
+    facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+    mut value: u32,
+    mut consumer: u32,
+) -> Option<LocalMatrix> {
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
+        NativeProgramReadRole as Read,
+    };
+    let mut checked = false;
+    loop {
+        let [definition] = facts.definition_sites(value).ok()? else { return None; };
+        let site = definition.site()?;
+        let Action::LibraryCall { template, operands, output } =
+            facts.plan().blocks().get(site as usize)?.action()
+        else { return None; };
+        if output.get() != value
+            || facts.read_roles(*output).ok()? != [Read::Action(consumer)]
+            || !facts.strictly_dominates(site, consumer).ok()?
+        {
+            return None;
+        }
+        if template.primitive() == Primitive::MatrixRequireFinite {
+            let [source] = operands.as_ref() else { return None; };
+            value = source.get();
+            consumer = site;
+            checked = true;
+            continue;
+        }
+        let product = template.f64_matrix_product();
+        if !(product
+            || template.f64_matrix_unary_op().is_some()
+            || template.f64_matrix_sum_axis().is_some()
+            || template.f64_matrix_binary_op().is_some())
+        {
+            return None;
+        }
+        // A later diagonal overwrite cannot erase the producer's obligation
+        // to evaluate every dot product at a finite boundary.
+        return Some(LocalMatrix { producer: site, unchecked_product: product && !checked });
+    }
+}
+
+/// Borrow a complete row for a transfer after validating all address arithmetic.
+pub(super) fn checked_row(
+    b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout, source: Source,
+    count: Value, error: Block,
+) -> Result<Value, NativeCompileError> {
+    let view = View::read(b, words, layout, source, error)?;
+    let row = b.ins().icmp_imm(IntCC::Equal, view.rows, 1);
+    let exact = b.ins().icmp(IntCC::Equal, view.columns, count);
+    let ok = b.ins().band(row, exact);
+    guard(b, ok, error, INVALID);
+    Ok(view.data)
+}
+
+/// Inspect exponent bits in the original storage before the alias is visible.
+/// No floating instruction sees a signaling NaN. The last lane is never padded.
+pub(super) fn require_finite(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &Layout,
+    source: Source,
+    error: Block,
+) -> Result<(), NativeCompileError> {
+    let view = View::read(b, words, layout, source, error)?;
+    check_magnitudes(b, view.data, view.len, None, error);
+    Ok(())
+}
+
+// An optional representable power of two tightens the usual finite
+// check before a destructive traversal. Both modes inspect only live words.
+fn check_magnitudes(
+    b: &mut FunctionBuilder<'_>, data: Value, len: Value, exponent: Option<i64>, error: Block,
+) {
+    use crate::native_artifact::{abi::STATUS_ARITHMETIC, compiler::primitive};
+    let cap = exponent.map(|e| (1023 + e) << 52);
+    let head = b.create_block();
+    let pair = b.create_block();
+    let tail = b.create_block();
+    let last = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(head, types::I64);
+    b.append_block_param(head, types::I64);
+    let bits = if cap.is_some() { i64::MAX } else { 0x7ff0_0000_0000_0000 };
+    let mask = b.ins().iconst(types::I64, bits);
+    let mask = b.ins().splat(types::I64X2, mask);
+    let upper = cap.map(|limit| {
+        let word = b.ins().iconst(types::I64, limit);
+        b.ins().splat(types::I64X2, word)
+    });
+    b.ins().jump(head, &[data.into(), len.into()]);
+    b.switch_to_block(head);
+    let ptr = b.block_params(head)[0];
+    let left = b.block_params(head)[1];
+    let full = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, 2);
+    b.ins().brif(full, pair, &[], tail, &[]);
+    b.switch_to_block(pair);
+    let cells = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
+    let fields = b.ins().band(cells, mask);
+    let bad = match upper {
+        Some(limit) => b.ins().icmp(IntCC::SignedGreaterThan, fields, limit),
+        None => b.ins().icmp(IntCC::Equal, fields, mask),
+    };
+    let bad = b.ins().vany_true(bad);
+    let good = b.ins().icmp_imm(IntCC::Equal, bad, 0);
+    guard(b, good, error, STATUS_ARITHMETIC);
+    let next = b.ins().iadd_imm(ptr, 16);
+    let fewer = b.ins().iadd_imm(left, -2);
+    b.ins().jump(head, &[next.into(), fewer.into()]);
+    b.switch_to_block(tail);
+    b.ins().brif(left, last, &[], done, &[]);
+    b.switch_to_block(last);
+    let cell = b.ins().load(types::I64, MemFlags::new(), ptr, 0);
+    if let Some(limit) = cap {
+        let abs = b.ins().band_imm(cell, i64::MAX);
+        let good = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, abs, limit);
+        guard(b, good, error, STATUS_ARITHMETIC);
+    } else {
+        primitive(b, NativeScalarOp::F64RequireFinite, &[cell], error);
+    }
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
 }
 
 enum Operand {
@@ -585,13 +725,25 @@ pub(super) fn matrix_reuses(
                         return None;
                     };
                     let producer = definition.site()?;
-                    // A transpose can be a borrowed view. Keep the pointwise
-                    // rule restricted to independently produced backing.
+                    // A finite check forwards storage. Follow a sole-use
+                    // chain from the raw value back to its local producer.
+                    // The checked value may have earlier reads. Its final
+                    // use and exclusive backing are proved separately.
                     if flow.skip_action[producer as usize]
                         || !facts.strictly_dominates(producer, site as u32).ok()?
-                        || !matches!(&actions[producer as usize],
-                            Recipe::Numeric { operation, output, .. }
-                                if output == source && operation.kernel != Kernel::Transpose)
+                    {
+                        return None;
+                    }
+                    let origin = match &actions[producer as usize] {
+                        Recipe::FiniteMatrix { source: raw, output } if output == source =>
+                            local_matrix(&facts, raw.get(), producer)?.producer,
+                        Recipe::Numeric { output, .. } if output == source => producer,
+                        _ => return None,
+                    };
+                    // A transpose can borrow its backing.
+                    if flow.skip_action[origin as usize]
+                        || !matches!(&actions[origin as usize],
+                            Recipe::Numeric { operation, .. } if operation.kernel != Kernel::Transpose)
                     {
                         return None;
                     }

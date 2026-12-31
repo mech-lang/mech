@@ -505,35 +505,9 @@ fn emit_selected(
         let cells = get(b, frame, base + offset_of!(MatrixView, count));
         let rows = get(b, frame, base + offset_of!(MatrixView, rows));
         let columns = get(b, frame, base + offset_of!(MatrixView, columns));
-        let (product, overflow) = b.ins().umul_overflow(rows, columns);
-        let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-        require(b, good, malformed);
-        let good = b.ins().icmp(IntCC::Equal, product, cells);
-        require(b, good, malformed);
-        let good = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual,
-            cells,
-            (isize::MAX as u64 / u64::from(matrix.width)) as i64,
-        );
-        require(b, good, malformed);
-        let bytes = b.ins().imul_imm(cells, i64::from(matrix.width));
-        let empty = b.ins().icmp_imm(IntCC::Equal, cells, 0);
-        let nonnull = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
-        let good = b.ins().bor(empty, nonnull);
-        require(b, good, malformed);
-        let (_, overflow) = b.ins().uadd_overflow(pointer, bytes);
-        let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-        require(b, good, malformed);
-        // Keep literal source geometry visible to the native optimizer after
-        // checking the actual current view. These are scalar facts, never a
-        // cached owner or pointer. Unsupported shapes retain dynamic geometry.
-        let (cells, rows, columns) = guard_fixed_geometry(
-            b,
-            plan.values()[matrix.value as usize].definition().body(),
-            cells,
-            rows,
-            columns,
-            malformed,
+        let (cells, rows, columns) = guard_matrix_view(
+            b, plan.values()[matrix.value as usize].definition().body(), matrix.width,
+            [pointer, cells, rows, columns], malformed,
         );
         matrices.push((pointer, cells, rows, columns));
     }
@@ -933,6 +907,12 @@ fn emit_selected(
     }
     if let Some(fold) = fold {
         let value = fold.word(b);
+        if region.reduction.as_ref().is_some_and(|r| r.finite.is_some()) {
+            // A failed result leaves the frame unpublished. Replay the
+            // original producer and its checked one-cell sum in order.
+            use mech_engine::native_artifact::NativeScalarOp::F64RequireFinite;
+            primitive(b, F64RequireFinite, &[value], miss);
+        }
         b.ins().store(
             MemFlags::new(),
             value,
@@ -977,6 +957,38 @@ pub(in crate::native_artifact::program) fn fixed_geometry(schema: &mech_core::Sc
         return None;
     }
     Some([rows.checked_mul(*columns)?, *rows, *columns])
+}
+
+pub(in crate::native_artifact::program) fn guard_matrix_view(
+    b: &mut FunctionBuilder<'_>,
+    schema: &mech_core::SchemaBody,
+    width: u8,
+    [pointer, cells, rows, columns]: [Value; 4],
+    malformed: Block,
+) -> (Value, Value, Value) {
+    let (product, overflow) = b.ins().umul_overflow(rows, columns);
+    let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    require(b, good, malformed);
+    let good = b.ins().icmp(IntCC::Equal, product, cells);
+    require(b, good, malformed);
+    let good = b.ins().icmp_imm(
+        IntCC::UnsignedLessThanOrEqual,
+        cells,
+        (isize::MAX as u64 / u64::from(width)) as i64,
+    );
+    require(b, good, malformed);
+    let bytes = b.ins().imul_imm(cells, i64::from(width));
+    let empty = b.ins().icmp_imm(IntCC::Equal, cells, 0);
+    let nonnull = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+    let good = b.ins().bor(empty, nonnull);
+    require(b, good, malformed);
+    let (_, overflow) = b.ins().uadd_overflow(pointer, bytes);
+    let good = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    require(b, good, malformed);
+    // Keep literal source geometry visible to the native optimizer after
+    // checking the actual current view. These are scalar facts, never a
+    // cached owner or pointer. Unsupported shapes retain dynamic geometry.
+    guard_fixed_geometry(b, schema, cells, rows, columns, malformed)
 }
 
 fn guard_fixed_geometry(

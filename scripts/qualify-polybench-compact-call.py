@@ -97,8 +97,10 @@ def leaves(ty, offset):
         for field in kind["product"]:
             yield from leaves(field["type"], offset + field["offset"])
     elif "array_element" in kind:
-        assert ty["words"] == 6 and kind["array_element"]["kind"]["float"]
-        yield "Matrix", offset
+        scalar = kind["array_element"]["kind"]
+        assert ty["words"] == 6 and scalar["scalar_bytes"] == 8
+        assert scalar["float"] or not scalar["signed"]
+        yield ("Matrix" if scalar["float"] else "U64Matrix"), offset
     else:
         assert ty["words"] == 1 and kind["scalar_bytes"] == 8
         yield ("F64" if kind["float"] else "I64" if kind["signed"] else "U64"), offset
@@ -128,14 +130,21 @@ def packets(case, metadata, shapes):
     offset = sum(ty["words"] for ty in outputs[:-1])
     shape_iter = iter(shapes)
     declarations, count = [], 0
+    expected = []
     for kind, offset in leaves(outputs[-1], offset):
-        if kind == "Matrix":
+        if kind in ("Matrix", "U64Matrix"):
             rows, columns = next(shape_iter)
-            declarations.append(f"Output::Matrix({offset}, {rows}, {columns})")
+            declarations.append(f"Output::{kind}({offset}, {rows}, {columns})")
             count += rows * columns
         else:
             declarations.append(f"Output::{kind}({offset})")
             count += 1
+        values = case["expected"][len(expected):count]
+        if kind == "U64Matrix":
+            assert all(type(x) is int and 0 <= x < 2**64 for x in values)
+            expected.extend(values)
+        else:
+            expected.extend(map(word, values))
     assert next(shape_iter, None) is None and count == len(case["expected"])
     return "\n".join([
         f"const INPUT_WORDS: usize = {metadata['input_words']};",
@@ -143,7 +152,7 @@ def packets(case, metadata, shapes):
         "const SCALARS: &[(usize, u64)] = &[" + ", ".join(scalars) + "];",
         "const MATRICES: &[(usize, u64, u64, &[u64])] = &[" + ", ".join(matrices) + "];",
         "const OUTPUTS: &[Output] = &[" + ", ".join(declarations) + "];",
-        "const EXPECTED: &[u64] = " + array_literal(map(word, case["expected"])) + ";", "",
+        "const EXPECTED: &[u64] = " + array_literal(expected) + ";", "",
     ])
 
 

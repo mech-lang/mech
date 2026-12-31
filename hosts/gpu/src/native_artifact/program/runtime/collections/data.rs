@@ -2,13 +2,13 @@
 use super::{Error, invalid};
 use mech_core::{
     Value, ValueData,
-    snapshot::{F64Bits, SequenceView, UnsignedMatrixBuffer},
+    snapshot::{F32Bits, F64Bits, SequenceView, UnsignedMatrixBuffer},
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
 // Collected scalars stay in their exact storage width, without an intermediate
 // draft array or per-element repacking. Canonical unsigned storage retains the
-// vector's spare capacity for U8 through U64. Bool, I64, F64, and U128 use boxed slices;
+// vector's spare capacity for U8 through U64. Bool, I64, F32, F64, and U128 use boxed slices;
 // their possible shrinking copy is admitted before finalization.
 pub(super) enum CollectedValues {
     U8(Vec<u8>),
@@ -18,6 +18,7 @@ pub(super) enum CollectedValues {
     U128(Vec<u128>),
     Bool(Vec<bool>),
     I64(Vec<i64>),
+    F32(Vec<F32Bits>),
     F64(Vec<F64Bits>),
     // Complete, preadmitted UTF-8 projection; the ordinary finish publishes it.
     ProjectedStrings(Box<[Box<str>]>),
@@ -38,6 +39,7 @@ impl CollectedValues {
             Self::U128(_)
             | Self::Bool(_)
             | Self::I64(_)
+            | Self::F32(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
             | Self::Draft(_) => {
@@ -72,6 +74,7 @@ impl CollectedValues {
                 Self::U128(_)
                 | Self::Bool(_)
                 | Self::I64(_)
+                | Self::F32(_)
                 | Self::F64(_)
                 | Self::ProjectedStrings(_)
                 | Self::Draft(_) => Err(invalid("word kernel has no unsigned sink")),
@@ -92,6 +95,7 @@ impl CollectedValues {
                 B::UnsignedInteger(W::W128) => Self::U128(Vec::new()),
                 B::Bool => Self::Bool(Vec::new()),
                 B::SignedInteger(W::W64) => Self::I64(Vec::new()),
+                B::FloatingPoint(FloatWidth::W32) => Self::F32(Vec::new()),
                 B::FloatingPoint(FloatWidth::W64) => Self::F64(Vec::new()),
                 _ => Self::default(),
             },
@@ -102,7 +106,7 @@ impl CollectedValues {
         match self {
             Self::Bool(_) | Self::U8(_) => Some(1),
             Self::U16(_) => Some(2),
-            Self::U32(_) => Some(4),
+            Self::U32(_) | Self::F32(_) => Some(4),
             Self::U64(_) | Self::I64(_) | Self::F64(_) => Some(8),
             Self::U128(_) => Some(16),
             Self::ProjectedStrings(_) | Self::Draft(_) => None,
@@ -117,6 +121,7 @@ impl CollectedValues {
             Self::U128(v) => v.len(),
             Self::Bool(v) => v.len(),
             Self::I64(v) => v.len(),
+            Self::F32(v) => v.len(),
             Self::F64(v) => v.len(),
             Self::ProjectedStrings(v) => v.len(),
             Self::Draft(v) => v.len(),
@@ -131,6 +136,7 @@ impl CollectedValues {
             Self::U128(v) => v.capacity(),
             Self::Bool(v) => v.capacity(),
             Self::I64(v) => v.capacity(),
+            Self::F32(v) => v.capacity(),
             Self::F64(v) => v.capacity(),
             Self::ProjectedStrings(v) => v.len(),
             Self::Draft(v) => v.capacity(),
@@ -174,7 +180,7 @@ impl CollectedValues {
                 self.backing_bytes(capacity, payload)?
             }
             // Canonical boxed slices retain only initialized elements.
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_) => {
+            Self::Bool(_) | Self::I64(_) | Self::F32(_) | Self::F64(_) | Self::U128(_) => {
                 super::mul(count, self.element_bytes())?
             }
             Self::Draft(_) => payload,
@@ -196,11 +202,11 @@ impl CollectedValues {
             | Self::U32(_)
             | Self::U64(_)
             | Self::ProjectedStrings(_) => 0,
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_)
+            Self::Bool(_) | Self::I64(_) | Self::F32(_) | Self::F64(_) | Self::U128(_)
                 if self.capacity() == self.len() => 0,
             // Vec::into_boxed_slice may move a bank with spare capacity. Fund
             // that complete copy even if this allocator can shrink in place.
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_) | Self::Draft(_) => payload,
+            Self::Bool(_) | Self::I64(_) | Self::F32(_) | Self::F64(_) | Self::U128(_) | Self::Draft(_) => payload,
         }
     }
     pub(super) fn retained_nodes(&self) -> Result<u64, Error> {
@@ -222,6 +228,7 @@ impl CollectedValues {
             Self::U128(_)
             | Self::Bool(_)
             | Self::I64(_)
+            | Self::F32(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
             | Self::Draft(_) => {
@@ -268,7 +275,7 @@ impl CollectedValues {
                 Self::Bool(v) => v.set_len(count),
                 Self::I64(v) => v.set_len(count),
                 Self::F64(v) => v.set_len(count),
-                Self::U128(_) | Self::ProjectedStrings(_) | Self::Draft(_) => {
+                Self::F32(_) | Self::U128(_) | Self::ProjectedStrings(_) | Self::Draft(_) => {
                     unreachable!("exact scalar kind checked")
                 }
             }
@@ -294,6 +301,7 @@ impl CollectedValues {
             Self::U128(_)
             | Self::Bool(_)
             | Self::I64(_)
+            | Self::F32(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
             | Self::Draft(_) => {
@@ -369,6 +377,7 @@ impl CollectedValues {
             Self::U128(v) => grow(v, capacity),
             Self::Bool(v) => grow(v, capacity),
             Self::I64(v) => grow(v, capacity),
+            Self::F32(v) => grow(v, capacity),
             Self::F64(v) => grow(v, capacity),
             Self::ProjectedStrings(_) => Err(invalid("completed String projection cannot grow")),
             Self::Draft(v) => grow(v, capacity),
@@ -427,6 +436,7 @@ impl CollectedValues {
             Self::U128(v) => Value::from_u128_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::Bool(v) => Value::from_bool_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::I64(v) => Value::from_i64_matrix(schema, shape, v.into_boxed_slice(), schemas),
+            Self::F32(v) => Value::from_f32_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::F64(v) => Value::from_f64_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::ProjectedStrings(v) => {
                 mech_core::snapshot::StringMatrixSnapshotConstructor::bind(schema, shape, schemas)

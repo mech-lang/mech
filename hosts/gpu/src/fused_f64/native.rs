@@ -48,7 +48,7 @@ impl JitKernel {
             .map_err(error)?;
         jit.symbol("mech_fused_pow", mech_fused_pow as *const u8);
         let mut module = JITModule::new(jit);
-        let function = define_program(program, &mut module, simd)?;
+        let function = define_program(program, &mut module, simd, None)?;
         let observation = output
             .map(|name| {
                 Ok::<_, String>((
@@ -180,7 +180,7 @@ pub(super) fn compile_object_with_output(
     output: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     crate::batched::aot::emit_native_object("mech_fused_f64", |module| {
-        define_program(program, module, simd).map_err(crate::BatchedExecutionError::Native)?;
+        define_program(program, module, simd, None).map_err(crate::BatchedExecutionError::Native)?;
         if let Some(output) = output {
             define_observer(program, module, output)
                 .map_err(crate::BatchedExecutionError::Native)?;
@@ -188,6 +188,35 @@ pub(super) fn compile_object_with_output(
         Ok(())
     })
     .map_err(error)
+}
+
+// Test the original values even when a later arithmetic operation can
+// mask a fault. A failure leaves all externally visible destinations alone.
+fn require_finite(program: &FusedProgram, registers: &[Value], b: &mut FunctionBuilder<'_>) {
+    let Some(checks) = &program.finite else { return };
+    if checks.is_empty() {
+        return;
+    }
+    let fault = b.create_block();
+    let mask = b.ins().iconst(types::I64, 0x7ff0_0000_0000_0000);
+    for &op in checks {
+        let v = value(op, registers, b);
+        let word = b.ins().bitcast(types::I64, MemFlags::new(), v);
+        let exponent = b.ins().band(word, mask);
+        let bad = b.ins().icmp(IntCC::Equal, exponent, mask);
+        let next = b.create_block();
+        b.ins().brif(bad, fault, &[], next, &[]);
+        b.switch_to_block(next);
+        b.seal_block(next);
+    }
+    let pass = b.create_block();
+    b.ins().jump(pass, &[]);
+    b.switch_to_block(fault);
+    b.seal_block(fault);
+    let status = b.ins().iconst(types::I32, 2);
+    b.ins().return_(&[status]);
+    b.switch_to_block(pass);
+    b.seal_block(pass);
 }
 
 fn define_observer<M: Module>(
@@ -205,6 +234,9 @@ fn define_observer<M: Module>(
     signature
         .params
         .extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+    if program.finite.is_some() {
+        signature.returns.push(AbiParam::new(types::I32));
+    }
     let function = module
         .declare_function("mech_observe", Linkage::Export, &signature)
         .map_err(error)?;
@@ -234,7 +266,9 @@ fn define_observer<M: Module>(
                     .load(types::F64, MemFlags::new(), state, (i * 8) as i32)
             })
             .collect::<Vec<_>>();
-        let live = program.live_instructions(values);
+        let mut roots = values.clone();
+        roots.extend(program.finite.iter().flatten().copied());
+        let live = program.live_instructions(&roots);
         for (index, instruction) in program.instructions.iter().enumerate() {
             if !live.contains(&index) {
                 registers.push(builder.ins().f64const(0.0));
@@ -245,15 +279,26 @@ fn define_observer<M: Module>(
                 .iter()
                 .map(|x| value(*x, &registers, &mut builder))
                 .collect::<Vec<_>>();
-            registers.push(arithmetic(instruction.op, &inputs, &mut builder, pow_ref));
+            registers.push(arithmetic(
+                instruction.op,
+                &inputs,
+                &mut builder,
+                Some(pow_ref),
+            ));
         }
+        require_finite(program, &registers, &mut builder);
         for (i, operand) in values.iter().enumerate() {
             let scalar = value(*operand, &registers, &mut builder);
             builder
                 .ins()
                 .store(MemFlags::new(), scalar, output, (i * 8) as i32);
         }
-        builder.ins().return_(&[]);
+        if program.finite.is_some() {
+            let ok = builder.ins().iconst(types::I32, 0);
+            builder.ins().return_(&[ok]);
+        } else {
+            builder.ins().return_(&[]);
+        }
         builder.seal_all_blocks();
         builder.finalize();
     }
@@ -287,18 +332,68 @@ pub(super) fn simd_state_groups(program: &FusedProgram) -> Vec<Vec<usize>> {
         .collect()
 }
 
+struct Stream {
+    lanes: BTreeMap<usize, i32>,
+    stride: i64,
+}
+
+impl Stream {
+    fn new(program: &FusedProgram, names: &[&str]) -> Result<Self, String> {
+        let mut selected: BTreeSet<_> = names.iter().copied().collect();
+        if selected.len() != names.len() {
+            return Err("duplicate streamed input".into());
+        }
+        let mut lanes = BTreeMap::new();
+        for input in &program.inputs {
+            if selected.remove(input.name.as_str()) {
+                for i in input.offset..input.offset + input.rows * input.columns {
+                    let offset = i32::try_from(lanes.len() * 8).map_err(error)?;
+                    lanes.insert(i, offset);
+                }
+            }
+        }
+        if !selected.is_empty() || lanes.is_empty() {
+            return Err("unknown or empty streamed input selection".into());
+        }
+        Ok(Self { stride: lanes.len() as i64, lanes })
+    }
+}
+
+pub(super) fn compile_stream_object(
+    program: &FusedProgram,
+    names: &[&str],
+    simd: bool,
+) -> Result<Vec<u8>, String> {
+    let stream = Stream::new(program, names)?;
+    crate::batched::aot::emit_native_object("mech_fused_stream", |module| {
+        define_program(program, module, simd, Some(&stream))
+            .map_err(crate::BatchedExecutionError::Native)?;
+        Ok(())
+    }).map_err(error)
+}
+
 fn define_program<M: Module>(
     program: &FusedProgram,
     module: &mut M,
     simd: bool,
+    stream: Option<&Stream>,
 ) -> Result<FuncId, String> {
     let pointer = module.target_config().pointer_type();
     let mut signature = module.make_signature();
     signature
         .params
         .extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+    if program.finite.is_some() || stream.is_some() {
+        signature.returns.push(AbiParam::new(types::I32));
+    }
+    let name = if stream.is_some() {
+        signature.params.extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+        "mech_stream"
+    } else {
+        "mech_turns"
+    };
     let function = module
-        .declare_function("mech_turns", Linkage::Export, &signature)
+        .declare_function(name, Linkage::Export, &signature)
         .map_err(error)?;
     let mut pow_signature = module.make_signature();
     pow_signature
@@ -321,6 +416,10 @@ fn define_program<M: Module>(
         builder.append_block_param(header, pointer);
         let state_groups = if simd {
             simd_state_groups(program)
+        } else if stream.is_some() {
+            program.states.iter().flat_map(|&(_, start, len)| {
+                (start..start + len).map(|i| vec![i])
+            }).collect()
         } else {
             (0..program.initial.len()).map(|i| vec![i]).collect()
         };
@@ -337,6 +436,23 @@ fn define_program<M: Module>(
         builder.switch_to_block(entry);
         let state = builder.block_params(entry)[0];
         let turns = builder.block_params(entry)[1];
+        if let Some(stream) = stream {
+            let words = builder.block_params(entry)[3];
+            let valid = builder.create_block();
+            let invalid = builder.create_block();
+            let limit = (isize::MAX as i64 / 8) / stream.stride;
+            let fits = builder.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, turns, limit);
+            let needed = builder.ins().imul_imm(turns, stream.stride);
+            let same = builder.ins().icmp(IntCC::Equal, needed, words);
+            let ok = builder.ins().band(fits, same);
+            builder.ins().brif(ok, valid, &[], invalid, &[]);
+            builder.switch_to_block(invalid);
+            builder.seal_block(invalid);
+            let code = builder.ins().iconst(types::I32, 1);
+            builder.ins().return_(&[code]);
+            builder.switch_to_block(valid);
+            builder.seal_block(valid);
+        }
         let mut initial = vec![turns];
         for chunk in &state_groups {
             let a = builder
@@ -356,6 +472,9 @@ fn define_program<M: Module>(
         let mut input_values = BTreeMap::new();
         for input in &program.inputs {
             for i in input.offset..input.offset + input.rows * input.columns {
+                if stream.is_some_and(|s| s.lanes.contains_key(&i)) {
+                    continue;
+                }
                 input_values.insert(
                     i,
                     builder
@@ -400,12 +519,22 @@ fn define_program<M: Module>(
         for (index, value) in input_values {
             registers[index] = value;
         }
+        if let Some(stream) = stream {
+            let base = builder.block_params(entry)[2];
+            let iteration = builder.ins().isub(turns, remaining);
+            let bytes = builder.ins().imul_imm(iteration, stream.stride * 8);
+            let current = builder.ins().iadd(base, bytes);
+            for (&index, &offset) in &stream.lanes {
+                registers[index] = builder.ins().load(types::F64, MemFlags::new(), current, offset);
+            }
+        }
         let zero = builder.ins().f64const(0.0);
         registers.resize(program.initial.len() + program.instructions.len(), zero);
         let roots = state_groups
             .iter()
             .flatten()
             .map(|i| program.updates[*i])
+            .chain(program.finite.iter().flatten().copied())
             .collect::<Vec<_>>();
         emit_instructions(
             program,
@@ -418,6 +547,7 @@ fn define_program<M: Module>(
             &mut builder,
             pow_ref,
         );
+        require_finite(program, &registers, &mut builder);
         let next_turns = builder.ins().iadd_imm(remaining, -1);
         let mut next = vec![next_turns];
         for chunk in &state_groups {
@@ -453,7 +583,12 @@ fn define_program<M: Module>(
                     .store(MemFlags::new(), scalar, state, (index * 8) as i32);
             }
         }
-        builder.ins().return_(&[]);
+        if stream.is_some() || program.finite.is_some() {
+            let code = builder.ins().iconst(types::I32, 0);
+            builder.ins().return_(&[code]);
+        } else {
+            builder.ins().return_(&[]);
+        }
         builder.finalize();
     }
     module
@@ -522,7 +657,7 @@ fn emit_instructions(
                     packed_pair(*a, *b, registers, packed, origins, builder)
                 })
                 .collect::<Vec<_>>();
-            let vector = arithmetic(instruction.op, &inputs, builder, pow_ref);
+            let vector = arithmetic(instruction.op, &inputs, builder, Some(pow_ref));
             let first_index = program.initial.len() + index;
             registers[first_index] = builder.ins().extractlane(vector, 0);
             registers[first_index + 1] = builder.ins().extractlane(vector, 1);
@@ -544,7 +679,7 @@ fn emit_instructions(
             .iter()
             .map(|operand| value(*operand, registers, builder))
             .collect::<Vec<_>>();
-        let result = arithmetic(instruction.op, &inputs, builder, pow_ref);
+        let result = arithmetic(instruction.op, &inputs, builder, Some(pow_ref));
         registers[program.initial.len() + index] = result;
         emitted.insert(index);
         cursor += 1;
@@ -558,11 +693,11 @@ fn operand_key(operand: Operand) -> (u8, u64) {
     }
 }
 
-fn arithmetic(
+pub(super) fn arithmetic(
     op: Op,
     inputs: &[Value],
     builder: &mut FunctionBuilder<'_>,
-    pow: cranelift_codegen::ir::FuncRef,
+    pow: Option<cranelift_codegen::ir::FuncRef>,
 ) -> Value {
     match op {
         Op::Add => builder.ins().fadd(inputs[0], inputs[1]),
@@ -660,7 +795,7 @@ fn arithmetic(
             builder.ins().fmul(inputs[0], cube)
         }
         Op::Pow => {
-            let call = builder.ins().call(pow, inputs);
+            let call = builder.ins().call(pow.expect("pow import"), inputs);
             builder.inst_results(call)[0]
         }
     }

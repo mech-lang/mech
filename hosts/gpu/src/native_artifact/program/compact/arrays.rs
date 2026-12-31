@@ -29,6 +29,9 @@ use super::checked_entry::production_marks::Role as ProductionRole;
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchValue as V};
 
+#[path = "row_views.rs"]
+mod row_views;
+pub(super) use row_views::Rows;
 pub(super) const BOUNDS: u64 = 0x19401;
 const INVALID: u64 = 0x19403;
 
@@ -92,6 +95,7 @@ pub(in crate::native_artifact) struct Arrays {
     source: StackSlot,
     result: StackSlot,
     pub heap: Value,
+    pub(super) rows: Option<Rows>,
     pub(super) capacity_growth: Option<CapacityGrowth>,
     indexed_stores: Option<IndexedStores>,
     pub(super) pack_le_stores: Option<super::le_scalar_stores::Packing>,
@@ -428,6 +432,7 @@ impl Arrays {
             writable: module.declare_func_in_func(imports.writable, b.func),
             writable_scalar,
             inline_f64_writable: None,
+            rows: None,
             free: module.declare_func_in_func(imports.free, b.func),
             release_groups,
             memmove: module.declare_func_in_func(imports.memmove, b.func),
@@ -1774,6 +1779,13 @@ impl Arrays {
                     (zero, other[1], None)
                 };
                 let length = checked_add(b, view[1], count, error);
+                if operation == P::MatrixHorizontal(2)
+                    && let Some(rows) = self.rows.as_ref().filter(|r| r.includes(site, element))
+                {
+                    let joined = rows.join(b, self, &view, &other, length, element, error)?;
+                    write(words, b, base, &joined);
+                    return Ok(());
+                }
                 let mut writable = None;
                 let mut out = if operation == P::MatrixHorizontal(2) {
                     if production {

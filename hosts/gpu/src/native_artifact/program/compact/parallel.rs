@@ -1,6 +1,6 @@
-//! Native entries for the existing canonical independent-worker proof.
-//! Captures are current typed values; generated worker code borrows their
-//! immutable backing for the synchronous create/run/join interval.
+//! Local native entries for independent workers and recursive calls.
+//! Workers borrow captures through the synchronous join. Recursive calls
+//! use ordinary compact input and result ownership, ending at the lexical join.
 use super::flow::Flow;
 use crate::native_artifact::program::prepare::parallel::Region;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
@@ -10,11 +10,15 @@ pub(super) struct Entry {
     pub symbol: String,
     body: usize,
     push: usize,
-    query_scope: Option<u32>,
     output: u32,
-    decision: Option<u32>,
     pub inputs: Vec<u32>,
-    sites: Vec<u32>,
+    kind: EntryKind,
+}
+
+enum EntryKind {
+    Worker { sites: Vec<u32> },
+    Query { sites: Vec<u32>, decision: u32 },
+    Recursive,
 }
 impl Entry {
     pub fn derive(plan: &Plan, region: &Region) -> Result<Self, NativeCompileError> {
@@ -37,11 +41,11 @@ impl Entry {
             symbol: format!("mech_compact_worker_{}", region.collection),
             body: region.body as usize,
             push: region.push as usize,
-            query_scope: None,
             output: region.output,
-            decision: None,
             inputs,
-            sites: region.sites.to_vec(),
+            kind: EntryKind::Worker {
+                sites: region.sites.to_vec(),
+            },
         })
     }
     pub(super) fn query(plan: &Plan, query: &super::checked_entry::nested_table::Query) -> Self {
@@ -53,16 +57,28 @@ impl Entry {
             symbol: format!("mech_compact_prepared_query_{}", query.scope),
             body: query.start as usize,
             push: query.stop as usize,
-            query_scope: Some(query.scope),
             output: query.output,
-            decision: Some(query.decision),
             inputs: query.inputs.clone(),
-            sites,
+            kind: EntryKind::Query { sites, decision: query.decision },
         }
     }
 
     pub(super) fn is_query(&self) -> bool {
-        self.query_scope.is_some()
+        matches!(self.kind, EntryKind::Query { .. })
+    }
+
+    pub fn recursive(frame: &mech_engine::native_artifact::NativeRecursiveFrame) -> Self {
+        Self {
+            symbol: super::recursion::symbol(frame.entry()),
+            body: frame.entry() as usize,
+            push: frame.exit() as usize,
+            output: frame.result().get(),
+            inputs: frame.parameters().iter().map(|v| v.get()).collect(),
+            kind: EntryKind::Recursive,
+        }
+    }
+    pub fn is_recursive(&self) -> bool {
+        matches!(self.kind, EntryKind::Recursive)
     }
 
     pub fn flow(&self, plan: &Plan) -> Result<Flow, NativeCompileError> {
@@ -70,16 +86,43 @@ impl Entry {
             plan,
             self.body,
             self.inputs.clone(),
-            [self.output].into_iter().chain(self.decision).collect(),
+            match self.kind {
+                EntryKind::Query { decision, .. } => vec![self.output, decision],
+                _ => vec![self.output],
+            },
             Some(self.push),
-            self.query_scope.is_none().then_some(self.body),
+            matches!(self.kind, EntryKind::Worker { .. }).then_some(self.body),
         )?;
-        if flow.reachable.iter().enumerate().any(|(site, &reachable)| {
-            reachable && site != self.push && self.sites.binary_search(&(site as u32)).is_err()
-        }) {
+        if let EntryKind::Worker { sites } | EntryKind::Query { sites, .. } = &self.kind
+            && flow.reachable.iter().enumerate().any(|(site, &reachable)| {
+                reachable && site != self.push && sites.binary_search(&(site as u32)).is_err()
+            })
+        {
             return Err(backend(
                 "native worker escapes its canonical independent body",
             ));
+        }
+        if self.is_recursive() {
+            // The stack bound assumes a frame can only re-enter itself.
+            // Reject edges into another frame or out to the caller's end.
+            use mech_engine::native_artifact::{
+                NativeIterationAction as Action, NativeIterationTerminator as Term,
+                NativeMatchTerminator as Branch,
+            };
+            if !flow.reachable[self.push] {
+                return Err(backend("unreachable recursive return"));
+            }
+            for (site, block) in plan.blocks().iter().enumerate() {
+                if !flow.reachable[site] || site == self.push {
+                    continue;
+                }
+                if matches!(block.terminator(), Term::Scalar(Branch::Complete))
+                    || matches!(block.action(), Action::RecursiveCall { frame, .. }
+                        if frame.entry() as usize != self.body || frame.exit() as usize != self.push)
+                {
+                    return Err(backend("recursive call escapes its lexical body"));
+                }
+            }
         }
         Ok(flow)
     }
@@ -352,7 +395,7 @@ impl Worker {
         view[1] = total;
         view[3] = one;
         view[4] = total;
-        collections.parallel_result(
+        collections.install_result(
             b,
             arrays,
             self.collection,

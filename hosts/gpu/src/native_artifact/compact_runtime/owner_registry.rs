@@ -18,6 +18,8 @@ pub(super) struct OwnerRegistry {
     overflow: Vec<*mut Owner>,
     free: Vec<usize>,
     pub(super) scratch: SmallScratch,
+    #[cfg(target_os = "macos")]
+    pub(super) large_scratch: super::zero_pages::LargeScratch,
     pub(super) fixed_transforms: Option<Box<FixedTransforms>>,
     #[cfg(feature = "canonical-native-program-runtime")]
     pub(super) bounded: Option<super::bounded::Bounded>,

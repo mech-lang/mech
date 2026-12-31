@@ -97,6 +97,7 @@ impl Flow {
                     Action::Scalar(Scalar::Primitive {
                         operands, output, ..
                     })
+                    | Action::RecursiveCall { operands, output, .. }
                     | Action::LibraryCall {
                         operands, output, ..
                     } => {

@@ -24,6 +24,11 @@ fn payload_bytes(value: &Value, additions: u64) -> Result<u64, Error> {
     let packed = !FORCE_GENERIC_PAYLOAD.with(core::cell::Cell::get);
     #[cfg(not(test))]
     let packed = true;
+    // FP32 has no native scalar transport. It always travels as a checked
+    // block, including when tests force scalar payload counting elsewhere.
+    if matches!(value.data(), ValueData::Matrix(m) if matches!(m.elements(), SequenceView::F32(_))) {
+        return mul(additions, 4);
+    }
     if packed {
         if let ValueData::Matrix(matrix) = value.data() {
             let width = match matrix.elements() {
@@ -329,6 +334,20 @@ impl data::CollectedValues {
             (Self::U64(to), SequenceView::U64(from)) if rows <= 1 => to.extend_from_slice(from),
             (Self::Bool(to), SequenceView::Bool(from)) if rows <= 1 => to.extend_from_slice(from),
             (Self::I64(to), SequenceView::I64(from)) if rows <= 1 => to.extend_from_slice(from),
+            (Self::F32(to), SequenceView::F32(from)) => {
+                if rows <= 1 {
+                    to.extend_from_slice(from);
+                } else {
+                    let rows = usize::try_from(rows).map_err(|_| invalid("block row count"))?;
+                    if from.len() % rows != 0 {
+                        return Err(invalid("incomplete FP32 row block"));
+                    }
+                    let columns = from.len() / rows;
+                    for column in 0..columns {
+                        to.extend(from[column..].iter().step_by(columns).copied());
+                    }
+                }
+            }
             (Self::F64(to), SequenceView::F64(from)) if rows <= 1 => to.extend_from_slice(from),
             _ => {
                 for ordinal in 0..matrix.elements().len() as u64 {
@@ -387,6 +406,7 @@ impl data::CollectedValues {
                     Self::U128(values) => values.swap(start, next),
                     Self::Bool(values) => values.swap(start, next),
                     Self::I64(values) => values.swap(start, next),
+                    Self::F32(values) => values.swap(start, next),
                     Self::F64(values) => values.swap(start, next),
                     Self::ProjectedStrings(values) => values.swap(start, next),
                     Self::Draft(values) => values.swap(start, next),

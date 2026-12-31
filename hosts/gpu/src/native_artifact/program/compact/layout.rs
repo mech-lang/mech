@@ -90,6 +90,25 @@ fn integer(width: IntegerWidth, signed: bool) -> Result<Type, NativeCompileError
     })
 }
 impl Type {
+    /// Walk only inline fields. Array elements live in a separate allocation.
+    pub(super) fn visit_inline(&self, base: usize, visit: &mut impl FnMut(usize, &LayoutKind)) {
+        match &self.kind {
+            LayoutKind::Product(fields) => {
+                for f in fields {
+                    f.ty.visit_inline(base + f.offset, visit);
+                }
+            }
+            LayoutKind::Tagged(variants) => {
+                for v in variants {
+                    if let Some(payload) = &v.ty {
+                        payload.visit_inline(base + v.offset, visit);
+                    }
+                }
+            }
+            leaf => visit(base, leaf),
+        }
+    }
+
     pub fn derive(body: &SchemaBody) -> Result<Arc<Self>, NativeCompileError> {
         let result = match body {
             SchemaBody::String => Self {
@@ -367,34 +386,14 @@ impl Layout {
     /// F64 SSA lanes of this exact scoped layout. Array/map pointees are not
     /// local words; their pointers, extents and owner lanes remain integral.
     pub(in crate::native_artifact) fn f64_slots(&self) -> std::collections::BTreeSet<usize> {
-        fn visit(ty: &Type, base: usize, out: &mut std::collections::BTreeSet<usize>) {
-            match &ty.kind {
-                LayoutKind::Scalar {
-                    bytes: 8,
-                    float: true,
-                    ..
-                } => {
-                    out.insert(base);
-                }
-                LayoutKind::Product(fields) => {
-                    for field in fields {
-                        visit(&field.ty, base + field.offset, out);
-                    }
-                }
-                LayoutKind::Tagged(variants) => {
-                    for variant in variants {
-                        if let Some(payload) = &variant.ty {
-                            visit(payload, base + variant.offset, out);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
         let mut out = std::collections::BTreeSet::new();
         for (&base, ty) in self.base.iter().zip(&self.types) {
             if base != usize::MAX {
-                visit(ty, base, &mut out);
+                ty.visit_inline(base, &mut |slot, kind| {
+                    if matches!(kind, LayoutKind::Scalar { bytes: 8, float: true, .. }) {
+                        out.insert(slot);
+                    }
+                });
             }
         }
         out

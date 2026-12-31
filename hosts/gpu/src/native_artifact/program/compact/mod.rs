@@ -32,6 +32,7 @@ mod flow;
 mod function_unit;
 mod histogram;
 mod immutable_arrays;
+mod indexed;
 mod indexed_stores;
 mod inlining;
 mod numeric_matrices;
@@ -39,6 +40,7 @@ pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
 mod packed;
 mod parallel;
+mod recursion;
 #[cfg(feature = "early-region-planning")]
 mod partition_plan;
 mod phase_bodies;
@@ -54,6 +56,7 @@ mod rectangular_span;
 #[cfg(feature = "early-region-emission")]
 mod source_blocks;
 mod vector_guard_facts;
+mod view_bounds;
 #[cfg(feature = "early-region-emission")]
 mod word_boundary;
 pub(in crate::native_artifact) use phases::{
@@ -119,6 +122,7 @@ pub(in crate::native_artifact) fn inventory(
             recipes::Recipe::Buffer { operation, .. } => format!("native:{operation:?}"),
             recipes::Recipe::Numeric { operation, .. } => format!("native:{operation:?}"),
             recipes::Recipe::F64Math { operation, .. } => format!("native:F64{operation:?}"),
+            recipes::Recipe::FiniteMatrix { .. } => "checked:finite_matrix".into(),
             recipes::Recipe::Pending(op) => format!("pending:{op:?}"),
             recipes::Recipe::None => "scalar/control".into(),
         };

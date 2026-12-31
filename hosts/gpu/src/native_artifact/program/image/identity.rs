@@ -1130,6 +1130,19 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
         origin(&mut hash, block.origin());
         optional_index(&mut hash, block.iteration());
         match block.action() {
+            NativeIterationAction::RecursiveCall { frame, operands, output } => {
+                hash.update([18]);
+                word(&mut hash, frame.entry() as u64);
+                word(&mut hash, frame.exit() as u64);
+                word(&mut hash, frame.result().get() as u64);
+                word(&mut hash, frame.recursion_limit() as u64);
+                word(&mut hash, output.get() as u64);
+                word(&mut hash, operands.len() as u64);
+                for (formal, actual) in frame.parameters().iter().zip(operands.iter()) {
+                    word(&mut hash, formal.get() as u64);
+                    word(&mut hash, actual.get() as u64);
+                }
+            }
             NativeIterationAction::RecursiveScalar { function, operands, output } => {
                 hash.update([17]);
                 word(&mut hash, output.get() as u64);

@@ -334,6 +334,7 @@ impl Path {
 }
 struct Expression<'a> {
     source: affine::Builder<'a>,
+    checks: Option<BTreeSet<u32>>,
     nodes: BTreeMap<u32, usize>,
     values: Vec<CellValue>,
     reads: Vec<Operand>,
@@ -380,6 +381,15 @@ impl Expression<'_> {
                 Action::Scalar(Scalar::Primitive { op, operands, .. }) => {
                     use NativeScalarOp::*;
                     match (*op, &operands[..]) {
+                        (F64RequireFinite, [a]) => {
+                            let keep = self.checks.as_ref()?.contains(&site);
+                            let at = self.value(a.get(), depth + 1)?;
+                            if !keep {
+                                self.nodes.insert(value, at);
+                                return Some(at);
+                            }
+                            CellValue::Unary(*op, at)
+                        }
                         (F64Neg | F64Sqrt, [a]) => {
                             CellValue::Unary(*op, self.value(a.get(), depth + 1)?)
                         }
@@ -403,9 +413,16 @@ impl Expression<'_> {
     }
 }
 fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
+    cell_expression(plan, region, path, false)
+}
+fn cell_expression(plan: &Plan, region: &Region, path: &Path, masked: bool) -> Option<ClosedPath> {
     let mut selected = region.clone();
     selected.body = path.sites.clone();
     let mut e = Expression {
+        // Only the private emitter checks both scalar and vector lanes
+        // before publication. Float-select paths can discard a suffix.
+        checks: (masked && path.choice.is_none())
+            .then(|| checks::uncovered(plan, &path.sites, region.result)),
         source: affine::Builder::new(
             plan,
             &selected,
@@ -871,7 +888,15 @@ impl CellProgram {
         Self::derive_with_row_bound(plan, region, false)
     }
 
+    pub(in crate::native_artifact::program) fn derive_masked(plan: &Plan, region: &Region) -> Option<Self> {
+        Self::derive_paths(plan, region, false, true)
+    }
+
     fn derive_with_row_bound(plan: &Plan, region: &Region, row_bound: bool) -> Option<Self> {
+        Self::derive_paths(plan, region, row_bound, false)
+    }
+
+    fn derive_paths(plan: &Plan, region: &Region, row_bound: bool, masked: bool) -> Option<Self> {
         if !region.range
             || region.reduction.is_some()
             || !region.nested.is_empty()
@@ -928,7 +953,7 @@ impl CellProgram {
         while let Some(mut path) = pending.pop() {
             loop {
                 if path.at == latch {
-                    let closed = expression(plan, region, &path)?;
+                    let closed = cell_expression(plan, region, &path, masked)?;
                     covered.extend(path.sites);
                     paths.push(closed);
                     break;

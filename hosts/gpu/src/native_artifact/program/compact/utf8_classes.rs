@@ -261,7 +261,7 @@ impl State {
         output[1] = count;
         output[3] = one;
         output[4] = count;
-        collections.parallel_result(
+        collections.install_result(
             b,
             arrays,
             region.collection,

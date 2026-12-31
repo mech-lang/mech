@@ -91,6 +91,7 @@ mod indexed_history;
 pub(in crate::native_artifact) use indexed_history::{
     INDEX_BUCKETS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
 };
+mod grid;
 mod owner_registry;
 mod owner_storage;
 #[cfg(feature = "canonical-native-program-runtime")]
@@ -312,6 +313,10 @@ impl<'storage> Heap<'storage> {
             self.counters.live_payload_bytes = bounded.live_payload_bytes();
         }
         assert_eq!(self.counters.live_payload_bytes, 0);
+        #[cfg(target_os = "macos")]
+        if let Some(registry) = self.registry.as_mut() {
+            registry.large_scratch.clear();
+        }
         #[cfg(test)]
         assert_eq!(self.counters.live_mapped_payload_bytes, 0);
     }
@@ -375,6 +380,17 @@ impl<'storage> Heap<'storage> {
             zero_pages::reserve(layout)?
         } else {
             None
+        };
+        // Only invocation-local, uninitialized word arrays can borrow
+        // dirty pages. Workers transfer their backing across heaps.
+        #[cfg(target_os = "macos")]
+        let mapping = if !zeroed && stride == 8 && alignment == 8
+            && bytes >= zero_pages::LARGE_BYTES && self.owner_storage().is_some()
+        {
+            debug_assert!(small.is_none());
+            self.registry().large_scratch.acquire(layout)?
+        } else {
+            mapping
         };
         let mapped = mapping.is_some();
         let data = if let Some(header) = small {
@@ -573,8 +589,17 @@ impl<'storage> Heap<'storage> {
             registry.scratch.release(owner, bytes);
         } else {
             if record.is_mapped() {
-                // SAFETY: this exact mapping is live, exclusive and registered.
-                unsafe { zero_pages::release(data, bytes)? };
+                #[cfg(target_os = "macos")]
+                let pooled = match self.registry.as_mut() {
+                    Some(registry) => registry.large_scratch.retire(data, bytes)?,
+                    None => false,
+                };
+                #[cfg(not(target_os = "macos"))]
+                let pooled = false;
+                if !pooled {
+                    // SAFETY: standalone mappings have one exact live owner.
+                    unsafe { zero_pages::release(data, bytes)? };
+                }
                 #[cfg(feature = "canonical-native-program-runtime")]
                 if let Some(bounded) = self.bounded_mut() {
                     // The exclusive heap and registered descriptor have not

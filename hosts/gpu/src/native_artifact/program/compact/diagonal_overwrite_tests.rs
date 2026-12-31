@@ -78,7 +78,9 @@ fn diagonal_overwrite_requires_a_fresh_sole_use_same_cell_and_immutable_fill() {
         ),
         (source.replace("i <- 1u64", "i <- 2u64"), 0, None),
         (gram, 1, None),
-        (literal.clone(), 1, Some(2.5f64.to_bits())),
+        // The update can reuse the checked view, but must not skip a
+        // diagonal product that can fail the preceding finite check.
+        (literal.clone(), 1, None::<u64>),
         (
             literal.replace("\npatched\n", "\n(base, patched)\n"),
             0,

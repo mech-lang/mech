@@ -24,6 +24,16 @@ use super::{
     jit::{NativeMathSymbols, NativeTurn, define_native_turn, stage_input_updates},
 };
 
+pub(super) const LIBM: NativeMathSymbols = NativeMathSymbols {
+    sin: "sinf",
+    cos: "cosf",
+    sqrt: "sqrtf",
+    ceil: "ceilf",
+    exp: "expf",
+    fmod: "fmodf",
+    atan2: "atan2f",
+};
+
 const AOT_ENTRY_POINT: &[u8] = b"mech_fixed_numeric_turn\0";
 
 struct AotKernel {
@@ -237,19 +247,7 @@ fn emit_aot_library(
         .path
         .join(format!("module.{}", dynamic_library_extension()));
     let bytes = emit_native_object_with_isa("mech_fixed_shape_aot", isa, |module| {
-        define_native_turn(
-            module,
-            program,
-            Linkage::Export,
-            NativeMathSymbols {
-                sin: "sinf",
-                cos: "cosf",
-                sqrt: "sqrtf",
-                ceil: "ceilf",
-                fmod: "fmodf",
-                atan2: "atan2f",
-            },
-        )?;
+        define_native_turn(module, program, Linkage::Export, LIBM)?;
         Ok(())
     })?;
     let mut object = fs::OpenOptions::new()

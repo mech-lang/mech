@@ -34,6 +34,7 @@ pub enum UnaryOperation {
     Cos,
     Sqrt,
     Ceil,
+    Exp,
 }
 
 impl UnaryOperation {
@@ -43,6 +44,7 @@ impl UnaryOperation {
             Self::Cos => input.cos(),
             Self::Sqrt => input.sqrt(),
             Self::Ceil => input.ceil(),
+            Self::Exp => input.exp(),
         }
     }
 }
@@ -325,6 +327,9 @@ pub fn elementwise_lowering(operation: &OperationReference) -> Option<Elementwis
         "math/sqrt" => Some(ElementwiseLowering::Apply(ElementwiseOperation::Unary(
             UnaryOperation::Sqrt,
         ))),
+        "math/exp" => Some(ElementwiseLowering::Apply(ElementwiseOperation::Unary(
+            UnaryOperation::Exp,
+        ))),
         "math/ceil" => Some(ElementwiseLowering::Apply(ElementwiseOperation::Unary(
             UnaryOperation::Ceil,
         ))),
@@ -450,6 +455,13 @@ mod tests {
     fn elementwise_ir_has_backend_independent_scalar_semantics() {
         let multiply = ElementwiseOperation::Binary(BinaryOperation::Multiply);
         assert_eq!(multiply.apply(&[6.0, 7.0]), 42.0);
+        let exp = ElementwiseOperation::Unary(UnaryOperation::Exp);
+        assert_eq!(
+            elementwise_lowering(&operation("math/exp")),
+            Some(ElementwiseLowering::Apply(exp))
+        );
+        assert_eq!(exp.apply(&[0.0]), 1.0);
+        assert_eq!(exp.apply(&[-2.0]), (-2f32).exp());
         let ceil = ElementwiseOperation::Unary(UnaryOperation::Ceil);
         assert_eq!(ceil.apply(&[0.25]), 1.0);
         assert_eq!(ceil.apply(&[0.0]), 0.0);

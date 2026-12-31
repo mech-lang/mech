@@ -429,3 +429,408 @@ source is qualified at the two sizes recorded above; this does not qualify other
 programs or future revisions. Release comparisons must identify the exact
 source, input, execution route and finite policy. The production shell is
 secured-only; legacy trusted-mode environment settings do not change its grants.
+
+## Finite FP64 matrices and periodic grids
+
+The compact compiler reads the selected `MatrixRequireFinite` operation
+from the typed artifact. The [recipe](src/native_artifact/program/compact/recipes.rs)
+requires matching FP64 layouts. An FP64 element type alone allows infinity
+and NaN, and a product of two finite operands can overflow.
+
+The [ordinary lowering](src/native_artifact/program/compact/numeric_matrices.rs)
+validates the span and inspects the exponent of every element before
+publishing the array alias. Exponent 2047 signals an arithmetic error.
+The scan handles a final odd element separately. A later slice or scalar
+read cannot exempt an element that the source requires checking.
+
+For a straight-line sequence of pure maps, the
+[grid planner](src/native_artifact/program/compact/grid_fusion.rs) can
+replace intermediate arrays with values in registers. It establishes that
+only the last array escapes, inputs are available at entry, and the
+coordinate calculations implement periodic translations without unsigned
+overflow. Runtime guards check the range, dimensions and spans. The current
+schedule visits even cubes of side 4 through 2^18 with unit displacements.
+Other shapes can use the ordinary map. A caller observing individual
+allocations or source work retains the ordinary traversal.
+
+The planner keys a reused value by its definition and displacement on
+all three axes. Each sum keeps its original operands and rounding. Two
+adjacent planes can therefore share an identical subexpression. The
+[backward pass](src/native_artifact/program/compact/grid_fusion/checks.rs)
+removes a check only when a later check covers all its cells. A periodic
+translation visits every cell exactly once. Addition, subtraction and
+multiplication propagate a nonfinite operand, including infinity times
+zero, which produces NaN. A finite quotient can hide an infinite
+denominator, so the proof stops at division. On a failed check the
+compiler replays the original operations from the start of the private
+region to recover the source error before any result becomes visible.
+
+A separate [storage proof](src/native_artifact/program/compact/grid_fusion/reuse.rs)
+can reuse a dead input. The runtime verifies that the current heap owns
+the entire array exclusively and that every other input span is disjoint.
+Before writing anything it checks an input magnitude bound derived through
+every arithmetic operation. Bounds grow by one exponent for a sum or
+difference and by the sum of exponents for a product. A bound above 1023
+cannot establish finite FP64 results. If the proof or any guard fails, the
+private-output traversal remains available.
+
+A pointwise input can be overwritten immediately after its last read.
+For shifted reads, four output planes suffice. One holds plane zero across
+the seam, two alternate the pending odd plane, and one holds the current
+even plane. After computing planes z and z+1, planes z-1 and z have no
+remaining readers, except for plane zero. The last and first planes are
+committed after the final pair. Scratch use grows with area.
+
+The CPU loop uses adjacent FP64 lanes for interior pairs. Only the
+first and last pairs can wrap in the fastest dimension. They use the
+periodic address calculation. The code generator keeps each arithmetic
+instruction close to its operands to reduce register spills.
+
+## Filtered rows and grids
+
+The [position analysis](src/native_artifact/program/compact/indexed/positions.rs)
+follows both arms of a single condition in a range comprehension. It
+tracks which bits of the unsigned cursor reach each intermediate. It can
+prove division and remainder by powers of two, exact shifts, sums without
+carries and conjunctions of equality tests. For one dynamic scale, the
+compiler checks each possible power of two separately. Unsupported scales
+retain the checked loop.
+
+When the range starts at zero and covers complete periods, the fixed
+bits of the predicate determine the exact number of selected positions.
+Compression visits those positions in order. Expansion also requires
+the source index to equal the ordinal of each selected position. The
+other arm must write a constant. Both paths check the input shape before
+reserving the exact output length and copy the FP64 bits unchanged.
+
+A CPU grid followed by a filter can produce only the selected cells
+when the full grid has no other use. The compiler checks the magnitude
+bound on **all** inputs before skipping any cell. A failed bound returns
+to complete evaluation, so even an overflow in a discarded cell remains
+observable. The emitted metadata lists candidate scans in `indexed_scans`
+and the exponent for a filtered grid in `compression_bound`. Runtime
+guards still decide whether a candidate executes.
+
+## Experimental FP64 Metal qualification
+
+The [binary64 library](src/array_aot/metal/binary64.metal) implements
+finite addition, subtraction, multiplication, division and square root,
+rounding to nearest with ties to even. Division and square root use FP32
+estimates to propose significand digits. Integer multiplication verifies
+the full quotient or square and remainder before rounding. If the
+estimate fails this check, the original bitwise algorithm runs. An
+exponent of 2047 marks a failed operation. NaN payloads and general
+IEEE exception handling are outside this finite profile.
+
+* For a counted FP64 stream, pass `metal-f64` in place of `array` and omit
+  the worker count. The compiler emits a trusted plan and shader from the
+  same reduction and update instructions. Compile
+  [MetalStream.swift](src/array_aot/metal/MetalStream.swift) with
+  `swiftc -parse-as-library` and pass the path to `plan.json`. The host
+  accepts the input frame on stdin and an optional second path for a JSON
+  timing report. It measures encoding, execution and synchronization after
+  pipeline compilation and buffer allocation. Only a complete, successful
+  output frame reaches stdout. Rebuild both the driver and the Swift host
+  when changing the plan or the shader argument layout.
+* For compact programs, set `MECH_COMPACT_METAL_GRIDS=1` at compile time and
+  link [MetalGrid.swift](src/array_aot/metal/MetalGrid.swift) for the
+  `mech_metal_grid64` import. The compiler emits the verified maps as Metal
+  kernels. CPU code retains control flow, other operations and ownership.
+  This synchronous qualification bridge copies buffers, records dispatches
+  and reports device failures. An arithmetic failure requests source replay.
+
+For a CPU team, set `MECH_COMPACT_GRID_WORKERS` to an integer from 2 to 8
+when compiling and link the matching compact runtime. The default is one
+worker. On even cubes of side 64 or larger, eligible Cranelift functions
+partition selected planes, complete rows or bands of the three-stage
+stream. Every worker gets private scratch. Only an exclusive pointwise
+input can be overwritten in parallel. Shifted reuse keeps its serial
+window. A synchronous join combines exponent bounds and propagates a
+failure from any partition. Smaller cubes use a single interval. The
+heap records the peak team size and number of parallel visits.
+
+The alternative `MECH_COMPACT_METAL_GRIDS=transfers` also moves proven
+power-of-two filters and zero-filled expansions onto Metal. Each thread
+writes one selected output or the eight phases of an expanded cube.
+For regular stencils a thread processes up to 16 consecutive planes,
+carrying common subexpressions across planes when the root check covers
+all intermediate results. A separate status bit certifies when the
+absolute values of every output are below 2³². Larger values retain the
+ordinary bound scan. A pointwise update requires exclusive ownership,
+disjoint peers and a complete bound proof before any write. The kernel
+uses the destination binding for that read. Arithmetic replay is reserved
+for untouched sources. Device failures propagate in every mode.
+
+On macOS, a host may register `mech_metal_grid_allocate` and
+`mech_metal_grid_release` with `Heap::share_grid_pages` for the lifetime
+of its private scratch. The heap then retains up to eight mappings.
+Requests no larger than a quarter of a shared buffer use separate
+storage so the next large result can reuse the whole buffer.
+When Metal allocations fit the device's recommended working set,
+transfer-mode encoders declare retained buffers from the submitting
+thread with `useResource`. This helps keep larger arrays resident while
+smaller grids execute. The output buffer keeps its writable binding.
+The declarations add no kernel arguments and do not extend allocation
+lifetimes beyond the synchronous command.
+The bridge binds a live subrange at its byte
+offset, borrows whole aligned pages for the duration of a synchronous
+command or stages a copy. The host still executes the source control
+flow, the smallest grids, and ordered scalar reductions. The bridge
+reports each dispatch as `metal-grid` with its side and device time and
+each transfer-mode binding as `metal-domain` with its side and tag.
+Tags 2, 3, 4 and 5 indicate a regular stencil, selection, expansion and
+pointwise update respectively. Rebuild the compiler and bridge together.
+
+The [stream emitter](src/fused_f64/tile/metal.rs) normally assigns a
+destination to one thread and carries its ordered sum across bounded
+stripes. If the [exchange proof](src/fused_f64/tile/pairs.rs) succeeds,
+the compiler can share one interaction across both destinations. The
+[paired kernels](src/fused_f64/tile/pairs.metal) process block pairs
+`p <= q` in increasing order of `p + q`. Each block participates at
+most once per wave. For fixed `p`, its partners therefore arrive in
+source order. Inside each block the reduction walks the source indices
+in order, negating reverse terms. A finite sum starting at positive zero
+cannot observe a change in the sign of a zero term.
+
+The diagonal checks each row magnitude and bitwise equality of the
+weights on every snapshot. A failed premise discards all unpublished
+work and restarts the ordinary GPU fold on the original frame. Allocation
+failure for the optional term buffer also selects that fold. The plan
+charges at most 128 MiB for this buffer in addition to both snapshots
+and the fault word. The host limits each submission to 512 dispatches
+and 2²⁴ pair visits. It applies the CPU stream's total work limit.
+
+From the repository root, with both qualification examples built, run
+
+```sh
+driver=target/release/examples/polybench_qualification
+python3 scripts/test-compact-finite.py "$driver"
+python3 scripts/test-compact-grid.py "$driver" --metal
+swift scripts/test-metal-binary64.swift hosts/gpu/src/array_aot/metal/binary64.metal
+python3 scripts/test-metal-stream.py target/release/examples/fused_qualification
+```
+
+For CPU-only checks omit `--metal` and the two Metal tests.
+
+## Experimental FP32 Metal arrays
+
+With the CPU array driver build below, run
+`fused_qualification SOURCE.mec DIR metal SHAPES_JSON` to produce a
+`plan.json` with tensor operations, Metal shading language source, buffer
+bindings and launch dimensions. On macOS, run
+`python3 scripts/test-metal-array.py target/release/examples/fused_qualification`
+for independent rectangular tests on a Metal device.
+
+The [shared row graph](src/array_aot/rows.rs) follows the generator index
+and validates each logical matrix against its schema before choosing a
+physical layout. It uses `shape_for_resolved_extents` to check constants,
+repeated parameters and bounds. A mapped operation may read a shared
+right-hand matrix, but it cannot transpose or fold across the generator
+axis. In-place updates may consume a reduction only when that reduction
+reads the same register. A comparison that widens a value has to select
+an existing element and preserve the original seed, predicate and exit.
+
+The [product solver](src/array_aot/grid.rs) specializes a Draft 16
+signature for `(m·r, k·s) × (k·s, n·t)`. Both inputs have to agree on
+the contracted axis. A unit tile gives the logical result shape. Using
+the requested tile extents `m, k, n` gives the exact grid `(r, t)`.
+The backend accepts only integral, fixed witnesses that reconstruct
+both arguments without conversion. If a valid product cannot use a full
+tile, the CPU handles tails and Metal can use separate operations.
+The FP32, fused and PolyBench drivers use the same
+[source frontend](examples/qualification/mod.rs). When a document needs
+a type environment, the frontend checks and links it against the runtime
+catalog before generating the artifact. A type error ends compilation.
+Plain array programs use the canonical catalog directly. The product solver
+checks concrete extents when it specializes the artifact.
+
+### Finite intermediate results
+
+The canonical frontend adds `core/require-finite` to arithmetic results.
+The [range analysis](src/array_aot/bounds.rs) computes a conservative
+absolute bound for each intermediate, including partial dot products and
+sums. Each bound is a power of two. For at most 2²⁰ terms, the standard
+FP32 rounding factor for a product and an ordered sum is less than two.
+With both factors at most 2³² in magnitude, every dot product fits below
+2⁸⁵ and subtracting an element of its row fits below 2⁸⁶.
+
+A second fact records whether a row contains an actual zero or one.
+Subtracting a selected maximum gives a nonpositive row containing zero.
+Its exponential lies in [0, 1] and contains one, so every prefix sum
+is finite and the final sum is at least one. Sine can erase this witness.
+A division after such a map needs a fresh proof or a check.
+
+When the proof succeeds, the CPU scans both packed inputs after the
+barrier. Metal checks the two device buffers in a separate dispatch.
+A failed bound selects the fully checked version. It does not reject a
+valid, unusually large input. Both versions check the final product
+because the last matrix has no magnitude bound. Every invocation checks
+the actual data, even if a previous invocation used the same buffers.
+The checked streaming shader compares each lane's minimum with the final
+maximum, since a negative overflow can disappear under exponentiation.
+
+The [streaming schedule](src/array_aot/metal/stream.rs) tracks how each
+operation changes a previous stripe. If a maximum increases from `p` to
+`q`, subtraction adds `p - q` to every old term. Exponentiation turns that
+change into a common nonnegative multiplier `exp(p - q)`. A subsequent
+square root takes the square root of the multiplier. Linear accumulators
+can absorb the same multiplier for every column and for the sum.
+An unresolved additive shift, a cosine applied after rescaling, or a
+denominator without evidence of a positive sum prevents this fusion.
+The maximum contributes a unit term after exponentiation, and square
+roots preserve that evidence. These rules assume the finite fast FP32
+contract below. They do not prove IEEE bitwise equality.
+
+The [kernel](src/array_aot/metal/contract.metal)
+keeps partial products in SIMD matrix fragments. Four SIMD groups share
+a stripe of 32 terms. Register and threadgroup memory budgets determine
+rows per group and whether a second panel is cached. No full intermediate
+matrix is allocated. Incompatible maps or partial tiles use [separate
+kernels](src/array_aot/metal/elementary.rs) within a 512 MiB scratch budget.
+
+Compile [MetalArray.swift](src/array_aot/metal/MetalArray.swift) with a
+macOS host. Give `MetalArray` a trusted compiler output directory, named
+row-major FP32 Metal buffers, a scalar row count and a disjoint output.
+The count must match the leading output extent. The executor validates
+sizes and uses Metal to build pipelines from the emitted shaders. Streaming
+requires 32-lane Apple family 7 SIMD matrices and checks the row layout on
+the device before executing. Use `let validate = try program.encodeChecked(cb)`,
+commit and wait for the command buffer, then call `try validate()` before
+reading the result. The status buffer belongs to one submission. Discard
+the output on failure.
+
+This opt-in profile allows reassociation, fused arithmetic, changes in
+signed zeros and fast transcendental functions. It is intended for data
+where inputs, intermediate calculations and results remain finite, divisors
+are nonzero and the application can check FP32 error. It does not guarantee
+bitwise CPU agreement. Normal CPU compilation, checked resident execution
+and WGSL admission are unchanged.
+
+## Experimental CPU array schedules
+
+With `canonical-native-program`, `ComputeLowerer::aot_array` takes an ordinary
+pure `ProgramArtifact`, a map from matrix input names to concrete shapes,
+and a worker count. It returns a buffer layout and a set of linkable native
+objects. The compiler follows operand identities and lexical bindings in
+the artifact. It accepts two families of row comprehensions.
+
+* A decreasing FP64 recurrence over two matrices with a mapped sum over
+  all source rows. Each destination sees the original source order.
+  Workers reuse their team for the whole call. A barrier separates snapshots.
+  The source field, scalar broadcast, initializer and pointwise updates
+  come from the graph. The first carrier has at most eight columns.
+* Two FP32 matrix products with zero or more maps and broadcasts of
+  ordered row reductions. The graph determines their sequence. Each map
+  visits the panel in place. Each reduction reads the preceding row
+  before the next update writes it. Only eight rows of the intermediate
+  per worker need storage. Products use the existing batched FP32
+  multiply-add contract.
+
+The standalone qualification entries for FP64 turns, observers and
+streams return 0 on success, 1 for an invalid stream extent or 2 for a
+nonfinite intermediate. The guarded values stay live through scheduling.
+A failing worker finishes its team barriers before reporting failure.
+The standalone packed FP32 product returns a nonzero status before
+writing a failed tile. The standalone scalar row entry returns NaN on
+a failed predicate. Callers must discard any mapped prefix on failure.
+
+A streamed sum can share a term if swapping its source and destination
+rows negates the term. The [proof](src/fused_f64/tile/pairs.rs) tracks
+how each instruction changes under this exchange, including the sign
+of products and quotients. It computes conservative FP64 intervals to
+exclude nonfinite intermediates, unsafe square roots, zero divisors
+and overflow of the ordered sum. Signed zeros can differ only where
+adding either zero to a fold starting at +0 has the same result under
+round-to-nearest. Generated code reuses the lowered arithmetic in order.
+
+The checks apply across the supported stream widths. Each worker checks
+the same immutable snapshot for bit-identical bounded weights and bounded
+row values. If either the proof or a runtime check fails, the ordinary
+stream still computes both directions. A short stream or incomplete
+tile also uses the ordinary path.
+
+The paired path advances through the upper triangle in blocks. Each
+worker waits for the preceding block row to finish a column before
+updating that column. Progress counters in scratch order these handoffs.
+Independent SIMD lanes and a two-by-two transpose let both destinations
+accumulate in source order. The extra scratch holds one sum per component
+and one padded counter per worker.
+
+When the first FP32 product has complete 8 × 8 tiles, its column-major
+output is already packed for the second product. Each worker keeps one
+panel. Two four-lane vectors track eight rows, each visiting columns in
+source order. Comparisons select the original bits on ties, and the unary
+map uses the same scalar math library calls. Row or column tails in the
+first product retain the scalar row schedule. The second product can
+still have a partial output tile. On little-endian AArch64 each complete
+group of four right-hand values uses one load with lane broadcasts.
+
+The planner checks the complete recurrence or row chain, including
+selection and exit arms, and rejects unsupported graphs. It admits pure
+operations with no retained state, external requirements, integrity constraints
+or mixed-placement regions. This standalone qualification entry returns one
+result per call. There is no resident publication or GPU dispatch.
+
+Build and test from the workspace root.
+
+```sh
+cargo build --locked --release -p mech-gpu --no-default-features \
+  --features canonical-native-program --example fused_qualification
+driver=target/release/examples/fused_qualification
+python3 scripts/test-array-aot.py "$driver"
+python3 scripts/test-packed-f32.py "$driver"
+python3 scripts/test-fused-stream.py "$driver"
+```
+
+Invoke `fused_qualification SOURCE.mec DIR array SHAPES_JSON WORKERS` on a
+64-bit little-endian host. For instance, the shape map for two inputs
+can be `'{"points":[19,2],"weights":[19,1]}'`. Scalar arguments stay in
+the input frame. The command writes the objects and a single generic
+[runner](src/array_aot/runner.rs) to DIR and prints JSON with the layout
+and object stems. Link the listed objects with the runner using one
+`-C link-arg=FILE.o` per object. Use the object list from this compilation
+to avoid accidentally linking stale objects from a reused directory.
+
+The exported `mech_array` takes disjoint input, output and zeroed scratch
+buffers with their byte lengths, a zero-based worker index, worker count
+and a shared barrier pointer. Use the returned input offsets and row-major
+geometry. Launch the entire team with identical buffers and exactly one
+call per index. The entry checks lengths, counts and iteration limits
+before stores. Read the output after all workers return zero. Compilation
+and linking are separate from runner timings. Allocation, dispatch, packing,
+kernel execution, synchronization and output assembly are included.
+
+### Compact indexed scans
+
+The compact native backend can hoist fixed FP64 row reads and arithmetic
+from a stable index filter, a score-based choice of index, or a pair of
+lexicographic extrema. The emitted metadata lists each proved loop under
+`indexed_scans`. The compiler checks the complete selection recurrence,
+including ties. It leaves allocation and exceptional reads to the ordinary
+checked path. Filtering writes only to a unique builder's spare capacity.
+The fast path is disabled when source work is observed.
+
+For lexicographic extrema the compiler derives the primary and secondary
+columns from both comparisons and checks the physical stride. A strictly
+interior primary value leaves both winners unchanged. Ties and unordered
+keys follow the full comparison. For indexed reductions, four scores can
+be compared against the incoming winner independently. A possible update
+still runs the original fold in order. A range filter proves the whole
+one-based interval before walking rows directly. Indirect filters and
+reductions can prefetch sparse rows, with independent bounds checks on
+the actual reads. The lookahead distance and density threshold affect
+scheduling only.
+
+A single counted recurrence can express several independent filters
+and ordered selections. The compiler symbolically checks all combinations
+of up to four comparisons, including the unchanged fields on each path.
+It requires a common index stream and identical row arithmetic across
+paths. Conditional appends must preserve the selected index. Each index
+and score pair must follow the same comparison. The generated loop
+evaluates each row once and advances only while every destination has
+spare capacity and unique ownership. The original code handles growth,
+aliasing, checked errors, unsupported transitions and the exit branch.
+The compiler records these combined scans as `indexed-batch`.
+
+Run `python3 scripts/test-indexed-scans.py target/release/examples/polybench_qualification`
+to check both original and decoded objects, including failed guards.

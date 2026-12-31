@@ -372,7 +372,8 @@ impl HostedTextInterpreter {
         if plan.blocks().iter().any(|block| {
             matches!(
                 block.action(),
-                NativeIterationAction::RecursiveScalar { .. }
+                NativeIterationAction::RecursiveCall { .. }
+                    | NativeIterationAction::RecursiveScalar { .. }
             )
         }) {
             return Ok(None);

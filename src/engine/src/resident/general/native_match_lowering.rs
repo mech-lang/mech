@@ -299,6 +299,7 @@ fn scalar_plan(plan: NativeProgramArtifactPlan) -> Result<NativeIterationArtifac
 }
 
 struct OutlinedRecursion {
+    typed: bool,
     depth: u8,
     input: NativeMatchValue,
     result: NativeMatchValue,
@@ -780,7 +781,7 @@ impl<'a> Builder<'a> {
                         || self.ty(*argument) != self.ty(context.input)
                         || self.ty(result) != self.ty(context.result)
                     {
-                        return Err(unsupported(owner, "nonlocal or ill-typed scalar recursion"));
+                        return Err(unsupported(owner, "nonlocal or ill-typed native recursion"));
                     }
                     let id = self.block(at, NativeMatchAction::None)?;
                     self.outlined_recursion.as_mut().unwrap().calls.insert(
@@ -926,6 +927,19 @@ impl<'a> Builder<'a> {
         arguments: &[NativeMatchValue],
         output: NativeMatchValue,
     ) -> Result<(u32, u32), Error> {
+        if self.outlined_recursion.as_ref().is_some_and(|c| c.typed)
+            && super::native_tail_lowering::has_own_recur(declaration)
+        {
+            // A nested tail loop owns its own backedges. Do not interpret
+            // those as calls to the enclosing recursive function.
+            if super::native_tail_lowering::needs_return_frame(declaration) {
+                return Err(unsupported(at.node(), "nested non-tail recursive functions"));
+            }
+            let enclosing = self.outlined_recursion.take();
+            let result = self.tail_match(at, declaration, arguments, output);
+            self.outlined_recursion = enclosing;
+            return result;
+        }
         if let Some(context) = &mut self.outlined_recursion {
             context.depth = context.depth.checked_add(1)
                 .ok_or_else(|| unsupported(at.node(), "scalar recursion lexical depth"))?;
@@ -935,11 +949,58 @@ impl<'a> Builder<'a> {
         }
         if self.allow_collections && super::native_tail_lowering::has_own_recur(declaration) {
             if super::native_tail_lowering::needs_return_frame(declaration) {
+                if self.ty(output).scalar().is_none()
+                    || arguments.iter().any(|&v| self.ty(v).scalar().is_none())
+                {
+                    return self.typed_recursion(at, declaration, arguments, output);
+                }
                 return self.outline_recursion(at, declaration, arguments, output);
             }
             return self.tail_match(at, declaration, arguments, output);
         }
         self.matched_body(at, declaration, arguments, output, None)
+    }
+
+    fn typed_recursion(
+        &mut self,
+        at: NativeMatchOrigin,
+        declaration: &MatchDeclaration,
+        arguments: &[NativeMatchValue],
+        output: NativeMatchValue,
+    ) -> Result<(u32, u32), Error> {
+        let mut bindings = arguments.to_vec();
+        let scrutinee = bindings.get_mut(declaration.scrutinee as usize)
+            .ok_or(Error::InvalidBinding { node: Some(at.node()) })?;
+        // Give the changing argument a distinct home even when the first
+        // invocation takes a constant or aliases an immutable capture.
+        let input = self.value(self.ty(*scrutinee).clone())?;
+        let seed = self.block(at, NativeMatchAction::Copy { source: *scrutinee, output: input })?;
+        *scrutinee = input;
+        let mut params = vec![input];
+        for &value in &bindings {
+            if !params.contains(&value) && !self.constants.values().any(|&v| v == value) {
+                params.push(value);
+            }
+        }
+        self.outlined_recursion = Some(OutlinedRecursion {
+            typed: true, depth: 0, input, result: output, calls: BTreeMap::new(),
+        });
+        let (entry, exit) = self.matched_body(at, declaration, &bindings, output, None)?;
+        self.link(seed, entry);
+        let calls = self.outlined_recursion.take().unwrap().calls;
+        if calls.is_empty() {
+            return Err(Error::InvalidBinding { node: Some(at.node()) });
+        }
+        let frame = crate::native_artifact::NativeRecursiveFrame {
+            entry, exit, parameters: params.clone().into(), result: output,
+        };
+        for (site, call) in calls {
+            params[0] = call.argument;
+            self.blocks[site as usize].action = NativeIterationAction::RecursiveCall {
+                frame: frame.clone(), operands: params.clone().into(), output: call.result,
+            };
+        }
+        Ok((seed, exit))
     }
 
     fn outline_recursion(
@@ -977,6 +1038,7 @@ impl<'a> Builder<'a> {
             constants.push(NativeMatchConstant { value, scalar });
         }
         body.outlined_recursion = Some(OutlinedRecursion {
+            typed: false,
             depth: 0,
             input,
             result,

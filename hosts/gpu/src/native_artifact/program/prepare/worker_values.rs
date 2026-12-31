@@ -170,6 +170,7 @@ pub(in crate::native_artifact) fn derive(
                 | Action::ProjectStringMapEntry { .. }
                 | Action::TextJoinFinish { .. }
                 | Action::HistogramQueryStep { .. }
+                | Action::RecursiveCall { .. }
                 | Action::RecursiveScalar { .. }
                 | Action::HistogramFinish { .. } => inventory.supported = false,
                 Action::Scalar(_)
