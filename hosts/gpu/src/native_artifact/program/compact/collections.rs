@@ -2296,7 +2296,7 @@ impl Collections {
         arrays: &Arrays,
         prepared: &PreparedNativeProgram,
         initial: &BTreeMap<usize, Initial>,
-        kernels: &[Kernel],
+        kernel: Option<&Kernel>,
         affine_fill: Option<&super::integer_windows::Fill>,
         reuse_pointwise_source: bool,
         first_rectangle_emitted: bool,

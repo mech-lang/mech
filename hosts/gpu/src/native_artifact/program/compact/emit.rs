@@ -3200,7 +3200,13 @@ fn define_entry<M: ResourceModule>(
                                 failures.push((step.site, fail));
                                 arrays.source(step.site);
                                 if step.site == resume.latch {
-                                    emit_action(&mut b, step.site, fail, None)?;
+                                    let span = emit_action(
+                                        &mut b, step.site, fail, None,
+                                        &mut owner_accesses, &mut checked_retirements,
+                                    )?;
+                                    if span.is_some() {
+                                        return Err(backend("compact tail latch cannot transfer a private span"));
+                                    }
                                 }
                                 arrays.retire(&mut b, &words, &retire, fail);
                                 arrays.retire(&mut b, &words, &edge, fail);
@@ -3452,7 +3458,7 @@ fn define_entry<M: ResourceModule>(
                             })?,
                             prepared,
                             &initial,
-                            &word_kernels,
+                            kernel,
                             affine_fill.as_ref(),
                             reuse_pointwise_source,
                             first_rectangle_sites.contains(&site),

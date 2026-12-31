@@ -54,6 +54,7 @@ impl Lexical {
             Body::Recur(target) => self
                 .recurs
                 .push(json!({"origin":origin, "lexical_target":target})),
+            Body::RequireCurrent(_) => self.counted("require-current", origin),
             Body::Assert | Body::Suspend | Body::Publish => {}
         }
     }
@@ -70,6 +71,7 @@ pub(super) fn inspect(artifact: &ProgramArtifact) -> Value {
             Node::Match(control) | Node::Activation(control) => facts.arms(root, control),
             Node::Comprehension(control) => facts.comprehension(root, control),
             Node::Iteration(control) => facts.block(root, &control.body),
+            Node::Trigger(_) => facts.counted("trigger", &json!({"root_node":root})),
             Node::Fsm(_) => {}
         }
     }
