@@ -1201,6 +1201,16 @@ fn activation_tree_review_guard_and_block_failure_preserve_pending_state() {
     let source = include_str!("../../../engine/tests/fixtures/activation/block-retry.mec");
     crate::each_recovery_executor(|ex, opt| {
         on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
+            // Establish an observable result before the first failed pairing.
+            numbers(rt, &[("limit", 1), ("divisor", 1), ("a", 7), ("b", 8)]);
+            assert_eq!(output(rt), Data::U64(78));
+            let assert_preserved = |rt: &MechRuntime| {
+                for (name, n) in [("left", 7), ("right", 8)] {
+                    let value = rt.root_symbol_value(name).unwrap();
+                    assert_eq!(value.value().canonical_data_draft().unwrap(), Data::U64(n));
+                }
+                assert_eq!(output(rt), Data::U64(78));
+            };
             numbers(rt, &[("limit", 0), ("divisor", 0)]);
             numbers(rt, &[("a", 2)]);
             for phase in ["guard", "second assignment"] {
@@ -1209,12 +1219,12 @@ fn activation_tree_review_guard_and_block_failure_preserve_pending_state() {
                     err.kind_message().contains("Arithmetic"),
                     "{phase}: {err:?}"
                 );
-                assert_eq!(output(rt), Data::U64(0), "{phase}");
+                assert_preserved(rt);
                 numbers(
                     rt,
                     &[(if phase == "guard" { "limit" } else { "divisor" }, 1)],
                 );
-                assert_eq!(output(rt), Data::U64(0));
+                assert_preserved(rt);
             }
             numbers(rt, &[("b", 3)]);
             assert_eq!(output(rt), Data::U64(23));
