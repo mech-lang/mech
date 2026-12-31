@@ -1,22 +1,11 @@
-//! Linked, independently inflated bounded-iteration witnesses.
-use super::{
-    artifacts,
-    compact_linked_host::{Host, digest},
-};
-use mech_engine::{
-    ProgramArtifact,
-    native_artifact::{
-        NativeCollectionPrimitive as Op, NativeIterationAction as Action,
-        lower_native_program_artifact,
-    },
-};
+//! Checked bounded iteration, with linked witnesses on supported object hosts.
+use super::artifacts;
+use mech_engine::ProgramArtifact;
 use mech_gpu::native_artifact::{
     CheckedCompactObject, NativeCompilationReport, NativeCompileError, NativeCompileLimits,
     NativeCompilerConfiguration, emit_checked_compact_object,
 };
-use std::{fs, path::PathBuf};
 
-const ENTRY: &str = "empty := sequence/with-capacity(0u8, 0u64)\nwritten := block-write-stored(empty, 0u64, 0u64, input<[u8]>, 0u64, sequence/length(input), 1u64)\nwritten.bytes\n";
 pub(super) const FRAME: &str = r#"+> sequence
 frame-chunks-at(bytes<[u8]>, input<[u8]>, at<u64>, end<u64>) => (out<[u8]>) :=
   remaining := end - at
@@ -28,16 +17,6 @@ frame-chunks-at(bytes<[u8]>, input<[u8]>, at<u64>, end<u64>) => (out<[u8]>) :=
 empty := sequence/with-capacity(0u8, 0u64)
 frame-chunks-at(empty, input<[u8]>, 0u64, sequence/length(input))
 "#;
-pub(super) const SIZES: &[usize] = &[0, 1, 65_535, 65_536, 131_071, 1_769_446];
-fn stored() -> String {
-    let text = format!("{}{ENTRY}", super::stored_writer_qualification::COMPONENTS);
-    assert_eq!(text.len(), 28_305);
-    assert_eq!(
-        digest(text.as_bytes()),
-        "d55da11cae3a571bab74ffe80e54acae5d76f732f318a67cba177ce77532763f"
-    );
-    text
-}
 pub(super) fn config() -> NativeCompilerConfiguration {
     NativeCompilerConfiguration::capture([
         ("MECH_COMPACT_BRANCH_ON_ZERO".into(), "".into()),
@@ -66,31 +45,118 @@ fn compile(
         report,
     )
 }
-pub(super) fn data(n: usize) -> Vec<u8> {
-    (0..n).map(|i| ((i + 3) & 255) as u8).collect()
-}
-pub(super) fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let mut at = 0;
-    loop {
-        let end = input.len().min(at + chunk);
-        let length = (end - at) as u16;
-        if stored {
-            bytes.push(u8::from(end == input.len()));
-            bytes.extend(length.to_le_bytes());
-            bytes.extend((!length).to_le_bytes());
-        } else if header > 0 {
-            bytes.extend(length.to_le_bytes());
-        }
-        bytes.extend(&input[at..end]);
-        if end == input.len() {
-            return bytes;
-        }
-        at = end;
+
+// Both the iteration and destination hosts use these framing oracles.
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub(super) mod framing {
+    use crate::{
+        compact_linked_host::{Host, digest},
+        stored_writer_qualification,
+    };
+    use std::fs;
+
+    const ENTRY: &str = "empty := sequence/with-capacity(0u8, 0u64)\nwritten := block-write-stored(empty, 0u64, 0u64, input<[u8]>, 0u64, sequence/length(input), 1u64)\nwritten.bytes\n";
+    pub(crate) const SIZES: &[usize] = &[0, 1, 65_535, 65_536, 131_071, 1_769_446];
+    pub(super) fn stored() -> String {
+        let text = format!("{}{ENTRY}", stored_writer_qualification::COMPONENTS);
+        assert_eq!(text.len(), 28_305);
+        assert_eq!(
+            digest(text.as_bytes()),
+            "d55da11cae3a571bab74ffe80e54acae5d76f732f318a67cba177ce77532763f"
+        );
+        text
     }
+    pub(crate) fn data(n: usize) -> Vec<u8> {
+        (0..n).map(|i| ((i + 3) & 255) as u8).collect()
+    }
+    pub(crate) fn reference(input: &[u8], chunk: usize, header: usize, stored: bool) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let mut at = 0;
+        loop {
+            let end = input.len().min(at + chunk);
+            let length = (end - at) as u16;
+            if stored {
+                bytes.push(u8::from(end == input.len()));
+                bytes.extend(length.to_le_bytes());
+                bytes.extend((!length).to_le_bytes());
+            } else if header > 0 {
+                bytes.extend(length.to_le_bytes());
+            }
+            bytes.extend(&input[at..end]);
+            if end == input.len() {
+                return bytes;
+            }
+            at = end;
+        }
+    }
+    pub(super) fn check_iteration_outputs(host: &Host, form: &str) {
+        let fixture = stored_writer_qualification::fixture();
+        for (name, chunk, header, sizes) in [
+            ("stored", 65_535, 5, SIZES),
+            ("frame", 7, 2, &[0, 1, 7, 8, 15][..]),
+            ("plain", 7, 0, &[0, 8][..]),
+            ("retry", 65_535, 5, &[65_536][..]),
+        ] {
+            for &n in sizes {
+                let input = data(n);
+                let bytes = fs::read(host.project().join(format!("{name}-{n}.out"))).unwrap();
+                let writer = chunk == 65_535;
+                assert_eq!(
+                    bytes,
+                    reference(&input, chunk, header, writer),
+                    "{name} {n}"
+                );
+                if writer {
+                    assert_eq!(
+                        miniz_oxide::inflate::decompress_to_vec(&bytes).unwrap(),
+                        input
+                    );
+                    if matches!(n, 0 | 1 | 65_535 | 65_536) {
+                        let case = fixture["cases"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|v| v["name"] == format!("final-{n}"))
+                            .expect("maintained golden case");
+                        assert_eq!(bytes, stored_writer_qualification::golden(case));
+                    }
+                }
+                println!(
+                    "iteration-output form={form} program={name} n={n} bytes={} input_sha256={} output_sha256={} inflated={writer}",
+                    bytes.len(),
+                    digest(&input),
+                    digest(&bytes)
+                );
+            }
+        }
+    }
+    pub(super) const LINK: &str = r#"
+fn main(){
+    for name in ["stored","frame","plain"]{
+        let object=std::path::PathBuf::from(format!("{name}.o"));
+        println!("cargo:rerun-if-changed={}",object.display());
+        println!("cargo:rustc-link-arg={}",object.canonicalize().unwrap().display());
+    }
+}"#;
 }
+
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 #[test]
 fn linked_stored_and_framing_programs() {
+    use super::compact_linked_host::{Host, digest};
+    use framing::{LINK, check_iteration_outputs, stored};
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive as Op, NativeIterationAction as Action,
+        lower_native_program_artifact,
+    };
+    use std::{fs, path::PathBuf};
+
     let driver = include_str!("compact_checked_iteration_driver.rs");
     let mut host = Host::new("bounded-iteration-witness", driver, LINK);
     fs::write(
@@ -233,56 +299,6 @@ fn linked_stored_and_framing_programs() {
         check_iteration_outputs(&host, form);
     }
 }
-
-fn check_iteration_outputs(host: &Host, form: &str) {
-    let fixture = super::stored_writer_qualification::fixture();
-    for (name, chunk, header, sizes) in [
-        ("stored", 65_535, 5, SIZES),
-        ("frame", 7, 2, &[0, 1, 7, 8, 15][..]),
-        ("plain", 7, 0, &[0, 8][..]),
-        ("retry", 65_535, 5, &[65_536][..]),
-    ] {
-        for &n in sizes {
-            let input = data(n);
-            let bytes = fs::read(host.project().join(format!("{name}-{n}.out"))).unwrap();
-            let writer = chunk == 65_535;
-            assert_eq!(
-                bytes,
-                reference(&input, chunk, header, writer),
-                "{name} {n}"
-            );
-            if writer {
-                assert_eq!(
-                    miniz_oxide::inflate::decompress_to_vec(&bytes).unwrap(),
-                    input
-                );
-                if matches!(n, 0 | 1 | 65_535 | 65_536) {
-                    let case = fixture["cases"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .find(|v| v["name"] == format!("final-{n}"))
-                        .expect("maintained golden case");
-                    assert_eq!(bytes, super::stored_writer_qualification::golden(case));
-                }
-            }
-            println!(
-                "iteration-output form={form} program={name} n={n} bytes={} input_sha256={} output_sha256={} inflated={writer}",
-                bytes.len(),
-                digest(&input),
-                digest(&bytes)
-            );
-        }
-    }
-}
-const LINK: &str = r#"
-fn main(){
-    for name in ["stored","frame","plain"]{
-        let object=std::path::PathBuf::from(format!("{name}.o"));
-        println!("cargo:rerun-if-changed={}",object.display());
-        println!("cargo:rustc-link-arg={}",object.canonicalize().unwrap().display());
-    }
-}"#;
 
 #[test]
 fn unsupported_recurrences_and_accumulator_paths_are_refused() {

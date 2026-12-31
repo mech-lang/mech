@@ -1700,6 +1700,15 @@ class FullWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("Validate Windows owner-process containment", windows)
         self.assertIn("--test isolated_process -- --nocapture", windows)
+        portable, = [step for step in job_steps(FULL, "native-windows")
+                     if "--test canonical_artifact_program" in step]
+        self.assertNotRegex(portable, r"(?m)^        if:")
+        self.assertNotIn("continue-on-error", portable)
+        self.assertIn(
+            "cargo +nightly-2026-03-03 check --locked --offline -p mech-gpu "
+            "--no-default-features --features canonical-native-program --test canonical_artifact_program",
+            portable,
+        )
         qualification = "Compile required Windows owner-helper consumers"
         self.assertIn(qualification, windows)
         for command in (

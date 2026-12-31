@@ -257,7 +257,7 @@ fn cases() -> Vec<Case> {
             }
         }
     }
-    for &n in super::compact_checked_iteration::SIZES {
+    for &n in super::compact_checked_iteration::framing::SIZES {
         for prefix in ["empty", "external"] {
             v.push(("stored", n, prefix, false, 0));
         }
@@ -269,7 +269,7 @@ fn cases() -> Vec<Case> {
     v
 }
 fn expected((name, n, prefix, enabled, aux): Case) -> (Vec<u8>, Vec<u8>, usize) {
-    use super::compact_checked_iteration::{data, reference};
+    use super::compact_checked_iteration::framing::{data, reference};
     let input = data(n);
     let mut bytes = match prefix {
         "generic" => vec![9, 8],

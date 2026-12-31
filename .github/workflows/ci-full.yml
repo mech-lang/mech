@@ -1976,6 +1976,9 @@ jobs:
         run: |
           cargo +nightly-2026-03-03 fetch --locked
           cargo +nightly-2026-03-03 fetch --locked --manifest-path tests/fixtures/native-build-owner-runner/Cargo.toml
+      - name: Check the portable native program tests on Windows
+        shell: pwsh
+        run: cargo +nightly-2026-03-03 check --locked --offline -p mech-gpu --no-default-features --features canonical-native-program --test canonical_artifact_program
       - name: Compile required Windows owner-helper consumers
         shell: pwsh
         run: |
