@@ -15,11 +15,28 @@
 
 **Activation extension added December 30, 2026** · [§11.9.4 A01–A12](draft16-temporal-coeffects.md#1194-activation-conformance)
 tracks the [five source fixtures](../../src/engine/tests/fixtures/activation),
-transactional pairing and cross-route checks under [#1032](https://github.com/mech-lang/mech/issues/1032).
+transactional pairing and cross-route checks in
+[#1076](https://github.com/mech-lang/mech/issues/1076) under
+[#1032](https://github.com/mech-lang/mech/issues/1032).
 These cases add requirements to C-0603. Preserve the original group IDs and
 the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
+
+**December 30 stack review** · Rebuild the net layers from `integration/v0.4`
+at `b195551e26` in order. Preserve the target profile limits in
+[#1072](https://github.com/mech-lang/mech/issues/1072) and the native
+invocation and packaging contracts in
+[#1073](https://github.com/mech-lang/mech/issues/1073). Recheck the
+common compiler with the paired-axis parser repair, then replay
+[#1074](https://github.com/mech-lang/mech/issues/1074) and the remaining
+[#1020](https://github.com/mech-lang/mech/pull/1020) operations.
+Use one public source compiler and one ownership rule for each operation.
+Require checked entry, charged context reuse, prepared sampling and an
+independent compressor comparison before crediting
+[#1024](https://github.com/mech-lang/mech/pull/1024). Keep the
+[merge tracker](measurements/draft16-platform.md#compiler-merge-tracker)
+and the native CI failures separate from language coverage.
 
 **Scope added December 30, 2026** · Proposal A adds §11.9.3 T01–T22 to
 C-0603 under [#1032](https://github.com/mech-lang/mech/issues/1032). The

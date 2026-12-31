@@ -4090,7 +4090,9 @@ subject to admission. Every operator can emit at most once per turn.
 
 Only producer references, grouping, conjunction, disjunction and comma
 are valid trigger expressions. Logical operators have their ordinary
-spellings, precedence and associativity. Comma binds last. An ungrouped
+spellings, precedence and associativity. Both logical operators associate
+to the left at one level, so `a || b && c` groups as `(a || b) && c`.
+Comma binds last. An ungrouped
 comma list produces one flat tuple in source order. Parentheses preserve
 a grouped child. This rule applies between the activation operator and
 the start of its body. It leaves ordinary expressions, tuples, arm guards,

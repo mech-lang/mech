@@ -112,6 +112,7 @@ versions. Check output rows, velocity, rate and deliveries after every turn.
 
 The [grammar and occurrence rules](specification.mec) extend Revised Proposal A.
 [A01–A12](measurements/draft16-platform.csv) belong to
+[#1076](https://github.com/mech-lang/mech/issues/1076) under
 [#1032](https://github.com/mech-lang/mech/issues/1032). Preserve T01–T22 as
 a separate gate. Each fixture uses ordinary Mech inputs and publishes the
 selected state. Run the [runtime cases](../../src/runtime/tests/support/activation.rs)
@@ -135,6 +136,12 @@ on the rebuilt type-system candidate and again with the array layer.
 For [C](../../src/engine/tests/fixtures/activation/c-latest.mec) start each
 row empty. Braces denote one admitted batch. The right side holds one
 complete value and never reconstructs a tag from later live readings.
+Restoring a journal preserves the last committed selection and the
+version watermark for each port. After a committed pairing, restoring
+again must leave the consumed slots empty. An explicitly repeated
+version fails admission before the observer fires. An unversioned
+packet can still enter a branch without a protected use. It cannot
+establish current evidence at a protected call.
 
 | Arrivals | Emitted value | Firings | Committed result |
 | --- | --- | ---: | ---: |
@@ -156,10 +163,19 @@ sample. Keep `~> both` as an independently declared packet contract in T08
 and T21.
 
 Graph revision 24 carries a bounded postorder reduction for compound triggers.
-The activation still receives one subject. The decoder verifies the root
-schema, arities and nested enum payloads. Earlier encodings retain their own
-revision. Check live evidence separately at protected uses. On abort discard
-the staged replacements, releases, user writes and sends together.
+The activation receives one subject. Revision 25 uses backward schema references
+when a reduction contains more than one disjunction. Validate the reference
+order, root identities, depth, expanded cost, arities and nested payloads
+before execution. Both revisions have the same occurrence and ownership rules.
+
+A packet can activate an ordinary producer called `tick`. Only a requested
+step supplies the unbound `tick` occurrence. After admission a selected
+capture must have a supplied or previously committed value. Abort discards
+the staged capture along with pending replacements, releases, writes and
+sends. A compatible replacement preserves pending tags, values and versions
+by handler, producer, grouping and payload identity. Under strict preservation
+a pending arrival without a destination prevents publication of the replacement.
+Check current-attempt evidence again at the protected use.
 
 ## Exit criteria
 

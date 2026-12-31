@@ -459,6 +459,11 @@ cover failure, guards and producer evidence.
 The checker constructs ordinary tuples and a closed enum per disjunction.
 Inferred labels use the source identifiers. Composite or colliding operands
 use `:left`, `:right` and `:both`. A comma list stays flat unless grouped.
+The two logical operators share a precedence level and associate to the
+left, so `a || b && c` groups as `(a || b) && c`. To let a alone fire,
+write `a || (b && c)`. Comma binds more loosely than either operator.
+A constant can be captured, but its initialization supplies no arrival.
+
 An arm must cover the simultaneous tag or supply a fallback. Captures keep
 their lexical meaning. Reading one does not add an event. Provider access
 and transfer checks still apply to selected uses. Use a copyable payload

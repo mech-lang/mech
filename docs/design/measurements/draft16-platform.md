@@ -4,18 +4,18 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `82106f27d4` · December 30, 2026
+**Tested compiler** · `6313f133e1` · December 30, 2026
 
-**Now** · [Activation triggers and pattern matching](#activation-triggers-and-pattern-matching)
-distinguish a simultaneous observation from two successive arrivals.
-The CPU recovery profile passed 12 focused tests. All eight rows of
-fixture C produced the expected payload and firing count. Restart, abort
-and retry preserved the last committed pair or pending value.
+**Now** · [Activation review and stack replay](#activation-review-and-stack-replay)
+covers explicit version rejection, physical kinds on tagged paths,
+explicit steps, aborted captures, direct inputs and pending migration.
+The reviewed native siblings now have local replay trees. The compact
+entry and history line is still a separate qualification target.
 
-**Next** · Check admission of decoded trigger identities, suspended turns,
-standalone eligibility and memory bounds. Repeat qualification on the
-combined tree and after arrays. Resolve the
-[hosted native failures](https://github.com/mech-lang/mech/issues/1055).
+**Next** · Run the common compiler and arrays on the same source,
+artifact and bytecode cases, including hardware and recovery. Verify
+checked native entry, ownership and release evidence on the combined
+tree. Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
@@ -8233,6 +8233,118 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Activation review and stack replay
+
+**December 30, 2026** · [#1076](https://github.com/mech-lang/mech/issues/1076)
+tracks the activation gate. The review described an external patch that
+was absent from this checkout. The regressions below reproduce the
+specified observations in the production suites. They include a separate
+control for a locally bound `tick`. The existing
+[fixtures A–E](../../../src/engine/tests/fixtures/activation) are unchanged.
+
+| Probe | Earlier observation | Checked behavior |
+| --- | --- | --- |
+| Explicit replay | A deferred proof could be discarded while the reused version still scheduled another observer. | At `aa8e80babf` the coordinator rejects the stale batch before installing captures. An absent version remains lazy until a protected read. |
+| Units | Opening an enum erased the physical kind of a projected number. | At `92691bc733` the common matcher follows variant and tuple fields. The GPS arm forwards meters. Adding meters to acceleration fails at line 7, byte 38 and byte 43 in the nested case. |
+| Step | A packet appeared as a joint arrival with the implicit step. | An ordinary packet produces `:a(7)`. A requested step produces `:tick(true)`. A bound Boolean called `tick` still carries false. |
+| Capture | A rejected first `b(true)` leaked into a later guard and produced 102. | With no committed b the selected guard rejects the read. With committed false, aborting true and submitting a(2) yields 2. |
+| Joint input | Only unpacked fields carried both current observations. | Direct conjuncts and destructured inputs both need their two live checks. A waiting comma child supplies no current guarantee. |
+| Migration | Replacing an identical handler dropped its pending value. | After a(2), identity migration and c(10) produce 12. Reversing the alternatives fails strict migration before publication. |
+
+[Engine tests](../../../src/engine/tests/activation_resident.rs) exercise
+source and decoded graphs. [Public document tests](../../../src/engine/tests/canonical_document_state.rs)
+cover the unit diagnostics. [Runtime tests](../../../src/runtime/tests/support/activation.rs)
+cover the five admission, evidence and capture probes. The publication,
+capture, check and migration changes are at `92691bc733`. Corrections at
+`796abda840` and `b9f0c30d1c` keep optional presence and empty explicit
+steps working. The paired-axis scanner repair from `f9ece938a5` is in
+`c0c6e8f89f` with temporal split tests. The public driver subsequently
+exposed a separate shape problem. At `f4817f4162` a paired selector
+constrains an open matrix to two live extents. Its row block and column
+control pass source and bytecode construction.
+
+##### Choice growth and pending storage
+
+At `86eb0f59d0` the checker shares child evidence and coverage spaces.
+The artifact shares enum tables. A second disjunction uses graph revision
+25 with backward references. The decoder rejects cycles, forward references
+and excessive expansion. Single-choice C still uses revision 24.
+
+| Producers | Earlier compile bytes | Compile requests | Compile bytes | Compile µs | Schema bytes | Bytecode bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 2,587,195 | 6,835 | 2,329,239 | 37,286 | 1,226 | 5,661 |
+| 8 | 16,911,503 | 18,129 | 5,343,019 | 23,171 | 2,526 | 8,021 |
+| 12 | 358,844,971 | 169,780 | 55,654,359 | 169,710 | 3,823 | 10,389 |
+| 16 | 7,803,927,607 | 2,735,226 | 1,061,741,859 | 3,025,377 | 5,146 | 12,797 |
+
+These single debug observations count cumulative allocator requests on
+the calling thread through artifact construction. The earlier 16-leaf
+run took 21.853421 s and produced a schema section of 30,957,453 bytes
+that exceeded admission. The current wire round-trips at every measured
+size. The 32-leaf control refuses structural expansion before construction.
+The 16-leaf allocation volume remains expensive. These trials establish
+neither peak resident memory nor a release-build speedup.
+
+For C the tracked bytes were 19,554 before waiting, 22,743 with one
+pending child, up to 25,932 during replacement and 32,310 at pairing.
+After 256 commits, 255 aborts and one refused allocation, dropping the
+instance left zero charged bytes. Firing, guard evaluation and delivery
+are independent. See the [eight traces](#committed-results) for C.
+
+##### Reproduction
+
+```sh
+cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test activation_resident --test canonical_document_state --no-fail-fast -- activation_trigger --nocapture
+cargo test --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute,resident-recovery --test draft16_graph --no-fail-fast -- activation_tree temporal_ --nocapture
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery --test draft16_conformance -- --nocapture --test-threads=1 temporal_ activation_tree
+python3 scripts/draft16_progress.py --case C-0603
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The resident profile at `b9f0c30d1c` passed 1,876 tests with one ignored.
+The locked comparison recovered all 188 failures and lost no earlier pass.
+All 619 syntax tests passed. The six local mutation shards passed
+68, 68, 68, 67, 67 and 67 tests in index order. The mutation repair at
+`e65860bf4d` removes one checked join at a time and tests the multiline
+guard. Track the missing `matrix/horzcat` declaration independently. The
+extended core run also found the explicit F64-to-R64 cast policy failure
+on the pre-repair control `7e9be88de4`.
+
+The resident suite at `00e30616d8` passed 1,877 tests and ignored one.
+The subsequent change at `6313f133e1` updates a runtime test constructor.
+The CPU recovery suite recorded 464 passes before the optional refinements.
+The Apple M3 run started at `b9f0c30d1c` and finished after the two
+native buffer-frame iterator edits at `b1e8f74c49`. It passed 58 tests.
+Treat this as a development run and repeat on a fixed candidate.
+
+The M3 log has 48 route, optimization, executor and annotation combinations
+per program for flight, EKF and array orbits. In optimized GPU flight,
+both versions made 9 deliveries over 12 frames with 30 nodes, 30 slots,
+63 device lanes and 27 kernels. The qualified program ran 16 live checks
+and the plain program ran zero. EKF and orbits used 855 and 3,420 device
+lanes respectively. Fixture C executed on the shared resident path with
+zero device kernels. This gives no standalone activation claim.
+
+The local replay starts on `b195551e26`. It preserves the target profile
+limits in `b9f5f29025` and reaches `4e89803842` after native packaging.
+The compiler replay is `1a6fadd1e2`, followed by arrays at `b193dd3938`.
+The original array helper selected its own environment and linked a
+program. Its successor sends both arithmetic choices through the public
+compiler. Only the synthetic grid query receives empty temporal contracts.
+On `99c50e4eb1` 22 of 23 example tests passed. The packed f32 row block
+failed at line 2, byte 3. At `b193dd3938` all 23 passed, including
+the 2 × 3 output, negative zero, width checks and both arithmetic choices.
+The combined loop and array candidate at `ae3a3a6a0e` still needs
+separate qualification.
+
+In the checked invocation comparison, 24 distinct commits on the seven
+diverged lines lie outside `0dcba62963`. Seventeen have patch equivalents
+on that line and four are merges. The remaining three cover the offline
+dependency pin, mutation checkout and generated invocation driver.
+This ancestry check cannot certify the exported entry, budget denial,
+charged context reuse, prepared sample or second compressor. Keep
+[#1073](https://github.com/mech-lang/mech/issues/1073) open.
 
 #### Activation triggers and pattern matching
 
