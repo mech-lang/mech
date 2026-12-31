@@ -689,7 +689,12 @@ fn verify(
         block = parent;
     }
     if selected.is_some_and(|(context, _)| context.want_disasm) {
-        eprintln!("compact-stage: read {} requires ordinal {zero_based:?} below {length:?}", access.source.site);
+        let ordinal_range = unsigned_ordinal_range(f, control, load_block, &zero_based);
+        let initialized_range = unsigned_ordinal_range(f, control, load_block, &length);
+        eprintln!(
+            "compact-stage: read {} requires ordinal {zero_based:?} {ordinal_range:?} below {length:?} {initialized_range:?} at width {width}",
+            access.source.site,
+        );
         for edge in cfg.pred_iter(load_block) {
             if let Some((condition, destinations)) = branch(f, edge.inst) {
                 let comparison = operands.bound_comparison(condition);
