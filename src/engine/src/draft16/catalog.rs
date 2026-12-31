@@ -81,6 +81,13 @@ impl CatalogBinding {
             }
     }
 
+    pub(super) fn matches_operator(&self, expected: &str, host: Option<&FunctionCatalog>) -> bool {
+        let deferred = matches!(self, Self::Operator(_));
+        self.name() == expected
+            && deferred == crate::source_semantics::operator_catalog(host, expected).is_none()
+            && self.available(host)
+    }
+
     pub(crate) fn available(&self, catalog: Option<&FunctionCatalog>) -> bool {
         match catalog {
             Some(host)
@@ -120,7 +127,24 @@ pub(super) enum CatalogOperator {
     Vertical,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MapMembership {
+    Present,
+    Absent,
+}
+
 impl CatalogOperator {
+    /// Map membership binds (key, map) to (map, key). Only absence
+    /// composes a Boolean negation with the checked lookup.
+    pub(super) fn map_membership(self, right: &Kind) -> Option<MapMembership> {
+        use mech_syntax::document::CanonicalOperator::{ElementOf, NotElementOf};
+        match (self, right) {
+            (Self::Symbol(ElementOf), Kind::Map(..)) => Some(MapMembership::Present),
+            (Self::Symbol(NotElementOf), Kind::Map(..)) => Some(MapMembership::Absent),
+            _ => None,
+        }
+    }
+
     /// Only syntax with a type-valued right operand can name an interval
     /// predicate. Never grant a callable name or reinterpret a set key.
     pub(super) fn membership(
@@ -552,6 +576,7 @@ impl Module {
             self.declared_operation(binding)?,
             args,
             projection,
+            None,
             syntax,
             &Default::default(),
             |_| false,
@@ -568,6 +593,7 @@ impl Module {
         }: DeclaredOperation,
         args: &[Value],
         projection: Option<Selection>,
+        expected: Option<&Kind>,
         syntax: Option<&mech_syntax::document::SyntaxNode>,
         layout: &instruction::CallLayout,
         closed: impl Fn(usize) -> bool,
@@ -689,8 +715,20 @@ impl Module {
             {
                 inputs[fixed] = inputs[open].clone();
             }
-            crate::function::resolve_value_call(name, &declaration, &inputs, None)
-                .map_err(|e| CheckError::new(e.code(), e.message(name)))?
+            // A zero-argument map constructor has no operand from which
+            // to infer its two type parameters. The declared destination
+            // constrains the same overload solver used by other calls.
+            let output = match (name, inputs.as_slice(), expected) {
+                ("map/new", [], Some(map @ Kind::Map(..))) => Some(declared_type(map)?),
+                _ => None,
+            };
+            crate::function::resolve_value_call(
+                name,
+                &declaration,
+                &inputs,
+                output.as_ref().map(std::slice::from_ref),
+            )
+            .map_err(|e| CheckError::new(e.code(), e.message(name)))?
         };
         let [result] = overload.outputs.as_ref() else {
             return Err(format!("expected one result from {name}").into());
@@ -732,6 +770,7 @@ impl Module {
         Ok((
             signature,
             Arc::new(CheckedCatalog {
+                negation: None,
                 binding,
                 rule,
                 declaration,

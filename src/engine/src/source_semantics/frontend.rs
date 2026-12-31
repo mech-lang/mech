@@ -4840,16 +4840,7 @@ impl DocumentTypes {
     ) {
         // Only closed, storage-preserving declarations are visible at a
         // native schema boundary. Never erase a unit or a private owner.
-        let schema = kind.tag_schema().or_else(|| {
-            let ty = crate::draft16::declared_type(kind).ok()?;
-            schema_draft_from_resolved::<SchemaDraft>(
-                &ty,
-                SourceSemanticAnchor::for_node(syntax),
-                &[],
-            )
-            .ok()
-        });
-        if let Some(schema) = schema {
+        if let Ok(schema) = SemanticBuilder::checked_declaration_schema(kind, syntax) {
             self.kinds.insert(name.to_owned(), schema);
         }
     }

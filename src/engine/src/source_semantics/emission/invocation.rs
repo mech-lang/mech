@@ -529,12 +529,6 @@ impl<'g> Emitter<'g> {
             Dispatch::Catalog(call) => {
                 let inputs = inputs()?;
                 let name = call.binding.name();
-                if !call
-                    .binding
-                    .available(self.builder.function_catalog.as_deref())
-                {
-                    return Err(SemanticBuilder::missing_export(name, syntax));
-                }
                 use mech_syntax::document::{FactorSyntax, NotOperationSyntax, OperatorSyntax};
                 let (role, origin, detail) = if NotOperationSyntax::cast(syntax.clone()).is_some() {
                     ("unary", self.syntax, None)
@@ -556,17 +550,31 @@ impl<'g> Emitter<'g> {
                     });
                     ("call", syntax, detail)
                 };
-                return self.builder.emit_resolved_catalog_call(
-                    name,
-                    inputs,
-                    &call.declaration,
-                    &call.overload,
-                    &call.rule,
-                    &call.contract,
-                    origin,
-                    role,
-                    detail,
-                );
+                let mut emit = |call: &crate::draft16::CheckedCatalog, inputs, role, detail| {
+                    let name = call.binding.name();
+                    if !call
+                        .binding
+                        .available(self.builder.function_catalog.as_deref())
+                    {
+                        return Err(SemanticBuilder::missing_export(name, syntax));
+                    }
+                    self.builder.emit_resolved_catalog_call(
+                        name,
+                        inputs,
+                        &call.declaration,
+                        &call.overload,
+                        &call.rule,
+                        &call.contract,
+                        origin,
+                        role,
+                        detail,
+                    )
+                };
+                let result = emit(call, inputs, role, detail)?;
+                return match &call.negation {
+                    Some(not) => emit(not, vec![result], "unary", None),
+                    None => Ok(result),
+                };
             }
             _ => {}
         }

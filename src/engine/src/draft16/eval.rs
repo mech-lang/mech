@@ -1887,7 +1887,7 @@ impl<'a> Frame<'a> {
                 {
                     self.project(name, args, labels, plan, node)
                 } else {
-                    self.call_with_receiver(name, args, labels, Some(plan), None)
+                    self.call_with_receiver(name, args, labels, Some(plan), None, expected)
                         .map_err(|error| {
                             if name == "logic/not" {
                                 error.negation()

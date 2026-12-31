@@ -404,6 +404,9 @@ pub(crate) struct CheckedRange {
 /// A linker may supply a different catalog, but may not change these ports.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCatalog {
+    /// A negative membership test uses the same lookup as the positive
+    /// test, followed by the selected unary Boolean operator.
+    pub negation: Option<Arc<CheckedCatalog>>,
     pub binding: super::catalog::CatalogBinding,
     pub rule: mech_core::ResolvedOutputSchemaRule,
     pub declaration: mech_core::FunctionTypeDeclaration,

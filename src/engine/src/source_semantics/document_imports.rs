@@ -161,6 +161,9 @@ mod catalog {
             .chain([
                 ("combinatorics/n-choose-k", ModuleOnly),
                 ("map/keys", ModuleOnly),
+                ("map/new", ModuleOnly),
+                ("map/insert", ModuleOnly),
+                ("map/contains-key", ModuleOnly),
                 ("math/sub", ModuleOnly),
                 ("set/powerset", ModuleOnly),
                 ("set/cartesian-product", ModuleOnly),
