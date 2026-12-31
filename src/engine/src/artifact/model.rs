@@ -696,32 +696,28 @@ pub struct SourceNominalDeclaration {
     pub schema: SchemaId,
 }
 
+/// Durable contracts supplied by the semantic frontend or the decoder.
+/// A public structural draft has none and must be valid without them.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ArtifactSemantics {
+    pub(crate) source_nominal_declarations: Box<[SourceNominalDeclaration]>,
+    // Kept out of physical storage. A runtime without the semantic compiler
+    // still has to distinguish mg from kg when installing an edited program.
+    pub(crate) slot_units: SlotUnitKeys,
+    // Only required live witnesses. Payload layout stays unchanged.
+    pub(crate) sample_producers: SampleProducers,
+    // Multiple publications can share a slot. A public projection must
+    // never change the contract of the backing state or its other views.
+    pub(crate) opaque_outputs: OpaqueOutputs,
+    pub(crate) callback_selectors: CallbackSelectors,
+}
+
 #[derive(Clone, Debug)]
 pub struct ProgramArtifact {
     revision: ProgramRevision,
-    schemas: SchemaTable,
-    constants: ConstantStore,
-    contracts: OperationContractTable,
-    requirements: super::ApplicationRequirementTable,
-    inputs: Box<[InputDeclaration]>,
-    slots: Box<[SlotDeclaration]>,
-    nodes: Box<[NodeDeclaration]>,
-    bindings: Box<[BindingDeclaration]>,
-    outputs: Box<[OutputDeclaration]>,
-    constraints: Box<[IntegrityConstraintDeclaration]>,
-    compute_regions: Box<[ComputeRegionDeclaration]>,
-    source_nominal_declarations: Box<[SourceNominalDeclaration]>,
-    // Kept out of physical storage. A runtime without the semantic compiler
-    // still has to distinguish mg from kg when installing an edited program.
-    slot_units: SlotUnitKeys,
-    // Only required live witnesses. Payload layout stays unchanged.
-    sample_producers: SampleProducers,
-    // Multiple publications can share a slot. A public projection must
-    // never change the contract of the backing state or its other views.
-    opaque_outputs: OpaqueOutputs,
-    callback_selectors: CallbackSelectors,
-    // Current-process compiler planning evidence. This is intentionally not
-    // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
+    graph: ProgramArtifactDraft,
+    semantics: ArtifactSemantics,
+    // Planning evidence belongs to this compilation, not its wire identity.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
     // Only descriptive lookup metadata for this immutable artifact. Neither
     // draft/revision encoding nor factory/current-visit proof includes it.
@@ -756,60 +752,62 @@ impl ProgramArtifact {
     }
 
     pub const fn schemas(&self) -> &SchemaTable {
-        &self.schemas
+        &self.graph.schemas
     }
 
     pub const fn constants(&self) -> &ConstantStore {
-        &self.constants
+        &self.graph.constants
     }
 
     pub const fn contracts(&self) -> &OperationContractTable {
-        &self.contracts
+        &self.graph.contracts
     }
 
     pub const fn requirements(&self) -> &super::ApplicationRequirementTable {
-        &self.requirements
+        &self.graph.requirements
     }
 
     pub const fn inputs(&self) -> &[InputDeclaration] {
-        &self.inputs
+        &self.graph.inputs
     }
 
     pub const fn slots(&self) -> &[SlotDeclaration] {
-        &self.slots
+        &self.graph.slots
     }
 
     pub const fn nodes(&self) -> &[NodeDeclaration] {
-        &self.nodes
+        &self.graph.nodes
     }
 
     pub const fn bindings(&self) -> &[BindingDeclaration] {
-        &self.bindings
+        &self.graph.bindings
     }
 
     pub const fn outputs(&self) -> &[OutputDeclaration] {
-        &self.outputs
+        &self.graph.outputs
     }
 
     pub fn interactive_symbol_bindings(&self) -> impl Iterator<Item = &InteractiveSymbolBinding> {
-        self.outputs
+        self.graph
+            .outputs
             .iter()
             .filter_map(|output| output.interactive_binding.as_ref())
     }
 
     pub const fn constraints(&self) -> &[IntegrityConstraintDeclaration] {
-        &self.constraints
+        &self.graph.constraints
     }
 
     /// Returns the complete canonical operation closure carried by ordinary,
     /// nested-control, and integrity nodes in deterministic order.
     pub fn operation_references(&self) -> Vec<OperationReference> {
         let mut references = Vec::new();
-        for node in &self.nodes {
+        for node in &self.graph.nodes {
             node_operation_references(&node.body, &mut References::Operations(&mut references));
         }
         references.extend(
-            self.constraints
+            self.graph
+                .constraints
                 .iter()
                 .map(|constraint| constraint.operation.clone()),
         );
@@ -823,7 +821,7 @@ impl ProgramArtifact {
     /// and integrity constraints are evaluated directly by the resident plan.
     pub fn kernel_operation_references(&self) -> Vec<OperationReference> {
         let mut references = Vec::new();
-        for node in &self.nodes {
+        for node in &self.graph.nodes {
             if node
                 .as_operation()
                 .is_some_and(|operation| operation.requirement.is_some())
@@ -838,11 +836,11 @@ impl ProgramArtifact {
     }
 
     pub const fn compute_regions(&self) -> &[ComputeRegionDeclaration] {
-        &self.compute_regions
+        &self.graph.compute_regions
     }
 
     pub const fn source_nominal_declarations(&self) -> &[SourceNominalDeclaration] {
-        &self.source_nominal_declarations
+        &self.semantics.source_nominal_declarations
     }
 
     /// Attaches source declarations in canonical document/path order.
@@ -851,15 +849,213 @@ impl ProgramArtifact {
     /// document/path pairs are rejected, including duplicates of one schema.
     pub fn with_source_nominal_declarations(
         mut self,
-        mut declarations: Box<[SourceNominalDeclaration]>,
+        declarations: Box<[SourceNominalDeclaration]>,
     ) -> Result<Self, ArtifactBuildError> {
-        declarations.sort_by(|left, right| {
-            (left.document_id, &left.relative_path).cmp(&(right.document_id, &right.relative_path))
-        });
-        validate_source_nominal_declarations(&self.schemas, &declarations)?;
-        self.revision = super::encoding::program_artifact_revision(&self, &declarations)?;
-        self.source_nominal_declarations = declarations;
+        self.semantics.source_nominal_declarations = declarations;
+        self.rebuild()
+    }
+
+    fn rebuild(self) -> Result<Self, ArtifactBuildError> {
+        let mut artifact = self.graph.finalize_with(self.semantics)?;
+        artifact.slot_shape_hints = self.slot_shape_hints;
+        Ok(artifact)
+    }
+
+    pub(crate) fn observation_request(
+        &self,
+        slot: CellSlotId,
+    ) -> Option<&mech_core::ExecutionResourceRequest> {
+        self.graph.observation_request(slot)
+    }
+
+    /// Defining module and event required of this observation's producer.
+    pub fn sample_producer(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.semantics
+            .sample_producers
+            .get(&slot)
+            .map(|r| (r.producer.0.as_str(), r.producer.1.as_str()))
+    }
+
+    /// A guarded obligation must execute only on entry to its protected use.
+    pub fn sample_at_use(&self, slot: CellSlotId) -> bool {
+        self.semantics
+            .sample_producers
+            .get(&slot)
+            .is_some_and(|r| r.at_use)
+    }
+
+    pub fn sample_compositions(&self, slot: CellSlotId) -> impl Iterator<Item = (&str, &str)> {
+        self.semantics
+            .sample_producers
+            .get(&slot)
+            .into_iter()
+            .flat_map(|r| &r.compositions)
+            .map(|(module, name)| (module.as_str(), name.as_str()))
+    }
+
+    pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.semantics
+            .sample_producers
+            .get(&slot)?
+            .activation
+            .as_ref()
+            .map(|(module, event)| (module.as_str(), event.as_str()))
+    }
+
+    pub(crate) fn sample_producers(&self) -> &SampleProducers {
+        &self.semantics.sample_producers
+    }
+
+    pub(crate) fn slot_units(&self) -> &SlotUnitKeys {
+        &self.semantics.slot_units
+    }
+
+    pub(crate) fn opaque_outputs(&self) -> &OpaqueOutputs {
+        &self.semantics.opaque_outputs
+    }
+
+    pub(crate) fn callback_selectors(&self) -> &CallbackSelectors {
+        &self.semantics.callback_selectors
+    }
+
+    /// Identity of the normalized dimension and scale for migration. Legacy
+    /// artifacts without this evidence never match an explicitly typed row.
+    pub fn state_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.graph
+            .slots
+            .get(slot.get() as usize)
+            .filter(|s| s.role == SlotRole::State)
+            .and_then(|_| self.slot_unit_key(slot))
+    }
+
+    /// State, observation and output slots carry normalized semantic identity.
+    /// This supplements their physical schema with units, refinements and nominal origin.
+    /// Held samples are reusable only under the original slot contract.
+    pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.semantics
+            .slot_units
+            .get(&slot)
+            .copied()
+            .map(SemanticIdentity::key)
+    }
+
+    /// Identity of a private result. The owning module can still forward
+    /// its representation along checked graph edges.
+    pub fn opaque_output_key(&self, output: OutputId) -> Option<[u8; 32]> {
+        self.semantics.opaque_outputs.get(&output).copied()
+    }
+
+    /// Compare source-level state contracts before a migration planner
+    /// considers matching the physical storage or initializer.
+    pub fn same_state_contract(
+        &self,
+        slot: CellSlotId,
+        other: &Self,
+        other_slot: CellSlotId,
+    ) -> bool {
+        self.semantics.slot_units.get(&slot) == other.semantics.slot_units.get(&other_slot)
+            && self.semantics.callback_selectors.get(&slot)
+                == other.semantics.callback_selectors.get(&other_slot)
+    }
+
+    /// Returns the compiler-proven current shape for a parameterized slot.
+    ///
+    /// These hints are non-wire planning sidecars. Durable artifacts recover
+    /// state shapes from their initializers and receive live input shapes at
+    /// activation instead of serializing one compilation instance as schema.
+    pub fn slot_shape_hint(&self, slot: CellSlotId) -> Option<&ShapeInstance> {
+        self.slot_shape_hints.get(&slot)
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    pub(crate) fn with_slot_shape_hints(
+        mut self,
+        hints: BTreeMap<CellSlotId, ShapeInstance>,
+    ) -> Result<Self, ArtifactBuildError> {
+        for (slot, shape) in &hints {
+            let declaration = self
+                .graph
+                .slots
+                .get(slot.get() as usize)
+                .filter(|declaration| declaration.slot == *slot)
+                .ok_or(ArtifactBuildError::UnknownSlot { slot: *slot })?;
+            let schema = self.graph.schemas.get(declaration.schema).ok_or(
+                ArtifactBuildError::UnknownSchema {
+                    schema: declaration.schema,
+                },
+            )?;
+            schema.instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())?;
+        }
+        self.slot_shape_hints = hints;
         Ok(self)
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    pub(crate) fn with_compute_regions(
+        mut self,
+        compute_regions: Box<[ComputeRegionDeclaration]>,
+    ) -> Result<Self, ArtifactBuildError> {
+        self.graph.compute_regions = compute_regions;
+        self.rebuild()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ProgramArtifactDraft {
+    pub schemas: SchemaTable,
+    pub constants: ConstantStore,
+    pub contracts: OperationContractTable,
+    pub requirements: super::ApplicationRequirementTable,
+    pub inputs: Box<[InputDeclaration]>,
+    pub slots: Box<[SlotDeclaration]>,
+    pub nodes: Box<[NodeDeclaration]>,
+    pub bindings: Box<[BindingDeclaration]>,
+    pub outputs: Box<[OutputDeclaration]>,
+    pub constraints: Box<[IntegrityConstraintDeclaration]>,
+    pub compute_regions: Box<[ComputeRegionDeclaration]>,
+}
+
+impl ProgramArtifactDraft {
+    /// Finalize a self-contained graph. A protected sample use needs the
+    /// producer supplied by the canonical frontend or artifact decoder.
+    pub fn finalize(self) -> Result<ProgramArtifact, ArtifactBuildError> {
+        self.finalize_with(ArtifactSemantics::default())
+    }
+
+    pub(crate) fn finalize_with(
+        self,
+        mut semantics: ArtifactSemantics,
+    ) -> Result<ProgramArtifact, ArtifactBuildError> {
+        super::validation::validate(&self)?;
+        semantics
+            .source_nominal_declarations
+            .sort_by(|left, right| {
+                (left.document_id, &left.relative_path)
+                    .cmp(&(right.document_id, &right.relative_path))
+            });
+        validate_source_nominal_declarations(
+            &self.schemas,
+            &semantics.source_nominal_declarations,
+        )?;
+        self.validate_identities(&semantics.slot_units, &semantics.opaque_outputs)?;
+        self.validate_samples(&semantics.sample_producers)?;
+        self.validate_selectors(&semantics.callback_selectors, &semantics.slot_units)?;
+        let revision = super::encoding::program_revision(&self, &semantics)?;
+        Ok(ProgramArtifact {
+            revision,
+            graph: self,
+            semantics,
+            slot_shape_hints: BTreeMap::new(),
+            #[cfg(all(
+                feature = "native-artifact",
+                any(
+                    feature = "pure_text",
+                    feature = "map_ops",
+                    feature = "sequence_buffers"
+                )
+            ))]
+            collection_lexical_cache: Default::default(),
+        })
     }
 
     /// Only the output slot of a resource read can carry observation units.
@@ -885,38 +1081,6 @@ impl ProgramArtifact {
             }
             _ => None,
         }
-    }
-
-    /// Defining module and event required of this observation's producer.
-    pub fn sample_producer(&self, slot: CellSlotId) -> Option<(&str, &str)> {
-        self.sample_producers
-            .get(&slot)
-            .map(|r| (r.producer.0.as_str(), r.producer.1.as_str()))
-    }
-
-    /// A guarded obligation must execute only on entry to its protected use.
-    pub fn sample_at_use(&self, slot: CellSlotId) -> bool {
-        self.sample_producers.get(&slot).is_some_and(|r| r.at_use)
-    }
-
-    pub fn sample_compositions(&self, slot: CellSlotId) -> impl Iterator<Item = (&str, &str)> {
-        self.sample_producers
-            .get(&slot)
-            .into_iter()
-            .flat_map(|r| &r.compositions)
-            .map(|(module, name)| (module.as_str(), name.as_str()))
-    }
-
-    pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
-        self.sample_producers
-            .get(&slot)?
-            .activation
-            .as_ref()
-            .map(|(module, event)| (module.as_str(), event.as_str()))
-    }
-
-    pub(crate) fn sample_producers(&self) -> &SampleProducers {
-        &self.sample_producers
     }
 
     // Transparent finite checks preserve the observation identity. Stop
@@ -949,10 +1113,7 @@ impl ProgramArtifact {
         None
     }
 
-    pub(crate) fn with_sample_producers(
-        mut self,
-        producers: SampleProducers,
-    ) -> Result<Self, ArtifactBuildError> {
+    fn validate_samples(&self, producers: &SampleProducers) -> Result<(), ArtifactBuildError> {
         // Check both directions, including a graph whose last observation
         // requirement was removed. Each producer has exactly one slot.
         let mut sites = BTreeMap::new();
@@ -960,7 +1121,7 @@ impl ProgramArtifact {
             node_operation_references(&node.body, &mut References::Samples(node.node, &mut sites));
         }
         let mut events = BTreeSet::new();
-        for (&slot, requirement) in &producers {
+        for (&slot, requirement) in producers {
             let producer = &requirement.producer;
             if requirement
                 .activation
@@ -1015,61 +1176,15 @@ impl ProgramArtifact {
                 }
             }
         }
-        if self.sample_producers == producers {
-            return Ok(self);
-        }
-        self.sample_producers = producers;
-        self.revision =
-            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
-        Ok(self)
+        Ok(())
     }
 
-    pub(crate) fn slot_units(&self) -> &SlotUnitKeys {
-        &self.slot_units
-    }
-
-    pub(crate) fn opaque_outputs(&self) -> &OpaqueOutputs {
-        &self.opaque_outputs
-    }
-
-    pub(crate) fn callback_selectors(&self) -> &CallbackSelectors {
-        &self.callback_selectors
-    }
-
-    /// Identity of the normalized dimension and scale for migration. Legacy
-    /// artifacts without this evidence never match an explicitly typed row.
-    pub fn state_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
-        self.slots
-            .get(slot.get() as usize)
-            .filter(|s| s.role == SlotRole::State)
-            .and_then(|_| self.slot_unit_key(slot))
-    }
-
-    /// State, observation and output slots carry normalized semantic identity.
-    /// This supplements their physical schema with units, refinements and nominal origin.
-    /// Held samples are reusable only under the original slot contract.
-    pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
-        self.slot_units
-            .get(&slot)
-            .copied()
-            .map(SemanticIdentity::key)
-    }
-
-    /// Identity of a private result. The owning module can still forward
-    /// its representation along checked graph edges.
-    pub fn opaque_output_key(&self, output: OutputId) -> Option<[u8; 32]> {
-        self.opaque_outputs.get(&output).copied()
-    }
-
-    pub(crate) fn with_semantic_identities(
-        mut self,
-        units: SlotUnitKeys,
-        opaque_outputs: OpaqueOutputs,
-    ) -> Result<Self, ArtifactBuildError> {
-        if units == self.slot_units && opaque_outputs == self.opaque_outputs {
-            return Ok(self);
-        }
-        for (&slot, identity) in &units {
+    fn validate_identities(
+        &self,
+        units: &SlotUnitKeys,
+        opaque_outputs: &OpaqueOutputs,
+    ) -> Result<(), ArtifactBuildError> {
+        for (&slot, identity) in units {
             let declaration = self
                 .slots
                 .get(slot.get() as usize)
@@ -1091,34 +1206,16 @@ impl ProgramArtifact {
                 return Err(ArtifactBuildError::InvalidOpaqueOutput { output: id });
             }
         }
-        self.opaque_outputs = opaque_outputs;
-        self.slot_units = units;
-        self.revision =
-            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
-        Ok(self)
+        Ok(())
     }
 
-    /// Compare source-level state contracts before a migration planner
-    /// considers matching the physical storage or initializer.
-    pub fn same_state_contract(
+    fn validate_selectors(
         &self,
-        slot: CellSlotId,
-        other: &Self,
-        other_slot: CellSlotId,
-    ) -> bool {
-        self.slot_units.get(&slot) == other.slot_units.get(&other_slot)
-            && self.callback_selectors.get(&slot) == other.callback_selectors.get(&other_slot)
-    }
-
-    pub(crate) fn with_callback_selectors(
-        mut self,
-        selectors: CallbackSelectors,
-    ) -> Result<Self, ArtifactBuildError> {
-        if self.callback_selectors == selectors {
-            return Ok(self);
-        }
+        selectors: &CallbackSelectors,
+        units: &SlotUnitKeys,
+    ) -> Result<(), ArtifactBuildError> {
         let mut names = BTreeMap::new();
-        for (&slot, selector) in &selectors {
+        for (&slot, selector) in selectors {
             let declaration = self
                 .slots
                 .get(slot.get() as usize)
@@ -1131,7 +1228,7 @@ impl ProgramArtifact {
             let mut visible = BTreeSet::new();
             if declaration.role != SlotRole::State
                 || !initialized
-                || self.slot_units.contains_key(&slot)
+                || units.contains_key(&slot)
                 || selector.name.is_empty()
                 || names.insert(&selector.name, slot).is_some()
                 || selector.targets.is_empty()
@@ -1143,121 +1240,7 @@ impl ProgramArtifact {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
         }
-        self.callback_selectors = selectors;
-        self.revision =
-            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
-        Ok(self)
-    }
-
-    /// Returns the compiler-proven current shape for a parameterized slot.
-    ///
-    /// These hints are non-wire planning sidecars. Durable artifacts recover
-    /// state shapes from their initializers and receive live input shapes at
-    /// activation instead of serializing one compilation instance as schema.
-    pub fn slot_shape_hint(&self, slot: CellSlotId) -> Option<&ShapeInstance> {
-        self.slot_shape_hints.get(&slot)
-    }
-
-    #[cfg(feature = "semantic-compiler")]
-    pub(crate) fn with_slot_shape_hints(
-        mut self,
-        hints: BTreeMap<CellSlotId, ShapeInstance>,
-    ) -> Result<Self, ArtifactBuildError> {
-        for (slot, shape) in &hints {
-            let declaration = self
-                .slots
-                .get(slot.get() as usize)
-                .filter(|declaration| declaration.slot == *slot)
-                .ok_or(ArtifactBuildError::UnknownSlot { slot: *slot })?;
-            let schema =
-                self.schemas
-                    .get(declaration.schema)
-                    .ok_or(ArtifactBuildError::UnknownSchema {
-                        schema: declaration.schema,
-                    })?;
-            schema.instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())?;
-        }
-        self.slot_shape_hints = hints;
-        Ok(self)
-    }
-
-    #[cfg(feature = "semantic-compiler")]
-    pub(crate) fn with_compute_regions(
-        self,
-        compute_regions: Box<[ComputeRegionDeclaration]>,
-    ) -> Result<Self, ArtifactBuildError> {
-        let shape_hints = self.slot_shape_hints;
-        let source_nominal_declarations = self.source_nominal_declarations;
-        ProgramArtifactDraft {
-            schemas: self.schemas,
-            constants: self.constants,
-            contracts: self.contracts,
-            requirements: self.requirements,
-            inputs: self.inputs,
-            slots: self.slots,
-            nodes: self.nodes,
-            bindings: self.bindings,
-            outputs: self.outputs,
-            constraints: self.constraints,
-            compute_regions,
-        }
-        .finalize()?
-        .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_semantic_identities(self.slot_units, self.opaque_outputs)?
-        .with_sample_producers(self.sample_producers)?
-        .with_callback_selectors(self.callback_selectors)?
-        .with_slot_shape_hints(shape_hints)
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct ProgramArtifactDraft {
-    pub schemas: SchemaTable,
-    pub constants: ConstantStore,
-    pub contracts: OperationContractTable,
-    pub requirements: super::ApplicationRequirementTable,
-    pub inputs: Box<[InputDeclaration]>,
-    pub slots: Box<[SlotDeclaration]>,
-    pub nodes: Box<[NodeDeclaration]>,
-    pub bindings: Box<[BindingDeclaration]>,
-    pub outputs: Box<[OutputDeclaration]>,
-    pub constraints: Box<[IntegrityConstraintDeclaration]>,
-    pub compute_regions: Box<[ComputeRegionDeclaration]>,
-}
-
-impl ProgramArtifactDraft {
-    pub fn finalize(self) -> Result<ProgramArtifact, ArtifactBuildError> {
-        super::validation::validate(&self)?;
-        let revision = super::encoding::program_revision(&self)?;
-        Ok(ProgramArtifact {
-            revision,
-            schemas: self.schemas,
-            constants: self.constants,
-            contracts: self.contracts,
-            requirements: self.requirements,
-            inputs: self.inputs,
-            slots: self.slots,
-            nodes: self.nodes,
-            bindings: self.bindings,
-            outputs: self.outputs,
-            constraints: self.constraints,
-            compute_regions: self.compute_regions,
-            source_nominal_declarations: Box::new([]),
-            slot_units: BTreeMap::new(),
-            sample_producers: BTreeMap::new(),
-            opaque_outputs: BTreeMap::new(),
-            callback_selectors: BTreeMap::new(),
-            slot_shape_hints: BTreeMap::new(),
-            #[cfg(all(
-                feature = "native-artifact",
-                any(
-                    feature = "pure_text",
-                    feature = "map_ops",
-                    feature = "sequence_buffers"
-                )
-            ))]
-            collection_lexical_cache: Default::default(),
-        })
+        Ok(())
     }
 }
 

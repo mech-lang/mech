@@ -710,17 +710,7 @@ impl CanonicalSourceProgram {
                 crate::SourceNodeBody::Fsm(_) => Ok(None),
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let mut artifact_program = self.program.clone();
-        for input in &mut artifact_program.inputs {
-            input.name = crate::encode_source_input_name(&input.name);
-        }
-        let artifact = crate::compile_source_program_with_control_contracts(
-            &artifact_program,
-            &mut ArtifactBuildContext::new(&self.schemas, &self.constants),
-            &contracts,
-        )?;
-        self.attach_compute_region(artifact)
-            .and_then(|artifact| self.attach_nominal_declarations(artifact))
+        self.compile_with_contracts(&contracts)
     }
 
     /// Compile an artifact after resolving every external node against the
@@ -788,16 +778,7 @@ impl CanonicalSourceProgram {
             })
             .collect::<mech_core::MResult<Vec<_>>>()?;
         let contracts = contracts.iter().map(Option::as_deref).collect::<Vec<_>>();
-        let mut artifact_program = self.program.clone();
-        for input in &mut artifact_program.inputs {
-            input.name = crate::encode_source_input_name(&input.name);
-        }
-        let artifact = crate::compile_source_program_with_control_contracts(
-            &artifact_program,
-            &mut ArtifactBuildContext::new(&self.schemas, &self.constants),
-            &contracts,
-        )
-        .map_err(|error| {
+        self.compile_with_contracts(&contracts).map_err(|error| {
             mech_core::MechError::new(
                 mech_core::GenericError {
                     msg: format!("unable to compile canonical source artifact: {error:?}"),
@@ -805,51 +786,58 @@ impl CanonicalSourceProgram {
                 None,
             )
             .with_compiler_loc()
-        })?;
-        self.attach_compute_region(artifact)
-            .and_then(|artifact| self.attach_nominal_declarations(artifact))
-            .map_err(|error| {
-                mech_core::MechError::new(
-                    mech_core::GenericError {
-                        msg: format!("unable to attach canonical artifact declarations: {error:?}"),
-                    },
-                    None,
-                )
-                .with_compiler_loc()
-            })
+        })
     }
 
-    fn attach_nominal_declarations(
+    fn compile_with_contracts(
         &self,
-        artifact: ProgramArtifact,
+        contracts: &[Option<&OperationContractDeclaration>],
     ) -> Result<ProgramArtifact, ArtifactBuildError> {
-        let declarations = self
-            .source_nominal_declarations
-            .iter()
-            .map(|declaration| {
-                let key = self
-                    .schemas
-                    .entry(declaration.schema)
-                    .ok_or(ArtifactBuildError::UnknownSchema {
-                        schema: declaration.schema,
-                    })?
-                    .key();
-                let schema = artifact.schemas().find_by_key(key).ok_or(
-                    ArtifactBuildError::UnknownSchema {
-                        schema: declaration.schema,
-                    },
-                )?;
-                Ok(crate::SourceNominalDeclaration {
-                    schema,
-                    ..declaration.clone()
+        let mut program = self.program.clone();
+        for input in &mut program.inputs {
+            input.name = crate::encode_source_input_name(&input.name);
+        }
+        let mut draft = crate::artifact::source_program_draft(
+            &program,
+            &mut ArtifactBuildContext::new(&self.schemas, &self.constants),
+            contracts,
+        )?;
+        if let Some((name, placement)) = &self.compute_region {
+            draft.compute_regions = Box::new([ComputeRegionDeclaration {
+                id: mech_core::ComputeRegionId::new(0),
+                name: name.clone().into_boxed_str(),
+                placement: *placement,
+                nodes: draft.nodes.iter().map(|node| node.node).collect(),
+            }]);
+        }
+        let declarations =
+            self.source_nominal_declarations
+                .iter()
+                .map(|declaration| {
+                    let key = self
+                        .schemas
+                        .entry(declaration.schema)
+                        .ok_or(ArtifactBuildError::UnknownSchema {
+                            schema: declaration.schema,
+                        })?
+                        .key();
+                    let schema = draft.schemas.find_by_key(key).ok_or(
+                        ArtifactBuildError::UnknownSchema {
+                            schema: declaration.schema,
+                        },
+                    )?;
+                    Ok(crate::SourceNominalDeclaration {
+                        schema,
+                        ..declaration.clone()
+                    })
                 })
             })
             .collect::<Result<Vec<_>, ArtifactBuildError>>()?;
         let mut units = BTreeMap::new();
         // State ordinals survive independently of publication. A static
         // projection may retain a cell without its interactive output.
-        let states = artifact
-            .slots()
+        let states = draft
+            .slots
             .iter()
             .filter(|slot| slot.role == crate::SlotRole::State)
             .map(|slot| slot.slot)
@@ -864,7 +852,7 @@ impl CanonicalSourceProgram {
             units.insert(*slot, identity);
         }
         let mut opaque_outputs = BTreeMap::new();
-        for (i, output) in artifact.outputs().iter().enumerate() {
+        for (i, output) in draft.outputs.iter().enumerate() {
             match self.output_keys.get(&(i as u32)) {
                 Some(&SemanticIdentity::Public(key)) => {
                     // A public accessor may alias state with a private
@@ -881,8 +869,8 @@ impl CanonicalSourceProgram {
         }
         if !self.observation_units.is_empty() {
             let mut pending = self.observation_units.clone();
-            for slot in artifact.slots() {
-                if let Some(read) = artifact.observation_request(slot.slot) {
+            for slot in &draft.slots {
+                if let Some(read) = draft.observation_request(slot.slot) {
                     let name = format!("@{}/{}", read.context_name, read.path);
                     if let Some(key) = pending.remove(&name) {
                         units.insert(slot.slot, SemanticIdentity::Public(key));
@@ -896,8 +884,8 @@ impl CanonicalSourceProgram {
         let mut producers = BTreeMap::new();
         if !self.sample_producers.is_empty() {
             let mut pending = self.sample_producers.clone();
-            for slot in artifact.slots() {
-                if let Some(request) = artifact.observation_request(slot.slot)
+            for slot in &draft.slots {
+                if let Some(request) = draft.observation_request(slot.slot)
                     && let Some(producer) = pending.remove(request)
                 {
                     producers.insert(slot.slot, producer);
@@ -917,35 +905,13 @@ impl CanonicalSourceProgram {
             })?;
             selectors.insert(*slot, contract.clone());
         }
-        artifact
-            .with_source_nominal_declarations(declarations.into_boxed_slice())?
-            .with_semantic_identities(units, opaque_outputs)?
-            .with_sample_producers(producers)?
-            .with_callback_selectors(selectors)
-    }
-
-    fn attach_compute_region(
-        &self,
-        artifact: ProgramArtifact,
-    ) -> Result<ProgramArtifact, ArtifactBuildError> {
-        let Some((name, placement)) = &self.compute_region else {
-            return Ok(artifact);
-        };
-        let nodes = artifact
-            .nodes()
-            .iter()
-            .map(|node| node.node)
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        artifact.with_compute_regions(
-            vec![ComputeRegionDeclaration {
-                id: mech_core::ComputeRegionId::new(0),
-                name: name.clone().into_boxed_str(),
-                placement: *placement,
-                nodes,
-            }]
-            .into_boxed_slice(),
-        )
+        draft.finalize_with(crate::artifact::ArtifactSemantics {
+            source_nominal_declarations: declarations.into_boxed_slice(),
+            slot_units: units,
+            opaque_outputs,
+            sample_producers: producers,
+            callback_selectors: selectors,
+        })
     }
 
     /// Replace one detached planning input with an explicit resource-read

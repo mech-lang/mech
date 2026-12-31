@@ -6,8 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     ArtifactBuildError, ArtifactSource, BindingDeclaration, InitializerReference,
-    OperationReference, ProducerReference, ProgramArtifact, ProgramArtifactDraft, SlotRole,
-    SourceNominalDeclaration,
+    OperationReference, ProducerReference, ProgramArtifactDraft, SlotRole,
 };
 
 // Revision identity consumes the canonical stream in order. The schema
@@ -444,71 +443,8 @@ impl CanonicalArtifactWriter {
 
 pub(super) fn program_revision(
     draft: &ProgramArtifactDraft,
+    semantics: &super::ArtifactSemantics,
 ) -> Result<ProgramRevision, ArtifactBuildError> {
-    revision(RevisionData {
-        schemas: &draft.schemas,
-        constants: &draft.constants,
-        contracts: &draft.contracts,
-        requirements: &draft.requirements,
-        inputs: &draft.inputs,
-        slots: &draft.slots,
-        nodes: &draft.nodes,
-        bindings: &draft.bindings,
-        outputs: &draft.outputs,
-        constraints: &draft.constraints,
-        compute_regions: &draft.compute_regions,
-        source_nominal_declarations: &[],
-        sample_producers: &Default::default(),
-        slot_units: &Default::default(),
-        opaque_outputs: &Default::default(),
-        callback_selectors: &Default::default(),
-    })
-}
-
-pub(super) fn program_artifact_revision(
-    artifact: &ProgramArtifact,
-    declarations: &[SourceNominalDeclaration],
-) -> Result<ProgramRevision, ArtifactBuildError> {
-    revision(RevisionData {
-        schemas: artifact.schemas(),
-        constants: artifact.constants(),
-        contracts: artifact.contracts(),
-        requirements: artifact.requirements(),
-        inputs: artifact.inputs(),
-        slots: artifact.slots(),
-        nodes: artifact.nodes(),
-        bindings: artifact.bindings(),
-        outputs: artifact.outputs(),
-        constraints: artifact.constraints(),
-        compute_regions: artifact.compute_regions(),
-        source_nominal_declarations: declarations,
-        sample_producers: artifact.sample_producers(),
-        slot_units: artifact.slot_units(),
-        opaque_outputs: artifact.opaque_outputs(),
-        callback_selectors: artifact.callback_selectors(),
-    })
-}
-
-struct RevisionData<'a> {
-    schemas: &'a mech_core::SchemaTable,
-    constants: &'a mech_core::ConstantStore,
-    contracts: &'a mech_core::OperationContractTable,
-    requirements: &'a super::ApplicationRequirementTable,
-    inputs: &'a [super::InputDeclaration],
-    slots: &'a [super::SlotDeclaration],
-    nodes: &'a [super::NodeDeclaration],
-    bindings: &'a [BindingDeclaration],
-    outputs: &'a [super::OutputDeclaration],
-    constraints: &'a [super::IntegrityConstraintDeclaration],
-    compute_regions: &'a [super::ComputeRegionDeclaration],
-    source_nominal_declarations: &'a [SourceNominalDeclaration],
-    sample_producers: &'a super::model::SampleProducers,
-    slot_units: &'a super::model::SlotUnitKeys,
-    opaque_outputs: &'a super::model::OpaqueOutputs,
-    callback_selectors: &'a super::model::CallbackSelectors,
-}
-
-fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildError> {
     let mut writer = CanonicalArtifactWriter::new();
     writer.u32(draft.schemas.len() as u32);
     for raw in 0..draft.schemas.len() {
@@ -530,7 +466,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         writer.bytes(entry.hash().as_bytes());
         writer.bytes(value.schema_key().as_bytes());
         writer.bytes(&value.shape().canonical_bytes());
-        writer.bytes(&value.canonical_payload_bytes(draft.schemas)?);
+        writer.bytes(&value.canonical_payload_bytes(&draft.schemas)?);
     }
 
     writer.bytes(&draft.contracts.canonical_bytes()?);
@@ -541,7 +477,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.inputs.len() as u32);
-    for input in draft.inputs {
+    for input in &draft.inputs {
         writer.u32(input.input.get());
         writer.string(&input.name);
         writer.u32(input.slot.get());
@@ -549,7 +485,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.slots.len() as u32);
-    for slot in draft.slots {
+    for slot in &draft.slots {
         writer.u32(slot.slot.get());
         writer.u32(slot.schema.get());
         writer.u8(match slot.role {
@@ -600,7 +536,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.nodes.len() as u32);
-    for node in draft.nodes {
+    for node in &draft.nodes {
         writer.u32(node.node.get());
         match &node.body {
             super::ExecutableNodeBody::Operation(operation) => {
@@ -691,7 +627,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.bindings.len() as u32);
-    for binding in draft.bindings {
+    for binding in &draft.bindings {
         match binding {
             BindingDeclaration::Input {
                 id,
@@ -721,7 +657,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.outputs.len() as u32);
-    for output in draft.outputs {
+    for output in &draft.outputs {
         writer.u32(output.output.get());
         writer.string(&output.name);
         writer.u32(output.source.get());
@@ -729,7 +665,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     }
 
     writer.u32(draft.constraints.len() as u32);
-    for constraint in draft.constraints {
+    for constraint in &draft.constraints {
         writer.u32(constraint.constraint.get());
         writer.string(&constraint.name);
         writer.operation(&constraint.operation);
@@ -751,7 +687,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     if interactive_output_count != 0 {
         writer.bytes(b"interactive-output-symbols-v1");
         writer.u32(interactive_output_count as u32);
-        for output in draft.outputs {
+        for output in &draft.outputs {
             if let Some(binding) = &output.interactive_binding {
                 writer.u32(output.output.get());
                 writer.string(&binding.lexical_name);
@@ -767,7 +703,7 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     if !draft.compute_regions.is_empty() {
         writer.bytes(b"compute-regions-v1");
         writer.u32(draft.compute_regions.len() as u32);
-        for region in draft.compute_regions {
+        for region in &draft.compute_regions {
             writer.u32(region.id.get());
             writer.string(&region.name);
             writer.u8(match region.placement {
@@ -785,10 +721,10 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
     // An absent source table preserves the canonical bytes and revision of
     // existing artifacts. Declaration-bearing identity commits the typed
     // schemas above together with their defining document and relative path.
-    if !draft.source_nominal_declarations.is_empty() {
+    if !semantics.source_nominal_declarations.is_empty() {
         writer.bytes(b"source-nominal-declarations-v1");
-        writer.u64(draft.source_nominal_declarations.len() as u64);
-        for declaration in draft.source_nominal_declarations {
+        writer.u64(semantics.source_nominal_declarations.len() as u64);
+        for declaration in &semantics.source_nominal_declarations {
             writer.u64(declaration.document_id);
             writer.u64(declaration.relative_path.len() as u64);
             for segment in &declaration.relative_path {
@@ -798,15 +734,15 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         }
     }
 
-    if !draft.sample_producers.is_empty() {
+    if !semantics.sample_producers.is_empty() {
         writer.bytes(b"observation-producers-v1");
-        writer.u64(draft.sample_producers.len() as u64);
-        for (slot, requirement) in draft.sample_producers {
+        writer.u64(semantics.sample_producers.len() as u64);
+        for (slot, requirement) in &semantics.sample_producers {
             writer.u32(slot.get());
             writer.string(&requirement.producer.0);
             writer.string(&requirement.producer.1);
         }
-        for (slot, requirement) in draft.sample_producers {
+        for (slot, requirement) in &semantics.sample_producers {
             if requirement.at_use {
                 writer.bytes(b"observation-at-use-v1");
                 writer.u32(slot.get());
@@ -826,10 +762,10 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         }
     }
 
-    if !draft.callback_selectors.is_empty() {
+    if !semantics.callback_selectors.is_empty() {
         writer.bytes(b"callback-selectors-v1");
-        writer.u64(draft.callback_selectors.len() as u64);
-        for (slot, selector) in draft.callback_selectors {
+        writer.u64(semantics.callback_selectors.len() as u64);
+        for (slot, selector) in &semantics.callback_selectors {
             writer.u32(slot.get());
             writer.string(&selector.name);
             writer.bytes(&selector.contract);
@@ -844,17 +780,17 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         }
     }
 
-    if !draft.opaque_outputs.is_empty() {
+    if !semantics.opaque_outputs.is_empty() {
         writer.bytes(b"opaque-outputs-v1");
-        writer.u64(draft.opaque_outputs.len() as u64);
-        for (output, key) in draft.opaque_outputs {
+        writer.u64(semantics.opaque_outputs.len() as u64);
+        for (output, key) in &semantics.opaque_outputs {
             writer.u32(output.get());
             writer.bytes(key);
         }
     }
 
-    if !draft.slot_units.is_empty() {
-        let opaque = draft
+    if !semantics.slot_units.is_empty() {
+        let opaque = semantics
             .slot_units
             .values()
             .any(|v| matches!(v, super::SemanticIdentity::Opaque(_)));
@@ -863,8 +799,8 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         } else {
             b"state-units-v1"
         });
-        writer.u64(draft.slot_units.len() as u64);
-        for (slot, key) in draft.slot_units {
+        writer.u64(semantics.slot_units.len() as u64);
+        for (slot, key) in &semantics.slot_units {
             writer.u32(slot.get());
             if opaque {
                 writer.u8(u8::from(matches!(key, super::SemanticIdentity::Opaque(_))));

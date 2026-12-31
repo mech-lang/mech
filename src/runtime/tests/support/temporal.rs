@@ -1423,6 +1423,62 @@ fn guarded_fix() -> String {
 }
 
 #[test]
+fn temporal_public_finalization_requires_the_protected_observation() {
+    use mech_engine::{
+        ArtifactBuildError, ProgramArtifact, ProgramArtifactDraft,
+        decode_program_artifact_sections, encode_program_artifact_sections,
+    };
+
+    let structural = |a: &ProgramArtifact| ProgramArtifactDraft {
+        schemas: a.schemas().clone(),
+        constants: a.constants().clone(),
+        contracts: a.contracts().clone(),
+        requirements: a.requirements().clone(),
+        inputs: a.inputs().into(),
+        slots: a.slots().into(),
+        nodes: a.nodes().into(),
+        bindings: a.bindings().into(),
+        outputs: a.outputs().into(),
+        constraints: a.constraints().into(),
+        compute_regions: a.compute_regions().into(),
+    };
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = FEED
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let source = compiler.compile_source_artifact(&guarded_fix()).unwrap();
+        let sections = encode_program_artifact_sections(source.artifact()).unwrap();
+        let decoded = decode_program_artifact_sections(&sections).unwrap();
+        assert_eq!(decoded.revision(), source.artifact().revision());
+        assert_eq!(
+            decoded
+                .slots()
+                .iter()
+                .filter(|s| decoded.sample_at_use(s.slot))
+                .count(),
+            1
+        );
+        assert!(matches!(
+            structural(&decoded).finalize(),
+            Err(ArtifactBuildError::InvalidControl {
+                reason: "protected sample use without a linked observation",
+                ..
+            })
+        ));
+
+        // Without a protected consumer the same resource reads are valid.
+        let plain = guarded_fix().replace(" ~ :fresh(gps)", "");
+        let unprotected = compiler.compile_source_artifact(&plain).unwrap();
+        let result = structural(unprotected.artifact()).finalize().unwrap();
+        let sections = encode_program_artifact_sections(&result).unwrap();
+        let decoded = decode_program_artifact_sections(&sections).unwrap();
+        assert_eq!(decoded.revision(), result.revision());
+    }
+}
+
+#[test]
 fn temporal_guarded_obligation_requires_its_linked_slot_and_wire_revision() {
     use mech_engine::{decode_program_artifact_sections, encode_program_artifact_sections};
     use serde_json::{Value, from_slice, to_vec};

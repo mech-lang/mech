@@ -1227,12 +1227,13 @@ fn decode_program_artifact_sections_owned(
         });
     }
     draft.compute_regions = compute_regions.into_boxed_slice();
-    let artifact = draft
-        .finalize()?
-        .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_semantic_identities(slot_units, opaque_outputs)?
-        .with_sample_producers(sample_producers)?
-        .with_callback_selectors(selectors)?;
+    let artifact = draft.finalize_with(super::ArtifactSemantics {
+        source_nominal_declarations,
+        slot_units,
+        opaque_outputs,
+        sample_producers,
+        callback_selectors: selectors,
+    })?;
     if graph.opaque_revision
         != (expected_revision >= OPAQUE_OUTPUT_REVISION).then(|| *artifact.revision().as_bytes())
     {

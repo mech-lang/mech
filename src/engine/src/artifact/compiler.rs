@@ -251,11 +251,10 @@ pub fn compile_source_program_with_contracts(
     context: &mut ArtifactBuildContext<'_>,
     node_contracts: &[&OperationContractDeclaration],
 ) -> Result<ProgramArtifact, ArtifactBuildError> {
-    compile_source_program_with_metadata(
+    compile_source_program_with_control_contracts(
         graph,
         context,
         &node_contracts.iter().copied().map(Some).collect::<Vec<_>>(),
-        &[],
     )
 }
 
@@ -265,15 +264,23 @@ pub fn compile_source_program_with_control_contracts(
     context: &mut ArtifactBuildContext<'_>,
     node_contracts: &[Option<&OperationContractDeclaration>],
 ) -> Result<ProgramArtifact, ArtifactBuildError> {
-    compile_source_program_with_metadata(graph, context, node_contracts, &[])
+    source_program_draft(graph, context, node_contracts)?.finalize()
 }
 
-fn compile_source_program_with_metadata(
+pub(crate) fn source_program_draft(
+    graph: &SourceProgram,
+    context: &mut ArtifactBuildContext<'_>,
+    node_contracts: &[Option<&OperationContractDeclaration>],
+) -> Result<ProgramArtifactDraft, ArtifactBuildError> {
+    source_program_draft_with_metadata(graph, context, node_contracts, &[])
+}
+
+fn source_program_draft_with_metadata(
     graph: &SourceProgram,
     context: &mut ArtifactBuildContext<'_>,
     node_contracts: &[Option<&OperationContractDeclaration>],
     node_matrix_literals: &[Option<SourceMatrixLiteral>],
-) -> Result<ProgramArtifact, ArtifactBuildError> {
+) -> Result<ProgramArtifactDraft, ArtifactBuildError> {
     if !node_matrix_literals.is_empty() && node_matrix_literals.len() != graph.nodes.len() {
         return Err(ArtifactBuildError::CompiledMetadataLengthMismatch {
             table: "node_matrix_literals",
@@ -600,7 +607,7 @@ fn compile_source_program_with_metadata(
         constraints: constraints.into_boxed_slice(),
         compute_regions: Box::new([]),
     };
-    draft.attach_contracts(node_contracts, graph)?.finalize()
+    draft.attach_contracts(node_contracts, graph)
 }
 
 #[cfg(feature = "semantic-compiler")]
@@ -2327,7 +2334,7 @@ fn compile_executable_program_artifact_from_semantics(
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let artifact = compile_source_program_with_metadata(
+    let artifact = source_program_draft_with_metadata(
         &source,
         &mut ArtifactBuildContext::new(&schemas, &constant_store),
         &node_contract_refs
@@ -2336,7 +2343,8 @@ fn compile_executable_program_artifact_from_semantics(
             .map(Some)
             .collect::<Vec<_>>(),
         &node_matrix_literals,
-    )?;
+    )?
+    .finalize()?;
     let shape_hints = compiled_slot_shape_hints(compiled, &registers, &artifact)?;
     let artifact = artifact.with_slot_shape_hints(shape_hints)?;
     let compute_regions = compiled
