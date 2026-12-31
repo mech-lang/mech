@@ -452,6 +452,11 @@ impl Verify<'_> {
         region: Option<(&Module, &[ProviderAccess])>,
     ) -> Check {
         for (ordinal, s) in stmts.iter().enumerate() {
+            if let Some(arms) = s.activation_arms() {
+                for arm in arms {
+                    self.block(&arm.block, None, region)?;
+                }
+            }
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
                     if let Form::Evaluate(Expr::Field(base, keys, site)) = &s.form {

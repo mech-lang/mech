@@ -27,8 +27,14 @@ impl Statement {
     /// Authored activation alternatives own their trigger and captures
     /// directly. A block of ordinary statements shares one event region.
     pub(crate) fn dispatches_event(&self) -> bool {
-        matches!(&self.form, Form::Update { value: Expr::Match(_, _, site), .. }
-            if site.get().is_some_and(|plan| plan.activation))
+        self.activation_arms().is_some()
+    }
+
+    pub(crate) fn activation_arms(&self) -> Option<&[Arm]> {
+        match &self.form {
+            Form::Evaluate(Expr::Match(_, arms, site)) if site.is_activation() => Some(arms),
+            _ => None,
+        }
     }
 
     /// A document statement may borrow the preceding result for one
@@ -199,6 +205,7 @@ pub(crate) struct Arm {
     /// frame can supply a parameter absent from the arm's pattern.
     pub parameters: Site<Vec<(usize, String)>>,
     pub capture: Option<String>,
+    pub block: Vec<Statement>,
     pub guard: Option<Expr>,
     pub guard_source: Option<mech_syntax::document::SyntaxNode>,
     pub value: Expr,
@@ -211,12 +218,28 @@ impl PartialEq for Arm {
             && self.pattern == other.pattern
             && self.parameters == other.parameters
             && self.capture == other.capture
+            && self.block == other.block
             && self.guard == other.guard
             && self.value == other.value
     }
 }
 
 impl Arm {
+    /// All alternatives return the same ordered publication. A state
+    /// untouched in this arm keeps its incoming edge.
+    pub(crate) fn destinations(arms: &[Self]) -> BTreeSet<&str> {
+        arms.iter()
+            .flat_map(|arm| &arm.block)
+            .filter_map(|stmt| {
+                if let Form::Update { target, .. } = &stmt.form {
+                    target.place_root().filter(|name| !name.starts_with('@'))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     pub(crate) fn fields(&self) -> &[Option<Expr>] {
         match &self.pattern {
             ArmPattern::Fields(fields) => fields,
@@ -262,6 +285,7 @@ impl Arm {
             pattern: ArmPattern::Fields(vec![pattern]),
             parameters: Site::at(source),
             capture: None,
+            block: Vec::new(),
             guard: None,
             guard_source: None,
             value,
@@ -1765,40 +1789,30 @@ impl Module {
                     .collect(),
                 value: self.resolve_operand(&value)?,
             },
-            S::MatchUpdate { updates } => {
-                // All arms commit to the same state. Check the selected
-                // right-hand side as an ordinary lazy match, then perform
-                // one assignment through the activation's existing writer.
-                let mut destination = None;
-                let mut arms = Vec::with_capacity(updates.len());
-                for (target, operator, arm) in updates {
-                    let place = self.resolve_operand(&target)?;
-                    if !matches!(&place, Expr::Name(name) if !name.starts_with('@')) {
-                        return Err(format!(
-                            "line {line}: expected a state binding in an activation arm"
-                        )
-                        .into());
-                    }
-                    let update = (place, operator);
-                    if destination.get_or_insert_with(|| update.clone()) != &update {
-                        return Err(format!(
-                            "line {line}: activation arms require a common state update"
-                        )
-                        .into());
-                    }
-                    arms.push(self.lower_arm(&arm, true)?);
+            S::ActivationMatch(alternatives) => {
+                let mut arms = Vec::with_capacity(alternatives.len());
+                for (choice, statements) in alternatives {
+                    let block = self.lower_block(statements)?;
+                    let mut arm = self.arm_pattern(&choice, true, Expr::Tuple(Vec::new()))?;
+                    arm.block = block;
+                    arms.push(arm);
                 }
-                let (target, operator) = destination.ok_or("missing activation arm")?;
-                Form::Update {
-                    target,
-                    operator,
-                    value: Expr::Match(
-                        Box::new(Expr::Name(ACTIVATION_PAYLOAD.into())),
-                        arms,
-                        Site::at(&stmt.node),
-                    ),
-                    checked: Site::at(&stmt.node),
+                let outputs = Arm::destinations(&arms)
+                    .into_iter()
+                    .map(|name| Expr::Name(name.to_owned()))
+                    .collect::<Vec<_>>();
+                let result = match outputs.as_slice() {
+                    [one] => one.clone(),
+                    _ => Expr::Tuple(outputs),
+                };
+                for arm in &mut arms {
+                    arm.value = result.clone();
                 }
+                Form::Evaluate(Expr::Match(
+                    Box::new(Expr::Name(ACTIVATION_PAYLOAD.into())),
+                    arms,
+                    Site::at(&stmt.node),
+                ))
             }
             S::Update {
                 target,
@@ -1854,6 +1868,10 @@ impl Module {
     }
 
     fn lower_arm(&self, arm: &syntax::Arm, tuple_subject: bool) -> CheckResult<Arm> {
+        self.arm_pattern(arm, tuple_subject, self.resolve_operand(&arm.value)?)
+    }
+
+    fn arm_pattern(&self, arm: &syntax::Arm, tuple_subject: bool, value: Expr) -> CheckResult<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         use mech_syntax::document::{AstNode, PatternSyntax, PatternValueSyntax as P};
         let field = |p: &PatternSyntax| -> CheckResult<_> {
@@ -1899,7 +1917,8 @@ impl Module {
             pattern,
             guard: operand(&arm.guard)?,
             guard_source: arm.guard.clone(),
-            value: self.resolve_operand(&arm.value)?,
+            block: Vec::new(),
+            value,
         })
     }
 

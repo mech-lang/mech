@@ -715,6 +715,7 @@ impl Frame<'_> {
             if let Some(guard) = condition {
                 self.enter_guard(guard)?;
             }
+            self.block(&arm.block, None)?;
             results.push(result(self, arm)?);
             if self.selecting {
                 scope.restore(&mut self.locals);

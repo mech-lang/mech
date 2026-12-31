@@ -655,3 +655,26 @@ fn activation_trigger_followup_constant_and_step_are_independent() {
         "fixed<u64> := 7\n~count<u64> := 0\n~steps<u64> := 0\n~> fixed { count += 1u64 }\n~> tick { steps += 1u64 }\nanswer := count * 10u64 + steps\nanswer",
     );
 }
+
+#[test]
+fn activation_trigger_followup_selected_block() {
+    let source = r#"@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
+a := @feed/a
+b := @feed/b
+~left<u64> := 0
+~right<u64> := 0
+~> a || b
+  | :a(x) => { left = x }
+  | :b(y) => { right = y }
+  | :both((x,y)) => {
+      left = x
+      right = y
+    }
+answer := left * 10u64 + right
+answer"#;
+    compile_activation(source);
+    compile_activation(&source.replace(
+        "left = x\n      right = y",
+        "sum := x + y\n      left = sum\n      right += y",
+    ));
+}
