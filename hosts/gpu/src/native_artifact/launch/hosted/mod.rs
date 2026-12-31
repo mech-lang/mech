@@ -407,7 +407,7 @@ fn run<P: LaunchPolicy>(
         CanonicalNativeResourceMetadata::decode_build_owned_image_with_shared_schemas(
             binding.resource_image,
             program_revision,
-            std::sync::Arc::clone(&linked.descriptor().metadata().schemas),
+            linked.descriptor().shared_schemas(),
         )
     };
     drop(catalog);

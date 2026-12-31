@@ -127,6 +127,10 @@ fn object_bound_and_independent_images_preserve_all_prepared_metadata() {
                 assert_eq!(restored.encode_build_owned_image().unwrap(), image);
                 assert_eq!(independent.encode_build_owned_image().unwrap(), image);
                 assert_eq!(restored.typed_ir_sha256(), independent.typed_ir_sha256());
+                for descriptor in [object.descriptor(), &independent, &restored] {
+                    let schemas = descriptor.shared_schemas();
+                    assert!(std::ptr::eq(schemas.as_ref(), descriptor.schemas()));
+                }
             }
             // Proof bytes retain the independent loader's existing rejection,
             // while the bound path rejects any changed proof before decoding.
