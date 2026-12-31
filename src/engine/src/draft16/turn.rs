@@ -625,6 +625,8 @@ impl<'a> Frame<'a> {
         // witnesses must resolve as at an explicit direct call.
         let mut checked = Frame::new(self.module, self.depth);
         checked.enclosing_machine = self.enclosing_machine;
+        checked.activation.clone_from(&self.activation);
+        checked.formals.clone_from(&self.formals);
         checked.facts = self.facts.clone();
         checked.size_axes = self.size_axes.clone();
         checked.locals = self.locals.clone();
@@ -635,6 +637,12 @@ impl<'a> Frame<'a> {
         checked.reads = self.reads.as_ref().map(|_| Default::default());
         checked.locals.bindings.remove(key);
         checked.bind(key, Value::unknown(carrier), false, false)?;
+        let seed = self.signal(initial);
+        *checked.locals.bindings.get_mut(key).unwrap().signal = if counts.is_some() {
+            seed.project_unknown()
+        } else {
+            seed.clone()
+        };
         let result = checked.expr(step, None, Destination::Operand)?;
         // A retained carrier returns a successor on each iteration. A
         // different outer place consumed by an argument has no back edge.
@@ -651,14 +659,6 @@ impl<'a> Frame<'a> {
                 }
             }
         }
-        if let (Some(reads), Some(used)) = (&self.reads, checked.reads) {
-            let mut used = used.into_inner();
-            used.locals.remove(key);
-            let mut reads = reads.borrow_mut();
-            reads.locals.append(&mut used.locals);
-            reads.captures.append(&mut used.captures);
-            reads.module.append(&mut used.module);
-        }
         if !carrier.accepts(&result.kind) {
             return Err("iteration must preserve the input kind".into());
         }
@@ -668,7 +668,10 @@ impl<'a> Frame<'a> {
             return Err("elementwise iteration requires a pure callback".into());
         }
         if self.recording && self.checking() {
+            let (signal, back_edge) = checked.repeat_signal(seed, count, step)?;
             let repeat = CheckedRepeat {
+                signal: Box::new(signal),
+                back_edge,
                 seed: value.kind.clone(),
                 counts,
                 trips,
@@ -680,6 +683,14 @@ impl<'a> Frame<'a> {
             {
                 return Err("conflicting iteration specialization".into());
             }
+        }
+        if let (Some(reads), Some(used)) = (&self.reads, checked.reads) {
+            let mut used = used.into_inner();
+            used.locals.remove(key);
+            let mut reads = reads.borrow_mut();
+            reads.locals.append(&mut used.locals);
+            reads.captures.append(&mut used.captures);
+            reads.module.append(&mut used.module);
         }
         let cost = Bound::repetition(
             Bound::ZERO,

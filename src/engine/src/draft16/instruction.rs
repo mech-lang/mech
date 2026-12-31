@@ -637,6 +637,9 @@ impl SizeChecks {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CallSizes {
+    // Static scalar arguments can discharge otherwise live relationships.
+    // Keep their formal positions independent of the resulting checks.
+    constants: Box<[(usize, u64)]>,
     pub inputs: SizeChecks,
     pub returns: SizeChecks,
     /// An implicit argument needs a proof, never a speculative runtime
@@ -690,27 +693,41 @@ impl CheckedInterval {
 }
 
 impl CallSizes {
-    /// Substitution chooses kinds. It cannot replace an obligation to
-    /// compare the actual values, even if it chose a fixed representative.
-    pub fn collect(
-        declared: &Signature,
+    /// Walk the declared relationships in formal order. The checker records
+    /// the pairs and the verifier compares them against the same declaration.
+    /// Neither pass needs to specialize kinds again or inspect expressions.
+    fn visit_extents<'a>(
+        declared: &'a Signature,
         specialized: &Signature,
-        constants: &BTreeMap<String, u64>,
-    ) -> Result<Self> {
+        mut constant: impl FnMut(usize, &str) -> Option<u64>,
+        mut require: impl FnMut(bool, Extent, Extent),
+    ) -> Result<BTreeMap<&'a str, Extent>> {
+        if declared.inputs.len() != specialized.inputs.len() {
+            return Err("inconsistent call arity".into());
+        }
+        let dependent = declared
+            .inputs
+            .iter()
+            .map(|p| &p.kind)
+            .chain([declared.result.as_ref()])
+            .any(|kind| {
+                let mut found = false;
+                kind.visit_sizes(&mut |_, _| found = true);
+                found
+            });
+        if !dependent {
+            return Ok(BTreeMap::new());
+        }
         let mut witnesses = BTreeMap::new();
         let mut computed = Vec::new();
         for (i, p) in declared.inputs.iter().enumerate() {
             if let Some(name) = &p.name
                 && matches!(&p.kind, Kind::Numeric(k) if k.repr == Repr::U64 && k.unit.is_scalar())
             {
-                let value = constants
-                    .get(name)
-                    .copied()
-                    .map_or(Extent::Scalar(i), Extent::Constant);
+                let value = constant(i, name).map_or(Extent::Scalar(i), Extent::Constant);
                 witnesses.insert(name.as_str(), value);
             }
         }
-        let mut checks = Self::default();
         let inputs = declared
             .inputs
             .iter()
@@ -740,12 +757,7 @@ impl CallSizes {
                     .entry(name.as_str())
                     .or_insert_with(|| actual.clone());
                 if *witness != actual {
-                    let list = if input.is_some() {
-                        &mut checks.inputs
-                    } else {
-                        &mut checks.returns
-                    };
-                    list.require(actual.clone(), witness.clone());
+                    require(input.is_some(), actual.clone(), witness.clone());
                     if input.is_some() && matches!(actual, Extent::Constant(_)) {
                         *witness = actual;
                     }
@@ -755,12 +767,8 @@ impl CallSizes {
         // Resolve after collecting every direct witness, independent of
         // parameter order. Never invert a live computed dimension.
         for (input, actual, term) in computed {
-            let list = if input.is_some() {
-                &mut checks.inputs
-            } else {
-                &mut checks.returns
-            };
-            list.require(
+            require(
+                input.is_some(),
                 actual,
                 Extent::resolve(term, &mut |name| {
                     witnesses
@@ -770,6 +778,64 @@ impl CallSizes {
                 })?,
             );
         }
+        Ok(witnesses)
+    }
+
+    pub(super) fn verify_extents(
+        &self,
+        declared: &Signature,
+        specialized: &Signature,
+    ) -> Result<()> {
+        let mut inputs = self.inputs.pairs()?;
+        let mut returns = self.returns.pairs()?;
+        let mut constants = self.constants.iter().peekable();
+        let mut valid = true;
+        Self::visit_extents(
+            declared,
+            specialized,
+            |index, _| constants.next_if(|(i, _)| *i == index).map(|(_, n)| *n),
+            |input, target, witness| {
+                let pair = if input { inputs.next() } else { returns.next() };
+                valid &= pair == Some((&witness, &target));
+            },
+        )?;
+        if !valid
+            || inputs.next().is_some()
+            || returns.next().is_some()
+            || constants.next().is_some()
+        {
+            return Err("inconsistent call extents".into());
+        }
+        Ok(())
+    }
+
+    /// Substitution chooses kinds. It cannot replace an obligation to
+    /// compare the actual values, even if it chose a fixed representative.
+    pub fn collect(
+        declared: &Signature,
+        specialized: &Signature,
+        constants: &BTreeMap<String, u64>,
+    ) -> Result<Self> {
+        let mut checks = Self::default();
+        let mut fixed = Vec::new();
+        let witnesses = Self::visit_extents(
+            declared,
+            specialized,
+            |index, name| {
+                let n = *constants.get(name)?;
+                fixed.push((index, n));
+                Some(n)
+            },
+            |input, target, witness| {
+                let list = if input {
+                    &mut checks.inputs
+                } else {
+                    &mut checks.returns
+                };
+                list.require(target, witness);
+            },
+        )?;
+        checks.constants = fixed.into_boxed_slice();
         // Use the original signature to bind each term. A specialized
         // reference can contain a caller spelling or an anonymous axis.
         let interval = |declared: &Kind, actual: &Kind| -> Result<Option<CheckedInterval>> {
@@ -1216,6 +1282,9 @@ impl CheckedIteration {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedRepeat {
+    pub(super) signal: Box<Signal>,
+    // A checked seed does not establish a protected input on later trips.
+    pub(super) back_edge: Option<Box<temporal::Decision>>,
     pub seed: Kind,
     pub counts: Option<Kind>,
     /// The literal count used in the write proof. Live elementwise

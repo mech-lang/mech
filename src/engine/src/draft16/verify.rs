@@ -953,8 +953,18 @@ impl Verify<'_> {
         if call.summary.checks_before_return && !self.checks_before_return {
             return Err("missing forwarded assertion order".into());
         }
-        if let Dispatch::Linked(origin) = &call.target {
-            self.linked.resolve(origin, Some(call), None)?;
+        match &call.target {
+            Dispatch::Linked(origin) => {
+                let (module, body, _) = self.linked.resolve(origin, Some(call), None)?;
+                let template = module
+                    .functions
+                    .get(&body.name)
+                    .ok_or("missing checked declaration")?;
+                call.sizes
+                    .verify_extents(&template.signature, &call.signature)?;
+            }
+            Dispatch::Slot(contract) => call.sizes.verify_extents(contract, &call.signature)?,
+            _ => {}
         }
         Ok(())
     }
@@ -1791,10 +1801,11 @@ impl Verify<'_> {
                 };
                 let call = site.get().expect("verified call");
                 let mut carriers = args.iter().enumerate().filter_map(|(i, arg)| {
-                    matches!(arg, Expr::Name(name) if name == CheckedRepeat::CARRIER)
-                        .then(|| call.order.parameter(i))
+                    matches!(arg, Expr::Name(name) if name == CheckedRepeat::CARRIER).then_some(i)
                 });
-                let input = carriers.next().and_then(|i| call.inputs.get(i));
+                let source = carriers.next();
+                let position = source.map(|i| call.order.parameter(i));
+                let input = position.and_then(|i| call.inputs.get(i));
                 let trips = match count {
                     ApplicationCount::Literal(n) => Some(*n),
                     ApplicationCount::Elements(expression) => {
@@ -1802,7 +1813,18 @@ impl Verify<'_> {
                         None
                     }
                 };
-                if repeat.trips != trips
+                let required = position
+                    .map(|i| &call.signature.inputs[i].temporal)
+                    .filter(|timing| !timing.unrestricted() && !matches!(trips, Some(0 | 1)));
+                let valid = match (required, &repeat.back_edge) {
+                    (Some(timing), Some(proof)) => {
+                        proof.matches(site.source.as_ref(), source, timing)
+                    }
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !valid
+                    || repeat.trips != trips
                     || repeat.counts.is_some() != trips.is_none()
                     || carriers.next().is_some()
                     || input != Some(repeat.carrier())
@@ -2602,6 +2624,38 @@ mod tests {
         let mut linked = Program::default();
         linked.link(producer).unwrap();
         assert!(linked.link(client).is_err());
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_decoded_output_evidence_matches_each_named_result() {
+        let module = Module::compile(
+            "rates",
+            "pair(x<u64>) => (a<u64 ~ :constant>, b<u64>) :=\n  a := 1u64\n  b := x.\n<+ pair",
+            &[],
+        )
+        .unwrap();
+        Interface::decode(&module.interface().encode().unwrap()).unwrap();
+        for damage in ["missing", "extra", "swapped"] {
+            let mut wire = serde_json::to_value(module.interface()).unwrap();
+            let parts = wire
+                .pointer_mut("/values/pair/Function/summary/output/parts")
+                .unwrap()
+                .as_array_mut()
+                .unwrap();
+            assert_eq!(parts.len(), 2);
+            match damage {
+                "missing" => {
+                    parts.pop();
+                }
+                "extra" => parts.push(parts[0].clone()),
+                _ => parts.swap(0, 1),
+            }
+            assert!(
+                Interface::decode(&serde_json::to_vec(&wire).unwrap()).is_err(),
+                "{damage}"
+            );
+        }
     }
 
     #[cfg(feature = "artifact-codec")]
@@ -4021,6 +4075,39 @@ result := "x" |3> log(@out, _)"#;
                 "{damage}: {message}"
             );
         }
+    }
+
+    #[test]
+    fn iteration_rejects_lost_temporal_back_edge_before_emission() {
+        let mut module = Module::compile(
+            "steps",
+            "next(x<u64 ~ :fixed>) => <u64 ~ :fixed> := x + 1u64.\nresult := 5u64 |3> next",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Pipe { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let source = checked.source.clone().unwrap();
+        let mut repeat = checked.get().unwrap().clone();
+        assert!(repeat.back_edge.take().is_some());
+        *checked = Site::at(&source);
+        checked.set(repeat).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, message| (node.unwrap().range(), message))
+            .err()
+            .expect("the incomplete iteration must fail before emission");
+        assert_eq!(range, source.range());
+        assert!(
+            message.contains("inconsistent iteration boundary"),
+            "{message}"
+        );
     }
 
     #[test]
@@ -6019,6 +6106,32 @@ out := pick(width,j)"#,
             },
             "missing return obligation",
         );
+    }
+
+    #[test]
+    fn call_extent_obligations_cannot_be_erased_or_redirected() {
+        for input in [true, false] {
+            for erase in [true, false] {
+                incomplete_call(
+                    |call| {
+                        let checks = if input {
+                            &mut call.sizes.inputs
+                        } else {
+                            &mut call.sizes.returns
+                        };
+                        if erase {
+                            checks.witnesses.clear();
+                            checks.targets.clear();
+                        } else {
+                            // The other argument has the same physical rank
+                            // and type, but no relationship to n.
+                            checks.witnesses[0] = Extent::InputAxis(2, MatrixAxis::new(&[], 1));
+                        }
+                    },
+                    "inconsistent call extents",
+                );
+            }
+        }
     }
 
     #[test]

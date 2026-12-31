@@ -1193,6 +1193,22 @@ fn canonical_pretty_text_spaces_context_send_operators() {
 }
 
 #[test]
+fn temporal_pretty_text_keeps_bounds_positions_and_transfer_modes() {
+    for (open, close) in [("<", ">"), ("⟨", "⟩")] {
+        for item in [
+            "v⟨u64:1..=120 ~ :constant⟩ := 60",
+            "a⟨[u8]:1,2 ~ :fixed⟩ := [1 2]",
+            "x⟨m? ~ :fresh(gps)⟩ := _",
+            "⟨reader⟩ := ⟨(e⟨encoder! ~ :on(tick)⟩) => u64 ~ {:on(gps, imu), :fresh(gps)}⟩",
+            "step(e⟨encoder! ~ :on(tick)⟩) => (next⟨encoder ~ :on(tick)⟩, count⟨u64 ~ :constant⟩) :=\n  next := e\n  count := 1u64.",
+        ] {
+            let source = item.replace('⟨', open).replace('⟩', close);
+            assert_pretty_roundtrip(&[(&source, &source)]);
+        }
+    }
+}
+
+#[test]
 fn canonical_pretty_text_keeps_range_operators_attached_to_bounds() {
     for (source, expected) in [
         ("values:=1..3\n", "values := 1..3\n"),

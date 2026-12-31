@@ -45,6 +45,130 @@ fn temporal_controls_publish_identical_ticks_on_all_routes() {
 }
 
 #[test]
+fn temporal_reexported_named_results_keep_their_own_clock_on_every_route() {
+    // T03, T10–T13 and T18. A named call and a pipe must bind the
+    // fixed argument separately from the live array projection.
+    let rates = r#"rate<u64> := 60
+identity(x<u64>) => <u64> := x.
+split(x<u64>, scale<u64 ~ :fixed>) => (base<u64 ~ :fixed>, elapsed<u64>) :=
+  base := scale
+  elapsed := x / scale.
+<+ rate
+<+ identity
+<+ split"#;
+    let relay = r#"+> hz := rates/rate
++> id := rates/identity
++> read := rates/split
+<+ hz
+<+ id
+<+ read"#;
+    let modules = [("rates", rates), ("relay", relay)];
+    crate::each_recovery_executor(|ex, opt| {
+        for call in [
+            "relay/read(scale: relay/hz, x: relay/id(keep(row[1])))",
+            "relay/id(keep(row[1])) |> relay/read(scale: relay/hz, x: _)",
+        ] {
+            let source = format!(
+                r#"+> relay
+keep(x<*T>) => <T> := x.
+~counter<u64> := 0
+~> tick {{ counter += 1u64 }}
+row := [counter 0u64]
+(divisor, seconds) := {call}
+fixed<u64 ~ :fixed> := divisor
+minutes<u64 ~ :on(tick)> := seconds / fixed
+(fixed, seconds, minutes)"#
+            );
+            on_modules(ex, opt, &source, Default::default(), &modules, |rt| {
+                for count in 0..=60 {
+                    if count != 0 {
+                        rt.step_active_program().unwrap();
+                    }
+                    assert_eq!(
+                        output(rt),
+                        Data::Tuple(
+                            vec![
+                                Data::U64(60),
+                                Data::U64(count / 60),
+                                Data::U64(count / 3600)
+                            ]
+                            .into()
+                        ),
+                        "{call} at {count}"
+                    );
+                }
+            });
+            for invalid in [
+                source.replace(":= divisor", ":= seconds"),
+                source.replace("scale: relay/hz", "scale: counter"),
+            ] {
+                reject_module(opt, &invalid, &modules, "requires :fixed");
+            }
+        }
+    });
+}
+
+#[test]
+fn temporal_counted_calls_check_the_seed_and_every_subsequent_input() {
+    let source = r#"next(x<u64>) => <u64> := x + 1u64.
+constant-step(x<u64 ~ :fixed>) => <u64 ~ :fixed> := x + 1u64.
+replace(x<u64 ~ :fixed>, y<u64>) => <u64> := y.
+~v := 0u64
+~> tick { v += 1u64 }
+seed<u64 ~ :on(tick)> := v |0> next
+live<u64 ~ :on(tick)> := v |2> next
+held<u64 ~ :fixed> := 5u64 |3> constant-step
+observed := v
+once<u64 ~ :on(tick)> := 1u64 |1> replace(_, observed)
+variable<u64 ~ :on(tick)> := 1u64 |[observed]> next
+(seed, live, held, once, variable)"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, source, |rt| {
+            for tick in 0..=2 {
+                if tick != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(
+                        vec![
+                            Data::U64(tick),
+                            Data::U64(tick + 2),
+                            Data::U64(8),
+                            Data::U64(tick),
+                            Data::U64(tick + 1),
+                        ]
+                        .into()
+                    )
+                );
+            }
+        });
+        // The first call is valid. A second one would feed live data
+        // into the same fixed-only position.
+        rejects(
+            opt,
+            &source.replace("|1> replace", "|2> replace"),
+            "requires :fixed",
+        );
+        rejects(
+            opt,
+            &source.replace("variable<u64 ~ :on(tick)>", "variable<u64 ~ :fixed>"),
+            "requires :fixed",
+        );
+        // A fixed actual at a call site cannot strengthen a plain formal
+        // forwarded from the enclosing declaration.
+        rejects(
+            opt,
+            r#"add(x<u64>, delta<u64 ~ :fixed>) => <u64> := x + delta.
+shift(input<u64>) => <u64> := 1u64 |2> add(_, input).
+out := shift(3u64)
+out"#,
+            "requires :fixed",
+        );
+    });
+}
+
+#[test]
 fn temporal_erasure_preserves_numeric_work_and_storage() {
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let compile = |source: &str| {
@@ -509,6 +633,87 @@ fn temporal_fresh_requires_an_attested_version_on_the_right_event() {
             assert_eq!(rt.drain_host_inputs(2).unwrap().len(), 1);
             assert_eq!(output(rt), expected(4, 5.));
         });
+    });
+}
+
+#[test]
+fn temporal_fresh_projection_survives_conversion_but_a_held_field_does_not() {
+    let source = FRESH.replace(
+        "fix = correct(gps * 1<m>, 1<m>)",
+        "pair := (gps * 1<cm>, fix)\n  fix = correct(pair.1, 1<m>)",
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                let f = |n| Data::F64(mech_core::snapshot::F64Bits::from_f64(n));
+                for (version, reading, expected) in
+                    [(1, 125., 2.25), (2, 125., 2.25), (3, 250., 3.5)]
+                {
+                    GPS.submit_versioned(rt, [("row", reading)], Some(("row", version)))
+                        .unwrap();
+                    assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                    assert_eq!(
+                        output(rt),
+                        Data::Tuple(vec![f(expected), Data::U64(version), f(0.)].into())
+                    );
+                    assert_eq!(rt.resident_production_probe().live_sample_checks, version);
+                }
+            },
+        );
+        for replacement in ["pair.2", "(gps > 0.0? | true => pair.1 | false => pair.2)"] {
+            let invalid = source.replace("pair.1", replacement);
+            let error = FEED
+                .install(builder())
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt)
+                .compile_source_artifact(&invalid)
+                .err()
+                .unwrap_or_else(|| panic!("accepted {invalid}"));
+            assert!(
+                error.kind_message().contains("requires :fresh(gps)"),
+                "{invalid}: {error:?}"
+            );
+        }
+    });
+}
+
+#[test]
+fn temporal_filter_width_depends_on_the_mask_even_when_row_width_is_fixed() {
+    let source = r#"+> sequence
+~threshold := 0u64
+~row<[u64]:1,3> := [1 2 3]
+~> tick {
+  threshold += 1u64
+  row[1] = threshold
+}
+selected := [x | x <- row, x > threshold]
+width<u64 ~ :constant> := row_length
+count<u64 ~ :on(tick)> := selected_length
+(width, count)"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, source, |rt| {
+            for (tick, count) in [3, 2, 1, 0, 0].into_iter().enumerate() {
+                if tick != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(vec![Data::U64(3), Data::U64(count)].into())
+                );
+            }
+        });
+        rejects(
+            opt,
+            &source.replace(":on(tick)", ":fixed"),
+            "requires :fixed",
+        );
     });
 }
 

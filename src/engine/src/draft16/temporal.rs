@@ -213,6 +213,9 @@ impl Signal {
             .map(|p| Self::contract(&p.temporal))
             .collect();
         let result = self.substitute(&inputs);
+        if sig.guarantees.len() > 1 && result.parts.len() != sig.guarantees.len() {
+            return Err("temporal result component count mismatch".into());
+        }
         for (i, requirement) in sig.guarantees.iter().enumerate() {
             let component = if sig.guarantees.len() == 1 {
                 &result
@@ -311,6 +314,64 @@ impl Frame<'_> {
             signal.writers = writers;
         }
         signal
+    }
+
+    /// The initial call checks the seed. For later calls join the possible
+    /// incoming versions using the already selected step, without evaluating
+    /// any arguments or repeating effects. Each join can only widen changes,
+    /// remove guaranteed origins or discard component information.
+    pub(super) fn repeat_signal(
+        &mut self,
+        seed: Signal,
+        count: &ApplicationCount<Box<Expr>>,
+        step: &Expr,
+    ) -> CheckResult<(Signal, Option<Box<Decision>>)> {
+        let trips = match count {
+            ApplicationCount::Literal(0) => return Ok((seed, None)),
+            ApplicationCount::Literal(n) => *n,
+            ApplicationCount::Elements(_) => u64::MAX,
+        };
+        let key = CheckedRepeat::CARRIER;
+        let mut result = self.signal(step);
+        for _ in 1..trips {
+            let carrier = &mut self.locals.bindings.get_mut(key).unwrap().signal;
+            let before = carrier.clone();
+            carrier.join(&result);
+            if *carrier == before {
+                break;
+            }
+            result = self.signal(step);
+        }
+        let mut back_edge = None;
+        if trips > 1
+            && !self.module.solving
+            && let Expr::Call(name, args, _, site) = step
+            && let Some(call) = site.get()
+            && let Some(i) = args
+                .iter()
+                .position(|arg| matches!(arg, Expr::Name(k) if k == key))
+        {
+            let param = &call.signature.inputs[call.order.parameter(i)];
+            if !param.temporal.unrestricted() {
+                let actual = self.actual_signal(&self.locals.bindings[key].signal);
+                actual
+                    .check(&param.temporal, param.name.as_deref().unwrap_or(name))
+                    .map_err(|error| site.argument_error(i, error))?;
+                back_edge = Some(Box::new(Decision::new(
+                    site.source.as_ref(),
+                    Some(i),
+                    actual,
+                )));
+            }
+        }
+        if let ApplicationCount::Elements(counts) = count {
+            // A lane may take zero steps. A count controls which value wins
+            // and does not contribute current data to that value.
+            result.join(&seed);
+            result.select(&self.signal(counts));
+            result = result.project_unknown();
+        }
+        Ok((result, back_edge))
     }
 
     pub(super) fn signal(&self, value: &Expr) -> Signal {
@@ -467,7 +528,11 @@ impl Frame<'_> {
                 .and_then(|event| self.module.supplied_observation(event, path))
                 .map(Signal::sample)
                 .unwrap_or_default(),
-            Expr::Fsm(..) | Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
+            Expr::Pipe { checked, .. } => checked
+                .get()
+                .map(|repeat| (*repeat.signal).clone())
+                .unwrap_or_default(),
+            Expr::Fsm(..) | Expr::Lambda(..) => Signal::default(),
         }
     }
 }

@@ -5938,6 +5938,112 @@ fn temporal_inference_survives_identity_and_checks_each_writer() {
 }
 
 #[test]
+fn temporal_event_slots_use_the_complete_writer_set_in_either_order() {
+    use mech_engine::draft16::Module;
+    for bound in ["tick", "tick, gps", "gps, tick"] {
+        let prefix = format!(
+            r#"<reader> := <(x<u64 ~ :on({bound})>) => u64>
+observe(x<u64>) => <u64> := x.
+read<reader> := observe
+~configuration := 60u64
+~ticks := 0u64
+~fixes := 0u64
+~mixed := 0u64
+~> tick {{
+  ticks += 1u64
+  mixed += 1u64
+}}
+~> gps {{
+  fixes = 1u64
+  mixed = 1u64
+}}
+"#
+        );
+        for (value, expected) in [
+            ("configuration", true),
+            ("ticks", true),
+            ("fixes", bound != "tick"),
+            ("mixed", bound != "tick"),
+        ] {
+            let source = format!("{prefix}read({value})");
+            let check = Module::compile("client", &source, &[]);
+            if expected {
+                check.unwrap_or_else(|e| panic!("{source}: {e}"));
+            } else {
+                let error = check.unwrap_err().to_string();
+                assert!(
+                    error.contains("requires :on(tick)") && error.contains("gps writer"),
+                    "{source}: {error}"
+                );
+            }
+        }
+        let source =
+            format!("{prefix}forward(x<u64>, f<reader>) => <u64> := f(x).\nforward(60u64, read)");
+        let error = Module::compile("client", &source, &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("inferred unrestricted"), "{source}: {error}");
+    }
+}
+
+#[test]
+fn temporal_named_result_rejects_a_live_arm_even_for_a_fixed_caller() {
+    use mech_engine::draft16::Module;
+    for bad in ["false => x", "true => x"] {
+        let arms = if bad.starts_with("false") {
+            format!("true => 2u64 | {bad}")
+        } else {
+            format!("{bad} | false => 2u64")
+        };
+        let source = format!(
+            "pair(flag<bool ~ :fixed>, x<u64>) => (a<u64 ~ :constant>, b<u64 ~ :fixed>) :=\n  a := 1u64\n  b := flag? | {arms}.\n(left,right) := pair(true, 2u64)\nresult<u64 ~ :fixed> := right\nresult"
+        );
+        let error = Module::compile("client", &source, &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("requires :fixed"), "{source}: {error}");
+        let good = source.replace("=> x", "=> 3u64");
+        Module::compile("client", &good, &[]).unwrap_or_else(|e| panic!("{good}: {e}"));
+    }
+}
+
+#[test]
+fn temporal_host_input_cannot_use_its_constant_initializer_as_a_bound() {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    for bound in [":on(tick)", ":on(gps, tick)", ":fixed", ":constant"] {
+        let source = format!(
+            "rate<u64> := 60\ngps := 1u64\n~> gps {{}}\nresult<u64 ~ {bound}> := rate\nresult"
+        );
+        let doc = document(&source);
+        let compile = |external| {
+            CanonicalSourceFrontend.compile_document_with_planning_contract(
+                &doc,
+                catalog.clone(),
+                Default::default(),
+                Default::default(),
+                &external,
+                &Default::default(),
+                &Default::default(),
+            )
+        };
+        compile(Default::default()).unwrap_or_else(|e| panic!("{source}: {e}"));
+        let error = compile(["rate".into()].into())
+            .err()
+            .expect("a host can replace the default");
+        assert_eq!(
+            error.code, "source-semantics/temporal-contract",
+            "{source}: {error}"
+        );
+        assert!(
+            error.to_string().contains("inferred unrestricted"),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
 fn temporal_outputs_and_unrestricted_formals_need_independent_proof() {
     for source in [
         include_str!("fixtures/temporal/05-strong-output.mec"),

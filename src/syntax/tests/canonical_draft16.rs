@@ -557,6 +557,41 @@ fn temporal_kirbies_retain_every_occurrence_across_stream_splits() {
 }
 
 #[test]
+fn temporal_named_positions_keep_the_consuming_input_and_distinct_output_clauses() {
+    for (open, close) in [("<", ">"), ("⟨", "⟩")] {
+        let source = format!(
+            "step(e{open}encoder! ~ :on(tick){close}, rate{open}u64:1..=120 ~ :constant{close}) => (next{open}encoder ~ :on(tick){close}, payload{open}[u8]:1,2 ~ {{:on(gps, imu), :fresh(gps)}}{close}) :=\n  next := e\n  payload := [1 2].\n"
+        );
+        let doc = retained(&source);
+        let mut stream = DocumentStream::new(DocumentId(918), ParseConfig::default());
+        for c in source.chars() {
+            support::append(&mut stream, &c.to_string(), 17);
+        }
+        support::equivalent(&support::finish(&mut stream, 17), &source);
+        let statement = lower_document(&doc).unwrap().pop().unwrap();
+        let Form::Function(f) = statement.form else {
+            panic!("expected a function")
+        };
+        assert_eq!(
+            f.inputs,
+            [
+                ("e".into(), "<encoder! ~ :on(tick)>".into()),
+                ("rate".into(), "<u64:1..=120 ~ :constant>".into()),
+            ]
+        );
+        assert_eq!(f.output.as_deref(), Some("next"));
+        assert_eq!(f.result, "<encoder ~ :on(tick)>");
+        assert_eq!(
+            f.additional_outputs,
+            [(
+                "payload".into(),
+                "<[u8]:1,2 ~ {:on(gps, imu), :fresh(gps)}>".into()
+            )]
+        );
+    }
+}
+
+#[test]
 fn malformed_temporal_clauses_are_syntax_errors() {
     for invalid in [
         "~ :on()",

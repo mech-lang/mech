@@ -245,6 +245,76 @@ last"#;
 }
 
 #[test]
+fn consumed_size_witness_precedes_the_call_and_commits_with_its_result() {
+    use RuntimeParticipantDecision::{Abort, Commit};
+    let source = r#"@queue := feed://system/queue{:consume(next<u64>)}
+same(x<u64>) => <u64> := x.
+increment(x<u64>) => <u64> := x + 1u64.
+measure(n<u64>, xs<[cm_f64]:1,n>) => <m_f64> := xs[2].
+<+ same
+<+ increment
+~adjust<u64 => u64> := same
+~last<u64> := 0
+~distance<m_f64> := 0
+~> tick {
+  width := adjust(@queue/next)
+  word<u32> := 5
+  last += word / 2
+  distance += measure(xs: [50<cm> 125<cm>], n: width)
+}
+last"#;
+    let q = Queue::default();
+    let mut denied = builder(&q).build().unwrap();
+    grant(&mut denied, "read");
+    let error = denied.load_source_program(source, Retained).unwrap_err();
+    assert!(
+        format!("{error:?}").contains("AuthorizationDenied"),
+        "{error:?}"
+    );
+    assert!(q.state.lock().unwrap().prepared.is_empty());
+
+    routes(source, |rt, q, _| {
+        let published = |rt: &MechRuntime, turns: u64| {
+            assert_eq!(last(rt), 2 * turns);
+            let distance = rt.root_symbol_value("distance").unwrap();
+            assert_eq!(
+                distance.value().canonical_data_draft().unwrap(),
+                mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(
+                    1.25 * turns as f64
+                ))
+            );
+        };
+        q.state.lock().unwrap().items = VecDeque::from([2, 1]);
+        rt.step_active_program().unwrap();
+        published(rt, 1);
+        for _ in 0..2 {
+            let error = rt.step_active_program().unwrap_err();
+            assert!(
+                format!("{error:?}").contains("LexicalIntegrity"),
+                "{error:?}"
+            );
+            published(rt, 1);
+            let state = q.state.lock().unwrap();
+            assert!(state.pending.is_empty());
+            assert_eq!(state.items, VecDeque::from([1]));
+        }
+        rt.select_callback("adjust", "main", "increment").unwrap();
+        rt.step_active_program().unwrap();
+        published(rt, 2);
+        let state = q.state.lock().unwrap();
+        assert!(state.pending.is_empty() && state.items.is_empty());
+        assert_eq!(
+            state.prepared.iter().map(|v| v.1).collect::<Vec<_>>(),
+            [2, 1, 1, 1]
+        );
+        assert_eq!(
+            state.resolved.iter().map(|v| v.2).collect::<Vec<_>>(),
+            [Commit, Abort, Abort, Commit]
+        );
+    });
+}
+
+#[test]
 fn a_checked_reply_is_consumed_only_on_acceptance() {
     use RuntimeParticipantDecision::*;
     routes(PROGRAM, |rt, q, _| {
