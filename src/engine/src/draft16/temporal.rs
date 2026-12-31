@@ -137,17 +137,25 @@ impl Signal {
         result
     }
 
-    pub(super) fn substitute(&self, args: &[Self]) -> Self {
-        if self.dependencies().any(|i| i >= args.len()) {
-            return Self::default();
-        }
+    fn forwarded_input(&self) -> Option<usize> {
         if self.data.len() == 1
             && self.control.is_empty()
             && self.possible.is_empty()
             && self.parts.is_empty()
             && self.base.satisfies(&Contract::Constant)
         {
-            return args[*self.data.first().unwrap()].clone();
+            self.data.first().copied()
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn substitute(&self, args: &[Self]) -> Self {
+        if self.dependencies().any(|i| i >= args.len()) {
+            return Self::default();
+        }
+        if let Some(input) = self.forwarded_input() {
+            return args[input].clone();
         }
         let mut out = Self {
             base: self.base.clone(),
@@ -280,6 +288,24 @@ impl Module {
 }
 
 impl Frame<'_> {
+    /// A single expression can already forward a formal before a generic
+    /// body has concrete kinds. Use the same dependency rule as substitution.
+    /// Unchecked calls and unresolved projections cannot establish forwarding.
+    pub(super) fn forwarded_result(&self, function: &Function) -> Option<Box<Signal>> {
+        let Body::Block(block) = &function.body else {
+            return None;
+        };
+        let [statement] = block.as_slice() else {
+            return None;
+        };
+        let Form::Evaluate(result) = &statement.form else {
+            return None;
+        };
+        let signal = self.signal(result);
+        signal.forwarded_input()?;
+        Some(Box::new(signal))
+    }
+
     pub(super) fn actual_signal(&self, value: &Signal) -> Signal {
         if self.formals.is_empty() {
             value.clone()

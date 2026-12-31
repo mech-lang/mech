@@ -1641,7 +1641,11 @@ impl Frame<'_> {
                 Some(actual) => actual,
                 // An imported generic advertises the open contract. Rebind
                 // its ports and ownership to this particular substitution.
-                None if target.kind.has_parameters() => Summary::open(&specialized)?,
+                None if target.kind.has_parameters() => {
+                    let mut summary = Summary::open(&specialized)?;
+                    summary.output = f.summary.output.clone();
+                    summary
+                }
                 None => f.summary.clone(),
             }
         } else {

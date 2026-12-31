@@ -971,6 +971,15 @@ impl Verify<'_> {
         match &call.target {
             Dispatch::Linked(origin) => {
                 let (module, body, _) = self.linked.resolve(origin, Some(call), None)?;
+                // An older open contract can supply no result proof. A linked
+                // declaration with one cannot silently lose it at this site.
+                if call.summary.output.is_none()
+                    && module
+                        .callable(&body.name)
+                        .is_some_and(|declaration| declaration.summary.output.is_some())
+                {
+                    return Err(format!("missing checked temporal result for {origin}"));
+                }
                 let template = module
                     .functions
                     .get(&body.name)
@@ -2804,6 +2813,72 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("unrestricted"), "{error}");
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_imported_call_cannot_drop_or_redirect_the_forwarded_argument() {
+        use crate::{CanonicalSourceFrontend, SourceSemanticAnchor};
+
+        for damage in ["missing", "redirected", "intact"] {
+            let frontend = CanonicalSourceFrontend;
+            let lib = syntax::parse_document("pick(a<*T>, b<T>) => <T> := b.\n<+ pick").unwrap();
+            let producer = frontend.check_module(&lib, "rates", &[], None).unwrap();
+            let api = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+            let document = syntax::parse_document(
+                "+> rates\n~count := 0u64\n~> tick { count += 1u64 }\nrate<u64 ~ :constant> := rates/pick(count, 60u64)\nrate",
+            ).unwrap();
+            let mut client = frontend
+                .check_module(&document, "main", &[api], None)
+                .unwrap();
+            let site = client
+                .globals
+                .iter_mut()
+                .find_map(|s| match &mut s.form {
+                    Form::Define {
+                        name,
+                        value: Expr::Call(_, _, _, site),
+                        ..
+                    } if name == "rate" => Some(site),
+                    _ => None,
+                })
+                .unwrap();
+            let anchor = SourceSemanticAnchor::for_node(site.source.as_ref().unwrap());
+            let mut call = site.get().unwrap().clone();
+            assert_eq!(call.summary.output.as_deref(), Some(&Signal::formal(1)));
+            let reason = match damage {
+                "missing" => {
+                    call.summary.output = None;
+                    "missing checked temporal result"
+                }
+                "redirected" => {
+                    call.summary.output = Some(Box::new(Signal::formal(0)));
+                    "call obligations do not cover the checked implementation"
+                }
+                _ => "",
+            };
+            *site = Site::at(site.source.as_ref().unwrap());
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(producer).unwrap();
+            program.link(client).unwrap();
+            let before = crate::source_semantics::TEST_EMISSIONS.get();
+            let result = frontend.compile_resolved_sources(
+                &[(1, "rates", lib), (0, "main", document)],
+                1,
+                &program,
+                Arc::new(mech_core::FunctionCatalog::empty()),
+                Default::default(),
+            );
+            if damage == "intact" {
+                result.unwrap().compile_artifact().unwrap();
+            } else {
+                let error = result.err().expect("damaged result summary was emitted");
+                assert_eq!(error.anchor, anchor, "{damage}");
+                assert!(error.message.contains(reason), "{damage} {error:?}");
+                assert_eq!(crate::source_semantics::TEST_EMISSIONS.get(), before);
+            }
+        }
     }
 
     #[cfg(feature = "artifact-codec")]

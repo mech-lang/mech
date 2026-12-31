@@ -1519,3 +1519,105 @@ fn activation_tree_review_guard_and_block_failure_preserve_pending_state() {
         });
     });
 }
+
+#[test]
+fn activation_tree_sensor_pair_uses_the_latest_acceleration_in_either_packet_order() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["gps", "imu"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, E, Default::default(), &[], Some(feed), |rt| {
+            // The reverse of the position replacement fixture. One second
+            // after 10 m with a new acceleration of 6 m/s² gives 13 m.
+            let mut send = |fields: &[(&'static str, f64)], value, fires| {
+                let inputs = fields.iter().map(|&(k, v)| (k, Input::F64(v)));
+                assert_eq!(batch(rt, feed.base, inputs).unwrap(), 1);
+                assert_eq!(rt.resident_production_probe().activation_firings, fires);
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(value))
+                );
+            };
+            send(&[("imu", 2.)], 0., 0);
+            send(&[("imu", 6.)], 0., 0);
+            send(&[("gps", 10.)], 13., 1);
+            send(&[("gps", 8.), ("imu", 4.)], 10., 2);
+            send(&[("imu", 4.), ("gps", 8.)], 10., 3);
+            send(&[("gps", 20.)], 10., 3);
+        });
+    });
+}
+
+#[test]
+fn activation_tree_guarded_gps_consumes_only_the_selected_observation() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let source = r#"accept(x<f64 ~ :fresh(gps)>) => <f64> := x.
+@feed := sensor://flight/events{:read(row<f64>), :read(accel<f64>)}
+gps := @feed/row
+imu := @feed/accel
+~calls<u64> := 0
+~last<f64> := 0
+~> gps || imu
+  | :gps(x), x > 0.0 => {
+      last = accept(x)
+      calls += 1u64
+    }
+  | :both((x, y)), x > 0.0 => {
+      last = accept(x) + y
+      calls += 1u64
+    }
+  | * => { last = 0.0 }
+(last, calls)"#;
+    crate::each_recovery_executor(|ex, opt| {
+        let mixed = source.replace("last = 0.0", "last = accept(gps)");
+        let error = feed
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&mixed)
+            .err()
+            .expect("the fallback can run on IMU alone");
+        assert!(
+            error.kind_message().contains("requires :fresh(gps)"),
+            "{error:?}"
+        );
+        on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
+            let expected = |last, calls| {
+                Data::Tuple(
+                    vec![
+                        Data::F64(mech_core::snapshot::F64Bits::from_f64(last)),
+                        Data::U64(calls),
+                    ]
+                    .into(),
+                )
+            };
+            assert!(rt.drain_host_inputs(1).unwrap().is_empty());
+            for (fields, last, calls, guards) in [
+                (vec![("accel", 2., None)], 0., 0, 0),
+                (vec![("row", -1., None)], 0., 0, 1),
+                (vec![("row", 10., Some(1))], 10., 1, 2),
+                (vec![("accel", 2., None)], 0., 1, 2),
+                (vec![("accel", 2., None), ("row", 10., Some(2))], 12., 2, 3),
+                (vec![("row", 10., Some(3)), ("accel", 2., None)], 12., 3, 4),
+            ] {
+                assert_eq!(versioned(rt, &fields).unwrap(), 1);
+                let probe = rt.resident_production_probe();
+                assert_eq!(probe.live_sample_checks, calls);
+                assert_eq!(probe.activation_guards, guards);
+                assert_eq!(output(rt), expected(last, calls));
+            }
+            for version in [None, Some(3)] {
+                let error = versioned(rt, &[("row", 11., version)]).unwrap_err();
+                assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                assert_eq!(output(rt), expected(12., 3));
+            }
+            assert_eq!(versioned(rt, &[("row", 11., Some(4))]).unwrap(), 1);
+            assert_eq!(output(rt), expected(11., 4));
+        });
+    });
+}

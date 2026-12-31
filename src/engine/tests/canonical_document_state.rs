@@ -6578,3 +6578,103 @@ fn activation_trigger_review_forward_tagged_meter() {
     );
     Module::compile("positive", &source, &[]).unwrap();
 }
+
+#[test]
+fn temporal_imported_generic_binds_the_forwarded_argument_after_decode() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::{Interface, Module, Program};
+    let producer = |result| {
+        Module::compile(
+        "rates",
+        &format!("pick(a<*T>, b<T>) => <T> := {result}.\nneighbor(a<*T>, b<T>) => <T> := a.\n<+ pick\n<+ neighbor"),
+        &[],
+    ).unwrap()
+    };
+    let rates = producer("b");
+    let detached = Interface::decode(&rates.interface().encode().unwrap()).unwrap();
+    for interface in [rates.interface(), &detached] {
+        let client = Module::compile(
+            "client",
+            "+> rates\n~count := 0u64\n~> tick { count += 1u64 }\nfixed := rates/pick(count, 60u64)\nlive := rates/pick(b: count, a: 60u64)\n(fixed, live)",
+            std::slice::from_ref(interface),
+        ).unwrap();
+        assert_eq!(
+            client.checked().stability("fixed"),
+            Some(Contract::Constant)
+        );
+        assert_eq!(
+            client.checked().stability("live"),
+            Some(Contract::On([Event::Tick].into()))
+        );
+        let mut program = Program::default();
+        program.link(rates.clone()).unwrap();
+        program.link(client.clone()).unwrap();
+        let mut stale = Program::default();
+        stale.link(producer("a")).unwrap();
+        let error = stale.link(client).unwrap_err().to_string();
+        assert!(
+            error.contains("incompatible implementation of rates"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn temporal_imported_context_observations_wait_for_declaration_binding() {
+    use mech_core::{
+        BuiltinScalarKind, ExecutionResourceRequest, ResourceDelivery, ResourceIntent,
+    };
+    let mut frontend = CanonicalSourceFrontend::default();
+    let base = "sensor://flight/events";
+    frontend.register_context_import("sensors/flight".into(), base.into(), vec!["read".into()]);
+    frontend.resolve_imported_read_paths(
+        &[(
+            "@feed/row".into(),
+            ExecutionResourceRequest {
+                base_uri: base.into(),
+                path: "row".into(),
+                context_name: "feed".into(),
+                operation: "read".into(),
+                intent: ResourceIntent::Read,
+                delivery: ResourceDelivery::Live,
+            },
+        )]
+        .into(),
+    );
+    let source = "+> @feed := sensors/flight\ngps := @feed/row\n~held<f64> := 0\n~> gps { held = gps }\nheld";
+    let schemas = std::cell::Cell::new(0);
+    let check = |source: &str| {
+        frontend.check_module_with_read_schemas(
+            &document(source),
+            "main",
+            &[],
+            None,
+            |uri, path| {
+                assert_eq!((uri, path), (base, "row"));
+                schemas.set(schemas.get() + 1);
+                Ok(Some(("feed".into(), BuiltinScalarKind::F64)))
+            },
+        )
+    };
+    for bad in [
+        source.replace("held<f64>", "held<f64 ~ :on(missing)>"),
+        source.replace(
+            "held = gps",
+            "copy<f64 ~ :on(missing)> := gps\n held = copy",
+        ),
+        format!("{source}\naccept(x<f64 ~ :fresh(missing)>) => <f64> := x."),
+    ] {
+        let error = check(&bad)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {bad}"));
+        assert!(
+            error
+                .to_string()
+                .contains("unknown temporal producer missing"),
+            "{bad} {error}"
+        );
+        assert_eq!(schemas.get(), 0, "{bad}");
+    }
+    check(source).unwrap();
+    assert_eq!(schemas.get(), 1);
+}

@@ -2311,3 +2311,451 @@ n"#
         );
     });
 }
+
+#[test]
+fn temporal_rejected_clauses_never_reach_the_provider() {
+    use mech_core::{MResult, OperationContractDeclaration, Value};
+    use mech_runtime::{RuntimeResourceProvider, RuntimeResourceReadRequest};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    #[derive(Debug)]
+    struct CountingFeed(Arc<AtomicUsize>);
+    impl RuntimeResourceProvider for CountingFeed {
+        fn scheme(&self) -> &str {
+            GPS.scheme()
+        }
+        fn base_uris(&self) -> Vec<String> {
+            GPS.base_uris()
+        }
+        fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
+            GPS.semantic_read_contract()
+        }
+        fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            GPS.plan_read(request)
+        }
+        fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
+            panic!("a rejected clause must not observe GPS")
+        }
+    }
+    let source = |clause| {
+        format!(
+            r#"accept(x<f64{clause}>) => <f64> := x.
+@feed := sensor://flight/events{{:read(row)}}
+gps := @feed/row
+~held<f64> := 0
+~> gps {{ held = accept(gps) }}
+held"#
+        )
+    };
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let plans = Arc::new(AtomicUsize::new(0));
+        let mut compiler = builder()
+            .input_driver(GPS)
+            .resource_provider(Box::new(CountingFeed(plans.clone())))
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let syntax_error = "syntax/invalid-temporal-clause";
+        for (clause, reason) in [
+            (" ~ :on()", syntax_error),
+            (" ~ :fresh(gps, imu)", syntax_error),
+            (" ~ :fixed ~ :constant", syntax_error),
+            ("!once", syntax_error),
+            (" ~ :occasionally", syntax_error),
+            (" ~ {}", syntax_error),
+            (" ~ :fresh(other)", "unknown temporal producer other"),
+            (" ~ :on(gps, gps)", "duplicate temporal producer"),
+            (
+                " ~ {:fixed, :fresh(gps)}",
+                "contradictory temporal requirement",
+            ),
+            (" ~ {:on(gps), :on(gps)}", "specify one :on bound"),
+        ] {
+            let error = compiler
+                .compile_source_artifact(&source(clause))
+                .err()
+                .unwrap_or_else(|| panic!("accepted {clause}"));
+            assert!(format!("{error:?}").contains(reason), "{clause} {error:?}");
+            assert_eq!(plans.load(Ordering::Relaxed), 0, "{clause}");
+        }
+        compiler
+            .compile_source_artifact(&source(" ~ :on(gps)"))
+            .unwrap();
+        assert_eq!(plans.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn temporal_inferred_transitive_identity_keeps_constants_and_ticks_distinct() {
+    let modules = [
+        (
+            "rates",
+            "rate<u64> := 60\nkeep(x<*T>) => <T> := x.\n<+ rate\n<+ keep",
+        ),
+        (
+            "relay",
+            "+> hz := rates/rate\n+> id := rates/keep\n<+ hz\n<+ id",
+        ),
+    ];
+    let source = r#"+> relay
+pass(x<u64>) => <u64> := x.
+local(x<*T>) => <T> := x.
+unrelated<m> := 1
+~count<u64> := 0
+~> tick { count += 1u64 }
+rate := local(relay/hz) |> pass(_)
+seconds := relay/id(pass(local(count))) / rate
+minutes := seconds / relay/id(rate)
+(rate, seconds, minutes)"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_modules(ex, opt, source, Default::default(), &modules, |rt| {
+            for n in 0..=60 {
+                if n != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(vec![Data::U64(60), Data::U64(n / 60), Data::U64(0)].into()),
+                    "tick {n}"
+                );
+            }
+        });
+        for name in ["seconds", "minutes"] {
+            let invalid =
+                source.replace(&format!("{name} :="), &format!("{name}<u64 ~ :fixed> :="));
+            reject_module(
+                opt,
+                &invalid,
+                &modules,
+                "requires :fixed, inferred :on(tick)",
+            );
+        }
+        let prove = source
+            .replace("rate :=", "rate<u64 ~ :constant> :=")
+            .replace("minutes :=", "minutes<u64 ~ :on(tick)> :=");
+        module_builder(&modules)
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&prove)
+            .unwrap();
+    });
+}
+
+#[test]
+fn temporal_configuration_is_fixed_until_reactivation() {
+    let source = r#"literal(x<u64 ~ :constant>) => <u64> := x.
+stable(x<u64 ~ :fixed>) => <u64> := x.
+~configuration<u64> := 60
+~count<u64> := 0
+~> tick { count += 1u64 }
+(literal(60u64), stable(60u64), stable(configuration), count)"#;
+    crate::each_recovery_executor(|ex, opt| {
+        for (call, reason) in [
+            (
+                "literal(configuration)",
+                "requires :constant, inferred :fixed",
+            ),
+            ("literal(count)", "requires :constant, inferred :on(tick)"),
+            ("stable(count)", "requires :fixed, inferred :on(tick)"),
+        ] {
+            rejects(opt, &source.replace("stable(configuration)", call), reason);
+        }
+        let changed = source.replace("configuration<u64> := 60", "configuration<u64> := 90");
+        let product = builder()
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&changed)
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        let expected = |configuration, count| {
+            Data::Tuple(Box::new([60, 60, configuration, count].map(Data::U64)))
+        };
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), expected(60, 0));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected(60, 1));
+            rt.unload_active_program().unwrap();
+            rt.load_bytecode_program(&bytes, Retained).unwrap();
+            assert_eq!(output(rt), expected(90, 0));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected(90, 1));
+        });
+    });
+}
+
+#[test]
+fn temporal_explicit_host_replacements_prevent_a_tick_bound() {
+    use mech_core::{ReactiveInstanceId, ResidentValueRef};
+    use mech_engine::resident::{ActivationFacts, CapturedSignalInput, activate};
+    use mech_runtime::RuntimeHostInputValue;
+    let source = "live := input\nresult := live\nresult";
+    let defaults = [("input".to_owned(), RuntimeHostInputValue::F64(0.))].into();
+    let external = ["live".to_owned()].into();
+    crate::each_recovery_executor(|ex, opt| {
+        let mut compiler = builder()
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let mut compile = |text: &str| {
+            compiler.compile_document_artifact_with_inputs(
+                &declared_document(text),
+                &defaults,
+                &external,
+            )
+        };
+        let error = compile(&source.replace("result :=", "result<f64 ~ :on(tick)> :="))
+            .err()
+            .expect("zero is only the planning value");
+        assert!(
+            error
+                .kind_message()
+                .contains("requires :on(tick), inferred unrestricted"),
+            "{error:?}"
+        );
+        let artifact = compile(source).unwrap().into_artifact();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        ex.with(|| {
+            for program in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x106, 0),
+                    program,
+                    &mech_stdlib::runtime_catalog(),
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                assert_eq!(instance.plan.inputs.len(), 1);
+                let slot = instance.plan.inputs[0].slot;
+                for x in [0., 1., 7., 0.] {
+                    instance
+                        .turn(&[CapturedSignalInput {
+                            slot,
+                            value: ResidentValueRef::F64(&[x]),
+                        }])
+                        .unwrap();
+                    let observed = instance.copied_output(program.outputs().len() - 1).unwrap();
+                    assert_eq!(
+                        observed.canonical_data_draft().unwrap(),
+                        Data::F64(mech_core::snapshot::F64Bits::from_f64(x))
+                    );
+                }
+            }
+        });
+    });
+}
+
+fn reject_gps_contract(opt: Optimizations, feed: SampleFeed, source: &str) {
+    let error = feed
+        .install(builder())
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(source)
+        .err()
+        .unwrap_or_else(|| panic!("unexpected freshness on {source}"));
+    let message = format!("{error:?}");
+    assert!(
+        message.contains("temporal-contract") && message.contains("requires :fresh(gps)"),
+        "{source} {message}"
+    );
+}
+
+#[test]
+fn temporal_tick_and_held_state_cannot_supply_current_gps_data() {
+    let feed = SampleFeed {
+        fields: &["row", "clock"],
+        ..FEED
+    };
+    let source = r#"accept(x<f64 ~ :fresh(gps)>) => <f64> := x.
+@feed := sensor://flight/events{:read(row<f64>), :read(clock<f64>)}
+gps := @feed/row
+tick := @feed/clock
+~held<f64> := 0
+~result<f64> := 0
+~> gps { result = accept(gps) }
+~> tick { held = gps }
+(held,result)"#;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        feed.install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(source)
+            .unwrap();
+        for bad in [
+            source.replace("accept(gps)", "accept(held)"),
+            source.replace("held = gps", "held = accept(gps)"),
+            source.replace("held = gps", "held = accept(held)"),
+        ] {
+            reject_gps_contract(opt, feed, &bad);
+        }
+    }
+}
+
+#[test]
+fn temporal_current_plus_history_requires_current_data_on_every_arm() {
+    let mix = |expression| {
+        FRESH
+        .replace("~fix<m>", "~previous-position<m> := 0\n~fix<m>")
+        .replace(
+            "fix = correct(gps * 1<m>, 1<m>)",
+            &format!("measurement := {expression}\n  fix = correct(measurement, 1<m>)\n  previous-position = gps * 1<m>"),
+        )
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        for bad in [
+            "previous-position",
+            "previous-position + 1<m>",
+            "(gps > 0.0)? | true => gps * 1<m> | false => previous-position.",
+            "(gps > 0.0)? | true => 1<m> | false => 2<m>.",
+        ] {
+            reject_gps_contract(opt, FEED, &mix(bad));
+        }
+        for expression in [
+            "gps * 1<m> + previous-position",
+            "previous-position + gps * 1<m>",
+        ] {
+            on_host(
+                ex,
+                opt,
+                &mix(expression),
+                Default::default(),
+                &[],
+                Some(FEED),
+                |rt| {
+                    let f = |x| Data::F64(mech_core::snapshot::F64Bits::from_f64(x));
+                    let expected = |value, version| {
+                        Data::Tuple(vec![f(value), Data::U64(version), f(0.)].into())
+                    };
+                    // The consumer adds one metre after combining both positions.
+                    for (version, position, corrected) in
+                        [(1, 10., 11.), (2, 14., 25.), (3, 14., 29.)]
+                    {
+                        GPS.submit_versioned(rt, [("row", position)], Some(("row", version)))
+                            .unwrap();
+                        assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                        assert_eq!(output(rt), expected(corrected, version));
+                        assert_eq!(rt.resident_production_probe().live_sample_checks, version);
+                    }
+                    GPS.submit_versioned(rt, [("row", 99.)], Some(("row", 3)))
+                        .unwrap();
+                    let error = rt.drain_host_inputs(1).unwrap_err();
+                    assert!(error.kind_message().contains(":fresh(gps)"), "{error:?}");
+                    assert_eq!(output(rt), expected(29., 3));
+                },
+            );
+        }
+    });
+}
+
+#[test]
+fn temporal_optional_absence_is_not_a_sample() {
+    let source = r#"accept(x<f64? ~ :fresh(gps)>) => <f64?> := x.
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~held<f64?> := _
+~> gps {
+  sample<f64?> := gps
+  held = accept(sample)
+}
+held"#;
+    crate::each_recovery_executor(|ex, opt| {
+        for absent in ["_", "(gps > 0.0)? | true => gps | false => _."] {
+            let bad = source.replace("sample<f64?> := gps", &format!("sample<f64?> := {absent}"));
+            reject_gps_contract(opt, GPS, &bad);
+        }
+        on_host(ex, opt, source, Default::default(), &[], Some(GPS), |rt| {
+            for (version, x) in [(1, 0.), (2, -1.)] {
+                GPS.submit_versioned(rt, [("row", x)], Some(("row", version)))
+                    .unwrap();
+                assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                assert_eq!(
+                    output(rt),
+                    Data::Option(mech_core::snapshot::OptionDraft {
+                        present: true,
+                        value: Some(Box::new(Data::F64(mech_core::snapshot::F64Bits::from_f64(
+                            x
+                        )))),
+                    })
+                );
+                assert_eq!(rt.resident_production_probe().live_sample_checks, version);
+            }
+        });
+    });
+}
+
+#[test]
+fn temporal_recursive_result_cannot_supply_its_own_proof() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for clause in [":fixed", ":constant", ":fresh(gps)"] {
+            let source =
+                format!("cycle(x<u64>) => <u64 ~ {clause}> := cycle(x).\n~> gps {{}}\ncycle(1u64)");
+            rejects(
+                opt,
+                &source,
+                &format!("result requires {clause}, inferred unrestricted"),
+            );
+        }
+    }
+}
+
+#[test]
+fn temporal_imported_generic_preserves_only_the_forwarded_sample() {
+    // The unused export uses the opposite argument of the same signature.
+    // A name alias and argument order must leave the checked formal intact.
+    let modules = [
+        (
+            "sensors",
+            "choose(a<*T>, b<T>) => <T> := b.\nneighbor(a<*T>, b<T>) => <T> := a.\n<+ choose\n<+ neighbor",
+        ),
+        ("relay", "+> sample := sensors/choose\n<+ sample"),
+    ];
+    let source = r#"+> relay
+accept(x<f64 ~ :fresh(gps)>) => <f64> := x.
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~prior<f64> := 0
+~> gps { prior = accept(relay/sample(b: gps, a: prior)) }
+prior"#;
+    crate::each_recovery_executor(|ex, opt| {
+        let wrong = source.replace("b: gps, a: prior", "b: prior, a: gps");
+        let error = GPS
+            .install(module_builder(&modules))
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&wrong)
+            .err()
+            .expect("an ignored sample cannot supply freshness");
+        assert!(
+            error.kind_message().contains("requires :fresh(gps)"),
+            "{error:?}"
+        );
+        on_host(
+            ex,
+            opt,
+            source,
+            Default::default(),
+            &modules,
+            Some(GPS),
+            |rt| {
+                for (version, reading) in [(1, 8.), (2, 11.), (3, 11.)] {
+                    GPS.submit_versioned(rt, [("row", reading)], Some(("row", version)))
+                        .unwrap();
+                    assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                    assert_eq!(
+                        output(rt),
+                        Data::F64(mech_core::snapshot::F64Bits::from_f64(reading))
+                    );
+                    assert_eq!(rt.resident_production_probe().live_sample_checks, version);
+                }
+            },
+        );
+    });
+}

@@ -4,6 +4,15 @@ use mech_syntax::document::{AstNode, ExportDeclarationSyntax};
 
 type ContextActuals = BTreeMap<(String, String), BTreeSet<String>>;
 
+// Resolve imported provider payloads after binding all value-position
+// annotations. A lexical grant alone must never request a sample.
+struct ProviderView {
+    name: String,
+    base: String,
+    access: Vec<Access>,
+    site: mech_syntax::document::SyntaxNode,
+}
+
 type ReadResolver<'a> =
     dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::SchemaDraft)>> + 'a;
 
@@ -262,6 +271,7 @@ impl Module {
             m.kinds.reserve_name(key);
         }
         let mut kinds = vec![];
+        let mut imported_views = Vec::new();
         let mut contexts = vec![];
         let mut handlers = Vec::new();
         let mut globals = vec![];
@@ -297,7 +307,7 @@ impl Module {
                         &mut nested,
                         &mut declarations,
                         providers,
-                        resolve,
+                        &mut imported_views,
                     )
                     .map_err(|e| CheckError::declaration(e, &name, &node))?,
                 Form::Export(s) => {
@@ -470,45 +480,6 @@ impl Module {
             kinds = retry;
         }
         resolve_machines(&mut m)?;
-        // Payloads may name units or aliases declared in this module.
-        for (key, provider, view, node) in contexts {
-            m.context(&key, &provider, &view, resolve)
-                .map_err(|e| CheckError::declaration(e, &name, &node))?;
-        }
-        m.bind_write_ports()?;
-        // A supplied schema can fill an omitted payload for an exact
-        // declared read. It cannot introduce a new context or grant.
-        for (name, (kind, _)) in &m.detached_observations {
-            let missing = || format!("no declared observation for input {name}");
-            let (ctx, path) = name.split_once('/').ok_or_else(missing)?;
-            let Kind::Context(view) = &mut m.contexts.get_mut(ctx).ok_or_else(missing)?.kind else {
-                return Err(missing().into());
-            };
-            let access = Access::for_path(view, ":read", path).ok_or_else(missing)?;
-            if access.path != path {
-                // The checker specializes typed wildcard reads (including
-                // cli/args/count). Compare that concrete kind at the input
-                // edge. A sample must never overwrite a whole wildcard.
-                if access.payload.is_none() {
-                    return Err(missing().into());
-                }
-                continue;
-            }
-            let access = view
-                .iter_mut()
-                .find(|a| a.operation == ":read" && a.path == path)
-                .ok_or_else(missing)?;
-            if access
-                .payload
-                .as_ref()
-                .is_some_and(|expected| expected != kind)
-            {
-                return Err(
-                    format!("input schema conflicts with the declared observation {name}").into(),
-                );
-            }
-            access.payload = Some(kind.clone());
-        }
         for (f, _, node) in &functions {
             let targets = crate::source_semantics::function_call_sites(node, |key| {
                 m.machines.get(key).map(|(machine, _)| machine)
@@ -572,6 +543,57 @@ impl Module {
                 syntax,
                 body,
             });
+        }
+        // Lower declaration, global and handler annotations first. Binding
+        // an unknown or duplicate event must fail before schema inference.
+        for view in imported_views {
+            m.bind_view(&view.name, &view.base, view.access, &mut |base, path| {
+                if path == "*" {
+                    Ok(None)
+                } else {
+                    resolve(base, path)
+                }
+            })
+            .map_err(|error| CheckError::declaration(error, &name, &view.site))?;
+        }
+        // Payloads may name units or aliases declared in this module.
+        for (key, provider, view, node) in contexts {
+            m.context(&key, &provider, &view, resolve)
+                .map_err(|e| CheckError::declaration(e, &name, &node))?;
+        }
+        m.bind_write_ports()?;
+        // A supplied schema can fill an omitted payload for an exact
+        // declared read. It cannot introduce a new context or grant.
+        for (name, (kind, _)) in &m.detached_observations {
+            let missing = || format!("no declared observation for input {name}");
+            let (ctx, path) = name.split_once('/').ok_or_else(missing)?;
+            let Kind::Context(view) = &mut m.contexts.get_mut(ctx).ok_or_else(missing)?.kind else {
+                return Err(missing().into());
+            };
+            let access = Access::for_path(view, ":read", path).ok_or_else(missing)?;
+            if access.path != path {
+                // The checker specializes typed wildcard reads (including
+                // cli/args/count). Compare that concrete kind at the input
+                // edge. A sample must never overwrite a whole wildcard.
+                if access.payload.is_none() {
+                    return Err(missing().into());
+                }
+                continue;
+            }
+            let access = view
+                .iter_mut()
+                .find(|a| a.operation == ":read" && a.path == path)
+                .ok_or_else(missing)?;
+            if access
+                .payload
+                .as_ref()
+                .is_some_and(|expected| expected != kind)
+            {
+                return Err(
+                    format!("input schema conflicts with the declared observation {name}").into(),
+                );
+            }
+            access.payload = Some(kind.clone());
         }
         m.collect_writers();
         m.check(&declarations, actuals)
@@ -968,7 +990,7 @@ impl Module {
         nested: &mut std::vec::IntoIter<FileImport<'_>>,
         declarations: &mut Declarations,
         providers: &BTreeMap<String, ImportedContext>,
-        resolve: &mut ReadResolver<'_>,
+        imported_views: &mut Vec<ProviderView>,
     ) -> CheckResult<()> {
         use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
         use syntax::retained::{kirby, text};
@@ -1037,15 +1059,13 @@ impl Module {
                     );
                 }
             }
-            return self
-                .bind_view(name, provider, view, &mut |base, path| {
-                    if path == "*" {
-                        Ok(None)
-                    } else {
-                        resolve(base, path)
-                    }
-                })
-                .map_err(Into::into);
+            imported_views.push(ProviderView {
+                name: name.to_owned(),
+                base: provider.to_owned(),
+                access: view,
+                site: node.clone(),
+            });
+            return Ok(());
         }
         if let Some(items) = self.catalog.select(&root, body)? {
             self.types
@@ -1484,7 +1504,9 @@ impl Module {
                     // with authority must still advertise a safe open contract.
                     let mut open = sig.clone();
                     open.writes = None;
-                    changes.push((name.clone(), Summary::open(&open)?));
+                    let mut summary = Summary::open(&open)?;
+                    summary.output = frame.forwarded_result(body);
+                    changes.push((name.clone(), summary));
                     continue;
                 }
                 frame.active.insert(f.origin.clone(), sig.clone());
