@@ -7,31 +7,28 @@
 **Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
 
 **Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
-The [development runs](#native-read-and-hosted-policy-rechecks) passed
-63 focused native tests and restored all nine failing hosted cases.
-Both forms of the assembled encoder now reach the admission inventory.
-These runs include changes from the working tree. The last fixed
-baseline is the [recovered revision](#recovered-checked-execution).
+The production Level 12 library has passed the selected matrix
+address checks at reads 3424, 2025 and 2015. The next refusal involved
+the quotient used to compute an address. The [current work](#checked-addresses-and-independent-clients)
+binds this division to the checked load and reuses validated program
+facts during Level 6 preparation. The [linked collection check](#linked-collection-and-recovery-rechecks)
+passed with both source and decoded inputs.
 
-**Current blockers** · The library encoder passed read 3424, then stopped
-at read 2025 during selected matrix address verification. The assembled
-encoder has a separate refusal at site 162 for private row ownership.
-The [linked nested-collection test](#linked-collection-and-recovery-rechecks)
-passed for both source and decoded inputs. Both production sources
-parse within the default limits. The exported library and full
-compressor runs remain open.
+**Current blockers** · Verify both production exports, including repeated
+calls, exhausted budgets and history reuse. A separate assembled encoder
+remains ineligible at site 162 for private row ownership. A nested-row
+negative test stops during frontend type checking before reaching native
+admission. All nine previously failing hosted cases passed in development.
+The two extended cases and full CI remain open.
 
-**Next** · Recheck each matrix address against its current ordinal, row
-count and stride after instruction selection. Verify exported calls,
-budget refusal and reuse on both compressor levels.
+**Next** · Recheck the selected quotient against control-flow mutations,
+then link the emitted objects to the public C consumer for both levels.
 
-**Language recheck** · The [full CPU graph rerun](#parser-and-dependent-call-rechecks)
-passed all 475 cases after the recursive argument repair. This run
-predates the new suspension checkpoint tests. The subsequent 68
-focused graph cases, 29 recovery cases and 1,152 engine tests passed. A separate T15 case infers the timing of a
-selected function but fails to emit its binding.
-The conformance ledger still records 282 of 283 original groups,
-22 partial temporal cases and 12 partial activation cases.
+**Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
+passed the focused CPU runs. The conformance ledger still records 282 of
+283 original groups, 22 partial temporal cases and 12 partial activation
+cases. Results span several revisions. The remaining work requires one
+fixed compiler.
 
 **Where** · All six layers are on
 `codex/v0.4-compiler-integration`. See the [branch comparison](#scope-of-the-compact-compiler-comparison)
@@ -153,6 +150,38 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Checked addresses and independent clients
+
+December 31 development runs on the integration branch.
+
+- The focused native suite passed 66 tests, including a folded SSA
+  comparison at a matrix join and the terminal output lease. The
+  production Level 12 source passed the address checks and then stopped
+  on unsigned division. At `65aa6edd7b` the verifier identifies the
+  selected quotient on the general edge of that same guarded read.
+  The divisor, placement and destination must agree with its proof.
+  Recheck object emission and execution before crediting the export.
+- Five joined-text collection tests and all 11 hosted JIT example tests
+  passed after the shared text consumer repair. The ambiguous returned row
+  in `rejects_dependent_sources_and_returned_child_rows` failed with
+  incompatible match result kinds. This does not establish the required
+  checked-entry refusal.
+- Profiling Level 6 preparation on 71,881 blocks and 43,645 values
+  showed repeated full validation for map and reduction children.
+  `c8e6d6d767` shares the current plan facts and derives one child
+  inventory per forest. The production run still needs verification.
+- The T15 callback selection and C-0603 runtime selection passed 79
+  tests in 57.94 seconds. A separate 16-test client rerun passed in
+  7.34 seconds. A GPS-dependent target returned 11, 22 and 11 through
+  direct, aliased and inline calls. A constant timing claim failed.
+  Independently compiled clients checked conversion, read and consume
+  grants, and reply restoration across two refusals. Retry advanced
+  the owner from serial 1 to 2 once. See `601047dea1` and `88aff6d565`.
+- The formatted development checkout at `1d83dd8a6d` passed 506 core
+  tests. Across development runs, 119 of 121 distinct test names in
+  the 35 open rows have a passing observation. The two flight cases
+  are outstanding. Name coverage alone does not qualify a route.
 
 ### Linked collection and recovery rechecks
 
