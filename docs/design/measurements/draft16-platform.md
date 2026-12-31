@@ -16,9 +16,10 @@ baseline is the [recovered revision](#recovered-checked-execution).
 **Current blockers** · The library encoder passed read 3424, then stopped
 at read 2025 during selected matrix address verification. The assembled
 encoder has a separate refusal at site 162 for private row ownership.
-The source child allocation check passed. The decoded check, exported
-library and full compressor runs remain open. Both production sources
-now parse within the default limits.
+The [linked nested-collection test](#linked-collection-and-recovery-rechecks)
+passed for both source and decoded inputs. Both production sources
+parse within the default limits. The exported library and full
+compressor runs remain open.
 
 **Next** · Recheck each matrix address against its current ordinal, row
 count and stride after instruction selection. Verify exported calls,
@@ -26,7 +27,9 @@ budget refusal and reuse on both compressor levels.
 
 **Language recheck** · The [full CPU graph rerun](#parser-and-dependent-call-rechecks)
 passed all 475 cases after the recursive argument repair. This run
-predates the new suspension checkpoint tests.
+predates the new suspension checkpoint tests. The subsequent 68
+focused graph cases, 29 recovery cases and 1,152 engine tests passed. A separate T15 case infers the timing of a
+selected function but fails to emit its binding.
 The conformance ledger still records 282 of 283 original groups,
 22 partial temporal cases and 12 partial activation cases.
 
@@ -151,6 +154,26 @@ all 22 temporal and 12 activation cases.
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 
+### Linked collection and recovery rechecks
+
+December 31 development runs used the combined tree while work was
+in progress. The two linked programs used different runtime builds.
+Repeat them on the fixed candidate.
+
+| Check | Observation |
+| --- | --- |
+| [Linked collection accounting](https://github.com/mech-lang/mech/commit/1d25deb5f9) | All 41 observations matched between source and bytecode. These covered 32 successful calls, six failures, two extent overflows and a skipped range. Neither linked executable included the parser or Cranelift. |
+| Denial at site 23 | Both forms charged 100,684 work per failed call. The second child allocation refused with 63 bytes of payload headroom. Growth refused with 64. The calls freed all 1,432 and 1,512 temporary bytes respectively, preserved the prior 64-byte output, retried the same input and released the replacement. |
+| [Suspension and recovery](https://github.com/mech-lang/mech/commit/6b4a3804c5) | All 1,152 engine library tests passed. The two-root test restored queue order after a second yield. It rejected missing and reordered roots, conflicting state, invalid positions and epochs, and missing or mistyped captures before installing a frame. |
+| [Temporal and activation cases](https://github.com/mech-lang/mech/commit/69aee01e1a) | The 68 focused graph tests passed in 41.49 seconds. The 29 recovery tests passed in 38.48 seconds. These selections overlap. The activation, document state and Draft 16 syntax suites passed 10, 175 and 24 tests respectively. |
+| A11 choice costs | The 16-input scalar chain requested 230,768,002 bytes in total and the fixed-row chain requested 586,965,988. The full isolated debug test peaked at 207,880,192 resident bytes. The macOS peak memory footprint was 182,862,448 bytes. Both process measures include setup and all tree sizes. |
+| [Standalone timing and pattern matching](https://github.com/mech-lang/mech/commit/635342b1c4) | The isolated regression passed in a focused harness. A false match produced 60 twice with the same output schema in a document, an expression and constant, fixed and tick-bounded declarations, including bytecode. Undeclared GPS producers failed with matching diagnostics and ranges. The full standalone repeat is pending. |
+
+The [public C tests](https://github.com/mech-lang/mech/commit/484b88b94e)
+now read the two stack limits from the package manifest. They check the
+exact limit, a one-byte shortfall, refusal with a one-byte memory budget
+and reuse of the previous result as a prefix. Package execution is pending.
+
 ### Parser and dependent call rechecks
 
 These are December 31 development runs. Each link identifies the change
@@ -162,7 +185,7 @@ under test. Repeat the affected gates after combining the changes.
 | [Nested accounting](https://github.com/mech-lang/mech/commit/1d25deb5f9) | The source test measured a 48-byte second owner descriptor. With 63 bytes of payload headroom the second child allocation failed. With 64 bytes the growth failed. The two calls released 1,432 and 1,512 bytes respectively and each retained the previous 64-byte result. Each spent 100,684 work. |
 | [Dependent checks and counted calls](https://github.com/mech-lang/mech/commit/f50af6021f) | The verifier now reconstructs the expected size checks from the declaration. It rejects a removed pair or a redirected witness. All 66 selected CPU graph cases passed, including the consumed witness, retry and counted-stage timing. |
 | [Recursive capture](https://github.com/mech-lang/mech/commit/91643e1a40) | The first full graph run passed 474 of 475. The indexed recursive argument had captured the initial row. The source checker now includes slice stems in free-variable analysis. The regression passed in isolation and all 475 CPU graph tests passed in 693.67 seconds on the repeat. |
-| [Workflow contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | 231 local Python checks passed after four initial failures. This includes a Windows checkout regression. The latest local repeat also passed 231 tests in 33.90 seconds. |
+| [Workflow contracts](https://github.com/mech-lang/mech/commit/3ce3f55229) | 231 local Python checks passed after four initial failures. This includes a Windows checkout regression. The [native policy split](https://github.com/mech-lang/mech/commit/478d4c83b1) added a separate deadline check. All 232 local tests passed on the repeat. |
 
 See the [case ledger](draft16-platform.csv) for the per-case evidence.
 A CPU graph run exercises source, compiled and decoded inputs with
