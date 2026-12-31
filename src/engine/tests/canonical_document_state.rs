@@ -39,6 +39,55 @@ fn compiled(source: &str) -> CanonicalSourceProgram {
 }
 
 #[test]
+fn checked_match_shape_preserves_the_selected_width_after_decode() {
+    for source in [
+        "pass(x<[f64]>) => (out<[f64]>) := out := x.\n\
+         m := signal<[f64]:1,2>\np := (m[1] > 0? | true => pass(m) | false => [3 4 5])\np\n",
+        "pair(x<[f64]:1,_>) => (out<([f64]:1,_,u64)>) := out := (x, 2u64).\n\
+         m := signal<[f64]:1,2>\n(p,q) := (m[1] > 0? | true => pair(m) | false => ([3 4 5], 1u64))\np\n",
+        "item(x<[f64]:1,_>) => (out<{row<[f64]:1,_> index<u64>}>) := out := {row: x, index: 2u64}.\n\
+         m := signal<[f64]:1,2>\np := (m[1] <= 0? | true => {row: [3 4 5], index: 1u64} | false => item(m))\np.row\n",
+        r#"item(x<[f64]:1,_>) => (out<{row<[f64]:1,_> index<u64>}>) := out := {row: x, index: 2u64}.
+m := signal<[f64]:1,2>
+saved := {row: [3 4 5], index: 1u64}
+p := (m[1] <= 0? | true => saved | false => item(m))
+p.row
+"#,
+        r#"pair(x<[f64]:1,_>) => (out<([f64]:1,_,u64)>) := out := (x, 2u64).
+m := signal<[f64]:1,2>
+saved := ([3 4 5], 1u64)
+(p,q) := (m[1] > 0? | true => pair(m) | false => saved)
+p
+"#,
+    ] {
+        variable_matrix_turns(
+            source,
+            &[
+                (Some([1., 2.]), (1, 2), &[1., 2.]),
+                (Some([-1., 2.]), (1, 3), &[3., 4., 5.]),
+                (Some([7., 8.]), (1, 2), &[7., 8.]),
+            ],
+        );
+    }
+}
+
+#[test]
+fn checked_match_shape_keeps_conflicting_closed_shapes_and_elements_distinct() {
+    for peer in ["[1u64 2u64]", "[1; 2]", "[1 2 3]"] {
+        let source =
+            format!("m := signal<[f64]:1,2>\np := (m[1] > 0? | true => m | false => {peer})\np\n");
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("incompatible arms");
+        assert_eq!(
+            error.code, "source-semantics/incompatible-match-result-kind",
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
 fn paired_selectors_preserve_open_matrix_extents_through_row_blocks() {
     for source in [
         "a := A<[f32]>\n[a[i,:]' | i <- 1u64..=2u64]'\n",

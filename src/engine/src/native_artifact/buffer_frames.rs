@@ -682,18 +682,22 @@ impl Facts<'_> {
                 {
                     ambiguous.insert(schema);
                 }
-                schemas[value.get() as usize] = Some(fields);
+                let slot = value.get() as usize;
+                if schemas[slot].as_ref().is_some_and(|old| old != &fields) {
+                    bad[slot] = true;
+                }
+                schemas[slot] = Some(fields);
             }
             if let Some((source, output)) = movement(plan, action) {
                 edges[source.get() as usize].push(output.get() as usize);
                 edges[output.get() as usize].push(source.get() as usize);
             }
         }
-        for (i, rejected) in bad.iter_mut().enumerate() {
-            if ambiguous.contains(&plan.values()[i].schema()) {
-                *rejected = true;
-            }
-        }
+        // Two independent packs can have the same open result schema
+        // and different input extents. Their components have independent
+        // owners. Only a projection or a nested layout needs to infer a
+        // recipe by schema alone. Never guess that recipe on a conflict.
+        by_schema.retain(|schema, _| !ambiguous.contains(schema));
         // Establish one exact leaf schema layout across the whole copy component.
         let mut pending = schemas
             .iter()
@@ -735,13 +739,14 @@ impl Facts<'_> {
             .collect::<std::collections::BTreeSet<_>>();
         for (i, composable) in composable.iter_mut().enumerate() {
             let ty = &plan.values()[i];
-            *composable &= composition_shape_matches(
-                ty.definition().body(),
-                ty.schema(),
-                &definitions,
-                &by_schema,
-                &candidates,
-            );
+            *composable &= !ambiguous.contains(&ty.schema())
+                && composition_shape_matches(
+                    ty.definition().body(),
+                    ty.schema(),
+                    &definitions,
+                    &by_schema,
+                    &candidates,
+                );
         }
         let mut composition = vec![Vec::new(); count];
         let mut link = |parent: Value, child: Value| {
