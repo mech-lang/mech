@@ -178,8 +178,7 @@ pub(super) fn classify_in(
             && inputs.as_ref() == operands.as_ref()
             && result == output
             && bytes(body(*output))
-            && crate::native_artifact::program::opens_row(
-                template,
+            && template.opens_row(
                 plan.values()[operands[0].get() as usize].definition(),
                 plan.values()[output.get() as usize].definition(),
             ) =>

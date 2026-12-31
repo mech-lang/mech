@@ -1249,11 +1249,7 @@ impl Flow<'_, '_, '_> {
             }
             (P::MatrixConversion, [source], result)
                 if shapes::open_words(result)
-                    && crate::native_artifact::program::opens_row(
-                        template,
-                        self.schema(*source),
-                        self.schema(output),
-                    ) =>
+                    && template.opens_row(self.schema(*source), self.schema(output)) =>
             {
                 self.copy(*source, output)
             }

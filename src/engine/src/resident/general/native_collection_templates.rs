@@ -752,6 +752,47 @@ fn set_extent_conversion(inputs: &[Schema], output: &Schema) -> bool {
         || element(source).is_some_and(|body| element(output) == Some(body)))
 }
 
+// A row may drop its extent without changing a cell only when the
+// receiving axes are independent and unrestricted in the current turn.
+#[cfg(feature = "convert")]
+fn opens_row(source: &Schema, target: &Schema) -> bool {
+    use mech_core::{DimensionExpr as D, DimensionLifetime, SchemaBody as Body};
+    let (
+        Body::Matrix {
+            element: a,
+            dimensions: rows,
+        },
+        Body::Matrix {
+            element: b,
+            dimensions: axes,
+        },
+    ) = (source.body(), target.body())
+    else {
+        return false;
+    };
+    a == b
+        && matches!(rows.as_ref(), [D::Constant(1), _])
+        && matches!(axes.as_ref(), [D::Parameter(m), D::Parameter(n)] if m != n)
+        && target.dimension_parameters().len() == 2
+        && target.dimension_parameters().iter().all(|axis| {
+            axis.lifetime() == DimensionLifetime::Turn
+                && axis.lower_bound() == &D::Constant(0)
+                && axis.upper_bound().is_none()
+        })
+}
+
+#[cfg(feature = "convert")]
+impl crate::native_artifact::NativeProgramLibraryTemplate {
+    /// Recheck the selected conversion against both live operand schemas
+    /// before a native consumer can reuse the source row and its owner.
+    pub fn opens_row(&self, source: &Schema, target: &Schema) -> bool {
+        self.primitive() == NativeCollectionPrimitive::MatrixConversion
+            && self.inputs() == std::slice::from_ref(source)
+            && self.output() == target
+            && opens_row(source, target)
+    }
+}
+
 fn validate_schemas(
     primitive: NativeCollectionPrimitive,
     inputs: &[Schema],
@@ -954,7 +995,10 @@ fn validate_schemas(
         }
         #[cfg(feature = "convert")]
         NativeCollectionPrimitive::MatrixConversion => {
-            is_shallow_matrix(first) && is_shallow_matrix(output)
+            (is_shallow_matrix(first) && is_shallow_matrix(output))
+                || (matches!(first, SchemaBody::Matrix { element, .. }
+                    if crate::is_control_fixed_aggregate_element(element))
+                    && opens_row(&inputs[0], declared_output))
         }
         #[cfg(feature = "convert")]
         NativeCollectionPrimitive::SetExtentConversion => set_extent_conversion(inputs, declared_output),
@@ -1779,6 +1823,73 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[cfg(feature = "convert")]
+    #[test]
+    fn fixed_record_row_conversion_requires_unchanged_cells_and_free_axes() {
+        use mech_core::{
+            DimensionExpr::{Constant, Parameter},
+            DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+            DimensionParameterOrigin, IntegerWidth, SchemaDraft, SchemaField,
+        };
+        let field = |width| {
+            SchemaBody::Record(Box::new([SchemaField {
+                name: "offset".into(),
+                schema: SchemaBody::UnsignedInteger(width),
+            }]))
+        };
+        let matrix = |element, axes: [mech_core::DimensionExpr; 2], n: u32, bound: Option<u64>| {
+            SchemaDraft {
+                dimension_parameters: (0..n)
+                    .map(|i| DimensionParameterDeclaration {
+                        id: DimensionParameterId::new(i),
+                        origin: DimensionParameterOrigin::Inferred,
+                        lifetime: DimensionLifetime::Turn,
+                        lower_bound: Constant(0),
+                        upper_bound: bound.map(Constant),
+                    })
+                    .collect(),
+                body: SchemaBody::Matrix {
+                    element: Box::new(element),
+                    dimensions: Box::new(axes),
+                },
+            }
+            .finalize()
+            .unwrap()
+        };
+        let original = || field(IntegerWidth::W16);
+        let row = matrix(original(), [Constant(1), Constant(3)], 0, None);
+        let open = [
+            Parameter(DimensionParameterId::new(0)),
+            Parameter(DimensionParameterId::new(1)),
+        ];
+        let free = matrix(original(), open.clone(), 2, None);
+        let accepts = |input: &Schema, output: &Schema| {
+            validate_schemas(
+                NativeCollectionPrimitive::MatrixConversion,
+                std::slice::from_ref(input),
+                output,
+            )
+        };
+        assert!(accepts(&row, &free));
+        assert!(!accepts(&free, &row));
+        assert!(!accepts(
+            &row,
+            &matrix(field(IntegerWidth::W32), open.clone(), 2, None)
+        ));
+        assert!(!accepts(
+            &row,
+            &matrix(original(), open.clone(), 2, Some(2))
+        ));
+        assert!(!accepts(
+            &row,
+            &matrix(original(), [open[0].clone(), open[0].clone()], 1, None)
+        ));
+        assert!(!accepts(
+            &matrix(original(), [Constant(2), Constant(3)], 0, None),
+            &free
+        ));
     }
 
     #[test]

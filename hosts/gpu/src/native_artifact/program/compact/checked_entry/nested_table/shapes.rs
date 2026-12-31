@@ -680,9 +680,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         let [input] = operands.as_ref() else { return None };
         let from = self.plan().values()[input.get() as usize].definition();
         let to = self.plan().values()[value.get() as usize].definition();
-        (*output == value
-            && self.site(value) == Some(site)
-            && crate::native_artifact::program::opens_row(template, from, to))
+        (*output == value && self.site(value) == Some(site) && template.opens_row(from, to))
             .then_some(*input)
     }
 
