@@ -840,6 +840,46 @@ fn a_send_can_return_a_quantity_to_an_expression(
     });
 }
 
+#[test]
+fn lexical_writer_captures_the_selector_before_a_local_edit() {
+    let source = format!(
+        r#"{REPORT}<reporter> := <(logger, string, m_u32) => m_u32>
+<single> := <writes-at-most(reporter, 1)>
+halve(@dest<logger>, label<string>, x<m_u32>) => (result<m_u32>) :=
+  @dest/line <- "half"
+  result := x / 2.
+~first<bool> := true
+~d<m_u32> := 5
+~> tick {{
+  saved<single> := (first? | true => report | false => halve)
+  first = false
+  d = saved(@out, "first", d)
+}}
+d"#
+    );
+    crate::each_recovery_executor(|executor, options| {
+        writer_routes(executor, options, &source, true, |rt, sink, _| {
+            assert!(rt.select_callback("saved", "main", "halve").is_err());
+            // The unchosen half of five would both stage and fail.
+            for (expected, text) in [(6, "first\n"), (3, "first\nhalf\n")] {
+                rt.step_active_program().unwrap();
+                assert!(
+                    matches!(rt.root_symbol_value("d").unwrap().value().data(), mech_core::ValueData::U32(n) if *n == expected)
+                );
+                assert_eq!(rt.resident_staged_effect_count(), Some(1));
+                assert_eq!(sink.0.lock().unwrap().concat(), text);
+            }
+            let error = rt.step_active_program().unwrap_err();
+            assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+            assert_eq!(sink.0.lock().unwrap().concat(), "first\nhalf\n");
+            assert!(matches!(
+                rt.root_symbol_value("d").unwrap().value().data(),
+                mech_core::ValueData::U32(3)
+            ));
+        });
+    });
+}
+
 fn a_selected_writer_returns_a_quantity_and_checks_only_the_active_body(
     executor: &GraphNumericBackend,
     options: Optimizations,

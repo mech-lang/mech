@@ -374,6 +374,36 @@ impl Frame<'_> {
         Ok((result, back_edge))
     }
 
+    pub(super) fn lexical_callback(
+        &self,
+        expr: &Expr,
+        value: &Value,
+    ) -> Option<Arc<instruction::CheckedChoice>> {
+        if !matches!(value.kind, Kind::Function(_)) {
+            return None;
+        }
+        match expr {
+            Expr::Match(_, _, site) => site.get()?.callback.clone(),
+            Expr::Name(name) => {
+                if let Some(binding) = self.locals.bindings.get(name) {
+                    return binding.callback.clone();
+                }
+                let Data::Function(target) = &value.data else {
+                    return None;
+                };
+                let function = self
+                    .module
+                    .linked_callables()
+                    .find(|f| f.origin == target.origin)?;
+                Some(Arc::new(instruction::CheckedChoice {
+                    targets: vec![target.clone()],
+                    output: function.summary.output.clone(),
+                }))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn signal(&self, value: &Expr) -> Signal {
         let many = |expressions: &[Expr]| {
             let mut result = Signal::constant();
@@ -386,8 +416,7 @@ impl Frame<'_> {
             if let Some(binding) = self.locals.bindings.get(name) {
                 return (*binding.signal).clone();
             }
-            if self.module.constants.contains_key(name) || self.module.functions.contains_key(name)
-            {
+            if self.module.constants.contains_key(name) || self.module.callable(name).is_some() {
                 Signal::constant()
             } else {
                 Signal::default()
@@ -448,7 +477,21 @@ impl Frame<'_> {
                         )
                     }
                     Dispatch::Slot(_) => {
-                        let mut output = Signal::open(&call.signature);
+                        let known = self
+                            .locals
+                            .bindings
+                            .get(name)
+                            .and_then(|binding| binding.callback.as_deref())
+                            .and_then(|choice| choice.output.as_deref());
+                        let mut output = known.map_or_else(
+                            || Signal::open(&call.signature),
+                            |result| {
+                                let inputs = call
+                                    .order
+                                    .bind(args.iter().map(|arg| self.signal(arg)).collect());
+                                result.substitute(&inputs)
+                            },
+                        );
                         output.select(&read(name));
                         output
                     }

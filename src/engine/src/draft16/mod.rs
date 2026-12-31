@@ -38,6 +38,8 @@ mod temporal;
 mod turn;
 use temporal::Signal;
 mod verify;
+#[cfg(test)]
+pub(crate) mod callback_probes;
 pub(crate) use verify::Verified;
 
 use crate::source_semantics::ApplicationCount;
@@ -97,6 +99,8 @@ impl Callable {
 /// substitutions even after coercion to a wider or renamed slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelectedFunction {
+    /// Two aliases of one implementation can name distinct lexical versions.
+    pub binding: Option<crate::SourceSemanticAnchor>,
     pub origin: String,
     pub signature: Signature,
 }
@@ -104,6 +108,7 @@ pub(crate) struct SelectedFunction {
 impl From<&Callable> for SelectedFunction {
     fn from(f: &Callable) -> Self {
         Self {
+            binding: None,
             origin: f.origin.clone(),
             signature: f.signature.clone(),
         }
@@ -614,6 +619,7 @@ struct OwnerMove {
 #[derive(Clone, Debug)]
 struct Binding {
     signal: Box<Signal>,
+    callback: Option<Arc<instruction::CheckedChoice>>,
     value: Value,
     initial: Option<Box<Value>>,
     // A computed first-turn matrix is useful for inspection. Subsequent

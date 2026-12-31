@@ -6,6 +6,8 @@ pub(crate) use document_lowering::{
 mod ordered_effects;
 #[path = "emission/mod.rs"]
 mod emission;
+#[cfg(test)]
+pub(crate) use emission::TEST_EMISSIONS;
 use ordered_effects::Region;
 
 #[path = "numeric_boundaries.rs"]

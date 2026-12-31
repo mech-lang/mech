@@ -353,6 +353,11 @@ different constant-returning functions at compile time can leave a known
 answer. Selection at activation can leave a fixed answer. Selection on tick
 can yield a tick-dependent answer.
 
+An explicit callback type also bounds an immutable binding. For example,
+`chosen<f64 => f64>` promises no result clock. Even a call with a literal
+argument cannot establish `:on(gps)` from the selector clock alone. Keep
+this widening when the optimizer knows every target.
+
 An exported callable carries its requirements, guarantees and closed
 dependencies. A value port carries verified component facts and the
 producer identity of any exported trigger. Recheck these against the

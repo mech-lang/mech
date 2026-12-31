@@ -99,8 +99,8 @@ impl<'g> Emitter<'g> {
                 emission,
             };
             match target {
-                Target::Source(origin) => {
-                    frame.invoke_body(Operand::Function(origin, None), call, args)
+                Target::Source(origin, signature) => {
+                    frame.invoke_body(Operand::Function(origin, signature), call, args)
                 }
                 Target::Host(host) => frame.host_call(host, args.values),
             }

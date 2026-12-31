@@ -322,10 +322,20 @@ impl Arm {
     }
 }
 
+/// Source-only callbacks. A selector is an ordinal into these checked
+/// targets in arm order. An explicit slot can forget the symbolic result
+/// without losing the implementation that must actually run.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedChoice {
+    pub targets: Vec<Arc<SelectedFunction>>,
+    pub(super) output: Option<Box<Signal>>,
+}
+
 /// The receiving context applies inside the selected arm. The subject
 /// has its own type and is evaluated exactly once before the first guard.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedMatch {
+    pub callback: Option<Arc<CheckedChoice>>,
     /// Capture lexical dependencies before arm and generator bindings leave scope.
     pub(super) signal: Box<Signal>,
     pub activation: bool,
@@ -338,6 +348,9 @@ pub(crate) struct CheckedMatch {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArmExit {
+    /// Original lexical value at this arm, before projection to the receiving
+    /// slot. The ordered inventory must use this same checked implementation.
+    pub(super) function: Option<Arc<SelectedFunction>>,
     pub guarded: bool,
     pub result: Kind,
     pub destination: Destination,

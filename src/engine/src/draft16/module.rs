@@ -1818,6 +1818,8 @@ impl Module {
     }
 
     pub(crate) fn linked_callables(&self) -> impl Iterator<Item = &Callable> {
+        #[cfg(test)]
+        super::callback_probes::resolution("linked inventory");
         self.symbols.values().filter_map(|s| match s {
             Export::Function(f) => Some(f),
             _ => None,
@@ -1838,6 +1840,8 @@ impl Module {
     }
 
     pub(crate) fn callable(&self, name: &str) -> Option<&Callable> {
+        #[cfg(test)]
+        super::callback_probes::resolution(name);
         match self.symbols.get(name)? {
             Export::Function(f) => Some(f),
             _ => None,

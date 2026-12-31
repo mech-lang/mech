@@ -154,6 +154,7 @@ impl<'a> Frame<'a> {
             name.into(),
             Binding {
                 signal: Default::default(),
+                callback: None,
                 value,
                 initial: None,
                 candidate: None,
@@ -714,7 +715,7 @@ impl<'a> Frame<'a> {
                 // Check the initializer normally, then expose only its kind.
                 // Never capture the default in a function or a later proof.
                 let external = self.depth == 0 && self.module.external_definitions.contains(name);
-                let v = if external {
+                let mut v = if external {
                     if *mutable || v.kind.affine() || v.kind.has_nominal_payload() {
                         return Err(format!("invalid host input definition {name}").into());
                     }
@@ -722,6 +723,9 @@ impl<'a> Frame<'a> {
                 } else {
                     v
                 };
+                if !*mutable && let Data::Function(target) = &mut v.data {
+                    Arc::make_mut(target).binding = stmt.checked.source.as_ref().map(crate::SourceSemanticAnchor::for_node);
+                }
                 // A mutable callable is also a public replacement point.
                 // A host can select another compatible target between
                 // turns even when no source statement assigns the slot.
@@ -797,6 +801,16 @@ impl<'a> Frame<'a> {
                 }
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
+                let mut callback = if !external && !*mutable {
+                    self.lexical_callback(value, &v)
+                } else {
+                    None
+                };
+                if dest.is_some()
+                    && let Some(choice) = &mut callback
+                {
+                    Arc::make_mut(choice).output = None;
+                }
                 let integer_grid =
                     !external && !*mutable && dest.is_none() && self.integer_grid(value);
                 let rounded_position = !external
@@ -820,6 +834,7 @@ impl<'a> Frame<'a> {
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
+                binding.callback = callback;
                 binding.signal = Box::new(signal);
                 binding.integer_grid = integer_grid;
                 binding.rounded_position = rounded_position;

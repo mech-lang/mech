@@ -261,6 +261,20 @@ impl instruction::CheckedMatch {
         {
             return Err("inconsistent match result".into());
         }
+        if let Some(choice) = &self.callback {
+            let Kind::Function(slot) = &self.result else {
+                return Err("unexpected match callback".into());
+            };
+            if choice.targets.len() != arms.len()
+                || arms.iter().any(|arm| !arm.block.is_empty() || !matches!(arm.value, Expr::Name(_)))
+                || choice
+                    .output
+                    .as_ref()
+                    .is_some_and(|out| !out.valid_for(slot.inputs.len()))
+            {
+                return Err("inconsistent callback alternatives".into());
+            }
+        }
         for (arm, exit) in arms.iter().zip(&self.exits) {
             let guarded = exit.guarded;
             if arm.condition().is_some() != guarded
@@ -1420,6 +1434,40 @@ impl Verify<'_> {
                     &plan.inputs(arms).iter().collect::<Vec<_>>(),
                     plan.activation,
                 )?;
+                if let Kind::Function(slot) = &plan.result {
+                    for (i, arm) in arms.iter().enumerate() {
+                        let invalid = |why: &str| Failure(
+                            arm.parameters.source.clone().or_else(|| site.source.clone()),
+                            why.into(),
+                        );
+                        let original = plan.exits.get(i).and_then(|exit| exit.function.as_deref())
+                            .ok_or_else(|| invalid("missing checked callback identity"))?;
+                        let target = plan.callback.as_ref().and_then(|choice| choice.targets.get(i))
+                            .ok_or_else(|| invalid("missing checked callback target"))?;
+                        if original.origin != target.origin {
+                            return Err(invalid("misordered checked callback target"));
+                        }
+                        if original.binding != target.binding {
+                            return Err(invalid("stale checked callback binding"));
+                        }
+                        if original.signature != target.signature {
+                            return Err(invalid("changed checked callback specialization"));
+                        }
+                        // The exact checked body supplies its obligations. A slot
+                        // signature alone can neither identify it nor grant access.
+                        let (_, _, summary) = self.linked.resolve(&target.origin, None, Some(&target.signature))
+                            .map_err(|why| invalid(&why))?;
+                        summary.verify_obligations(&target.signature).and_then(|_| summary.check_slot_protocol())
+                            .map_err(|why| invalid(&why))?;
+                        let mut candidate = target.signature.clone();
+                        candidate.writes = summary.writes.limit();
+                        if !slot.accepts(&candidate) {
+                            return Err(invalid("incompatible checked callback target"));
+                        }
+                        #[cfg(test)]
+                        super::callback_probes::linked(site, i, target, summary);
+                    }
+                }
                 plan.validate(arms)
                     .map_err(|message| Failure(site.source.clone(), message.to_string()))?;
             }

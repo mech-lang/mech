@@ -48,6 +48,7 @@ impl RecursiveBindings {
         self.callbacks.push((
             position,
             crate::draft16::SelectedFunction {
+                binding: None,
                 origin: origin.into(),
                 signature: signature.clone(),
             },

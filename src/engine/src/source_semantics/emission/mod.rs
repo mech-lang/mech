@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 #[cfg(test)]
 thread_local! {
-    pub(super) static TEST_EMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static TEST_EMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Clone)]
@@ -133,7 +133,7 @@ struct Slot<'a> {
 /// operations. Only a linked source name may be assigned from Mech itself.
 #[derive(Clone, Copy)]
 enum Target<'a> {
-    Source(&'a str),
+    Source(&'a str, Option<&'a Signature>),
     Host(&'a HostCallback),
 }
 
@@ -142,7 +142,7 @@ enum Target<'a> {
 impl serde::Serialize for Target<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Source(name) => serializer.serialize_str(name),
+            Self::Source(name, _) => serializer.serialize_str(name),
             Self::Host(host) => {
                 serializer.serialize_newtype_variant("Target", 1, "Host", &host.operation)
             }
@@ -583,7 +583,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         let mut seen = BTreeSet::new();
         let linked = module
             .linked_callables()
-            .map(|f| (f, Target::Source(f.origin.as_str())));
+            .map(|f| (f, Target::Source(f.origin.as_str(), None)));
         let registered = self
             .hosts
             .iter()
@@ -601,7 +601,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     }
                     true
                 }
-                Target::Source(_) => {
+                Target::Source(..) => {
                     if !seen.insert(origin) {
                         continue;
                     }
@@ -633,7 +633,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         }
         let start = choices
             .iter()
-            .position(|v| matches!(v, Target::Source(origin) if *origin == first))
+            .position(|v| matches!(v, Target::Source(origin, _) if *origin == first))
             .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
         choices.swap(0, start);
         targets.swap(0, start);

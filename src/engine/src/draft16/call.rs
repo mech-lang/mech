@@ -411,6 +411,7 @@ impl Frame<'_> {
             .iter()
             .collect::<Vec<_>>();
         let mut exits = Vec::with_capacity(arms.len());
+        let mut callback: Option<instruction::CheckedChoice> = None;
         // Track each arm before the flow join. An unbounded writer in
         // the prefix may already have saturated the enclosing summary.
         let prefix = std::mem::take(&mut self.flow);
@@ -448,6 +449,25 @@ impl Frame<'_> {
                     frame.receive(e, selected.or(expected), site)?
                 };
                 if frame.recording && frame.checking() {
+                    // Resolve each name while its arm still owns the lexical
+                    // scope. A mutable slot's current value is not a closed target.
+                    if arm.block.is_empty()
+                        && let Data::Function(target) = &result.data
+                        && let Some(known) = frame.lexical_callback(e, &result)
+                    {
+                        if let Some(choice) = &mut callback {
+                            choice.targets.push(target.clone());
+                            match (&mut choice.output, &known.output) {
+                                (Some(joined), Some(next)) => joined.join(next),
+                                _ => choice.output = None,
+                            }
+                        } else {
+                            callback = Some(instruction::CheckedChoice {
+                                targets: vec![target.clone()],
+                                output: known.output.clone(),
+                            });
+                        }
+                    }
                     let mut signal = frame.signal(e);
                     if let Some(guard) = arm.condition() {
                         signal.select(&frame.signal(guard));
@@ -460,6 +480,10 @@ impl Frame<'_> {
                 }
                 frame.transfer(e, &result, "match result")?;
                 exits.push(instruction::ArmExit {
+                    function: match &result.data {
+                        Data::Function(target) => Some(target.clone()),
+                        _ => None,
+                    },
                     guarded: arm.condition().is_some(),
                     result: result.kind.clone(),
                     destination: site,
@@ -508,6 +532,9 @@ impl Frame<'_> {
             output.select(&selector);
         }
         let plan = instruction::CheckedMatch {
+            callback: callback
+                .filter(|c| c.targets.len() == arms.len())
+                .map(Arc::new),
             signal: Box::new(output),
             activation,
             subject: value.kind,
@@ -518,6 +545,10 @@ impl Frame<'_> {
         };
         plan.validate(arms)?;
         if self.recording && self.checking() {
+            #[cfg(test)]
+            if plan.callback.is_some() && checked.get().is_none() {
+                super::callback_probes::selected(checked, &plan);
+            }
             let _ = checked.set(Box::new(plan));
         }
         Ok(Value::unknown(&result))

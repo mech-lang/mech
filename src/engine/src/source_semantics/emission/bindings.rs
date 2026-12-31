@@ -80,7 +80,7 @@ impl<'a> Bindings<'a> {
                     let pos = slot
                         .targets
                         .iter()
-                        .position(|t| matches!(t, Target::Source(n) if Some(*n) == module.callable_origin(key)))
+                        .position(|t| matches!(t, Target::Source(n, _) if Some(*n) == module.callable_origin(key)))
                         .ok_or_else(|| graph.error("invalid callback replacement"))?;
                     let edge = graph
                         .builder

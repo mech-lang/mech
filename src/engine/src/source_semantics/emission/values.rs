@@ -345,41 +345,42 @@ impl<'g> Emitter<'g> {
         Ok(edge)
     }
 
-    /// Resolve the exact closed inventory in arm order. No callback state
+    /// Consume the exact checked inventory in arm order. No callback state
     /// or external replacement authority is created for a lexical choice.
     pub(super) fn selected_callback<'a>(
         &mut self,
-        module: &'a Module,
-        expr: &Expr,
+        module: &Module,
+        expr: &'a Expr,
         signature: &Signature,
     ) -> Result<Operand<'a>> {
-        let Expr::Match(_, arms, _) = expr else {
+        let Expr::Match(_, _, site) = expr else {
             return Err(self.error("missing checked callback alternatives"));
         };
+        #[cfg(test)]
+        let trace = crate::draft16::callback_probes::consuming(site);
+        let choice = site
+            .get()
+            .and_then(|plan| plan.callback.as_ref())
+            .ok_or_else(|| self.error("missing checked callback alternatives"))?;
         self.emission
             .budget
-            .charge(Expansion::Sites(arms.len()))
+            .charge(Expansion::Sites(choice.targets.len()))
             .ok_or_else(|| self.error("excessive callback specialization"))?;
-        let targets = arms
+        let targets = choice
+            .targets
             .iter()
-            .map(|arm| {
-                let Expr::Name(name) = &arm.value else {
-                    return Err(self.error("callback alternative requires a linked function"));
-                };
-                let target = match self.scope.get(name.as_str()) {
-                    Some(Operand::Function(origin, _)) => {
-                        module.linked_callables().find(|f| f.origin == *origin)
-                    }
-                    None => module.callable(name),
-                    _ => None,
-                };
-                target
-                    .filter(|f| arm.block.is_empty() && f.fits_slot(signature))
-                    .map(|f| Target::Source(f.origin.as_str()))
-                    .ok_or_else(|| self.error("incompatible callback alternative"))
-            })
-            .collect::<Result<Arc<[_]>>>()?;
+            .map(|target| Target::Source(&target.origin, Some(&target.signature)))
+            .collect::<Arc<[_]>>();
+        #[cfg(test)]
+        trace.finish_lookup();
         let (selected, _) = self.expression_match(module, expr, Some(signature))?;
+        #[cfg(test)]
+        if let PendingValue::Node(node) = selected {
+            trace.emitted(node, targets.iter().map(|target| match target {
+                Target::Source(origin, Some(signature)) => (*origin, *signature),
+                _ => panic!("lexical callback lost its specialization"),
+            }));
+        }
         Ok(Operand::Selector(Slot { selected, targets }))
     }
 

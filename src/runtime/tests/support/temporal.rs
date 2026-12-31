@@ -1978,6 +1978,179 @@ gps := @feed/row
 }
 
 #[test]
+fn temporal_explicit_callback_widening_forgets_the_body_clock() {
+    let prefix = r#"increment(x<f64>) => <f64> := x + 11.0.
+divide(x<f64>) => <f64> := 22.0 / x.
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~flag<bool> := false
+~> gps { flag = gps >= 0.0 }
+"#;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = GPS
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let direct = format!(
+            "{prefix}n<f64 ~ :on(gps)> := (flag? | true => increment(2.0) | false => divide(2.0))\nn"
+        );
+        compiler.compile_source_artifact(&direct).unwrap();
+        // The literal isolates widening from the timing of a raw provider read.
+        for argument in ["2.0", "gps"] {
+            let invalid = format!(
+                "{prefix}chosen<f64 => f64> := (flag? | true => increment | false => divide)\nn<f64 ~ :on(gps)> := chosen({argument})\nn"
+            );
+            let error = compiler
+                .compile_source_artifact(&invalid)
+                .err()
+                .expect("an explicit slot must forget undeclared result guarantees");
+            assert!(
+                error
+                    .kind_message()
+                    .contains("n requires :on(gps), inferred unrestricted"),
+                "{error:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn temporal_callback_uses_the_concrete_specialization_of_a_generic_arm() {
+    let source = r#"identity(x<*T>) => <T> := x.
+other(x<f64>) => <f64> := 99.0.
+~flag<bool> := true
+~> tick { flag = false }
+chosen<f64 => f64> := (flag? | true => identity | false => other)
+result := chosen(2.0)
+result"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, source, |rt| {
+            let expected = |value| Data::F64(mech_core::snapshot::F64Bits::from_f64(value));
+            assert_eq!(output(rt), expected(2.));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected(99.));
+        });
+    });
+}
+
+#[test]
+fn temporal_inferred_callback_uses_the_exported_target_origin() {
+    let east = "apply(x<f64>) => <f64> := x + 11.0.\n<+ apply";
+    let west = "apply(x<f64>) => <f64> := 22.0 / x.\n<+ apply";
+    let relay = r#"+> left := east/apply
++> right := west/apply
+<+ left
+<+ right"#;
+    let source = r#"+> relay
+~flag<bool> := true
+~> tick { flag = false }
+chosen := (flag? | true => relay/left | false => relay/right)
+n<f64 ~ :on(tick)> := chosen(2.0)
+n"#;
+    let modules = [("east", east), ("west", west), ("relay", relay)];
+    crate::each_recovery_executor(|ex, opt| {
+        on_modules(ex, opt, source, Default::default(), &modules, |rt| {
+            let expected = |value| Data::F64(mech_core::snapshot::F64Bits::from_f64(value));
+            assert_eq!(output(rt), expected(13.));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected(11.));
+        });
+    });
+}
+
+#[test]
+fn temporal_inferred_callback_joins_the_targets_and_preserves_the_selector() {
+    let source = r#"increment(x<f64>) => <f64> := x + 11.0.
+divide(x<f64>) => <f64> := 22.0 / x.
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~flag<bool> := false
+~current<f64> := -1
+~> gps {
+  flag = gps >= 0.0
+  current = gps
+}
+left := increment
+chosen := (flag? | true => left | false => divide)
+saved := chosen
+n<f64 ~ :on(gps)> := saved(current)
+n"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, source, Default::default(), &[], Some(GPS), |rt| {
+            assert!(rt.select_callback("chosen", "main", "divide").is_err());
+            for (input, expected) in [(0., 11.), (-1., -22.), (2., 13.)] {
+                one(GPS, rt, input).unwrap();
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(expected))
+                );
+            }
+        });
+    });
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = GPS
+            .install(builder())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let constant_input = source.replace("saved(current)", "saved(2.0)");
+        compiler.compile_source_artifact(&constant_input).unwrap();
+        let activated = constant_input
+            .replace("  flag = gps >= 0.0", "")
+            .replace(":on(gps)", ":fixed");
+        compiler.compile_source_artifact(&activated).unwrap();
+        let fixed = constant_input
+            .replace("flag?", "true?")
+            .replace(":on(gps)", ":constant");
+        compiler.compile_source_artifact(&fixed).unwrap();
+        for (invalid, diagnostic) in [
+            (
+                activated.replace(":fixed", ":constant"),
+                "requires :constant, inferred :fixed",
+            ),
+            (
+                constant_input.replace(":on(gps)", ":fixed"),
+                "requires :fixed, inferred :on(gps)",
+            ),
+            (
+                source.replace("saved(current)", "saved(gps)"),
+                "requires :on(gps), inferred unrestricted",
+            ),
+            (
+                source
+                    .replace(
+                        "left := increment",
+                        "left<f64 => f64> := increment\nright<f64 => f64> := divide",
+                    )
+                    .replace("=> divide)", "=> right)"),
+                "requires :on(gps), inferred unrestricted",
+            ),
+            (
+                source.replace("saved :=", "saved<f64 => f64> :="),
+                "requires :on(gps), inferred unrestricted",
+            ),
+            (
+                source.replace(
+                    "saved := chosen",
+                    "~slot<f64 => f64> := increment\nsaved := slot",
+                ),
+                "requires :on(gps), inferred unrestricted",
+            ),
+        ] {
+            let error = compiler
+                .compile_source_artifact(&invalid)
+                .err()
+                .expect("selector, argument and slot clocks must all hold");
+            assert!(
+                error.kind_message().contains(diagnostic),
+                "{invalid}: {error:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn temporal_stored_callback_dispatches_only_the_selected_arm() {
     let source = r#"increment(x<f64>) => <f64> := x + 11.0.
 divide(x<f64>) => <f64> := 22.0 / x.
