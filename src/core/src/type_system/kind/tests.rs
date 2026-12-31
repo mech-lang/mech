@@ -132,6 +132,56 @@ fn typed_extents_and_distinct_key_counts_are_independent() {
 }
 
 #[test]
+fn matrix_axes_end_before_the_next_tuple_member() {
+    let kinds = Kinds::new("main");
+    for (short, expanded) in [
+        (
+            "<([i64]:1,12, [i64]:1,12, u64)>",
+            "<tuple(matrix(i64,1,12),matrix(i64,1,12),u64)>",
+        ),
+        ("⟨([u32]:1,_,u64)⟩", "<tuple(matrix(u32,1,_),u64)>"),
+        (
+            "<(([u32]:1,_,bool),u64)>",
+            "<tuple(tuple(matrix(u32,1,_),bool),u64)>",
+        ),
+    ] {
+        assert_eq!(
+            kinds.resolve(short).unwrap(),
+            kinds.resolve(expanded).unwrap()
+        );
+    }
+    for malformed in ["<([u32]:1,,u64)>", "<([u32]:,_,u64)>"] {
+        assert!(kinds.resolve(malformed).is_err(), "{malformed}");
+    }
+}
+
+#[test]
+fn matrix_axis_commas_are_local_to_their_value_position() {
+    let mut kinds = Kinds::new("main");
+    for name in ["a", "b"] {
+        kinds
+            .bind_event(
+                name,
+                Event::Named {
+                    module: "input".into(),
+                    name: name.into(),
+                },
+            )
+            .unwrap();
+    }
+    let f = signature(
+        &kinds,
+        "<(v<([i64]:1,12, [i64]:1,12, u64) ~ :on(a,b)>, n<u64>) => ([i64]:1,_, u64)>",
+    );
+    assert_eq!(f.inputs.len(), 2);
+    assert!(matches!(&f.inputs[0].kind, Kind::Tuple(fields) if fields.len() == 3));
+    assert_eq!(
+        *f.result,
+        kinds.resolve("<tuple(matrix(i64,1,_),u64)>").unwrap()
+    );
+}
+
+#[test]
 fn an_open_matrix_axis_keeps_the_other_extents_and_element_kind() {
     let mut producer = Kinds::new("kinds");
     producer.declare("<word>", "<u64>", false).unwrap();
