@@ -392,7 +392,7 @@ class TypeSystemCheckerTests(unittest.TestCase):
         for path, call in [
             ("draft16/call.rs", "self.expr(guard, Some(&Kind::Bool), Destination::Operand)"),
             ("draft16/call.rs", "self.finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)"),
-            ("source_semantics/emission/invocation.rs", "frame.value(module, expr, &Kind::Bool, Destination::Operand)"),
+            ("source_semantics/emission/invocation.rs", "(&Kind::Bool, Destination::Operand)"),
         ]:
             with self.subTest(call=call):
                 root = self.fixture()
@@ -403,6 +403,20 @@ class TypeSystemCheckerTests(unittest.TestCase):
                 self.assertEqual(count, 1, call)
                 self.assertNotEqual(source, mutated)
                 target.write_text(mutated)
+                self.assert_failure(root, "match guard does not require the semantic Boolean schema")
+
+    def test_guard_schema_and_destination_must_reach_the_same_arm_emitter(self):
+        emit = "frame.value(module, expr, result, destination)"
+        for old, new in [
+            ("let (result, destination) = if guard", "let (result, destination) = if !guard"),
+            ("(&Kind::Bool, Destination::Operand)", "(&Kind::Bool, Destination::Argument)"),
+            (emit, "let result = &Kind::String; " + emit),
+            (emit, "let destination = Destination::Argument; " + emit),
+            (emit, "frame.value(module, expr, result, Destination::Argument)"),
+        ]:
+            with self.subTest(replacement=new):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/source_semantics/emission/invocation.rs", old, new)
                 self.assert_failure(root, "match guard does not require the semantic Boolean schema")
 
     def test_source_match_exact_result_schema_regression_fails(self):

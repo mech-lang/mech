@@ -250,6 +250,24 @@ def operator_failures(sources: dict[str, str]) -> list[str]:
     return failures
 
 
+def emits_boolean_guard(match_lowering: str) -> bool:
+    """Check the guard's schema and destination through the shared arm evaluator."""
+    body = extract_item_body(
+        match_lowering,
+        re.compile(r"\blet\s+evaluate\s*=\s*\|[^|]*,\s*expr\s*:\s*&Expr\s*,\s*guard\s*:\s*bool\s*\|"),
+    ) or ""
+    flow = re.sub(r"\s+", "", body)
+    # Guard evaluation precedes value or callback target selection. The
+    # immutable pair must reach the emitter without shadowing either name.
+    return (
+        flow.startswith("letarm=&alternatives[index];let(result,destination)=ifguard{"
+                        "(&Kind::Bool,Destination::Operand)}else{")
+        and flow.endswith("frame.value(module,expr,result,destination)")
+        and re.findall(r"\b(?:result|destination|expr)\b", body)
+        == ["result", "destination", "expr", "result", "destination"]
+    )
+
+
 def failures(root: Path) -> list[str]:
     root = root.resolve()
     found: list[str] = []
@@ -514,7 +532,7 @@ def failures(root: Path) -> list[str]:
         not re.search(r"self\.expr\(guard,Some\(&Kind::Bool\),Destination::Operand\)(?:\.map_err\(.+?\))?\?;", guards)
         or "self.finish_receiver(guard,operand,Some(&Kind::Bool),Destination::Operand)" not in guards
         or '"source-semantics/non-boolean-operator-kind"' not in arms
-        or "frame.value(module,expr,&Kind::Bool,Destination::Operand)" not in lowered
+        or not emits_boolean_guard(match_lowering)
     ):
         found.append("source match guard does not require the semantic Boolean schema")
     join = extract_item_body_raw(frontend, re.compile(r"\bfn\s+join_arm_result\b")) or ""
