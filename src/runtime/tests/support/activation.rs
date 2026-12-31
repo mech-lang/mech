@@ -56,25 +56,23 @@ fn activation_tree_shared_observers() {
                 &[],
                 Some(feed),
                 |rt| {
-                    for (fields, x, y) in [
-                        (&[("b", 3)][..], 0, 0),
-                        (&[("a", 2)], 0, 5),
-                        (&[("a", 4), ("b", 6)], 10, 10),
-                        (&[("b", 6), ("a", 4)], 10, 10),
+                    for (fields, x, y, expected_firings) in [
+                        (&[("b", 3)][..], 0, 0, 0),
+                        (&[("a", 2)], 0, 5, 1),
+                        (&[("a", 4), ("b", 6)], 10, 10, 2),
+                        (&[("b", 6), ("a", 4)], 10, 10, 2),
+                        // The last batch consumed both slots. Equal payloads in
+                        // later turns are new arrivals in either producer order.
+                        (&[("a", 4)], 10, 10, 0),
+                        (&[("b", 4)], 10, 8, 1),
+                        (&[("b", 4)], 10, 8, 0),
+                        (&[("a", 4)], 10, 8, 1),
+                        (&[("a", 4), ("b", 4)], 8, 8, 2),
                     ] {
                         let n = rt.resident_production_probe().activation_firings;
                         numbers(rt, fields);
                         let fired = rt.resident_production_probe().activation_firings - n;
-                        assert_eq!(
-                            fired,
-                            if fields.len() == 2 {
-                                2
-                            } else if fields[0].0 == "a" {
-                                1
-                            } else {
-                                0
-                            }
-                        );
+                        assert_eq!(fired, expected_firings, "{fields:?}");
                         for (name, n) in [("simultaneous", x), ("paired", y)] {
                             let actual = rt
                                 .root_symbol_value(name)
