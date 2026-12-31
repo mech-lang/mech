@@ -415,23 +415,43 @@ fn exercise_arrivals(choice: Option<&str>) {
     }
 }
 
-fn choice_source(n: usize) -> String {
+fn choice_source(n: usize, balanced: bool, kind: &str) -> String {
+    fn group(names: &[String]) -> String {
+        if let [one] = names {
+            return one.clone();
+        }
+        let (left, right) = names.split_at(names.len() / 2);
+        format!("({} || {})", group(left), group(right))
+    }
     let names = (0..n).map(|i| format!("p{i}")).collect::<Vec<_>>();
     let mut source = String::new();
     for name in &names {
-        source.push_str(&format!("{name} := {name}-source<u64>\n"));
+        source.push_str(&format!("{name} := {name}-source<{kind}>\n"));
     }
     source.push_str(&format!(
         "~out<u64> := 0u64\n~> {}\n  | * => {{ out = 1u64 }}\nout",
-        names.join(" || ")
+        if balanced {
+            group(&names)
+        } else {
+            names.join(" || ")
+        }
     ));
     source
 }
 
 #[test]
 fn activation_trigger_review_choice_cost() {
-    for n in [4, 8, 12, 16] {
-        let source = choice_source(n);
+    for (kind, n) in [
+        ("u64", 4),
+        ("u64", 8),
+        ("u64", 12),
+        ("u64", 16),
+        ("u64", 32),
+        ("[u64]:1,4", 16),
+        ("[u64]:1,4", 32),
+    ] {
+        let balanced = n == 32;
+        let source = choice_source(n, balanced, kind);
         let ((artifact, elapsed), allocations, bytes) =
             allocation_probe::measured_with_bytes(|| {
                 let start = std::time::Instant::now();
@@ -447,7 +467,27 @@ fn activation_trigger_review_choice_cost() {
                 (artifact, elapsed)
             });
         let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
-        assert!(sections.schemas.len() <= 512 * n, "expanded schema section");
+        // Revision 25 shares choices. It encodes a leaf in its individual
+        // and simultaneous payloads, and once as a projection. Account for
+        // the actual dimensions on each matrix leaf without relaxing the
+        // scalar bound or budgeting a copy per path through the tree.
+        let leaf = if kind == "u64" {
+            0
+        } else {
+            let table: serde_json::Value = serde_json::from_slice(&sections.schemas).unwrap();
+            let row = table["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|part| part["Value"].get("Matrix").is_some())
+                .expect("row schema");
+            serde_json::to_vec(row).unwrap().len()
+        };
+        assert!(
+            sections.schemas.len() <= 512 * n + leaf * (2 * n + 1),
+            "expanded schema section: {n} {kind} {} bytes, row {leaf}",
+            sections.schemas.len()
+        );
         let header: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
         assert_eq!(header["revision"], 25);
         if n == 4 {
@@ -481,7 +521,7 @@ fn activation_trigger_review_choice_cost() {
         }
         let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         eprintln!(
-            "activation choice producers={n} allocations={allocations} requested_bytes={bytes} compile_us={} schema_bytes={} wire_bytes={}",
+            "activation choice producers={n} balanced={balanced} kind={kind} allocations={allocations} requested_bytes={bytes} compile_us={} schema_bytes={} wire_bytes={}",
             elapsed.as_micros(),
             sections.schemas.len(),
             wire.len()
@@ -493,20 +533,27 @@ fn activation_trigger_review_choice_cost() {
 
 #[test]
 fn activation_trigger_review_expansion_is_bounded_before_construction() {
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0xC98), Revision(1), choice_source(32)).unwrap(),
-        ParseConfig::default(),
-    );
-    assert!(parsed.is_strictly_clean());
-    let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let err = CanonicalSourceFrontend
-        .compile_document(&document)
-        .err()
-        .expect("unbounded expansion");
-    assert!(
-        format!("{err:?}").contains("activation-schema-limit"),
-        "{err:?}"
-    );
+    for (n, kind) in [(17, "u64"), (17, "[u64]:1,4"), (32, "u64")] {
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(
+                DocumentId(0xC98),
+                Revision(1),
+                choice_source(n, false, kind),
+            )
+            .unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean());
+        let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        let err = CanonicalSourceFrontend
+            .compile_document(&document)
+            .err()
+            .expect("unbounded expansion");
+        assert!(
+            format!("{err:?}").contains("activation-schema-limit"),
+            "{err:?}"
+        );
+    }
 }
 
 fn compile_activation(source: &str) -> mech_engine::ProgramArtifact {
@@ -658,23 +705,26 @@ fn activation_trigger_followup_constant_and_step_are_independent() {
 
 #[test]
 fn activation_trigger_followup_selected_block() {
-    let source = r#"@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
-a := @feed/a
-b := @feed/b
-~left<u64> := 0
-~right<u64> := 0
-~> a || b
-  | :a(x) => { left = x }
-  | :b(y) => { right = y }
-  | :both((x,y)) => {
-      left = x
-      right = y
-    }
-answer := left * 10u64 + right
-answer"#;
+    let source = include_str!("fixtures/activation/split-state.mec");
     compile_activation(source);
     compile_activation(&source.replace(
         "left = x\n      right = y",
         "sum := x + y\n      left = sum\n      right += y",
     ));
+}
+
+#[test]
+fn activation_trigger_review_fixed_row_projections_retain_units() {
+    let source = "@feed := sensor://flight/events{:read(gps<[m]:1,3>), :read(imu<[m/s^2]:1,3>)}\ngps := @feed/gps\nimu := @feed/imu\n~total<m> := 0\n~> gps || imu\n  | :gps([x | rest]) => { total = x + rest[1u64] }\n  | * => { total = 0 }\ntotal";
+    compile_activation(source);
+    for pattern in [":imu([x | rest])", ":both(([x | rest],[x | *]))"] {
+        let invalid = source.replace(":gps([x | rest])", pattern);
+        let error = mech_engine::draft16::Module::compile("main", &invalid, &[])
+            .err()
+            .expect("unit mismatch");
+        assert!(
+            error.contains("dimension") || error.contains("unit"),
+            "{pattern}: {error}"
+        );
+    }
 }

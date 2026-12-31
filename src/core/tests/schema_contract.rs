@@ -14,6 +14,50 @@ fn nominal_key(byte: u8) -> NominalKey {
 }
 
 #[test]
+fn sharing_variant_storage_preserves_each_nominal_key_and_checks_distinct_payloads() {
+    use std::sync::Arc;
+    let variants = |name: &str| -> Arc<[EnumVariantSchema]> {
+        vec![
+            EnumVariantSchema {
+                name: "none".to_owned(),
+                payload: None,
+            },
+            EnumVariantSchema {
+                name: name.to_owned(),
+                payload: Some(SchemaBody::Bool),
+            },
+        ]
+        .into()
+    };
+    let pair = |a, b, key| {
+        SchemaBody::Tuple(Box::new([
+            SchemaBody::Enum {
+                key: nominal_key(1),
+                variants: a,
+            },
+            SchemaBody::Enum {
+                key: nominal_key(key),
+                variants: b,
+            },
+        ]))
+    };
+    let entries = variants("some");
+    let shared = schema(pair(entries.clone(), entries.clone(), 2));
+    let distinct = schema(pair(variants("some"), variants("some"), 2));
+    assert_eq!(shared.canonical_bytes(), distinct.canonical_bytes());
+    assert_eq!(shared.key(), distinct.key());
+    assert_ne!(
+        shared.key(),
+        schema(pair(entries.clone(), entries.clone(), 1)).key()
+    );
+    let invalid = pair(entries, variants("none"), 1);
+    assert!(matches!(
+        SchemaDraft::from(invalid).finalize(),
+        Err(SemanticModelError::DuplicateSchemaNameV1 { .. })
+    ));
+}
+
+#[test]
 fn borrowed_component_finalization_keeps_the_selected_axis_relationship() {
     let matrix = |id| SchemaBody::Matrix {
         element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W8)),

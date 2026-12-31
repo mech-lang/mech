@@ -973,7 +973,6 @@ impl ResidentExternalCoordinator {
             None,
             admission,
             ResidentExternalTurnMode::Ordinary,
-            false,
             |_| Ok(()),
         )
     }
@@ -1037,7 +1036,6 @@ impl ResidentExternalCoordinator {
             Some(&host.values),
             host.admission,
             ResidentExternalTurnMode::Ordinary,
-            true,
             prepublication,
         )
     }
@@ -1055,7 +1053,6 @@ impl ResidentExternalCoordinator {
             None,
             admission,
             ResidentExternalTurnMode::InitialPublication,
-            false,
             prepublication,
         )
     }
@@ -1073,7 +1070,6 @@ impl ResidentExternalCoordinator {
             None,
             admission,
             ResidentExternalTurnMode::DriverlessBootstrap,
-            false,
             prepublication,
         )
     }
@@ -1087,8 +1083,7 @@ impl ResidentExternalCoordinator {
     where
         F: FnOnce(&PreparedResidentTurn<'_>) -> MResult<()>,
     {
-        let consumes_pending_inputs = self.has_pending_live_inputs();
-        let mode = if consumes_pending_inputs {
+        let mode = if self.has_pending_live_inputs() {
             ResidentExternalTurnMode::ExplicitSnapshotStep
         } else {
             ResidentExternalTurnMode::ExplicitStep
@@ -1097,7 +1092,6 @@ impl ResidentExternalCoordinator {
             Some(&[]),
             admission,
             mode,
-            consumes_pending_inputs,
             prepublication,
         )
     }
@@ -1118,7 +1112,6 @@ impl ResidentExternalCoordinator {
             Some(&[]),
             admission,
             ResidentExternalTurnMode::ContinuationDrain,
-            false,
             prepublication,
         )
     }
@@ -1417,7 +1410,6 @@ impl ResidentExternalCoordinator {
         host_updates: Option<&[Option<Value>]>,
         admission: ResidentExternalTurnAdmission,
         mode: ResidentExternalTurnMode,
-        consumes_pending_inputs: bool,
         prepublication: F,
     ) -> MResult<ResidentExternalTurnOutcome>
     where
@@ -1520,9 +1512,6 @@ impl ResidentExternalCoordinator {
                 }
             };
             self.install_live_inputs(&batch)?;
-            if consumes_pending_inputs {
-                self.clear_pending_live_inputs();
-            }
             (Some(batch), evidence)
         } else {
             if host_updates.is_some_and(|updates| !updates.is_empty()) {
@@ -1772,10 +1761,7 @@ impl ResidentExternalCoordinator {
                 let receipt_sequence = self.append_receipt(prepared_receipt);
                 self.last_rejected_turn = Some(turn);
                 if record.body.mode == ResidentExternalTurnMode::ExplicitSnapshotStep {
-                    self.replay_pending_snapshot_step = matches!(
-                        phase,
-                        TurnFailurePhase::InputInstallation | TurnFailurePhase::Recording
-                    );
+                    self.replay_pending_snapshot_step = true;
                 }
                 if self.replay_loading_phase != ResidentExternalReplayLoadingPhase::Complete {
                     self.replay_loading_phase = ResidentExternalReplayLoadingPhase::Failed;
@@ -1875,14 +1861,11 @@ impl ResidentExternalCoordinator {
             if let Some(batch) = batch {
                 self.remember_live_inputs(batch);
             }
-            self.remember_published_inputs(&samples);
+            self.remember_published_inputs(&samples, expected.body.mode);
             if let Some(next_input) = next_input {
                 self.next_input = next_input;
             }
             self.next_turn = next_turn;
-            if expected.body.mode == ResidentExternalTurnMode::ExplicitSnapshotStep {
-                self.replay_pending_snapshot_step = false;
-            }
             self.advance_replay_loading_after_accepted(
                 expected.body.mode,
                 instance.continuation_wakeup().is_some(),
@@ -2500,7 +2483,7 @@ impl ResidentExternalCoordinator {
                     .unwrap_or(error));
             }
         };
-        self.remember_published_inputs(&samples);
+        self.remember_published_inputs(&samples, mode);
         let receipt_sequence = self.append_live_receipt(prepared_receipt);
         if let Some(prepared) = prepared_outbox {
             self.outbox.append(prepared);
@@ -3753,7 +3736,20 @@ impl ResidentExternalCoordinator {
         }
     }
 
-    fn remember_published_inputs(&mut self, samples: &[(CellSlotId, u64)]) {
+    fn remember_published_inputs(
+        &mut self,
+        samples: &[(CellSlotId, u64)],
+        mode: ResidentExternalTurnMode,
+    ) {
+        // Capture-only packets precede the candidate turn. A rejected guard or
+        // body discards its own inputs but cannot consume those earlier packets.
+        if matches!(
+            mode,
+            ResidentExternalTurnMode::Ordinary | ResidentExternalTurnMode::ExplicitSnapshotStep
+        ) {
+            self.clear_pending_live_inputs();
+            self.replay_pending_snapshot_step = false;
+        }
         for &(slot, version) in samples {
             *self
                 .committed_samples

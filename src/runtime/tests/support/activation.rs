@@ -1123,20 +1123,7 @@ fn activation_tree_followup_arm_blocks_write_distinct_state() {
         base: INTS,
         fields: &["a", "b"],
     };
-    let source = r#"@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
-a := @feed/a
-b := @feed/b
-~left<u64> := 0
-~right<u64> := 0
-~> a || b
-  | :a(x) => { left = x }
-  | :b(y) => { right = y }
-  | :both((x,y)) => {
-      left = x
-      right = y
-    }
-answer := left * 10u64 + right
-answer"#;
+    let source = include_str!("../../../engine/tests/fixtures/activation/split-state.mec");
     crate::each_recovery_executor(|ex, opt| {
         on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
             for (fields, want) in [
@@ -1201,6 +1188,50 @@ fn activation_tree_followup_fixed_producer_dormant_on_explicit_step() {
                 assert_eq!(output(rt), Data::U64(i));
                 assert_eq!(rt.resident_production_probe().activation_firings - prior, 1);
             }
+        });
+    });
+}
+
+#[test]
+fn activation_tree_review_guard_and_block_failure_preserve_pending_state() {
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "limit", "divisor"],
+    };
+    let source = include_str!("../../../engine/tests/fixtures/activation/block-retry.mec");
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
+            // Establish an observable result before the first failed pairing.
+            numbers(rt, &[("limit", 1), ("divisor", 1), ("a", 7), ("b", 8)]);
+            assert_eq!(output(rt), Data::U64(78));
+            let assert_preserved = |rt: &MechRuntime| {
+                for (name, n) in [("left", 7), ("right", 8)] {
+                    let value = rt.root_symbol_value(name).unwrap();
+                    assert_eq!(value.value().canonical_data_draft().unwrap(), Data::U64(n));
+                }
+                assert_eq!(output(rt), Data::U64(78));
+            };
+            numbers(rt, &[("limit", 0), ("divisor", 0)]);
+            numbers(rt, &[("a", 2)]);
+            for phase in ["guard", "second assignment"] {
+                let err = batch(rt, INTS, [("b", Input::U64(3))]).unwrap_err();
+                assert!(
+                    err.kind_message().contains("Arithmetic"),
+                    "{phase}: {err:?}"
+                );
+                assert_preserved(rt);
+                numbers(
+                    rt,
+                    &[(if phase == "guard" { "limit" } else { "divisor" }, 1)],
+                );
+                assert_preserved(rt);
+            }
+            numbers(rt, &[("b", 3)]);
+            assert_eq!(output(rt), Data::U64(23));
+            numbers(rt, &[("b", 5)]);
+            assert_eq!(output(rt), Data::U64(23));
+            numbers(rt, &[("a", 0)]);
+            assert_eq!(output(rt), Data::U64(24));
         });
     });
 }
