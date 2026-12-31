@@ -43,8 +43,8 @@ mod tests;
 
 use super::PreparedObject;
 use crate::native_artifact::{
-    CompactContract, CompactPort, NativeCompileError, NativeCompileLimits,
-    compact_runtime::invocation_abi, compiler::limit, identity::host_target_tag,
+    CompactContract, CompactPort, NativeCompileError,
+    compact_runtime::invocation_abi, identity::host_target_tag,
     program::compact_invocation::contract,
 };
 use cranelift_module::FuncId;
@@ -153,7 +153,6 @@ fn buffer_frames<'a>(
 
 pub(in crate::native_artifact::program) struct CheckedDefinition {
     pub symbol: String,
-    limits: NativeCompileLimits,
     capacity_aware: bool,
     admission: admission::Admission,
     pub(super) flow: super::flow::Flow,
@@ -184,7 +183,6 @@ impl CheckedDefinition {
         facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
         frames: &BufferFrames,
         symbol: &str,
-        limits: NativeCompileLimits,
         capacity_aware: bool,
         nested: &mut Option<serde_json::Value>,
     ) -> Result<Self, NativeCompileError> {
@@ -200,7 +198,6 @@ impl CheckedDefinition {
         }
         Ok(Self {
             symbol: symbol.to_owned(),
-            limits,
             capacity_aware,
             admission,
             flow,
@@ -337,12 +334,12 @@ impl CheckedDefinition {
         Default::default()
     }
 
-    pub fn finish(
+    pub fn prepare_contract(
         &mut self,
         m: &mut PreparedObject,
         plan: &Plan,
         mut observation: Option<&mut serde_json::Value>,
-    ) -> Result<Vec<u8>, NativeCompileError> {
+    ) -> Result<PendingContract, NativeCompileError> {
         let root = self
             .root
             .take()
@@ -392,12 +389,11 @@ impl CheckedDefinition {
                 let cost = m.resource_totals(function, &Default::default(), None, None)?;
                 let copy = 2 * super::super::compact_invocation::TERMINAL_CAPACITY as u64;
                 selected.fixed = resources::add(selected.fixed, resources::add(cost.work, copy)?)?;
-                selected.code = resources::add(selected.code, cost.code)?;
-                selected.stack = selected.stack.max(cost.stack);
+                selected.calls.merge(cost.calls)?;
             }
             let work = source.dag.encode(selected.dynamic, selected.fixed, n, a.uses_heap())
                 .ok_or_else(|| invalid("selected production work exceeds contract limits"))?;
-            (resources::Totals { code: selected.code, stack: selected.stack, ..Default::default() }, Some(work))
+            (resources::Totals { calls: selected.calls, ..Default::default() }, Some(work))
         } else {
             let totals = m.resource_totals(
                 entry, &a.append_sites, self.loop_plan.as_ref().and_then(CheckedLoop::sites),
@@ -407,7 +403,7 @@ impl CheckedDefinition {
         };
         let evaluator = match &production_work {
             Some((fixed, records)) if self.capacity_aware => {
-                Some(work_function::define(m, *fixed, records, &mut r)?)
+                Some(work_function::define(m, *fixed, records, &mut r.calls)?)
             }
             _ => None,
         };
@@ -429,8 +425,6 @@ impl CheckedDefinition {
             Some(CheckedLoop::Production(..)) => (contract::MAGIC_V9, 9),
             Some(CheckedLoop::FixedByteTables(_)) | None => (contract::MAGIC, contract::WORK_POLICY),
         };
-        limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
-        limit("code_bytes", r.code, self.limits.max_code_bytes)?;
         let target = host_target_tag().ok_or(NativeCompileError::UnsupportedHost)?;
         let mut bytes = Vec::new();
         bytes.extend(magic);
@@ -465,13 +459,15 @@ impl CheckedDefinition {
             n,
             next as u64,
             a.output.kind.words(),
-            r.stack,
-            fixed,
-            a.append_sites.len() as u64,
-            r.code,
         ] {
             bytes.extend(word.to_le_bytes())
         }
+        let stack = bytes.len();
+        bytes.extend(0u64.to_le_bytes());
+        bytes.extend(fixed.to_le_bytes());
+        bytes.extend((a.append_sites.len() as u64).to_le_bytes());
+        let code = bytes.len();
+        bytes.extend(0u64.to_le_bytes());
         if let Some(CheckedLoop::Tail(b)) = loop_plan {
             let proof = &b.proof;
             bytes.extend((proof.input_port as u64).to_le_bytes());
@@ -560,22 +556,56 @@ impl CheckedDefinition {
                 bytes.extend(word.to_le_bytes())
             }
         }
+        // Record every root before the object builder chooses the final
+        // layout. No contract is published until that layout is measured.
+        let record = adapter::reserve_record(
+            m, bytes.len(), entry, self.capacity_aware, evaluator, projection,
+        )?;
+        m.export_record(record.public, &self.symbol, r.calls);
+        Ok(PendingContract {
+            bytes,
+            stack,
+            code,
+            record,
+            capacity_aware: self.capacity_aware,
+        })
+    }
+}
+
+pub(in crate::native_artifact::program) struct PendingContract {
+    bytes: Vec<u8>,
+    stack: usize,
+    code: usize,
+    pub(super) record: adapter::Record,
+    capacity_aware: bool,
+}
+
+impl PendingContract {
+    pub fn bind(
+        mut self,
+        product: &mut cranelift_object::ObjectProduct,
+        usage: super::super::image::NativeCodeFootprint,
+        observation: Option<&mut serde_json::Value>,
+    ) -> Result<Vec<u8>, NativeCompileError> {
+        self.bytes[self.stack..self.stack + 8].copy_from_slice(&usage.stack_bytes.to_le_bytes());
+        self.bytes[self.code..self.code + 8].copy_from_slice(&usage.code_bytes.to_le_bytes());
         let validated = if self.capacity_aware {
-            CompactContract::parse_library(&bytes)
+            CompactContract::parse_library(&self.bytes)
         } else {
-            CompactContract::parse(&bytes)
+            CompactContract::parse(&self.bytes)
         }
         .map_err(|_| invalid("inconsistent compiled compact contract"))?;
-        let record = adapter::record(
-            m,
-            &bytes,
-            &contract::digest(&bytes, validated.format_version()),
-            entry,
-            self.capacity_aware,
-            evaluator,
-            projection,
-        )?;
-        m.export_record(record, &self.symbol);
-        Ok(bytes)
+        let digest = contract::digest(&self.bytes, validated.format_version());
+        self.record.bind(product, &self.bytes, &digest)?;
+        if let Some(report) = observation {
+            let costs = if report.get("production_selected").is_some() {
+                &mut report["production_selected"]
+            } else {
+                report
+            };
+            costs["stack"] = usage.stack_bytes.into();
+            costs["code"] = usage.code_bytes.into();
+        }
+        Ok(self.bytes)
     }
 }

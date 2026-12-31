@@ -941,7 +941,6 @@ fn compile_compact(
             &facts,
             &frames,
             symbol,
-            limits,
             capacity_aware,
             &mut nested_tables,
         );
@@ -1108,10 +1107,9 @@ fn emit_prepared_compact_object(
     });
     measurements.record_route_work(route_work.as_ref());
     let mut metadata = metadata?;
-    let measured = checked.is_none().then(|| module.retained_footprint()).transpose()?;
-    let checked = checked
+    let mut contract = checked
         .map(|definition| {
-            definition.finish(
+            definition.prepare_contract(
                 &mut module,
                 prepared.plan(),
                 measurements.checked_resources(),
@@ -1132,16 +1130,20 @@ fn emit_prepared_compact_object(
     {
         module.place_layout_regions_last();
     }
-    let product = measurements
-        .stage("object_finalization", || module.finish())
+    let (bodies, entries) = module.retained_footprint()?;
+    let mut product = measurements
+        .stage("object_finalization", || module.finish(contract.as_mut()))
         .map_err(backend)?;
     let text = super::footprint::ObjectText::read(&product)?;
     measurements.object(&product, text);
-    if let Some((bodies, entries)) = measured {
-        let usage = text.finalize(bodies)?;
-        usage.admit(limits, "stack_bytes", "code_bytes")?;
-        metadata["stack_bytes"] = usage.stack_bytes.into();
-        metadata["code_bytes"] = usage.code_bytes.into();
+    let usage = text.finalize(bodies)?;
+    usage.admit(limits, "stack_bytes", "code_bytes")?;
+    let checked = contract
+        .map(|record| record.bind(&mut product, usage, measurements.checked_resources()))
+        .transpose()?;
+    metadata["stack_bytes"] = usage.stack_bytes.into();
+    metadata["code_bytes"] = usage.code_bytes.into();
+    if !entries.is_empty() {
         metadata["entry_stack_bytes"] = serde_json::json!(entries);
     }
     let bytes = measurements

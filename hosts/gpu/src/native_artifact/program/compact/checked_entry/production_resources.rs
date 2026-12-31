@@ -148,12 +148,11 @@ enum SelectedEffect {
     Memory(MemorySite),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::native_artifact::program::compact) struct SelectedWork {
     pub fixed: u64,
     pub dynamic: Expr,
-    pub stack: u64,
-    pub code: u64,
+    pub calls: super::SelectedCalls,
 }
 
 #[derive(Clone, Copy)]
@@ -384,12 +383,6 @@ impl Path {
     }
 }
 
-#[derive(Clone)]
-struct Activation {
-    path: Path,
-    stack: u64,
-}
-
 struct Graph<'a> {
     adapter: FuncId,
     definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
@@ -406,14 +399,12 @@ struct Graph<'a> {
     dag: &'a mut WorkDag,
     cc: CallConv,
     active: BTreeSet<FuncId>,
-    completed: BTreeMap<(FuncId, Option<u32>, u32), Activation>,
+    completed: BTreeMap<(FuncId, Option<u32>, u32), Path>,
     cyclic: Option<FuncId>,
     selected_cycles: BTreeSet<u32>,
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
-    used_matrix_words: BTreeSet<FuncId>,
-    used_dot_products: BTreeSet<FuncId>,
-    used_frame_relays: BTreeSet<FuncId>,
+    calls: super::SelectedCalls,
 }
 
 fn has_grouped_prefix(facts: &FunctionFacts, parent: u32, source: u32) -> bool {
@@ -611,7 +602,7 @@ impl Graph<'_> {
         scope: Option<u32>,
         marker: u32,
         read: &super::PackedReadFact,
-    ) -> Result<Activation, Error> {
+    ) -> Result<Path, Error> {
         let site = MemorySite { scope, marker };
         if read.scope != scope || call.source != marker || read.matrix != Some(call.callee)
             || !self.memory.contains_key(&site)
@@ -632,13 +623,13 @@ impl Graph<'_> {
         if work.maximum_pair_visits != u64::from(read.width / 2) {
             return Err(invalid("selected matrix word width disagrees with its pair visits"));
         }
-        self.used_matrix_words.insert(call.callee);
+        self.calls.bodies.entry(call.callee).or_default();
         let effect = SelectedEffect::Memory(site);
         self.selected_effects.insert(effect);
         let mut path = Path::empty(self.dag);
         path.work.fixed = work.instruction_bound;
         path.effects.insert(effect, 1);
-        Ok(Activation { path, stack: helper.frame })
+        Ok(path)
     }
 
     fn visit(
@@ -646,7 +637,7 @@ impl Graph<'_> {
         id: FuncId,
         scope: Option<u32>,
         inherited: u32,
-    ) -> Result<Activation, Error> {
+    ) -> Result<Path, Error> {
         if let Some(done) = self.completed.get(&(id, scope, inherited)) {
             return Ok(done.clone());
         }
@@ -749,7 +740,7 @@ impl Graph<'_> {
                 }
             }
         }
-        let mut stack = 0;
+        self.calls.bodies.entry(id).or_default();
         let mut costs = Vec::with_capacity(f.blocks.len());
         for (position, block) in f.blocks.iter().enumerate() {
             let scope = block.scope.map(|physical| f.source_scope(physical)).or(scope);
@@ -813,7 +804,8 @@ impl Graph<'_> {
                     return Err(invalid("sliding history fill has no source activation"));
                 }
                 if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
-                    self.used_frame_relays.insert(stub);
+                    self.calls.bodies.entry(stub).or_default();
+                    self.calls.bodies.entry(id).or_default().invoke(stub, 0);
                     path.work.fixed = add(path.work.fixed, instructions)?;
                 }
                 if self.definitions.get(&call.callee).and_then(|body| body.as_ref().ok())
@@ -839,7 +831,7 @@ impl Graph<'_> {
                     }
                     use crate::native_artifact::compact_runtime::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
                     path.work.fixed = add(path.work.fixed, CHECKED_GAP_SORT_WORK)?;
-                    stack = stack.max(CHECKED_GAP_SORT_STACK);
+                    self.calls.bodies.entry(id).or_default().reserve(CHECKED_GAP_SORT_STACK);
                 } else if let Some((index_marker, _, kernels, _)) = f.production.striped_index
                     && index_marker == call.source
                 {
@@ -847,7 +839,6 @@ impl Graph<'_> {
                     if scope.is_some() || decl.signature.call_conv != self.cc {
                         return Err(invalid("striped index call changed its activation"));
                     }
-                    let mut callback_stack = 0;
                     for kernel in kernels {
                         let facts = self.definitions.get(&kernel)
                             .ok_or_else(|| invalid("striped index lacks its callback frame"))?
@@ -855,12 +846,11 @@ impl Graph<'_> {
                         if facts.production.index_epoch_instructions.is_none() {
                             return Err(invalid("striped index callback lacks its checked frame"));
                         }
-                        callback_stack = callback_stack.max(facts.frame);
+                        self.calls.bodies.entry(id).or_default().invoke(kernel, PREPARED_CALL_STACK);
                     }
                     // The calling thread executes at most one epoch callback
                     // at a time. Worker stacks have separate backing claims.
                     path.work.fixed = add(path.work.fixed, 256)?;
-                    stack = stack.max(add(PREPARED_CALL_STACK, callback_stack)?);
                 } else if let Some(&(_, kind)) = f.production.prepared_calls.get(&call.source) {
                     use super::super::super::prepared_matches::Use;
                     use crate::native_artifact::compact_runtime::{PREPARED_APPLY_WORK, PREPARED_CALL_STACK};
@@ -877,7 +867,7 @@ impl Graph<'_> {
                         return Err(invalid("prepared match call changed its checked import ABI"));
                     }
                     path.work.fixed = add(path.work.fixed, work)?;
-                    stack = stack.max(PREPARED_CALL_STACK);
+                    self.calls.bodies.entry(id).or_default().reserve(PREPARED_CALL_STACK);
                 } else if decl.linkage == Linkage::Import {
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
@@ -894,16 +884,16 @@ impl Graph<'_> {
                         let body = self.definitions.get(&call.callee).ok_or_else(|| invalid("selected dot product lacks its issued body"))?
                             .as_ref().map_err(Clone::clone)?;
                         let work = body.production.dot_body_work.ok_or_else(|| invalid("selected dot product lacks its verified recurrence"))?;
-                        self.used_dot_products.insert(call.callee);
+                        self.calls.bodies.entry(call.callee).or_default();
                         let mut path = Path::empty(self.dag);
                         path.work.fixed = work.checked_mul(add(end, 2)?)
                             .ok_or_else(|| invalid("selected dot product work overflows"))?;
-                        Activation { path, stack: body.frame }
+                        path
                     } else {
                         self.visit(call.callee, scope, marker)?
                     };
-                    stack = stack.max(child.stack);
-                    path.sum(&child.path, self.dag)?;
+                    self.calls.bodies.entry(id).or_default().invoke(call.callee, 0);
+                    path.sum(&child, self.dag)?;
                 }
             }
             costs.push(path);
@@ -1059,14 +1049,10 @@ impl Graph<'_> {
         } else if !f.cycles.is_empty() {
             path.cyclic_invocations = 1;
         }
-        let result = Activation {
-            path,
-            stack: add(f.frame, stack)?,
-        };
         self.active.remove(&id);
         self.completed
-            .insert((id, scope, inherited), result.clone());
-        Ok(result)
+            .insert((id, scope, inherited), path.clone());
+        Ok(path)
     }
 }
 
@@ -1108,20 +1094,18 @@ pub(super) fn compose(
         selected_cycles: BTreeSet::new(),
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
-        used_matrix_words: BTreeSet::new(),
-        used_dot_products: BTreeSet::new(),
-        used_frame_relays: BTreeSet::new(),
+        calls: super::SelectedCalls::default(),
     };
     let mut result = graph.visit(root, None, u32::MAX)?;
-    graph.check_effects(&result.path)?;
-    result.path.charge_continued_visits(None, loops, graph.dag)?;
-    if !result.path.continued_visits.is_empty() || !result.path.tail_calls.is_empty() {
+    graph.check_effects(&result)?;
+    result.charge_continued_visits(None, loops, graph.dag)?;
+    if !result.continued_visits.is_empty() || !result.tail_calls.is_empty() {
         return Err(invalid("outlined continuation work lost its source activation"));
     }
-    if !result.path.ancestor_work.is_empty() {
+    if !result.ancestor_work.is_empty() {
         return Err(invalid("selected phase work did not reach its source activation"));
     }
-    if result.path.cyclic_invocations != u64::from(graph.cyclic.is_some())
+    if result.cyclic_invocations != u64::from(graph.cyclic.is_some())
         || !graph.selected_cycles.iter().eq(loops.keys())
         || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
     {
@@ -1129,7 +1113,7 @@ pub(super) fn compose(
             let missing = loops.keys().filter(|scope| !graph.selected_cycles.contains(scope)).collect::<Vec<_>>();
             let uncalled = outlines.keys().filter(|edge| !graph.selected_activations.contains(edge)).collect::<Vec<_>>();
             eprintln!("compact-stage: selected loop coverage missing {missing:?}, uncalled {uncalled:?}, root executions {}",
-                result.path.cyclic_invocations);
+                result.cyclic_invocations);
         }
         return Err(invalid(
             "selected loop function lacks a unique invocation per call",
@@ -1154,27 +1138,13 @@ pub(super) fn compose(
         }
         return Err(invalid("selected production facts omit source effects"));
     }
-    let mut code = 0;
-    let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id)
-        .chain(graph.used_matrix_words.iter().copied())
-        .chain(graph.used_dot_products.iter().copied())
-        .chain(graph.used_frame_relays.iter().copied()).collect();
-    for id in bodies {
-        code = add(
-            code,
-            sizes
-                .get(&id)
-                .copied()
-                .ok_or_else(|| invalid("missing selected body size"))?,
-        )?;
-    }
-    let work = result.path.whole_call.into_values()
-        .try_fold(result.path.work, |sum, cost| sum.sum(cost, graph.dag))?;
+    graph.calls.check_sizes(sizes)?;
+    let work = result.whole_call.into_values()
+        .try_fold(result.work, |sum, cost| sum.sum(cost, graph.dag))?;
     Ok(SelectedWork {
         fixed: work.fixed,
         dynamic: work.dynamic,
-        stack: result.stack,
-        code,
+        calls: graph.calls,
     })
 }
 

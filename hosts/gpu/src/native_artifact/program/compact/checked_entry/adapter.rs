@@ -128,20 +128,56 @@ fn local<M: Module>(m: &mut M, bytes: &[u8]) -> Result<DataId, NativeCompileErro
     m.define_data(id, &desc).map_err(backend)?;
     Ok(id)
 }
-pub(super) fn record<M: Module>(
+/// These two local data symbols reserve the contract and the digest at
+/// the front of the binding. Their relocations and sizes are immutable.
+pub(in crate::native_artifact::program::compact) struct Record {
+    pub public: DataId,
+    pub data: DataId,
+    pub binding: DataId,
+}
+
+impl Record {
+    pub(super) fn bind(
+        self,
+        product: &mut cranelift_object::ObjectProduct,
+        bytes: &[u8],
+        digest: &[u8; 32],
+    ) -> Result<(), NativeCompileError> {
+        for (id, content) in [(self.data, bytes), (self.binding, digest.as_slice())] {
+            let (symbol, true) = product.data_objects.get(id).copied().flatten()
+                .ok_or_else(|| invalid("unpublished checked contract symbol"))?
+            else {
+                return Err(invalid("undefined checked contract symbol"));
+            };
+            let symbol = product.object.symbol(symbol);
+            let section = symbol.section.id()
+                .ok_or_else(|| invalid("checked contract symbol lacks storage"))?;
+            let start = symbol.value as usize;
+            let end = start.checked_add(content.len())
+                .filter(|_| content.len() as u64 <= symbol.size)
+                .ok_or_else(|| invalid("checked contract exceeds reserved symbol"))?;
+            let slot = product.object.section_mut(section).data_mut()
+                .get_mut(start..end)
+                .filter(|slot| slot.iter().all(|&byte| byte == 0))
+                .ok_or_else(|| invalid("checked contract storage changed before binding"))?;
+            slot.copy_from_slice(content);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn reserve_record<M: Module>(
     m: &mut M,
-    contract: &[u8],
-    digest: &[u8; 32],
+    contract_length: usize,
     entry: FuncId,
     capacity_aware: bool,
     evaluator: Option<FuncId>,
     projection: Option<(FuncId, usize)>,
-) -> Result<DataId, NativeCompileError> {
-    let data = local(m, contract)?;
+) -> Result<Record, NativeCompileError> {
+    let data = local(m, &vec![0; contract_length])?;
     let binding = if let Some(evaluator) = evaluator {
         let id = m.declare_anonymous_data(false, false).map_err(backend)?;
         let mut bytes = vec![0; if projection.is_some() { 56 } else { 40 }];
-        bytes[..32].copy_from_slice(digest);
         if let Some((_, prefix)) = projection {
             bytes[48..56].copy_from_slice(&(prefix as u64).to_le_bytes());
         }
@@ -157,7 +193,7 @@ pub(super) fn record<M: Module>(
         m.define_data(id, &desc).map_err(backend)?;
         id
     } else {
-        local(m, digest)?
+        local(m, &[0; 32])?
     };
     let mut record = vec![0; 64];
     let magic = if projection.is_some() {
@@ -172,7 +208,7 @@ pub(super) fn record<M: Module>(
     record[..16].copy_from_slice(magic);
     record[16..24].copy_from_slice(&(1 + u64::from(capacity_aware)).to_le_bytes());
     record[24..32].copy_from_slice(&64u64.to_le_bytes());
-    record[40..48].copy_from_slice(&(contract.len() as u64).to_le_bytes());
+    record[40..48].copy_from_slice(&(contract_length as u64).to_le_bytes());
     let mut desc = DataDescription::new();
     desc.define(record.into());
     desc.set_align(8);
@@ -184,5 +220,5 @@ pub(super) fn record<M: Module>(
     desc.write_function_addr(56, fun);
     let id = m.declare_anonymous_data(false, false).map_err(backend)?;
     m.define_data(id, &desc).map_err(backend)?;
-    Ok(id)
+    Ok(Record { public: id, data, binding })
 }

@@ -23,10 +23,33 @@ pub(in crate::native_artifact) enum Activation {
     Worker,
 }
 
+/// Extra live host frames belong to a particular call, never to every
+/// child of a body. A callback can be reached directly and via the host.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Calls {
+    targets: BTreeMap<FuncId, u64>,
+    service: u64,
+}
+
+impl Calls {
+    pub fn invoke(&mut self, callee: FuncId, overhead: u64) {
+        let current = self.targets.entry(callee).or_default();
+        *current = (*current).max(overhead);
+    }
+
+    pub fn contains(&self, callee: FuncId) -> bool {
+        self.targets.contains_key(&callee)
+    }
+
+    pub fn reserve(&mut self, bytes: u64) {
+        self.service = self.service.max(bytes);
+    }
+}
+
 struct Body {
     frame: u64,
     code: u64,
-    calls: BTreeSet<FuncId>,
+    calls: Calls,
     activation: Activation,
 }
 
@@ -41,6 +64,7 @@ pub(super) struct Measured {
 }
 
 impl MachineBodies {
+    #[cfg(test)]
     pub fn define(
         &mut self,
         id: FuncId,
@@ -48,8 +72,21 @@ impl MachineBodies {
         activation: Activation,
         calls: impl IntoIterator<Item = FuncId>,
     ) -> Result<()> {
-        let mut calls: BTreeSet<_> = calls.into_iter().collect();
-        let frame = if calls.remove(&id) {
+        let mut sites = Calls::default();
+        for callee in calls {
+            sites.invoke(callee, 0);
+        }
+        self.publish(id, body, activation, sites)
+    }
+
+    pub fn publish(
+        &mut self,
+        id: FuncId,
+        body: NativeCodeFootprint,
+        activation: Activation,
+        mut calls: Calls,
+    ) -> Result<()> {
+        let frame = if let Some(overhead) = calls.targets.remove(&id) {
             let Activation::Recursive(depth) = activation else {
                 return Err(invalid(
                     "generated self call lacks a decreasing depth bound",
@@ -60,6 +97,7 @@ impl MachineBodies {
             }
             body.stack_bytes
                 .checked_mul(depth)
+                .and_then(|frames| frames.checked_add(overhead.checked_mul(depth - 1)?))
                 .ok_or_else(|| invalid("recursive frame bound overflows"))?
         } else {
             body.stack_bytes
@@ -83,17 +121,17 @@ impl MachineBodies {
         let mut callers = BTreeMap::<FuncId, Vec<FuncId>>::new();
         let mut remaining = BTreeMap::new();
         let mut ready = Vec::new();
-        let mut peaks = BTreeMap::new();
+        let mut peaks = BTreeMap::<FuncId, u64>::new();
         let mut code_bytes = 0u64;
         for (&id, body) in &self.bodies {
             code_bytes = code_bytes
                 .checked_add(body.code)
                 .ok_or_else(|| invalid("generated text size overflows"))?;
-            remaining.insert(id, body.calls.len());
-            if body.calls.is_empty() {
+            remaining.insert(id, body.calls.targets.len());
+            if body.calls.targets.is_empty() {
                 ready.push(id);
             }
-            for &callee in &body.calls {
+            for &callee in body.calls.targets.keys() {
                 let target = self
                     .bodies
                     .get(&callee)
@@ -106,7 +144,13 @@ impl MachineBodies {
         }
         while let Some(id) = ready.pop() {
             let body = &self.bodies[&id];
-            let child = body.calls.iter().map(|f| peaks[f]).max().unwrap_or(0);
+            let mut child = body.calls.service;
+            for (target, overhead) in &body.calls.targets {
+                let path = peaks[target]
+                    .checked_add(*overhead)
+                    .ok_or_else(|| invalid("callback frame bound overflows"))?;
+                child = child.max(path);
+            }
             let peak = body
                 .frame
                 .checked_add(child)
@@ -272,6 +316,32 @@ mod tests {
         assert_eq!(result.footprint.stack_bytes, 304);
         assert_eq!(result.peaks[&FuncId::new(0)], 64);
         assert_eq!(result.footprint.code_bytes, 48);
+    }
+
+    #[test]
+    fn scoped_host_frames_apply_only_to_their_callbacks() {
+        let mut calls = Calls::default();
+        calls.reserve(120);
+        calls.invoke(FuncId::new(1), 0);
+        calls.invoke(FuncId::new(1), 32);
+        calls.invoke(FuncId::new(2), 0);
+        let mut bodies = MachineBodies::default();
+        bodies
+            .publish(
+                FuncId::new(0),
+                NativeCodeFootprint {
+                    stack_bytes: 64,
+                    code_bytes: 12,
+                },
+                Activation::Ordinary,
+                calls,
+            )
+            .unwrap();
+        add(&mut bodies, 1, 96, Activation::Ordinary, &[]).unwrap();
+        add(&mut bodies, 2, 112, Activation::Ordinary, &[]).unwrap();
+        let result = bodies.measure().unwrap();
+        assert_eq!(result.footprint.stack_bytes, 64 + 32 + 96);
+        assert_eq!(result.footprint.code_bytes, 36);
     }
 
     #[test]

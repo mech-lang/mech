@@ -83,7 +83,8 @@ fn retained_generated_edges_compose_work_per_site_and_maximum_frame_path() {
         )
     };
     let r = total(&defs).unwrap();
-    assert_eq!((r.stack, r.work, r.code), (96, 25, 44));
+    let usage = r.calls.with_test_frames(&sizes, |id| defs[&id].as_ref().unwrap().frame).unwrap();
+    assert_eq!((usage.stack_bytes, r.work, usage.code_bytes), (96, 25, 44));
     defs.insert(leaf, Ok(facts(16, 2, &[entry])));
     assert!(total(&defs).is_err());
     defs.remove(&leaf);
@@ -96,7 +97,15 @@ fn retained_generated_edges_compose_work_per_site_and_maximum_frame_path() {
     );
     assert!(matches!(total(&defs), Err(Error::StackMetadata { .. })));
     defs.insert(leaf, Ok(facts(u64::MAX, 1, &[])));
-    assert!(total(&defs).is_err());
+    // Work still fits. Stack overflow is rejected by the same physical
+    // calculation used to admit the retained object.
+    let selected = total(&defs).unwrap();
+    assert!(matches!(
+        selected.calls.with_test_frames(&sizes, |id| defs[&id].as_ref().unwrap().frame),
+        Err(Error::StackMetadata {
+            reason: "generated call path overflows its stack bound",
+        })
+    ));
     defs.insert(leaf, Ok(facts(1, u64::MAX, &[])));
     assert!(total(&defs).is_err());
 }
@@ -503,8 +512,11 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
     };
     let result = collect(entry.clone(), shared.clone()).unwrap();
     assert_eq!(result.builder_copies, BTreeMap::from([(0, 2), (1, 1)]));
+    let usage = result.calls.with_test_frames(&sizes, |id| {
+        if id == root { entry.frame } else { shared.frame }
+    }).unwrap();
     assert_eq!(
-        (result.work, result.stack, result.code),
+        (result.work, usage.stack_bytes, usage.code_bytes),
         (7 + 3 * (2 + 512), 48, 96)
     );
 

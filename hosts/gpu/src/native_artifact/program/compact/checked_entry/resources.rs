@@ -62,7 +62,7 @@ impl ResourceModule for cranelift_jit::JITModule {}
 pub(in crate::native_artifact) struct FunctionFacts {
     cycles: Vec<selected_loop::Cycle>,
     loop_headers: BTreeMap<u32, usize>,
-    frame: u64,
+    pub(in crate::native_artifact::program::compact) frame: u64,
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
     blocks: Vec<BlockFacts>,
@@ -1374,11 +1374,62 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     })
 }
 
+/// Only the verified operation knows whether an imported call keeps a
+/// callback on this stack, launches it in a worker, or needs a fixed host
+/// reservation. Preserve those edges alongside the checked work formula.
+#[derive(Clone, Debug, Default)]
+pub(in crate::native_artifact::program::compact) struct SelectedCalls {
+    pub bodies: BTreeMap<FuncId, crate::native_artifact::program::footprint::Calls>,
+}
+
+impl SelectedCalls {
+    #[cfg(test)]
+    pub fn with_test_frames(
+        &self,
+        sizes: &BTreeMap<FuncId, u64>,
+        frame: impl Fn(FuncId) -> u64,
+    ) -> Result<crate::native_artifact::program::image::NativeCodeFootprint, Error> {
+        use crate::native_artifact::program::{
+            footprint::{Activation, MachineBodies},
+            image::NativeCodeFootprint,
+        };
+        let mut bodies = MachineBodies::default();
+        for (&id, calls) in &self.bodies {
+            bodies.publish(
+                id,
+                NativeCodeFootprint { stack_bytes: frame(id), code_bytes: sizes[&id] },
+                Activation::Ordinary,
+                calls.clone(),
+            )?;
+        }
+        Ok(bodies.measure()?.footprint)
+    }
+
+    pub fn merge(&mut self, other: Self) -> Result<(), Error> {
+        for (id, calls) in other.bodies {
+            if let Some(previous) = self.bodies.get(&id) {
+                if previous != &calls {
+                    return Err(invalid("generated body changed its verified callees"));
+                }
+            } else {
+                self.bodies.insert(id, calls);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn check_sizes(&self, sizes: &BTreeMap<FuncId, u64>) -> Result<(), Error> {
+        if self.bodies.keys().any(|id| !sizes.contains_key(id)) {
+            return Err(invalid("missing selected body size"));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Default, Debug)]
 pub(in crate::native_artifact::program::compact) struct Totals {
-    pub stack: u64,
+    pub calls: SelectedCalls,
     pub work: u64,
-    pub code: u64,
     pub copies: u64,
     pub prefixes: u64,
     pub spans: u64,
@@ -1478,7 +1529,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
         cc: CallConv,
         active: BTreeSet<FuncId>,
         done: BTreeMap<(FuncId, Origin), Totals>,
-        visited: BTreeSet<FuncId>,
+        selected: SelectedCalls,
     }
     impl Graph<'_> {
         fn visit(&mut self, id: FuncId, inherited: Origin) -> Result<Totals, Error> {
@@ -1523,7 +1574,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 }
                 self.cyclic_function = Some(id);
             }
-            self.visited.insert(id);
+            self.selected.bodies.entry(id).or_default();
             let fixed = self.bounded.and_then(LoopSites::fixed_visits);
             let mut total = Totals {
                 work: if fixed.is_some() { 0 } else { f.instructions },
@@ -1631,7 +1682,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
                     } else {
                         let child = self.visit(call.callee, origin)?;
                         work = add(work, child.work)?;
-                        total.stack = total.stack.max(child.stack);
+                        self.selected.bodies.entry(id).or_default().invoke(call.callee, 0);
                         copies = add(copies, child.copies)?;
                         total.prefixes = add(total.prefixes, child.prefixes)?;
                         total.spans = add(total.spans, child.spans)?;
@@ -1661,7 +1712,6 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 total.work = fixed_work(f, &block_costs, bounds)?;
             }
             total.copies = copy_paths.last().copied().unwrap_or(0);
-            total.stack = add(f.frame, total.stack)?;
             self.active.remove(&id);
             self.done.insert((id, inherited), total.clone());
             Ok(total)
@@ -1676,7 +1726,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
         cc: call_conv,
         active: BTreeSet::new(),
         done: BTreeMap::new(),
-        visited: BTreeSet::new(),
+        selected: SelectedCalls::default(),
     };
     let mut total = graph.visit(root, Origin::None)?;
     if bounded.is_some_and(LoopSites::is_collection) {
@@ -1705,14 +1755,8 @@ pub(in crate::native_artifact::program::compact) fn compose(
     if bounded.is_none_or(LoopSites::is_fixed) && total.copies > sites.len() as u64 {
         return Err(invalid("generated path exceeds admitted append copy bound"));
     }
-    for id in &graph.visited {
-        total.code = add(
-            total.code,
-            *sizes
-                .get(id)
-                .ok_or_else(|| invalid("missing generated body size"))?,
-        )?;
-    }
+    graph.selected.check_sizes(sizes)?;
+    total.calls = graph.selected;
     if let Some(report) = observation {
         let name = |id| {
             declarations
@@ -1721,8 +1765,8 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 .as_deref()
                 .unwrap_or("argument adapter")
         };
-        let mut functions = Vec::with_capacity(graph.visited.len());
-        for id in graph.visited {
+        let mut functions = Vec::with_capacity(total.calls.bodies.len());
+        for &id in total.calls.bodies.keys() {
             let facts = definitions[&id].as_ref().expect("visited definition");
             let calls: Vec<_> = facts
                 .blocks
@@ -1736,7 +1780,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
             }));
         }
         *report = serde_json::json!({
-            "functions": functions, "adapter_work": total.work, "stack": total.stack,
+            "functions": functions, "adapter_work": total.work,
             "maximum_copies": total.copies,
         });
         if bounded.is_some() {
@@ -2167,8 +2211,7 @@ fn bind_history_launch(
             let body = definitions.get(&id).ok_or_else(|| invalid("prepared query lacks selected facts"))?
                 .as_ref().map_err(Clone::clone)?;
             query_work = add(query_work, prepared_query_cost(body, query, loops, &source.dag)?)?;
-            selected.code = add(selected.code, *sizes.get(&id)
-                .ok_or_else(|| invalid("prepared query was lost from the object"))?)?;
+            selected.calls.bodies.entry(id).or_default();
         }
         let sample_body = definitions.get(&estimator)
             .ok_or_else(|| invalid("missing selected page estimator"))?.as_ref().map_err(Clone::clone)?;
@@ -2204,8 +2247,7 @@ fn bind_history_launch(
             .and_then(|n| n.checked_add(3)).ok_or_else(|| invalid("page sample extent overflow"))?;
         let sample = sample_body.instructions.checked_mul(visits)
             .ok_or_else(|| invalid("page sample work overflow"))?;
-        selected.code = add(selected.code, *sizes.get(&estimator)
-            .ok_or_else(|| invalid("page estimator was lost from the object"))?)?;
+        selected.calls.bodies.entry(estimator).or_default();
         query_work
             .checked_mul(tile)
             .and_then(|work| work.checked_add(256 * tile))
@@ -2224,7 +2266,8 @@ fn bind_history_launch(
         .ok_or_else(|| invalid("history worker cost exceeds the work DAG"))?;
     selected.dynamic = source.dag.binary(Op::Add, selected.dynamic, work)
         .ok_or_else(|| invalid("history work sum exceeds the work DAG"))?;
-    selected.stack = add(selected.stack, HOST_SCOPE_STACK)?;
+    selected.calls.check_sizes(sizes)?;
+    selected.calls.bodies.entry(adapter).or_default().invoke(root.function, HOST_SCOPE_STACK);
     Ok(())
 }
 
@@ -2257,9 +2300,9 @@ fn bind_striped_index(
     let (seed, fill) = seed.zip(fill).ok_or_else(|| invalid("striped index lost a checked epoch body"))?;
 
     for (id, _) in [seed, fill] {
-        selected.code = add(selected.code, *sizes.get(&id)
-            .ok_or_else(|| invalid("striped index body is absent from the emitted object"))?)?;
+        selected.calls.bodies.entry(id).or_default();
     }
+    selected.calls.check_sizes(sizes)?;
     let dag = &mut source.dag;
     let length = dag.row_length(proof.input_port, crate::native_artifact::CompactPortKind::U8)
         .ok_or_else(|| invalid("striped index lacks its checked input extent"))?;
@@ -2505,7 +2548,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             "helpers": ledger.effects.len(), "memory": ledger.memory.len(),
             "copies": ledger.copies.len(), "fixed": selected.fixed, "root": selected.dynamic,
             "forwarded_owner_loads": ledger.forwarded_owner_loads,
-            "expressions": source.dag.records(), "stack": selected.stack, "code": selected.code,
+            "expressions": source.dag.records(),
         });
     }
     Ok(selected)

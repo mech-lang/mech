@@ -15,20 +15,17 @@ pub(super) fn define(
     module: &mut PreparedObject,
     fixed: u64,
     records: &[u8],
-    totals: &mut resources::Totals,
+    calls: &mut resources::SelectedCalls,
 ) -> Result<FuncId, NativeCompileError> {
     let (allowance, nodes) =
         encoded_nodes(records).ok_or_else(|| invalid("invalid compact work encoding"))?;
     let id = emit(module, fixed, &nodes)?;
-    // Include actual selected code and stack in the same admission limits.
-    // The evaluator and adapter execute sequentially. The evaluator already
-    // has a per-node allowance in fixed work and must fit within it.
+    // The evaluator is a separate root. Its work is already prepaid.
     let cost = module.resource_totals(id, &Default::default(), None, None)?;
     if cost.work > allowance {
         return Err(invalid("native work calculation exceeds its prepaid bound"));
     }
-    totals.code = resources::add(totals.code, cost.code)?;
-    totals.stack = totals.stack.max(cost.stack);
+    calls.merge(cost.calls)?;
     Ok(id)
 }
 
@@ -179,9 +176,11 @@ mod tests {
         let profiles = SelectedProfiles::new();
         let mut object = PreparedObject::new(object, &inputs, &profiles);
         object.enable_checked_resources();
-        let mut totals = resources::Totals::default();
-        define(&mut object, fixed, &records, &mut totals).unwrap();
-        assert!(totals.code > 0);
+        let mut calls = resources::SelectedCalls::default();
+        let evaluator = define(&mut object, fixed, &records, &mut calls).unwrap();
+        assert!(calls.bodies.contains_key(&evaluator));
+        let sizes = object.resource_sizes(evaluator).unwrap();
+        assert!(object.machine_bodies(sizes, Some(calls)).unwrap().measure().unwrap().footprint.code_bytes > 0);
         let end = records.len();
         records[end - 8..].copy_from_slice(&u64::MAX.to_le_bytes());
         assert!(encoded_nodes(&records).is_none());

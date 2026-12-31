@@ -196,13 +196,17 @@ impl Workload {
         self.definitions.get_mut(&id).unwrap().as_mut().unwrap()
     }
 
-    fn encoded(&self, result: SelectedWork) -> (u64, Vec<u8>) {
+    fn usage(&self, result: &SelectedWork) -> crate::native_artifact::program::image::NativeCodeFootprint {
+        result.calls.with_test_frames(&self.sizes, |id| self.definitions[&id].as_ref().unwrap().frame).unwrap()
+    }
+
+    fn encoded(&self, result: &SelectedWork) -> (u64, Vec<u8>) {
         self.dag
             .encode(result.dynamic, result.fixed, 1, false)
             .unwrap()
     }
 
-    fn dynamic(&self, result: SelectedWork, n: u64) -> u64 {
+    fn dynamic(&self, result: &SelectedWork, n: u64) -> u64 {
         let (_, records) = self.encoded(result);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap());
         let mut values: Vec<u64> = Vec::new();
@@ -232,12 +236,13 @@ impl Workload {
 fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     let mut test = Workload::new();
     let base = test.compose().unwrap();
-    assert_eq!((base.fixed, base.stack, base.code), (17, 112, 168));
+    let usage = test.usage(&base);
+    assert_eq!((base.fixed, usage.stack_bytes, usage.code_bytes), (17, 112, 168));
     for n in [0, 7, 8, 17, 33] {
         // Outer block: 7 + max(11, 6 + 2*9). Scan: 4 + max(6 + 8 + 512 + 2N, 20).
         // The scan's child costs 3*5 per scan visit with one whole-call budget.
         assert_eq!(
-            test.dynamic(base, n),
+            test.dynamic(&base, n),
             31 * (1 + n / 8) + (n + 1) * (545 + 2 * n)
         );
     }
@@ -245,7 +250,7 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     test.function_mut(test.entry).blocks[4].instructions += 3;
     let increased_child = test.compose().unwrap();
     assert_eq!(
-        test.dynamic(increased_child, 17) - test.dynamic(base, 17),
+        test.dynamic(&increased_child, 17) - test.dynamic(&base, 17),
         9 * 18
     );
 
@@ -257,14 +262,14 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     test.loops.get_mut(&1).unwrap().visits = Visits::PerActivation(extra);
     let extra_block = test.compose().unwrap();
     assert_eq!(
-        test.dynamic(extra_block, 17) - test.dynamic(increased_child, 17),
+        test.dynamic(&extra_block, 17) - test.dynamic(&increased_child, 17),
         31
     );
 
     test.function_mut(test.wrapper).blocks[0].instructions += 9;
     let increased_fixed = test.compose().unwrap();
-    let (fixed_old, dynamic_old) = test.encoded(extra_block);
-    let (fixed_new, dynamic_new) = test.encoded(increased_fixed);
+    let (fixed_old, dynamic_old) = test.encoded(&extra_block);
+    let (fixed_new, dynamic_new) = test.encoded(&increased_fixed);
     assert_eq!(increased_fixed.fixed - extra_block.fixed, 9);
     assert_eq!(fixed_new - fixed_old, 9);
     assert_eq!(&dynamic_old[24..], &dynamic_new[24..]);
@@ -281,7 +286,7 @@ fn pruned_collection_fallback_requires_its_selected_allocation() {
 
     test.materialized_collections.insert(source);
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), test.dynamic(baseline, 17));
+    assert_eq!(test.dynamic(&selected, 17), test.dynamic(&baseline, 17));
 }
 
 #[test]
@@ -293,7 +298,7 @@ fn public_packet_edge_enters_the_source_root_scope() {
     test.function_mut(wrapper).blocks[0].calls[0] =
         Call::from_literals(entry, Role::AdapterCall.marker(0), |_| None);
     let marked = test.compose().unwrap();
-    assert_eq!(test.dynamic(baseline, 17), test.dynamic(marked, 17));
+    assert_eq!(test.dynamic(&baseline, 17), test.dynamic(&marked, 17));
     test.function_mut(wrapper).blocks[0].calls[0].source = MARK;
     assert!(test.compose().is_err());
 }
@@ -302,12 +307,12 @@ fn public_packet_edge_enters_the_source_root_scope() {
 fn phase_budget_is_applied_once_per_certified_ancestor_activation() {
     let mut test = Workload::new();
     let baseline = test.compose().unwrap();
-    let initial = test.dynamic(baseline, 17);
+    let initial = test.dynamic(&baseline, 17);
     let visits = test.dag.constant(5);
     // The phase budget spans the inner scan but is shared by the outer activation.
     test.loops.get_mut(&3).unwrap().visits = Visits::PerAncestorActivation { scope: 1, visits };
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), initial - 18 * 3 * 5);
+    assert_eq!(test.dynamic(&selected, 17), initial - 18 * 3 * 5);
     assert_eq!(selected.fixed, baseline.fixed + 5 * 5);
     test.loops.get_mut(&3).unwrap().visits = Visits::PerAncestorActivation { scope: 4, visits };
     assert!(test.compose().is_err());
@@ -320,7 +325,7 @@ fn phase_budget_is_applied_once_per_certified_ancestor_activation() {
     let selected = test.compose().unwrap();
     test.loops.get_mut(&3).unwrap().visits = Visits::PerActivation(local);
     let uncorrelated = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), test.dynamic(uncorrelated, 17) - 3 * 5 * (3 * 3 - 5));
+    assert_eq!(test.dynamic(&selected, 17), test.dynamic(&uncorrelated, 17) - 3 * 5 * (3 * 3 - 5));
 }
 
 #[test]
@@ -362,8 +367,8 @@ fn materialized_collection_charges_actual_phase_sizes_once() {
     });
     let phased = test.compose().unwrap();
     for input in [0, 17, 47] {
-        let total = |selected: SelectedWork| selected.fixed + test.dynamic(selected, input);
-        assert_eq!(total(phased) - total(baseline), initialized_bytes * (1 + input / 8));
+        let total = |selected: &SelectedWork| selected.fixed + test.dynamic(selected, input);
+        assert_eq!(total(&phased) - total(&baseline), initialized_bytes * (1 + input / 8));
     }
 
     for (scope, phases) in [(3, 2), (4, 3)] {
@@ -400,7 +405,7 @@ fn one_source_loop_can_select_either_physical_body_once() {
 
     let alternate = test.compose().unwrap();
     assert_eq!(alternate.fixed, 12 + 2 + 3 + 9 * 3);
-    assert_eq!(test.dynamic(alternate, 17), 0);
+    assert_eq!(test.dynamic(&alternate, 17), 0);
 
     test.function_mut(entry).blocks[2].successors = vec![1];
     assert!(test.compose().is_err(), "two bodies may not execute in one source activation");
@@ -408,7 +413,7 @@ fn one_source_loop_can_select_either_physical_body_once() {
     test.function_mut(entry).cycles[1].segment = true;
     let grouped = test.compose().unwrap();
     assert_eq!(grouped.fixed, 12 + 2 + 3 + (9 + 5) * 3);
-    assert_eq!(test.dynamic(grouped, 17), 0);
+    assert_eq!(test.dynamic(&grouped, 17), 0);
 }
 
 #[test]
@@ -444,12 +449,12 @@ fn grouped_prefix_and_scalar_tail_share_one_ancestor_charge() {
     ]);
 
     let budget = test.compose().unwrap();
-    assert_eq!(budget.fixed + test.dynamic(budget, 17), 12 + 3 + 4 * 7 + (2 + 5 + 9) * 3);
+    assert_eq!(budget.fixed + test.dynamic(&budget, 17), 12 + 3 + 4 * 7 + (2 + 5 + 9) * 3);
 
     test.loops.get_mut(&1).unwrap().visits = Visits::WholeCall(outer);
     test.loops.get_mut(&2).unwrap().visits = Visits::PerAncestorVisit { scope: 1, visits: grouped };
     let per_block = test.compose().unwrap();
-    assert_eq!(per_block.fixed + test.dynamic(per_block, 17), 12 + 3 + 4 * (7 + (2 + 5 + 9) * 3));
+    assert_eq!(per_block.fixed + test.dynamic(&per_block, 17), 12 + 3 + 4 * (7 + (2 + 5 + 9) * 3));
 
     test.loops.get_mut(&2).unwrap().visits = Visits::PerAncestorVisit { scope: 2, visits: grouped };
     assert!(test.compose().is_err());
@@ -496,7 +501,7 @@ fn selected_branch_switches_with_copy_extent() {
     for n in [0, 8, 17] {
         // The longer fixed branch wins at N=0. The copy branch wins at N=8.
         let scan = 4 + (526 + 2 * n).max(540) + 15;
-        assert_eq!(test.dynamic(selected, n), 31 * (1 + n / 8) + (n + 1) * scan);
+        assert_eq!(test.dynamic(&selected, n), 31 * (1 + n / 8) + (n + 1) * scan);
     }
 }
 
@@ -533,7 +538,7 @@ fn selected_copy_requires_the_current_rows_exact_extent_and_call_context() {
     assert!(test.compose().is_err(), "constant size alone authorized the copy");
     test.copies.insert((helper, op), expected.clone());
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 8), 31 * 2 + 9 * 561);
+    assert_eq!(test.dynamic(&selected, 8), 31 * 2 + 9 * 561);
     for (index, wrong) in [
         (0, Operand::Parameter(1)),
         (1, Operand::Parameter(0)),
@@ -787,7 +792,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
 fn outlined_loop_requires_one_matching_lexical_activation() {
     let mut test = Workload::new();
     let baseline = test.compose().unwrap();
-    let expected = test.dynamic(baseline, 17);
+    let expected = test.dynamic(&baseline, 17);
     let enclosing = test.entry;
     let outline = test.declarations.declare_anonymous_function(
         &ir::Signature::new(CallConv::SystemV),
@@ -809,8 +814,8 @@ fn outlined_loop_requires_one_matching_lexical_activation() {
         scope: 3, parent: Some(2), roots: BTreeSet::from([3]), continues: false,
     });
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), expected + 18);
-    assert_eq!(selected.code, baseline.code + 16);
+    assert_eq!(test.dynamic(&selected, 17), expected + 18);
+    assert_eq!(test.usage(&selected).code_bytes, test.usage(&baseline).code_bytes + 16);
 
     test.loops.get_mut(&3).unwrap().parent = Some(1);
     assert!(test.compose().is_err());
@@ -847,7 +852,7 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
         calls.push(call);
     }
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), 31 * 3 + 18 * (4 + 20 + 3 * 700));
+    assert_eq!(test.dynamic(&selected, 17), 31 * 3 + 18 * (4 + 20 + 3 * 700));
     test.function_mut(enclosing).blocks[5].calls.push(calls[1]);
     assert!(matches!(test.compose(), Err(Error::InvalidPlan {
         reason: "outlined production scope is invoked more than once per source activation", ..
@@ -858,7 +863,7 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
 fn outlined_tail_shares_the_current_selected_loop_budget() {
     let mut test = Workload::new();
     let baseline = test.compose().unwrap();
-    let expected = test.dynamic(baseline, 17);
+    let expected = test.dynamic(&baseline, 17);
     let enclosing = test.entry;
     let outline = test.declarations.declare_anonymous_function(
         &ir::Signature::new(CallConv::SystemV),
@@ -879,8 +884,8 @@ fn outlined_tail_shares_the_current_selected_loop_budget() {
 
     test.outlines.get_mut(&edge).unwrap().continues = true;
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17) - expected, 18 * 3 * 5);
-    assert_eq!(selected.code, baseline.code + 16);
+    assert_eq!(test.dynamic(&selected, 17) - expected, 18 * 3 * 5);
+    assert_eq!(test.usage(&selected).code_bytes, test.usage(&baseline).code_bytes + 16);
 
     test.function_mut(enclosing).blocks[5].calls.push(Call::from_literals(outline, marker, |_| None));
     assert!(matches!(test.compose(), Err(Error::InvalidPlan {
@@ -922,13 +927,13 @@ fn a_resumed_outline_shares_the_dispatchers_source_visits() {
     let selected = test.compose().unwrap();
     assert_eq!(selected.fixed, 13);
     let expected = 3 * (7 + 3 * (5 + 13 + 2 * 11));
-    assert_eq!(test.dynamic(selected, 17), expected);
+    assert_eq!(test.dynamic(&selected, 17), expected);
 
     let len = test.dag.row_length(0, CompactPortKind::U8).unwrap();
     test.loops.get_mut(&3).unwrap().visits = Visits::WholeCall(len);
     let aggregate = test.compose().unwrap();
     assert_eq!(aggregate.fixed, 13);
-    assert_eq!(test.dynamic(aggregate, 17), 3 * 7 + 17 * (5 + 13 + 2 * 11));
+    assert_eq!(test.dynamic(&aggregate, 17), 3 * 7 + 17 * (5 + 13 + 2 * 11));
 
     test.outlines.get_mut(&edge).unwrap().roots.remove(&4);
     assert!(test.compose().is_err(), "selected terminal peer must belong to the original phase");
@@ -963,7 +968,11 @@ fn shared_continuation_uses_its_exact_call_context_and_one_code_body() {
         )
     };
     let selected = run(&contexts).unwrap();
-    assert_eq!((selected.fixed, selected.stack, selected.code), (19, 32, 96));
+    let usage = selected.calls.with_test_frames(&sizes, |id| {
+        if id == root { definitions[&id].as_ref().unwrap().frame }
+        else { contexts[&(id, second)].as_ref().unwrap().frame }
+    }).unwrap();
+    assert_eq!((selected.fixed, usage.stack_bytes, usage.code_bytes), (19, 32, 96));
     contexts.remove(&(helper, second));
     assert!(run(&contexts).is_err());
 }
@@ -1016,5 +1025,5 @@ fn mutually_exclusive_root_scopes_select_the_larger_whole_call_budget() {
     }
     let selected = test.compose().unwrap();
     assert_eq!(selected.fixed, 15);
-    assert_eq!(test.dynamic(selected, 17), 7 * 17);
+    assert_eq!(test.dynamic(&selected, 17), 7 * 17);
 }

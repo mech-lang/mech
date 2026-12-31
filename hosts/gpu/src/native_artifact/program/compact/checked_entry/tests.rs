@@ -1,5 +1,5 @@
 use super::*;
-use crate::native_artifact::{NativeCompilerConfiguration, emit_checked_compact_object};
+use crate::native_artifact::{NativeCompileLimits, NativeCompilerConfiguration, emit_checked_compact_object};
 use mech_core::{
     DimensionEnvironmentBuilder, DimensionExpr as D, DimensionLifetime, DimensionParameterOrigin,
     IntegerWidth as I, SchemaBody as Body, SchemaDraft,
@@ -146,16 +146,26 @@ fn every_successful_path_must_own_the_byte_result() {
     let mixed = document(
         "+> sequence\nxs := input<[u8]>\n(flag<bool>? | true => sequence/append(xs, 1u8) | false => xs)\n",
     );
-    // The ordinary two-parameter input is wider than append's row result. Supply
-    // a real row schema for the same source to exercise the ownership join itself.
+    // A concrete two-row result cannot join the appended row. A wildcard
+    // input, by contrast, permits a checked matrix conversion at the join.
+    let incompatible = document(
+        "+> sequence\nxs := input<[u8]>\n(flag<bool>? | true => sequence/append(xs, 1u8) | false => [1u8 2u8;3u8 4u8])\n",
+    );
     let frontend_error = CanonicalSourceFrontend
-        .compile_document_with_catalog(&mixed, catalog.clone())
+        .compile_document_with_catalog(&incompatible, catalog.clone())
         .err()
         .unwrap();
     assert_eq!(
         frontend_error.code,
         "source-semantics/incompatible-match-result-kind"
     );
+    let general = CanonicalSourceFrontend
+        .compile_document_with_catalog(&mixed, catalog.clone())
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    // A retained port preserves the live width of the row. A detached
+    // snapshot would require an exact closed schema before native admission.
     let mut env = DimensionEnvironmentBuilder::new();
     let columns = env
         .declare(
@@ -172,31 +182,44 @@ fn every_successful_path_must_own_the_byte_result() {
             dimensions: Box::new([D::Constant(1), D::Parameter(columns)]),
         },
     };
+    let root = mech_engine::CanonicalOrderedDocument {
+        document: mixed,
+        identity: 0,
+        input_schemas: std::collections::BTreeMap::from([("input".into(), row)]),
+        nominal_origin: None,
+        nominal_package_id: None,
+        publish_result: true,
+        resource_writes: Default::default(),
+        imports: Default::default(),
+        resolved_modules: Default::default(),
+    };
     let mixed = CanonicalSourceFrontend
-        .compile_document_with_catalog_and_input_schemas_schema_drafts(
-            &mixed,
-            catalog.clone(),
-            std::collections::BTreeMap::from([("input".into(), row)]),
-        )
+        .compile_ordered_documents_with_catalog_schema_drafts(&[root], catalog.clone())
         .unwrap()
         .compile_artifact()
         .unwrap();
-    for artifact in [artifact("input<[u8]>\n"), mixed] {
-        let denied = emit_checked_compact_object(
-            &artifact,
-            &catalog,
-            &NativeCompilerConfiguration::capture([]),
-            Default::default(),
-            "borrowed",
-            None,
-        );
-        assert!(matches!(
-            denied,
-            Err(NativeCompileError::InvalidPlan {
-                node: Some(_),
-                reason: "checked compact byte output must be owned or empty on every successful path"
-            })
-        ));
+    let ownership = "checked compact byte output must be owned or empty on every successful path";
+    for (original, expected) in [
+        (artifact("input<[u8]>\n"), ownership),
+        (mixed, ownership),
+        (general, "unsupported checked compact library operation"),
+    ] {
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for image in [original, decoded] {
+            let denied = emit_checked_compact_object(
+                &image,
+                &catalog,
+                &NativeCompilerConfiguration::capture([]),
+                Default::default(),
+                "borrowed",
+                None,
+            );
+            assert!(matches!(
+                denied,
+                Err(NativeCompileError::InvalidPlan { node: Some(_), reason }) if reason == expected
+            ));
+        }
     }
     let result =
         checked("+> sequence\nsequence/append(sequence/append(input<[u8]>,1u8),2u8)\n").unwrap();
@@ -335,4 +358,77 @@ fn normal_byte_row_concatenation_emits_a_checked_production_contract() {
         results.push((contract.fixed_work(), contract.generated_code_bytes(), contract.native_stack_bytes()));
     }
     assert_eq!(results[0], results[1]);
+}
+
+#[test]
+fn checked_limits_cover_every_root_in_the_emitted_object() {
+    use crate::native_artifact::{
+        NativeCompilationReport, emit_checked_compact_library_object,
+    };
+    use cranelift_object::object::{File, Object, ObjectSection, SectionKind};
+
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for (library, source) in [
+        (false, "left<u64> + right<u64>\n"),
+        (true, include_str!("../../../../../tests/fixtures/native/production_row_join.mec")),
+    ] {
+        let original = artifact(source);
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let mut previous = None;
+        for image in [original, decoded] {
+            let emit = if library {
+                emit_checked_compact_library_object
+            } else {
+                emit_checked_compact_object
+            };
+            let run = |limits, report: Option<&mut NativeCompilationReport>| {
+                emit(&image, &catalog, &config, limits, "physical", report)
+            };
+            let baseline = run(Default::default(), None).unwrap();
+            let parsed = File::parse(baseline.object_bytes()).unwrap();
+            let text: u64 = parsed.sections().filter(|s| s.kind() == SectionKind::Text)
+                .map(|s| s.size()).sum();
+            assert_eq!(baseline.contract().generated_code_bytes(), text);
+            let stack = baseline.contract().native_stack_bytes();
+            assert!(text > 1 && stack > 1);
+            let digest = contract::digest(&baseline.contract, baseline.contract().format_version());
+            for data in [baseline.contract.as_slice(), digest.as_slice()] {
+                assert_eq!(
+                    baseline.object_bytes().windows(data.len()).filter(|&s| s == data).count(),
+                    1
+                );
+            }
+            if let Some(earlier) = previous.replace((stack, text)) {
+                assert_eq!(earlier, (stack, text));
+            }
+            for (dimension, required) in [("stack_bytes", stack), ("code_bytes", text)] {
+                for cap in [required - 1, required, required + 1] {
+                    for observed in [false, true] {
+                        let mut report = NativeCompilationReport::default();
+                        let mut limits = NativeCompileLimits::default();
+                        if dimension == "stack_bytes" {
+                            limits.max_stack_bytes = cap;
+                        } else {
+                            limits.max_code_bytes = cap;
+                        }
+                        let result = run(limits, observed.then_some(&mut report));
+                        if cap < required {
+                            assert!(matches!(
+                                result,
+                                Err(NativeCompileError::Limit {
+                                    dimension: name, required: actual, limit
+                                }) if (name, actual, limit) == (dimension, required, cap)
+                            ));
+                        } else {
+                            let actual = result.unwrap();
+                            assert_eq!(actual.contract, baseline.contract);
+                            assert_eq!(actual.object_bytes(), baseline.object_bytes());
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

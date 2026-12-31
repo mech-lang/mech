@@ -122,6 +122,8 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     bodies: BTreeMap<FuncOrDataId, Body>,
     direct_runtime_calls: DirectRuntimeCalls,
     checked_record: Option<(DataId, String)>,
+    checked_calls: Option<super::checked_entry::resources::SelectedCalls>,
+    laid_out: BTreeSet<FuncId>,
     summaries: Option<
         BTreeMap<
             FuncId,
@@ -172,6 +174,8 @@ impl PreparedObject {
             bodies: BTreeMap::new(),
             direct_runtime_calls: DirectRuntimeCalls::Disabled,
             checked_record: None,
+            checked_calls: None,
+            laid_out: BTreeSet::new(),
             summaries: None,
             production_scopes: false,
             production_sites: None,
@@ -184,8 +188,14 @@ impl PreparedObject {
     pub(in crate::native_artifact::program) fn enable_checked_resources(&mut self) {
         self.summaries = Some(BTreeMap::new());
     }
-    pub(super) fn export_record(&mut self, id: DataId, symbol: &str) {
+    pub(super) fn export_record(
+        &mut self,
+        id: DataId,
+        symbol: &str,
+        calls: super::checked_entry::resources::SelectedCalls,
+    ) {
         self.checked_record = Some((id, symbol.to_owned()));
+        self.checked_calls = Some(calls);
     }
     pub(super) fn resource_totals(
         &mut self,
@@ -223,7 +233,7 @@ impl PreparedObject {
         )
     }
 
-    fn resource_sizes(&mut self, entry: FuncId) -> Result<BTreeMap<FuncId, u64>, crate::native_artifact::NativeCompileError> {
+    pub(super) fn resource_sizes(&mut self, entry: FuncId) -> Result<BTreeMap<FuncId, u64>, crate::native_artifact::NativeCompileError> {
         let retained = self
             .reachable_from(vec![FuncOrDataId::Func(entry)])
             .map_err(crate::native_artifact::compiler::backend)?;
@@ -237,7 +247,11 @@ impl PreparedObject {
         .then(|| phase_layout::profiles(&self.compiler_inputs))
         .flatten();
         for &id in retained {
-            if self.summaries.is_some() && let FuncOrDataId::Data(data) = id {
+            // The adapter, evaluator and projection validate data from their
+            // own roots before we construct the compiler-owned public record.
+            if self.summaries.is_some() && self.checked_record.is_none()
+                && let FuncOrDataId::Data(data) = id
+            {
                 let decl = self.declarations.get_data_decl(data);
                 if decl.linkage != Linkage::Local || decl.writable || decl.tls {
                     return Err(super::checked_entry::invalid(
@@ -257,6 +271,7 @@ impl PreparedObject {
                 let decl = self.declarations.get_function_decl(id);
                 if let (Some(profiles), Some(name)) = (&profiles, &decl.name)
                     && decl.linkage == Linkage::Local
+                    && self.laid_out.insert(id)
                 {
                     phase_layout::pad_object_tail(
                         &self.selected_profiles,
@@ -604,7 +619,10 @@ impl PreparedObject {
         });
     }
 
-    pub(in crate::native_artifact::program) fn finish(mut self) -> ModuleResult<ObjectProduct> {
+    pub(in crate::native_artifact::program) fn finish(
+        mut self,
+        pending: Option<&mut super::checked_entry::PendingContract>,
+    ) -> ModuleResult<ObjectProduct> {
         let reachable = self.reachable()?;
         let mut symbols = BTreeMap::new();
         // Preserve declaration and definition order among the retained symbols.
@@ -655,6 +673,14 @@ impl PreparedObject {
                 }
             };
             symbols.insert(id, emitted);
+        }
+        if let Some(contract) = pending {
+            for slot in [&mut contract.record.data, &mut contract.record.binding] {
+                let Some(&FuncOrDataId::Data(emitted)) = symbols.get(&FuncOrDataId::Data(*slot)) else {
+                    return Err(ModuleError::Undeclared(format!("contract data {slot:?}")));
+                };
+                *slot = emitted;
+            }
         }
         for id in self.definition_order {
             let body = self.bodies.remove(&id).unwrap();
@@ -1034,7 +1060,7 @@ mod tests {
                 assert_eq!(entries.len(), 1);
                 assert_eq!(entries["entry"], usage.stack_bytes);
                 assert!(usage.stack_bytes >= 32);
-                let product = module.finish().unwrap();
+                let product = module.finish(None).unwrap();
                 let text = super::super::super::footprint::ObjectText::read(&product).unwrap();
                 assert_eq!(text.symbols, usage.code_bytes);
             }
@@ -1065,7 +1091,7 @@ mod tests {
         data.write_function_addr(0, pointer);
         module.define_data(table, &data).unwrap();
 
-        let product = module.finish().unwrap();
+        let product = module.finish(None).unwrap();
         for kept in [
             "entry",
             "selected",
@@ -1095,7 +1121,7 @@ mod tests {
         module.place_exports_first();
         module.place_layout_regions_last();
 
-        let product = module.finish().unwrap();
+        let product = module.finish(None).unwrap();
         let position = |name| {
             let symbol = product.object.symbol_id(name).unwrap();
             product.object.symbol(symbol).value
@@ -1111,7 +1137,7 @@ mod tests {
         let missing = function(&mut module, "missing", Linkage::Local);
         let entry = function(&mut module, "entry", Linkage::Export);
         define(&mut module, entry, &[missing]);
-        assert!(matches!(module.finish(), Err(ModuleError::Undeclared(_))));
+        assert!(matches!(module.finish(None), Err(ModuleError::Undeclared(_))));
     }
 
     #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
@@ -1150,7 +1176,7 @@ mod tests {
                     names[index]
                 );
             }
-            assert!(!module.finish().unwrap().emit().unwrap().is_empty());
+            assert!(!module.finish(None).unwrap().emit().unwrap().is_empty());
         }
     }
 }

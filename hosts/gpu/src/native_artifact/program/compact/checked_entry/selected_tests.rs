@@ -225,15 +225,43 @@ fn retained_cyclic_helper_counts_physical_calls_to_a_shared_copy_body() {
     assert_eq!(report["retained_loop"]["function"], "bounded_loop");
     assert_eq!(r.prefixes, 2);
     assert_eq!(r.spans, 0);
+    let sizes = module.resource_sizes(root).unwrap();
+    // A retained body and an edge are independent evidence. Neither may
+    // disappear between effect verification and measurement, even with a
+    // subsequently altered diagnostic report.
+    let mut missing = r.calls.clone();
+    missing.bodies.remove(&leaf);
+    assert!(matches!(
+        module.machine_bodies(sizes.clone(), Some(missing)),
+        Err(Error::StackMetadata {
+            reason: "checked calls disagree with retained machine bodies",
+        })
+    ));
+    let mut exchanged = r.calls.clone();
+    let edge = exchanged.bodies.get_mut(&root).unwrap();
+    *edge = Default::default();
+    edge.invoke(leaf, 0);
+    assert!(matches!(
+        module.machine_bodies(sizes.clone(), Some(exchanged)),
+        Err(Error::StackMetadata {
+            reason: "direct machine call lacks a checked edge",
+        })
+    ));
+    let usage = module
+        .machine_bodies(sizes, Some(r.calls))
+        .unwrap()
+        .measure()
+        .unwrap()
+        .footprint;
     assert_eq!(
-        r.code,
+        usage.code_bytes,
         functions
             .iter()
             .map(|f| f["bytes"].as_u64().unwrap())
             .sum::<u64>()
     );
     assert_eq!(
-        r.stack,
+        usage.stack_bytes,
         functions
             .iter()
             .map(|f| f["frame"].as_u64().unwrap())
