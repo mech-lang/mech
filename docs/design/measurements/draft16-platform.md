@@ -4,18 +4,18 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `6313f133e1` · December 30, 2026
+**Tested compiler** · `6d6bbadf67` · December 30, 2026
 
-**Now** · [Activation review and stack replay](#activation-review-and-stack-replay)
-covers explicit version rejection, physical kinds on tagged paths,
-explicit steps, aborted captures, direct inputs and pending migration.
-The reviewed native siblings now have local replay trees. The compact
-entry and history line is still a separate qualification target.
+**Now** · The [published combined candidate](#published-combined-candidate)
+includes all six layers. This revision passed 1,886 resident engine tests,
+1,001 runtime library tests, 470 graph tests and 69 source acceptance tests.
+The Apple M3 development harness passed 64 selected tests. Two tests
+were ignored across the engine and runtime suites. Checked sampling and
+both compressor paths remain open on this revision.
 
-**Next** · Run the common compiler and arrays on the same source,
-artifact and bytecode cases, including hardware and recovery. Verify
-checked native entry, ownership and release evidence on the combined
-tree. Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
+**Next** · Verify charged execution and both compressors. Repeat the
+full platform, standalone, hardware, recovery and distribution gates on
+one revision. Resolve the [hosted native failures](https://github.com/mech-lang/mech/issues/1055).
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
@@ -27,14 +27,66 @@ tree. Resolve the [hosted native failures](https://github.com/mech-lang/mech/iss
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
-| Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
-| Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
+| Native backend | 11 failures | 9 failures on #1030 | Resolve the remaining failures and repeat all 76 cases on the candidate |
+| Integration | Draft | Published for review, draft | Qualify the combined tree and complete review |
 
 **Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
 for the individual tests and open requirements. The original score excludes
 all 22 temporal and 12 activation cases.
 
 <!-- end compiler merge tracker -->
+
+**Where work happens**
+
+- The [combined review branch](https://github.com/mech-lang/mech/tree/codex/v0.4-compiler-integration)
+  carries the six layers together. Its base is [integration/v0.4 at
+  b195551e26](https://github.com/mech-lang/mech/tree/b195551e263a777df5dc8d37855427d0b9000d54).
+- The [Draft 16 branch](https://github.com/mech-lang/mech/tree/codex/type-system-draft16)
+  carries the common language, engine and runtime fixes. The
+  [acceptance ledger](draft16-platform.csv) tracks these independently.
+  Keep [#1030](https://github.com/mech-lang/mech/pull/1030) in draft.
+
+| Layer | Main locations | Review |
+| --- | --- | --- |
+| [#1001](https://github.com/mech-lang/mech/pull/1001) PolyBench and budgets | `hosts/gpu/examples`, `hosts/gpu/src/native_artifact` | [#1072](https://github.com/mech-lang/mech/issues/1072) |
+| [#1029](https://github.com/mech-lang/mech/pull/1029) Native linking, decoder and DEFLATE | `src/engine/src/native_artifact`, `hosts/gpu`, `libraries/mechdeflate` | [#1073](https://github.com/mech-lang/mech/issues/1073) |
+| [#1024](https://github.com/mech-lang/mech/pull/1024) Checked invocation, charging and history | `hosts/gpu/src/native_artifact/program/{compact,prepare,runtime}` | [#1073](https://github.com/mech-lang/mech/issues/1073) |
+| [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
+| [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+| [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Scope of the compact compiler comparison
+
+The six layers above and these 15 earlier PRs account for the 21 compiler
+PRs in the review. Compared with [#1024 at `0dcba62963`](https://github.com/mech-lang/mech/tree/0dcba629630551a7a63a104ece57eb891c66a26a),
+eight earlier heads are ancestors and seven have diverged. The checked
+invocation work shares the same native plan and entry implementation as
+the other compiler layers. Verify capabilities in the combined build
+before closing or retiring a branch.
+
+| PR | Reviewed head | Scope | Commits outside #1024 | Matching patches among those commits |
+| --- | --- | --- | ---: | ---: |
+| [#1002](https://github.com/mech-lang/mech/pull/1002) | [`479ec57243`](https://github.com/mech-lang/mech/commit/479ec572434ccdd4722d4fbd241723f7aad79c96) | Own compact function IR through machine publication | 0 | 0 |
+| [#1003](https://github.com/mech-lang/mech/pull/1003) | [`fe844d6aa0`](https://github.com/mech-lang/mech/commit/fe844d6aa04c46ca8b92e5f102e790610f6a8183) | Resolve compact compiler settings as typed choices | 1 | 0 |
+| [#1004](https://github.com/mech-lang/mech/pull/1004) | [`4b1de1d321`](https://github.com/mech-lang/mech/commit/4b1de1d321e5cfc6266be1fd3001893a6a6c0c74) | Expose typed compact requests with v3 input identity | 3 | 0 |
+| [#1005](https://github.com/mech-lang/mech/pull/1005) | [`11657e7c5e`](https://github.com/mech-lang/mech/commit/11657e7c5e8b8bf182a7f0aaa910266bf9854055) | Qualify compact policy on numeric phases and the encoder | 4 | 0 |
+| [#1006](https://github.com/mech-lang/mech/pull/1006) | [`1efa577980`](https://github.com/mech-lang/mech/commit/1efa577980073c85a6c2ceef0c89e16031988fa9) | Save Mech compiler profiles and package compact artifacts | 6 | 2 |
+| [#1008](https://github.com/mech-lang/mech/pull/1008) | [`5d7baf815a`](https://github.com/mech-lang/mech/commit/5d7baf815a028e2034140833fca1836568141bc5) | Bound compact native heap backing with a shared memory account | 11 | 7 |
+| [#1010](https://github.com/mech-lang/mech/pull/1010) | [`22813a3056`](https://github.com/mech-lang/mech/commit/22813a3056089bf3bddb228d2714e8759608ffe9) | Add checked compact invocation for finite scalar and byte programs | 15 | 9 |
+| [#1013](https://github.com/mech-lang/mech/pull/1013) | [`14714fe187`](https://github.com/mech-lang/mech/commit/14714fe1872ae62231a381490bd5aa5a666fc37a) | Support bounded byte loops in checked compact invocation | 24 | 17 |
+| [#1015](https://github.com/mech-lang/mech/pull/1015) | [`53249669d0`](https://github.com/mech-lang/mech/commit/53249669d0b12e049f9cb00209c91b242c8a1b4a) | Support borrowed byte destinations in checked compact programs | 0 | 0 |
+| [#1016](https://github.com/mech-lang/mech/pull/1016) | [`fc862aaca3`](https://github.com/mech-lang/mech/commit/fc862aaca3e2a39da56f64722867704992e418c5) | Admit checked byte comprehensions and counted ranges | 0 | 0 |
+| [#1017](https://github.com/mech-lang/mech/pull/1017) | [`ac0eb42c60`](https://github.com/mech-lang/mech/commit/ac0eb42c60784cc42413fb5e46e06c9271a446bb) | Admit checked unsigned row collections | 0 | 0 |
+| [#1018](https://github.com/mech-lang/mech/pull/1018) | [`d2a2d39741`](https://github.com/mech-lang/mech/commit/d2a2d39741ee2ce98a9416c859305e7b7b463746) | Compose checked collection bounds and ownership | 0 | 0 |
+| [#1019](https://github.com/mech-lang/mech/pull/1019) | [`8fd7ad1082`](https://github.com/mech-lang/mech/commit/8fd7ad10821c53fbeeff4a95fa2f641edbd94b5f) | Prove checked countdown Tails around private collections | 0 | 0 |
+| [#1022](https://github.com/mech-lang/mech/pull/1022) | [`d1ada136d3`](https://github.com/mech-lang/mech/commit/d1ada136d378cb15ce6e28ee577600a1653211da) | Prove compact table, history and writer bounds from the input program | 0 | 0 |
+| [#1023](https://github.com/mech-lang/mech/pull/1023) | [`5b4f0adeab`](https://github.com/mech-lang/mech/commit/5b4f0adeab2fb21efc732fdc3358d3a4d708bc37) | Compile byte-call work formulas and reuse one charged registry per context | 0 | 0 |
+
+The counts overlap across PRs. An identical patch establishes a source
+match only. Track checked export, budget refusal, charged repetition,
+history reuse and the second compressor under [#1073](https://github.com/mech-lang/mech/issues/1073).
+Check ownership and array scheduling in the same build under
+[#1074](https://github.com/mech-lang/mech/issues/1074).
 
 [Current evidence](#activation-triggers-and-pattern-matching) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
@@ -8233,6 +8285,342 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Published combined candidate
+
+The [review branch](https://github.com/mech-lang/mech/tree/codex/v0.4-compiler-integration)
+starts from [`b195551e26`](https://github.com/mech-lang/mech/commit/b195551e263a777df5dc8d37855427d0b9000d54).
+The draft PR and integration target keep their own heads. The following
+commits are in the ancestry of the published candidate.
+
+| Checkpoint | Commit | Git tree |
+| --- | --- | --- |
+| Net profile and definition budget, #1001 | `b9f5f29025` | `b83b34af37645f8b6a7ba9959b0c35d44f4ab195` |
+| Native launcher and shared decoder, #1029 | `066178efe5` | `86db3f54aba10af815a3d90210e861eeadd795c0` |
+| Checked compact invocation, #1024 | `ae8dd08283` | `d8655ab95909ee7460226ed5316abb4dba7b20a3` |
+| Draft 16, #1030 | `fe2bc16295` | `ae47739b2366d2f0dc2cf0a60894e82006ad8a8d` |
+| Arrays, #1031 | `f1fcbcf70e` | `6c6604c3f4069d315e023227c752b6744c8b5710` |
+| Loops, #1020 | `bb124d87bc` | `3f4b926eb22b02c55bf08bfa1e4c8114b3924b0e` |
+| Shared contracts and emission | `d3186ae295` | `2aa430a79ab67be92e421373d97c262dd7b6a8f3` |
+| Unified output ownership | `e74bd34108` | `766f482343321d9e88f40897a5cf522ed34d2853` |
+| Initial public checkpoint | `6dcd7a1260` | `52e416dd7892263e8bb1157b5f020022d639de72` |
+| Activation follow-up | [`40f5da1f29`](https://github.com/mech-lang/mech/tree/40f5da1f29c418e2af3c5f586e22760cd13c2e90) | `9e5fdbae4a9de6815e797ab6dfbe83700d0bcbde` |
+
+| Shared schemas and publication | `d0c757cd1b` | `2867f8141acde3bc3c90dde93cc23a69d8180d75` |
+| Common activation root selection | `5c8cfbe4cd` | `4d174c58a93fa86b21ab6c413f4e8b5214218aaa` |
+| Snapshot replay and owner checks | [`6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e) | `de6f32adbbfe471dd1ae0b1e70918c0d0b0926f1` |
+
+##### Rechecking the combined compiler
+
+The engine and runtime changes through #1030 at `20f80a7bfc` are present
+in `6d6bbadf67`. The following differences mattered when testing beyond
+the seven review cases.
+
+- At `d0c757cd1b`, eight engine and nine graph tests failed. Some fixtures
+  expected a literal to arrive on a step. Those fixtures now declare a
+  tick or supply a versioned packet. Separate controls keep fixed values
+  dormant. Dense ingress was also skipping the sparse path's activation
+  root selection. Both now select from the same admitted occurrences.
+- At `5c8cfbe4cd` all 470 graph tests passed but 48 runtime library
+  tests failed. Treating a driver as evidence of a new version prevented
+  authorized snapshot reads. A driver can wake the coordinator. The
+  version determines whether an observation occurred. An explicit step
+  can still sample an authorized capture. Four replay cases then exposed
+  a further distinction between a capture-only publication with no batch
+  and the following explicit snapshot. Replay now checks the actual batch
+  at the corresponding turn and still rejects conflicting data.
+- The engine owner test uses the intrinsic source catalog for its shape
+  query. The owner profile passed 669 tests. The CI guard checks exercise
+  both paths through the effective condition. Hosted checkout and Windows
+  path settings still need the corresponding hosted jobs.
+
+| Suite on `6d6bbadf67` | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Engine, full compiler and resident artifact | 1,886 | 0 | 1 |
+| Runtime library | 1,001 | 0 | 1 |
+| Draft 16 runtime graph | 470 | 0 | 0 |
+| Source acceptance | 69 | 0 | 0 |
+| Apple M3 development harness, selected temporal and activation cases | 64 | 0 | 0 |
+
+The two ignored cases require an explicit legacy capture directory and
+manual source profiling. The M3 run took 325.02 s with hardware required.
+It filtered out 423 tests. C1 produced 30 from three snapshots, one firing,
+zero guard evaluations and zero kernels on the GPU executor in each route
+and optimization setting. The unannotated orbits source control with
+optimization off used 3,420 kernels and 3,420 readbacks. The annotated
+optimized flight bytecode ran 12 frames with 16 checks, nine deliveries,
+27 GPU kernels and 27 readbacks. These counts describe different workloads.
+They establish placement for the tested paths only.
+
+Run the following at `6d6bbadf67`, in addition to the release gates.
+These are development profiles on the Apple M3. The hardware selection
+covers temporal and activation tests. Counts from overlapping test
+selections stay separate.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+CARGO_TARGET_DIR="$PWD/target/full-source-runtime" \
+  cargo test --offline --locked -p mech-engine \
+  --features full_compiler,serde,resident-artifact,mech-core/full --tests --no-fail-fast
+CARGO_TARGET_DIR="$PWD/target/graph-tests" \
+  cargo test --offline --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute,resident-recovery \
+  --lib --test draft16_graph --test source_acceptance --no-fail-fast -- --test-threads=3
+MECH_REQUIRE_GPU=1 CARGO_TARGET_DIR="$PWD/target/graph-tests" \
+  cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery \
+  --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 temporal_ activation_tree
+```
+
+##### Activation follow-up evidence
+
+The companion patch was unavailable. Two engine and five runtime probes
+recreated from the review failed against `e74bd34108`. These are the first
+seven follow-up probes from `cf21ec7fae`. The review's uncompiled test
+predictions and the compiler results are separate evidence.
+
+At `40f5da1f29` the combined build includes the compiler changes through
+`3840b09f7b` on #1030. All nine selected engine activation tests, 18 selected
+document tests, 60 runtime tests and 619 syntax tests passed.
+All 63 selected tests passed in the Apple M3 development harness in
+489.36 s with required device availability. C1 recorded three snapshots,
+one firing, zero guards and zero kernels on the GPU executor. The orbits
+source control with optimization off recorded 3,420 GPU kernels and 3,420
+readbacks. These are different workloads.
+
+| Evidence | Result |
+| --- | --- |
+| Formatting-only replacement | After a(2), insert blank lines, migrate with an explicit state map and send c(10). The retained alternative still produces 12. |
+| Unit and provider changes | Holding 100 cm cannot silently produce 100 m. Changing the endpoint alone also rejects strict replacement. The previous published hash survives. Reset waits for both inputs. |
+| Repeated pattern names | A length and acceleration produce a static error. One meter matches 100 cm and fails against 1 cm. The ordinary equality decision precedes the authored guard. |
+| Selected blocks | [Split state](../../../src/engine/tests/fixtures/activation/split-state.mec) emits 20, 23 and 46. The joint arm writes both slots in a single firing. |
+| Aliases and attempts | An immutable GPS alias and the IMU contribute two checks on failure and two on retry. Success publishes 12. The alias inherits the original read only. |
+| Explicit step | A fixed 7 stays dormant while tick increments the counter from zero to one to two. A user-defined tick still follows ordinary admission. |
+| Prior activation controls | All eight C traces, sparse captures, version refusal, guarded failure, suspension, recovery and retry remain in the runtime filter. |
+
+Source offsets no longer determine choice identity. The retained owner
+compares the ordered tree and mapped destinations alongside input roles,
+schemas, unit keys, shape and resolved observation contracts. Checkpoint
+restoration still checks the program revision and retained layout. The
+compiler removed the same-target and single-assignment restriction from
+the activation adapter. Match arms now use the ordinary block checker,
+lexical scope and publication operations. The ordinary producer path
+preserves the admitted input through finite-value checks. In the intermediate
+build `9af9ac4b58`, all five new runtime cases passed while 12 existing
+temporal cases failed. The intermediate build was withheld from the review branch
+until `40f5da1f29` passed the full filter.
+
+The additional [block rollback test](../../../src/engine/tests/fixtures/activation/block-retry.mec)
+first tried to read an output before any successful pairing. Seeding an
+observable result of 78 exposed a separate retry failure. A capture-only
+packet was discarded when the next body rejected. At `eb8b8a0ae2` the
+resident coordinator consumes those packets at publication. The probe
+checks that a failing guard and a failing division after a write each
+leave the two states at 7 and 8. Retrying the same second arrival then
+produces 23. The next fallback produces 24. No rejected occurrence
+becomes a new sample.
+
+##### Follow-up schema measurements
+
+At `0025c8aceb` on #1030, the canonical artifact revision consumes a
+stream of the original bytes. Constant axes no longer force a rewrite
+of closed shared choices. Tiny variant sets use bounded pairwise name
+checks. The scalar bound on schema bytes remains 512 per producer. A
+fixed row also budgets the encoded matrix schema where revision 25 stores
+a leaf, including the simultaneous alternative and projection. The
+first fixed-row test used the scalar bound and failed at 8,507 bytes.
+
+| Input | Grouping | Allocation requests | Cumulative bytes | Compile µs | Schema bytes | Wire bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 4 scalar | Left | 6,553 | 2,281,040 | 23,246 | 1,223 | 5,653 |
+| 8 scalar | Left | 12,521 | 3,742,628 | 41,938 | 2,534 | 8,037 |
+| 12 scalar | Left | 55,770 | 17,696,106 | 255,306 | 3,822 | 10,389 |
+| 16 scalar | Left | 689,677 | 230,814,042 | 3,291,137 | 5,128 | 12,773 |
+| 32 scalar | Balanced | 41,338 | 9,912,445 | 101,252 | 8,900 | 20,893 |
+| 16 rows of four | Left | 5,414,366 | 587,493,628 | 7,980,507 | 8,507 | 16,189 |
+| 32 rows of four | Balanced | 99,893 | 15,137,787 | 169,632 | 13,495 | 25,485 |
+
+These are individual debug observations on the calling thread under
+concurrent build load. They do not measure peak memory. Both scalar and
+fixed-row chains of 17 inputs hit the unchanged 262,144 expansion limit
+before payload construction. The 32-leaf balanced tree is a different
+source program with different tags. The compiler never reassociates it.
+All accepted samples survived bytecode round-trip. Compilation still
+allocates heavily at the left-associated boundary.
+
+##### Native integration status
+
+At `dd083e2016`, both composition test callers use the shared phase
+policy. 107 selected GPU library tests passed, one failed. The memory
+contract passed. The linked checked-invocation test passed from source
+and bytecode with the same runtime host digest. Four scalar calls cost
+147 work each, 588 cumulatively, with zero allocation attempts. The
+denied append spent 17,781 work and released all 1,368 bytes of
+infrastructure. The retained six bytes fell to zero on drop. That
+run failed the fixed-loan witness, the large scan parser test, the
+sampler setup limit and the level-six round trip. A follow-up run reproduced the setup refusal at 1,000,016,375
+units of requested work against a limit of 1,000,000,000. The released
+budget remains unchanged. The source sampler passed zero and duplicate
+inputs, then stopped at the 4,097-input case capped to 4,096. The recursive
+carrier packs a row with a known first axis on entry and two open axes
+on return. The different field schemas prevent private frame selection.
+The canonical pack then charges repeated setup work. Retain the exact
+frame check and the original limit while reconciling the two schemas.
+
+Use the commands under [Replay commands](#replay-commands) at the listed
+revisions. For `40f5da1f29`, include both `activation_trigger` and
+`temporal_` in the engine filter. The hardware harness uses a separate
+profile with `MECH_REQUIRE_GPU=1`. Each test run records its actual
+selected inventory. Empty filters count as no evidence.
+
+
+#### Shared compiler and compact invocation replay
+
+**December 30, 2026** · The release target remains `b195551e26`.
+These results separate the PR, the array and loop replay and the replay
+that also includes checked compact invocation. A test on one tree gives
+no qualification credit to a different tree.
+
+##### Original hosted regressions
+
+The unmodified
+[word-set and open-matrix tests](../../../hosts/gpu/tests/support/canonical_hosted_thin.rs)
+passed at the common parent `2c084ec712`. The first failures on the
+reviewed line were both at `ea1a88af96` after `5f64daeb12`, while
+resolving `cli/stdin`. Classifying only by pass and fail would have
+attributed the later diagnostics to that earlier failure.
+
+| Original case | First observation of the reviewed diagnostic | Repair |
+| --- | --- | --- |
+| `standalone_emits_word_set_algebra_and_sequence_conversion` | `19c538eed8` still rejected the aggregate. `c05afdc1ed` reached `WitnessTypeMismatch` at node 9. | `5d81665063` carries the solved upstream count bounds to the immediate native set operands. The output still needs its own bound. |
+| `standalone_preserves_flat_length_through_an_open_matrix_state` | `6d79f6fa14` still rejected indexing. `94e331936c` reached `MatrixRequireWhole` at action 12. | `3fef33b98c` checks a bare comprehension literal against the declared numeric element before materializing it. A computed fractional result still needs the whole-number check. |
+
+At `5d81665063`, the original two tests passed with source and decoded
+artifacts. The full hosted suite recorded 65 passes, 9 failures and
+2 ignored. Two assertions compare slot counts. The other seven concern
+optional parse results, collection kinds or live captures.
+[#1055](https://github.com/mech-lang/mech/issues/1055) tracks these
+separately from the missing `matrix/horzcat` catalog entry.
+The native engine profile passed 2,270 tests and the resident profile
+passed 1,879. Each ignored one test. The hosted suite uses the native
+benchmark policy and has its own test inventory.
+
+The checked invocation line already had an exact public filter list.
+At `b955360cac` both CI stages read that single validated list, retaining
+the seventh Draft 16 unit contract. The harness must report exactly
+three public process tests and all twelve child outcomes. The ten
+receipt tests exercise the evidence checks. At `14bf044711` all seven unit cases,
+three process tests and twelve receipts passed. The three process tests
+took 648.08 s.
+
+##### Projection cost
+
+Starting with `360c2b4af9`, the core schema table retains canonical component
+projections once per verified subtree. This removes the engine's
+separate recursive retention walk. The code verifies the complete key
+and schema before sharing. Wire lengths agree with the [previous
+sample](#choice-growth-and-pending-storage).
+
+| Producers | Allocation requests | Requested bytes | Compile µs | Schema bytes | Bytecode bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 6,442 | 2,288,326 | 10,838 | 1,226 | 5,661 |
+| 8 | 12,556 | 4,100,242 | 19,003 | 2,526 | 8,021 |
+| 12 | 62,959 | 22,568,898 | 104,351 | 3,823 | 10,389 |
+| 16 | 819,080 | 311,420,898 | 1,491,620 | 5,146 | 12,797 |
+
+Each row is one debug run under load at `14bf044711` using the shared
+allocation probe from the core suite. Counts cover cumulative requests
+on the calling thread during parsing and artifact construction. Large
+left-associated choices remain expensive. The table does not establish
+peak memory, asymptotic behavior or a release timing result.
+The four resident and five document tests selected by `activation_trigger`
+passed at `14bf044711`. The guard against oversized expansions remains
+in place.
+
+##### Integration trees
+
+The shared decoder change is in the published #1029 layer. The array driver
+uses the public compiler for checked and IEEE arithmetic. The shape query
+constructs a synthetic signature. The source functions keep their actual
+temporal requirements. #1020 and #1031 now share one finite-matrix recipe
+and one owner transfer. An unsupported layout remains eligible for
+checked lowering. In the selected route the magnitude check must succeed
+before descriptor publication. A masked phase records selected stores
+and copies at their actual emission sites with the existing optional
+observer.
+
+| Layer | Replay before checked invocation | Replay with checked invocation |
+| --- | --- | --- |
+| #1001 | `b9f5f29025` | `b9f5f29025` |
+| #1029 | `066178efe5` | `066178efe5` |
+| #1024 | Omitted from this control | `ae8dd08283` |
+| #1030 | `f0478cf1e5` | `fe2bc16295` |
+| #1031 | `17a1f4a37c` | `f1fcbcf70e` |
+| #1020 | `38549a5095` | `d3186ae295` |
+
+The left column passed 80 filtered tests at `38549a5095`. These include
+59 GPU library cases, 17 example cases, two original hosted cases and
+one case each in engine and runtime. The filter selected zero tests in
+`canonical_artifact_program`. This leaves checked invocation open.
+The linked masked-map test observed 27 selected cells in three passes
+and verified both the new and old matrices after failure and retry.
+The finite-matrix test checks an unchanged output on failure, aliasing,
+empty and odd inputs and one release on success.
+
+The right column carries the checked entry, context reuse, prepared
+sampler and library machinery. The numeric executable and package
+commands use one source-or-bytecode selection. The compiler has one
+typed backend selection. The compressor source lives in
+`libraries/mechdeflate/mechdeflate.mec`. The loop header receives only the kernel authorized by the checked
+read plan. A resumed latch contributes to the same owner and retirement
+records as every other emission. The compact inventory counts trigger
+nodes and protected uses. All six libraries, both native test targets
+and the three examples passed `cargo check` together on `d3186ae295`.
+The module layout, artifact contract, semantic authority, type-memory
+boundary, type-system architecture and ten CLI evidence checks passed
+on that tree.
+
+The CLI library, build example and canonical native build test passed
+`cargo check` at `d3186ae295`. The six mutation shards passed 405 tests.
+The focused runs passed nine engine and 55 runtime cases. Two composition
+test callers still supplied the previous Boolean phase policy. The
+compiler accepted both after the phase update in `dd083e2016`.
+
+At `e74bd34108` the packaged standalone test compiled with warnings
+denied and passed the scalar (41), pair (45), grouped (48), inline (57)
+and canonical (54) controls. The unsafe boundary check still flags the
+build script at `hosts/gpu/build.rs` line 77. The combined release still
+requires its distribution, hosted and platform checks.
+
+##### Replay commands
+
+Run in the recorded checkout with a separate Cargo target directory
+per profile. The following filters intentionally select the same names
+as the recorded control.
+
+```sh
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,native-artifact,mech-core/full --tests --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --tests --no-fail-fast
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test canonical_hosted_artifact -- --test-threads=1 --nocapture
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --lib --test canonical_hosted_artifact --test canonical_artifact_program --example polybench_qualification --example array_fp32 --example fused_qualification --no-fail-fast -- --test-threads=1 --nocapture standalone_emits_word_set_algebra_and_sequence_conversion standalone_preserves_flat_length_through_an_open_matrix_state finite_matrix require_finite qualification::tests nested_provider_values_are_checked_before_public_read checked_matrix_scans numeric_map_dots::cells compact::owner_flow compact::linear_map_body compact_range_runs compact_automatic_products packed_f32_blocks_select rectangular_numeric_maps:: native_artifact::program::prepare::numeric_maps::dots::cell_tests::
+cargo +nightly-2026-03-03 check --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --lib --test canonical_artifact_program --keep-going --test canonical_hosted_artifact --example polybench_qualification --example array_fp32 --example fused_qualification
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_document_state --test activation_resident --no-fail-fast -- activation_trigger --nocapture --test-threads=1
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute,resident-recovery --test draft16_graph --no-fail-fast -- activation_tree temporal_ --nocapture --test-threads=1
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu,mech-gpu/resident-recovery --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 temporal_ activation_tree
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_document_state --test activation_resident --no-fail-fast -- --test-threads=1 activation_trigger temporal_ --nocapture
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --lib --test memory_contract --test canonical_artifact_program --no-fail-fast -- --test-threads=1 --nocapture every_maintained_runtime_entry_declares_one_closed_memory_class compact_runtime::bounded compact_runtime::f64_output compact_runtime::byte_context production_reads::tests:: adopting_a_pair_transfers_both_slots recipe_binds_the_exact_current_source_values compact::phases::function::tests:: compact::compile_jobs::tests:: compact::inlining::tests:: compact::phases::private::tests:: compact::phase_bodies::tests:: compact_runtime::owner_registry:: compact_runtime::zero_pages:: compact::prepared_sample:: compact::checked_entry::work_function:: checked_nested_byte_table_executes_sampler_in_source_and_decoded_forms checked_block_scan_production_premises_follow_the_public_caller compact_checked_invocation::linked_source_and_decoded_checked_calls mechdeflate_level6_roundtrips_blocks_and_preserves_prefix
+python3 -B libraries/mechdeflate/tests/check_fixed_bound.py
+python3 -B libraries/mechdeflate/tests/check_stored_bound.py
+python3 -B scripts/check-rust-module-layout.py
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/tests/test_canonical_cli_ci.py
+```
+
+Keep C-0603, T01–T22 and A01–A12 open. Recheck source, artifact,
+decoded, standalone, hardware placement, transactional recovery and
+release measurement on the same candidate before landing.
+
 
 #### Activation review and stack replay
 

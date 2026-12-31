@@ -162,7 +162,17 @@ by unpacking it. A constant, an ignored argument and a guard contribute no
 sample. Keep `~> both` as an independently declared packet contract in T08
 and T21.
 
-Graph revision 24 carries a bounded postorder reduction for compound triggers.
+The selected arm runs its own checked block. Different arms can write
+different destinations. A later statement sees earlier candidate writes.
+Guards run before the block and a failed guard evaluation aborts the turn.
+A false guard advances to the next arm. Repeated binders compare their
+semantic projections, including units and residual array shapes, before
+the authored guard. For example, `:both((x, x))` accepts 1 m paired with
+100 cm and fails to match 1 m paired with 1 cm. A length and acceleration
+cannot be compared. Transparent immutable aliases of the same observation
+share its current evidence. Separate provider reads need their own evidence.
+
+Graph revision 24 carries a bounded postorder reduction for triggers.
 The activation receives one subject. Revision 25 uses backward schema references
 when a reduction contains more than one disjunction. Validate the reference
 order, root identities, depth, expanded cost, arities and nested payloads
@@ -173,7 +183,11 @@ step supplies the unbound `tick` occurrence. After admission a selected
 capture must have a supplied or previously committed value. Abort discards
 the staged capture along with pending replacements, releases, writes and
 sends. A compatible replacement preserves pending tags, values and versions
-by handler, producer, grouping and payload identity. Under strict preservation
+by mapped state owner, ordered producer tree, grouping, observable tags,
+resolved observation endpoint and schema, shape and unit scale. Source
+offsets locate diagnostics only. A formatting edit may move a handler
+without invalidating a pending value. Reset discards an incompatible
+pairing and waits for new arrivals. Under strict preservation
 a pending arrival without a destination prevents publication of the replacement.
 Check current-attempt evidence again at the protected use.
 

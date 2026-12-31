@@ -23,6 +23,15 @@ the independent T01–T22 results. A local CPU result supplies partial evidence.
 Run the restored compiler, hardware, delivery, retry and downstream gates
 before closing any affected case or moving #1030 out of draft.
 
+**Published review candidate** · [`6d6bbadf67`](https://github.com/mech-lang/mech/tree/6d6bbadf67b5e94f3c7f70dcce98e9595c646f0e)
+starts at `b195551e26` and includes all six compiler layers. Its type-system
+changes correspond to draft #1030 through `20f80a7bfc`. The follow-up
+work in [#1076](https://github.com/mech-lang/mech/issues/1076) covers
+replacement by semantic identity, typed repeated names, selected blocks,
+aliases, explicit steps and schema growth. Keep the [component tree
+IDs and qualification results](measurements/draft16-platform.md#published-combined-candidate)
+together. A later code change needs a fresh run of each affected gate.
+
 **December 30 stack review** · Rebuild the net layers from `integration/v0.4`
 at `b195551e26` in order. Preserve the target profile limits in
 [#1072](https://github.com/mech-lang/mech/issues/1072) and the native

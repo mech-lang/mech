@@ -464,7 +464,21 @@ left, so `a || b && c` groups as `(a || b) && c`. To let a alone fire,
 write `a || (b && c)`. Comma binds more loosely than either operator.
 A constant can be captured, but its initialization supplies no arrival.
 
-An arm must cover the simultaneous tag or supply a fallback. Captures keep
+An arm must cover the simultaneous tag or supply a fallback. The pattern
+checker tracks semantic kinds through tuple positions, selected variants,
+array elements and residual rows. Repeating a name requires a valid equality
+comparison between those projections. Convert compatible scales as for an
+ordinary comparison before evaluating an explicit guard.
+
+The selected arm executes its ordinary checked block. Each statement sees
+the candidate values of preceding statements. A handler can update different
+state slots in different arms. All candidate writes, deliveries and pending
+consumption share one commit. A failure rolls back the whole turn.
+
+An immutable alias of an attested observation shares its evidence when every
+firing supplies that observation. A retained sample never acquires currency
+by aliasing or destructuring. A fixed binding has no occurrences on a step.
+Only an unbound `tick` denotes the explicit step. Captures keep
 their lexical meaning. Reading one does not add an event. Provider access
 and transfer checks still apply to selected uses. Use a copyable payload
 for retained pairing until affine transfer and destruction are qualified.
