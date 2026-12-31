@@ -447,11 +447,12 @@ impl Verify<'_> {
 
     fn block(
         &mut self,
-        stmts: &[Statement],
+        stmts: &[impl std::borrow::Borrow<Statement>],
         outputs: Option<&[String]>,
         region: Option<(&Module, &[ProviderAccess])>,
     ) -> Check {
-        for (ordinal, s) in stmts.iter().enumerate() {
+        for (ordinal, stmt) in stmts.iter().enumerate() {
+            let s = stmt.borrow();
             if let Some(arms) = s.activation_arms() {
                 for arm in arms {
                     self.block(&arm.block, None, region)?;
@@ -647,7 +648,7 @@ impl Verify<'_> {
         target: &Expr,
         operator: &str,
         checked: &Site<CheckedBinary>,
-        prior: &[Statement],
+        prior: &[impl std::borrow::Borrow<Statement>],
         module: Option<&Module>,
     ) -> Check {
         let error = || Failure(checked.source.clone(), "inconsistent matrix update".into());
@@ -693,7 +694,7 @@ impl Verify<'_> {
                 let local = prior
                     .iter()
                     .rev()
-                    .flat_map(Statement::definitions)
+                    .flat_map(|stmt| stmt.borrow().definitions())
                     .find(|(key, ..)| *key == name);
                 let valid = match local {
                     Some((_, mutable, site)) => {
@@ -2028,8 +2029,8 @@ impl Verify<'_> {
         let mut expected = 0;
         for (machine, _) in m.machines.values() {
             let mut source = None;
-            machine
-                .operand_sites(&mut |node, receiver| {
+            let scopes = machine
+                .operand_scopes(|node, receiver| {
                     source = Some(node.clone());
                     let key = crate::SourceSemanticAnchor::for_node(node);
                     let operand = m
@@ -2051,18 +2052,20 @@ impl Verify<'_> {
                         return Err("misbound machine operand".into());
                     }
                     expected += 1;
-                    Ok(())
+                    Ok(&operand.statement)
                 })
                 .map_err(|error| Failure(source, error.to_string()))?;
+            // A place can depend on an earlier local in this arm. Never
+            // borrow a declaration from another arm or from a later step.
+            for scope in scopes {
+                self.block(&scope, None, globals)?;
+            }
         }
         if expected != m.machine_values.len() {
             return Err(Failure(
                 Some(m.source.clone()),
                 "orphan machine operand".into(),
             ));
-        }
-        for operand in m.machine_values.values() {
-            self.block(std::slice::from_ref(&operand.statement), None, globals)?;
         }
         self.block(&m.globals, None, globals)?;
         // These are the same plans reused at activation and after state
@@ -3882,6 +3885,52 @@ fix"#
                     .expect("invalid machine operand");
                 assert_eq!(span, key.range);
                 assert!(message.contains("machine operand"), "{message}");
+            }
+        }
+    }
+
+    #[test]
+    fn machine_indexed_updates_require_their_own_arms_mutable_binding() {
+        let source = r#"#Write(a<[f64]:2,1>) => <[f64]:2,1>
+  | :First(x<[f64]:2,1>)
+  | :Second(x<[f64]:2,1>)
+  | :Done(x<[f64]:2,1>).
+#Write(a) -> :First(a)
+  :First(x) -> {
+    ~next := x
+    next[1u64] = 1.0
+  } -> :Second(next)
+  :Second(x) -> {
+    ~next := x
+    next[2u64] = 2.0
+  } -> :Done(next)
+  :Done(x) => x.
+out := #Write([0.0; 0.0])
+"#;
+        for damage in ["none", "immutable", "other-arm-only"] {
+            let mut module = Module::compile("app", source, &[]).unwrap();
+            let second = module
+                .machine_values
+                .iter_mut()
+                .filter(|(_, v)| matches!(&v.statement.form, Form::Define { name, .. } if name == "next"))
+                .max_by_key(|(anchor, _)| anchor.range.start)
+                .unwrap()
+                .1;
+            let Form::Define { name, mutable, .. } = &mut second.statement.form else {
+                unreachable!()
+            };
+            match damage {
+                "immutable" => *mutable = false,
+                "other-arm-only" => *name = "unrelated".into(),
+                _ => {}
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let result = program.verify_checked(|_, message| message);
+            if damage == "none" {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(result.err().unwrap(), "inconsistent matrix update");
             }
         }
     }

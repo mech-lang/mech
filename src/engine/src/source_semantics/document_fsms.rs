@@ -235,26 +235,40 @@ impl DeclaredFsm {
         Ok(())
     }
 
-    /// Visit retained use sites independently of the records that survived
-    /// checking. Neither local scope reconstruction nor inference is needed.
-    pub(crate) fn operand_sites(
+    /// Keep the start and each control arm in their own lexical scope, just
+    /// as check_operands does. Visit sites in order, independently of which
+    /// records survived checking.
+    pub(crate) fn operand_scopes<T>(
         &self,
-        visit: &mut MachineOperand<'_>,
-    ) -> crate::draft16::CheckResult<()> {
-        self.state_operands(self.implementation.start(), visit)?;
+        mut operand: impl FnMut(
+            &SyntaxNode,
+            Option<(&crate::draft16::Kind, crate::draft16::Destination)>,
+        ) -> crate::draft16::CheckResult<T>,
+    ) -> crate::draft16::CheckResult<Vec<Vec<T>>> {
+        let mut start = Vec::new();
+        self.state_operands(self.implementation.start(), &mut |node, receiver| {
+            start.push(operand(node, receiver)?);
+            Ok(())
+        })?;
+        let mut scopes = vec![start];
         for arm in self.control_arms()? {
+            let mut scope = Vec::new();
             if let Some(guard) = arm.guard {
-                visit(
+                scope.push(operand(
                     guard.syntax(),
                     Some((
                         &crate::draft16::Kind::Bool,
                         crate::draft16::Destination::Operand,
                     )),
-                )?;
+                )?);
             }
-            self.transition_operands(arm.transitions, visit)?;
+            self.transition_operands(arm.transitions, &mut |node, receiver| {
+                scope.push(operand(node, receiver)?);
+                Ok(())
+            })?;
+            scopes.push(scope);
         }
-        Ok(())
+        Ok(scopes)
     }
 }
 
