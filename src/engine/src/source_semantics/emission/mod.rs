@@ -364,6 +364,17 @@ struct Inliner<'a, 'd> {
     options: Optimizations,
 }
 
+#[cfg(test)]
+impl PendingValue {
+    fn test_emission(self) -> crate::draft16::decision_probes::Phase {
+        crate::draft16::decision_probes::Phase::Emit(if let Self::Node(index) = self {
+            Some(index)
+        } else {
+            None
+        })
+    }
+}
+
 impl CanonicalSourceFrontend {
     /// Expose lexical bindings of a single interactive document. This is
     /// independent of retaining a prior result at an edit boundary.
@@ -517,6 +528,8 @@ impl CanonicalSourceFrontend {
                 .ordered_dependencies(&emitted)
                 .map_err(|e| internal(anchor, e))?;
         }
+        #[cfg(test)]
+        let _guard = crate::draft16::decision_probes::lowering();
         let verified = program.verify_checked(|site, message| {
             internal(
                 site.map(SourceSemanticAnchor::for_node).unwrap_or(anchor),

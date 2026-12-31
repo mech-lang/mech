@@ -560,6 +560,8 @@ impl<'g> Emitter<'g> {
                             .emit_numeric_pair(operation, [a.edge, b.edge], syntax)?
                     }
                 };
+                #[cfg(test)]
+                crate::draft16::decision_probes::operation(site, value.test_emission());
                 (value, &checked.result)
             }
             _ if expr.is_invocation() => self.invocation(module, expr)?,

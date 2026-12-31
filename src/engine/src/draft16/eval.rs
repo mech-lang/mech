@@ -798,6 +798,10 @@ impl<'a> Frame<'a> {
                                 .map(Box::new),
                         })
                     });
+                    #[cfg(test)]
+                    if !self.module.solving {
+                        super::decision_probes::received(&stmt.checked, super::decision_probes::Phase::Check);
+                    }
                 }
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
@@ -1952,13 +1956,15 @@ impl<'a> Frame<'a> {
     /// same operation decision. Only the symbolic visit owns this record.
     pub(super) fn check_binary(
         &mut self,
-        site: &std::sync::OnceLock<Box<CheckedBinary>>,
+        site: &instruction::Site<CheckedBinary>,
         left: &Value,
         op: &str,
         right: &Value,
         dest: Option<&Kind>,
         sources: [&Expr; 2],
     ) -> Result<Value> {
+        #[cfg(test)]
+        super::decision_probes::request_operation(site);
         let mut operation = None;
         let record = self.recording && self.checking() && site.get().is_none();
         let result = self.binary_with_plan(
@@ -1990,6 +1996,10 @@ impl<'a> Frame<'a> {
                     operation,
                 })
             });
+            #[cfg(test)]
+            if !self.module.solving {
+                super::decision_probes::operation(site, super::decision_probes::Phase::Check);
+            }
         }
         Ok(result)
     }

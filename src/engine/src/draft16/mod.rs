@@ -40,6 +40,8 @@ use temporal::Signal;
 mod verify;
 #[cfg(test)]
 pub(crate) mod callback_probes;
+#[cfg(test)]
+pub(crate) mod decision_probes;
 pub(crate) use verify::Verified;
 
 use crate::source_semantics::ApplicationCount;

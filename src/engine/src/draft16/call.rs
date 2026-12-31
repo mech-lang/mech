@@ -211,6 +211,8 @@ impl Frame<'_> {
         template: &Function,
         sig: &Signature,
     ) -> Result<Arc<CheckedInstance>> {
+        #[cfg(test)]
+        super::decision_probes::checking(self.module, template, sig);
         if let Some(instance) = self.module.instance(&template.name, sig)? {
             return Ok(instance);
         }
@@ -308,6 +310,10 @@ impl Frame<'_> {
         // Linked clones can request the same implementation concurrently.
         if let Some(existing) = versions.iter().find(|i| i.body.signature == *sig) {
             return Ok(existing.clone());
+        }
+        #[cfg(test)]
+        if !self.module.solving {
+            super::decision_probes::specialized(self.module, &checked.body, &checked.summary);
         }
         versions.push(checked.clone());
         Ok(checked)
@@ -1055,6 +1061,10 @@ impl Frame<'_> {
         receiver: Option<(Value, Option<super::catalog::Selection>)>,
         expected: Option<&Kind>,
     ) -> Result<Value> {
+        #[cfg(test)]
+        if let Some(site) = site {
+            super::decision_probes::request_call(site);
+        }
         let labels = &layout.names;
         let mut order = crate::source_semantics::ArgumentOrder::default();
         // Machines have their own declaration namespace. A same-named
@@ -1761,6 +1771,10 @@ impl Frame<'_> {
                 && record.get() != Some(&attempt)
             {
                 return Err("conflicting monomorphic call specializations".into());
+            }
+            #[cfg(test)]
+            if !self.module.solving {
+                super::decision_probes::called(record, super::decision_probes::Phase::Check);
             }
         }
         if let Some(call) = catalog {

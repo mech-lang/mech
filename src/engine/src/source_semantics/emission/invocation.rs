@@ -229,6 +229,8 @@ impl<'g> Emitter<'g> {
             Some(labels),
             site.source.as_ref().unwrap_or(self.syntax),
         )?;
+        #[cfg(test)]
+        crate::draft16::decision_probes::called(site, edge.test_emission());
         let kind = call.collection_lift.as_ref().map_or_else(
             || call.sizes.returns.storage(&call.signature.result),
             |(_, output)| output.as_ref(),
@@ -678,6 +680,8 @@ impl<'g> Emitter<'g> {
                     .program
                     .resolve(id, Some(plan), selected)
                     .map_err(|e| self.error(e))?;
+                #[cfg(test)]
+                crate::draft16::decision_probes::inlined(home, body, summary);
                 if home.is_recursive(&body.name) {
                     if summary.writes != Bound::ZERO {
                         return Err(

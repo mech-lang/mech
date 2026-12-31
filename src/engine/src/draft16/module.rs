@@ -537,6 +537,8 @@ impl Module {
                 m.bind_context_reads(&mut f, actuals)
                     .map_err(|error| error.at(&node))?;
             }
+            #[cfg(test)]
+            super::decision_probes::declared(&m, &node, &f);
             m.register_function(f, line)
                 .map_err(|error| CheckError::from(error).at(&node))?;
         }
