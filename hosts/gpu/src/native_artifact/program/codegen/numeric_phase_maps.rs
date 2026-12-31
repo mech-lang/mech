@@ -1172,6 +1172,15 @@ pub(super) fn settle_alternating(
     Ok(())
 }
 
+/// Quantities produced by the actual generated loops. Only an enabled
+/// diagnostic observer materializes counts or inserts calls into the graph.
+pub(in crate::native_artifact::program) enum MapWork {
+    DenseCells(i64),
+    SelectedCells(Value),
+    CopyBytes(u32),
+    SelectedCopy { cells: Value, width: u8 },
+}
+
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -1189,6 +1198,7 @@ pub(super) fn emit(
     banks: Option<&BankViews>,
     miss: Block,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+    mut observe: impl FnMut(&mut FunctionBuilder<'_>, MapWork),
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
     let mut loop_bounds = Vec::new();
@@ -1324,11 +1334,13 @@ pub(super) fn emit(
             b.ins().brif(different, initialize, &[], ready, &[]);
             b.switch_to_block(initialize);
             initialize_scratch(b, old, scratch, bytes, width, &mut loop_bounds)?;
+            observe(b, MapWork::CopyBytes(bytes));
             b.ins().jump(ready, &[]);
             b.switch_to_block(ready);
             whole_output_initialized = Some(different);
         } else {
             initialize_scratch(b, old, scratch, bytes, width, &mut loop_bounds)?;
+            observe(b, MapWork::CopyBytes(bytes));
         }
         Some(old)
     } else {
@@ -1384,6 +1396,10 @@ pub(super) fn emit(
             miss,
         )?;
     }
+    observe(b, selection.as_ref().map_or(
+        MapWork::DenseCells(source.elements as i64),
+        |selection| MapWork::SelectedCells(selection.count()),
+    ));
     // The complete checked map succeeded. No fallible source operation or
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.
@@ -1405,6 +1421,7 @@ pub(super) fn emit(
             source.elements,
             &mut loop_bounds,
         )?;
+        observe(b, MapWork::SelectedCopy { cells: selection.count(), width });
         b.ins().jump(published, &[]);
         b.switch_to_block(full);
         if let Some(initialized) = whole_output_initialized {
@@ -1414,10 +1431,12 @@ pub(super) fn emit(
             require(b, initialized, miss);
         }
         publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
+        observe(b, MapWork::CopyBytes(bytes));
         b.ins().jump(published, &[]);
         b.switch_to_block(published);
     } else {
         publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
+        observe(b, MapWork::CopyBytes(bytes));
     }
     if owned.is_some() {
         words.write(b, view, base);

@@ -73,14 +73,7 @@ impl Chain {
             b,
             layout.slot(self.source.get()) + super::layout::ARRAY_OWNER,
         );
-        let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
-        let inspect = b.create_block();
-        let private = b.create_block();
-        b.ins().brif(present, inspect, &[], fallback, &[]);
-        b.switch_to_block(inspect);
-        let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
-        let unique = b.ins().icmp_imm(IntCC::Equal, refs, 1);
-        let branch = b.ins().brif(unique, private, &[], fallback, &[]);
+        let (refs, branch) = guard_sole_owner(b, owner, fallback);
         if let Some((scope, effects)) = effects {
             let cranelift_codegen::ir::ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
                 unreachable!("private-chain owner count comes from a load");
@@ -89,9 +82,25 @@ impl Chain {
                 b.func, effects.len(), scope, owner, load, branch,
             )?);
         }
-        b.switch_to_block(private);
         Ok(Admitted { chain: self })
     }
+}
+
+pub(super) fn guard_sole_owner(
+    b: &mut FunctionBuilder<'_>,
+    owner: cranelift_codegen::ir::Value,
+    fallback: Block,
+) -> (cranelift_codegen::ir::Value, cranelift_codegen::ir::Inst) {
+    let inspect = b.create_block();
+    let private = b.create_block();
+    let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
+    b.ins().brif(present, inspect, &[], fallback, &[]);
+    b.switch_to_block(inspect);
+    let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+    let unique = b.ins().icmp_imm(IntCC::Equal, refs, 1);
+    let branch = b.ins().brif(unique, private, &[], fallback, &[]);
+    b.switch_to_block(private);
+    (refs, branch)
 }
 
 fn replacement(

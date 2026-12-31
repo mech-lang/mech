@@ -127,3 +127,39 @@ fn affine_map_cells_decline_unproved_control_nonaffine_reads_and_forged_metadata
         assert!(CellProgram::derive_masked(&plan, &forged).is_none());
     }
 }
+
+#[test]
+fn affine_map_cells_require_finite_intermediates_to_reach_the_result_mask() {
+    for (expression, admissible) in [
+        ("(a[i] * a[i]) / 2.0", true),
+        ("1.0 / (a[i] * a[i])", false),
+    ] {
+        let source = format!("a := data<[f64]:8,1>\n[{expression} | i <- 1u64..=8u64]\n");
+        for plan in plans(&source) {
+            let layout = Layout::derive(&plan).unwrap();
+            let [region] = layout.regions.as_slice() else {
+                panic!("expected one numeric map for {expression}");
+            };
+            assert_eq!(
+                region
+                    .body
+                    .iter()
+                    .filter(|&&site| matches!(
+                        plan.blocks()[site as usize].action(),
+                        Action::Scalar(Scalar::Primitive {
+                            op: NativeScalarOp::F64RequireFinite,
+                            ..
+                        })
+                    ))
+                    .count(),
+                2,
+                "{expression}"
+            );
+            assert_eq!(
+                CellProgram::derive(&plan, region).is_some(),
+                admissible,
+                "{expression}"
+            );
+        }
+    }
+}

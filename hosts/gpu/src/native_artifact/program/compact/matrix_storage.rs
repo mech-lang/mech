@@ -2,11 +2,11 @@
 //! A slot's capacity is the greatest checked byte count assigned to it.
 //! Callers may share all input spans. Every physical write goes to a distinct
 //! private scratch slot or the final, exclusively reserved result.
+use super::super::layout::fixed_input_shape;
 use super::{Axis, Kernel, Layout, LayoutKind, Operation, ProductView, Recipe};
 use crate::native_artifact::program::prepare::numeric_product_epilogues::{
     MAX_INPUTS, MAX_NODES, Source,
 };
-use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeProgramArtifactPlan,
@@ -152,11 +152,15 @@ pub(in crate::native_artifact::program::compact) struct Plan {
     pub output_value: u32,
     pub scratch_slots: usize,
     pub fixed_scratch_bytes: Option<usize>,
+    /// Checked graphs can enter a private schedule only with a proof that
+    /// every source finite check succeeds, including unpublished stages.
+    pub finite_limit: Option<i64>,
 }
 
 #[derive(Clone, Copy)]
 enum SourceOp {
     Copy(u32),
+    Finite(u32),
     Transpose { input: u32, operation: Operation },
     Matrix {
         op: Op,
@@ -175,31 +179,6 @@ struct SourceStep {
 struct Graph {
     inputs: Vec<Port>,
     steps: Vec<SourceStep>,
-}
-
-fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Option<[u64; 2]> {
-    let schema = plan.values().get(id as usize)?.definition();
-    let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
-        return None;
-    };
-    let [rows, columns] = dimensions.as_ref() else {
-        return None;
-    };
-    let exact = |axis: &DimensionExpr| match axis {
-        DimensionExpr::Constant(value) => Some(*value),
-        DimensionExpr::Parameter(id) => {
-            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
-            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
-                return None;
-            };
-            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
-                return None;
-            };
-            (lo == hi).then_some(*lo)
-        }
-        _ => None,
-    };
-    Some([exact(rows)?, exact(columns)?])
 }
 
 impl Graph {
@@ -251,6 +230,9 @@ impl Graph {
         while visited.insert(site) {
             let block = plan.blocks().get(site)?;
             let action = match recipes.get(site)? {
+                Recipe::FiniteMatrix { source, output } if defined.contains(&source.get()) => {
+                    Some((SourceOp::Finite(source.get()), output.get()))
+                }
                 Recipe::Aggregate(Aggregate::Copy { source, output })
                     if defined.contains(&source.get()) =>
                 {
@@ -332,6 +314,7 @@ pub(super) fn workspace_graph(
         .map(|step| {
             let (name, operands) = match &step.op {
                 SourceOp::Copy(id) => ("copy", vec![*id]),
+                SourceOp::Finite(id) => ("require_finite", vec![*id]),
                 SourceOp::Transpose { input, .. } => ("transpose_view", vec![*input]),
                 SourceOp::Matrix { op, operands, .. } => (op.name(), operands.to_vec()),
             };
@@ -528,6 +511,7 @@ impl Plan {
         let mut steps = Vec::<Step>::new();
         let mut transpose_bases = BTreeMap::new();
         let mut transpose_checks = Vec::new();
+        let mut checked = false;
         for source in graph.steps {
             let (op, operation, inputs, transposed_left) = match source.op {
                 SourceOp::Matrix {
@@ -536,6 +520,17 @@ impl Plan {
                     operands,
                     transposed_left,
                 } => (op, operation, operands, transposed_left),
+                SourceOp::Finite(input) => {
+                    let base = *aliases.get(&input)?;
+                    // Input checks and virtual views must preserve their own
+                    // order and lifetime. Only certify actual product steps.
+                    if !producers.contains_key(&base) {
+                        return None;
+                    }
+                    checked = true;
+                    aliases.insert(source.output, base);
+                    continue;
+                }
                 SourceOp::Copy(input) => {
                     aliases.insert(source.output, *aliases.get(&input)?);
                     continue;
@@ -666,7 +661,35 @@ impl Plan {
         } else {
             None
         };
+        let finite_limit = if checked {
+            use crate::native_artifact::program::prepare::numeric_maps::checks;
+            // Bound each operand by an exactly representable power of two.
+            // A dot contains fewer than 2^64 products. Sequential addition
+            // cannot cross this bound: beyond 2^53 equal maximal terms
+            // rounding to nearest stops increasing the partial sum.
+            Some(checks::limit(|input| {
+                let mut powers = BTreeMap::new();
+                for step in &steps {
+                    let [a, b] = step.operands.map(|v| powers.get(&v).copied().unwrap_or(input));
+                    let power = match step.op {
+                        Op::Product => (a + b + 64 <= 1023).then_some(a + b + 64)?,
+                        Op::Broadcast(NativeScalarOp::F64Div) => {
+                            // A scalar divisor can be bounded away from zero
+                            // once at entry. Never assume this of a matrix.
+                            graph.inputs.iter().find(|p| !p.matrix && p.value == step.operands[1])?;
+                            (a < 1023).then_some(a + 1)?
+                        }
+                        Op::Broadcast(op) => checks::binary(op, a, b)?,
+                    };
+                    powers.insert(step.output, power);
+                }
+                Some(())
+            })?)
+        } else {
+            None
+        };
         Some(Self {
+            finite_limit,
             inputs: graph.inputs,
             epilogues,
             combined_vector,
@@ -724,6 +747,7 @@ impl Plan {
             step
         }).collect();
         json!({"alignment":8,"inputs":inputs,"steps":steps,"scratch_slots":self.scratch_slots,
+            "finite_input_exponent":self.finite_limit,
             "fixed_scratch_bytes":self.fixed_scratch_bytes, "capacity_rule":"max checked bytes per slot, sum across slots",
             "result":self.result,"output_value":self.output_value})
     }

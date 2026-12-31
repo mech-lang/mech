@@ -860,6 +860,38 @@ fn wrapper<M: Module>(
         };
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
+        if let Some(exponent) = plan.finite_limit {
+            // Geometry was checked by prepare. A failed sufficiency proof is
+            // a schedule miss, never an arithmetic error. Before allocation
+            // or publication the ordinary entry can still run source order.
+            let decline = b.create_block();
+            b.append_block_param(decline, types::I64);
+            b.set_cold_block(decline);
+            for port in &plan.inputs {
+                if !plan.steps.iter().any(|s| s.operands.contains(&port.value)) {
+                    continue;
+                }
+                let word = load(&mut b, input, port.packet_offset)?;
+                if port.matrix {
+                    let count = load(&mut b, input, port.packet_offset + 1)?;
+                    super::check_magnitudes(&mut b, word, count, Some(exponent), decline);
+                } else {
+                    let abs = b.ins().band_imm(word, i64::MAX);
+                    let ok = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, abs, (1023 + exponent) << 52);
+                    guard(&mut b, ok, decline, UNSUPPORTED);
+                    if plan.steps.iter().any(|s| s.operation.is_division() && s.operands[1] == port.value) {
+                        let large = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, abs, 0.5f64.to_bits() as i64);
+                        guard(&mut b, large, decline, UNSUPPORTED);
+                    }
+                }
+            }
+            let resume = b.create_block();
+            b.ins().jump(resume, &[]);
+            b.switch_to_block(decline);
+            let status = b.ins().iconst(types::I64, UNSUPPORTED as i64);
+            b.ins().jump(error, &[status.into()]);
+            b.switch_to_block(resume);
+        }
         if prefetch && inline_result {
             prefetch_product_inputs(&mut b, plan, input, &ready)?;
         }

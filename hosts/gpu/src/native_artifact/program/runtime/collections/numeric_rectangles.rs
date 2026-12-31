@@ -99,8 +99,20 @@ pub(super) fn bound(
         .calls
         .get(rectangle.range_prepare as usize)?
         .as_ref()?;
-    let bytes = range.binding_metadata_bytes();
-    let work = range.binding_work();
+    let mut bytes = range.binding_metadata_bytes();
+    let mut work = range.binding_work();
+    let finite = rectangle.finite_site(&metadata.plan, region);
+    if let Some(site) = finite {
+        let guard = metadata.calls.get(site as usize)?.as_ref()?;
+        let source = metadata.calls.get(rectangle.transpose as usize)?.as_ref()?;
+        if guard.template().inputs() != std::slice::from_ref(source.template().output())
+            || guard.template().output() != source.template().output()
+        {
+            return None;
+        }
+        bytes = bytes.checked_add(guard.binding_metadata_bytes())?;
+        work = work.checked_add(guard.binding_work())?;
+    }
     let definition = metadata.plan.values()[metadata.plan.collections()
         [rectangle.inner_collection as usize]
         .output()
@@ -170,7 +182,7 @@ pub(super) fn bound(
         nodes: nodes.checked_add(transpose.nodes)?,
         output: output.max(transpose.output_bound),
         // Reuse the ordinary row price even though no transpose Value exists.
-        comparison: transpose.comparison,
+        comparison: transpose.comparison.checked_add(if finite.is_some() { payload } else { 0 })?,
         setup: setup.checked_add(transpose.setup)?,
         compute: transpose.compute,
         cloned: transpose.cloned,

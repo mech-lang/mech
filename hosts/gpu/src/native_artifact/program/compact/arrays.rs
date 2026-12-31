@@ -265,15 +265,22 @@ impl ArrayImports {
         module: &mut M,
         observe: bool,
     ) -> Result<Self, NativeCompileError> {
-        let forward_view_geometry = compiler_inputs
+        let requested_geometry = compiler_inputs
             .var_os("MECH_COMPACT_FORWARD_VIEW_GEOMETRY")
             .is_some();
-        let register_backing = forward_view_geometry
-            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
-            && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+        let packed_writable = compiler_inputs
+            .var_os("MECH_COMPACT_PACK_WRITABLE_STORAGE")
+            .is_some();
+        let requested_registers = requested_geometry
             && compiler_inputs
                 .var_os("MECH_COMPACT_REGISTER_BACKING")
                 .is_some();
+        // The Apple AArch64 runtime can return the address and owner directly.
+        // Rebuild the other lanes from the admitted source or allocation request.
+        let register_backing = cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+            && (requested_registers || (!observe && !packed_writable));
+        let forward_view_geometry = requested_geometry || register_backing;
         let allocate = if register_backing {
             declare_import(module, "mech_compact_allocate_backing", 5, 2)?
         } else {
@@ -286,11 +293,7 @@ impl ArrayImports {
                 7,
                 2,
             )?)
-        } else if forward_view_geometry
-            && compiler_inputs
-                .var_os("MECH_COMPACT_PACK_WRITABLE_STORAGE")
-                .is_some()
-        {
+        } else if forward_view_geometry && packed_writable {
             Some(declare_import(
                 module,
                 "mech_compact_writable_scalar",
@@ -390,11 +393,17 @@ impl Arrays {
         Ok(())
     }
     /// Attribute physical writes inside a private map to its canonical site.
-    pub(in crate::native_artifact) fn map_stores(
-        &self, b: &mut FunctionBuilder<'_>, site: usize, cells: i64,
+    pub(in crate::native_artifact::program) fn map_work(
+        &self, b: &mut FunctionBuilder<'_>, site: usize, work: super::super::codegen::numeric_phase_maps::MapWork,
     ) -> Option<Inst> {
+        use super::super::codegen::numeric_phase_maps::MapWork;
         let source = Some(u32::try_from(site).expect("canonical source site"));
-        self.work_at(b, source, work_events::CELLS, |b| b.ins().iconst(types::I64, cells))
+        match work {
+            MapWork::DenseCells(n) => self.work_at(b, source, work_events::CELLS, |b| b.ins().iconst(types::I64, n)),
+            MapWork::SelectedCells(n) => self.work_at(b, source, work_events::CELLS, |_| n),
+            MapWork::CopyBytes(n) => self.work_at(b, source, work_events::COPY, |b| b.ins().iconst(types::I64, i64::from(n))),
+            MapWork::SelectedCopy { cells, width } => self.work_at(b, source, work_events::COPY, |b| b.ins().imul_imm(cells, i64::from(width))),
+        }
     }
 
     fn work_at(

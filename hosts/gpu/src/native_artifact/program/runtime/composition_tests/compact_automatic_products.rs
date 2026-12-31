@@ -87,6 +87,25 @@ fn test_module() -> JITModule {
         mech_compact_writable,
         mech_compact_writable_inline_f64,
     );
+    #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+    {
+        builder.symbol(
+            "mech_compact_allocate_backing",
+            runtime::mech_compact_allocate_backing as *const u8,
+        );
+        builder.symbol(
+            "mech_compact_allocate_reusable_backing",
+            runtime::mech_compact_allocate_reusable_backing as *const u8,
+        );
+        builder.symbol(
+            "mech_compact_writable_scalar_backing",
+            runtime::mech_compact_writable_scalar_backing as *const u8,
+        );
+        builder.symbol(
+            "mech_compact_allocate_owned_row_product_output",
+            runtime::mech_compact_allocate_owned_row_product_output as *const u8,
+        );
+    }
     JITModule::new(builder)
 }
 
@@ -249,6 +268,26 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
     }
 }
 
+fn check_nonfinite_product(normal: Owned, ordinary: Owned, direct: Direct, packet: &[u64], count: usize) {
+    let refuse = |call: Owned| {
+        let mut heap = runtime::Heap::new();
+        let mut view = [u64::MAX; 6];
+        // SAFETY: all inputs are initialized. Only this call can publish the view.
+        let result = unsafe { call((&mut heap as *mut runtime::Heap).cast(), packet.as_ptr(), view.as_mut_ptr()) };
+        assert_eq!(result.status, crate::native_artifact::abi::STATUS_ARITHMETIC);
+        assert_eq!(view, [u64::MAX; 6]);
+        heap.discard_private();
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+        (result.origin, heap.counters.payload_requests)
+    };
+    assert_eq!(refuse(normal), refuse(ordinary));
+    let mut dst = vec![u64::MAX; count + 2];
+    // SAFETY: the private destination includes two surrounding canaries.
+    let status = unsafe { direct(packet.as_ptr(), dst.as_mut_ptr().add(1).cast(), count as u64) };
+    assert_eq!(status.status, crate::native_artifact::program::codegen::numeric_minimal::UNSUPPORTED);
+    assert!(dst.iter().all(|&v| v == u64::MAX));
+}
+
 fn run_epilogue_owned(call: Owned, inputs: &[u64]) -> (Vec<u64>, u64) {
     let mut heap = runtime::Heap::new();
     let mut view = [u64::MAX; 6];
@@ -390,6 +429,10 @@ fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
                 } else {
                     1.5f64.to_bits()
                 };
+                if special && rows * columns != 0 {
+                    check_nonfinite_product(normal, dynamic, direct, &packet, rows * columns);
+                    continue;
+                }
                 let (original, old_requests) = run_epilogue_owned(dynamic, &packet);
                 let (fused, new_requests) = run_epilogue_owned(normal, &packet);
                 assert_eq!(fused, original);
@@ -399,6 +442,14 @@ fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
                 }
                 let mut result = vec![u64::MAX; rows * columns + 2];
                 let destination = result[1..].as_mut_ptr().cast::<f64>();
+                if special {
+                    // An empty output can leave a non-finite input unused.
+                    // The owned entry replays it, the direct entry declines.
+                    assert_eq!(rows * columns, 0);
+                    assert_eq!(unsafe { direct(packet.as_ptr(), destination, 0) }.status, 0x19303);
+                    assert_eq!(result, [u64::MAX; 2]);
+                    continue;
+                }
                 // SAFETY: the destination has a distinct initialized span between two canaries.
                 assert_eq!(
                     unsafe { direct(packet.as_ptr(), destination, (rows * columns) as u64) }.status,
@@ -690,6 +741,10 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
                 ]);
             }
             packet[offsets["scale"]] = (-0.75_f64).to_bits();
+            if special {
+                check_nonfinite_product(normal, ordinary, direct, &packet, m * m);
+                continue;
+            }
             let (expected, previous_requests) = run_epilogue_owned(ordinary, &packet);
             let (result, requests) = run_epilogue_owned(normal, &packet);
             assert_eq!(result, expected);
@@ -721,6 +776,79 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
                     assert!(previous_requests > requests);
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn finite_matrix_validates_before_publication_and_transfers_one_owner() {
+    use crate::native_artifact::abi::STATUS_ARITHMETIC;
+    let catalog = mech_stdlib::source_catalog();
+    // Both inputs alias one borrowed span. Only the produced descriptor
+    // belongs to this heap, including when the final check forwards it.
+    for artifact in super::artifacts("left<[f64]> + right<[f64]>\n") {
+        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
+            .unwrap();
+        use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeIterationAction};
+        assert!(plan.blocks().iter().any(|block| matches!(block.action(),
+            NativeIterationAction::LibraryCall { template, .. }
+                if template.primitive() == NativeCollectionPrimitive::MatrixRequireFinite
+        )));
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut module = test_module();
+        let meta = crate::native_artifact::program::compact::define(
+            &mut module, &prepared, false, false,
+            &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+            None,
+        ).unwrap();
+        module.finalize_definitions().unwrap();
+        let Some(FuncOrDataId::Func(id)) = module.get_name(meta["symbol"].as_str().unwrap()) else {
+            panic!("missing compact entry");
+        };
+        // SAFETY: the compiled entry has the checked heap ABI and the module
+        // remains live until every successful result has been released.
+        let call: Owned = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+        for cells in [
+            &[][..], &[1.0], &[1.0, -0.0, 3.0], &[f64::INFINITY, 0.0, 1.0],
+            &[0.0, f64::NEG_INFINITY, 1.0], &[1.0, 2.0, f64::NAN],
+            &[1.0, 2.0, f64::MAX],
+        ] {
+            let n = cells.len() as u64;
+            let data = cells.as_ptr() as u64;
+            let input = [data, n, n, 1, n, 0, data, n, n, 1, n, 0];
+            let original = cells.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            let mut result = [u64::MAX; 6];
+            let mut heap = runtime::Heap::new();
+            // SAFETY: initialized input descriptors and disjoint writable result.
+            let status = unsafe {
+                call((&mut heap as *mut runtime::Heap).cast(), input.as_ptr(), result.as_mut_ptr())
+            };
+            assert_eq!(original, cells.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+            if cells.iter().any(|x| !(x + x).is_finite()) {
+                assert_eq!(status.status, STATUS_ARITHMETIC);
+                assert_eq!(result, [u64::MAX; 6], "a failed check published the descriptor");
+            } else {
+                assert_eq!(status.status, 0);
+                assert_eq!((result[1], result[3], result[4]), (n, 1, n));
+                if n > 0 {
+                    assert_ne!(result[0], data);
+                    assert_ne!(result[5], 0);
+                    assert_eq!(heap.counters.payload_requests, 1);
+                    // SAFETY: the occupied span was published by a successful call.
+                    let words = unsafe {
+                        std::slice::from_raw_parts(result[0] as *const u64, n as usize)
+                    };
+                    assert_eq!(words, cells.iter().map(|x| (x + x).to_bits()).collect::<Vec<_>>());
+                }
+                if result[5] != 0 {
+                    // SAFETY: this heap published the owner, consumed here once.
+                    assert_eq!(unsafe {
+                        runtime::mech_compact_release_owner(&mut heap, result[5] as *mut _)
+                    }, 0);
+                }
+            }
+            heap.discard_private();
+            assert_eq!(heap.counters.live_payload_bytes, 0);
         }
     }
 }

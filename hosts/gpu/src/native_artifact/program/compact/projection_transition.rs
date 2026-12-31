@@ -560,6 +560,7 @@ impl<'a> Transition<'a> {
                         write_back: None,
                         deferred: true,
                         current_rectangle: None,
+                        squares: None,
                     }),
                     Some(mask),
                     ordinary,

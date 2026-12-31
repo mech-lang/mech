@@ -4,7 +4,7 @@
 #Evolve(initial, selected, passes, failAt) -> :Work(initial, passes)
   :Work(a, remaining)
     | remaining > 0u64 -> {
-        next-a := [[((j <= selected)? | true => ((remaining == 1u64 && j == failAt)? | true => a[i,0u64] | false => a[i,j] + a[i,1u64]) | false => a[i,j]) | i <- 1u64..=3u64]' | j <- 1u64..=4u64]
+        next-a := [[((j <= selected)? | true => ((remaining == 1u64 && j == failAt)? | true => a[i,remaining - 1u64] | false => a[i,j] + a[i,1u64]) | false => a[i,j]) | i <- 1u64..=3u64]' | j <- 1u64..=4u64]
       } -> :Work(next-a, remaining - 1u64)
     | * -> :Done(a)
   :Done(a) => a.

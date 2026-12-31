@@ -15,6 +15,8 @@ mod body_relocations;
 mod caller_output;
 mod checked_byte_append;
 pub(in crate::native_artifact) mod checked_entry;
+mod checked_maps;
+mod checked_read_reuse;
 mod checked_region_discovery;
 mod checked_traversals;
 mod cold_status;
@@ -30,12 +32,15 @@ mod early_units;
 mod emit;
 mod flow;
 mod function_unit;
+mod gather_folds;
 mod histogram;
 mod immutable_arrays;
 mod indexed;
 mod indexed_stores;
 mod inlining;
+mod integer_windows;
 mod numeric_matrices;
+mod ordered_square_folds;
 pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
 mod packed;
@@ -68,11 +73,13 @@ mod maps;
 mod object;
 mod owner_counts;
 mod owner_retirement;
+mod private_indexed_runs;
 mod private_chains;
 pub(in crate::native_artifact) mod recipes;
 mod release_stubs;
 mod strings;
 mod terminal_appends;
+mod tail_dispatch;
 mod utf8_classes;
 mod widening_reduction;
 mod word_collections;
@@ -85,6 +92,9 @@ pub(super) use object::PreparedObject;
 
 use crate::native_artifact::NativeCompileError;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
+
+// Scheduling threshold for the large L1 data cache on Apple Silicon.
+const APPLE_L1_DATA_BYTES: u64 = 128 * 1024;
 
 pub(in crate::native_artifact) fn inventory(
     plan: &NativeProgramArtifactPlan,

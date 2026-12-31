@@ -14,7 +14,8 @@ use crate::native_artifact::{
     compiler::{backend, guard},
     program::{
         codegen::{
-            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+            numeric_binary, numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum,
+            numeric_transpose,
         },
         prepare::{PreparedNativeProgram, numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep}},
     },
@@ -23,9 +24,16 @@ use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condco
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
-    NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
+    NativeIterationAction as Action, NativeMatchValue as Source, NativeProgramFacts,
+    NativeProgramLibraryTemplate, NativeProgramProducerRole as Producer, NativeScalarOp,
 };
 use std::collections::BTreeMap;
+
+#[path = "scalar_division.rs"]
+pub(super) mod scalar_division;
+
+#[path = "column_product.rs"]
+pub(super) mod column_product;
 
 #[path = "inverse_transposes.rs"]
 pub(super) mod inverse;
@@ -397,6 +405,7 @@ impl View {
         Self::validate(b, data, len, capacity, rows, columns, error);
         Self { data, len, capacity, rows, columns, owner }
     }
+
     fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
         self.disjoint_span(b, peer.data, peer.len)
     }
@@ -450,6 +459,13 @@ pub(super) struct LocalMatrix {
     pub unchecked_product: bool,
 }
 
+fn local_numeric(template: &NativeProgramLibraryTemplate) -> bool {
+    template.f64_matrix_product()
+        || template.f64_matrix_unary_op().is_some()
+        || template.f64_matrix_sum_axis().is_some()
+        || template.f64_matrix_binary_op().is_some()
+}
+
 pub(super) fn local_matrix(
     facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
     mut value: u32,
@@ -480,11 +496,7 @@ pub(super) fn local_matrix(
             continue;
         }
         let product = template.f64_matrix_product();
-        if !(product
-            || template.f64_matrix_unary_op().is_some()
-            || template.f64_matrix_sum_axis().is_some()
-            || template.f64_matrix_binary_op().is_some())
-        {
+        if !local_numeric(template) {
             return None;
         }
         // A later diagonal overwrite cannot erase the producer's obligation
@@ -671,6 +683,64 @@ impl MatrixReuse {
     }
 }
 
+/// A collection's builder and its finished value share a logical home. The
+/// finish must be the only completed producer and dominate the first use.
+fn local_backing_site(
+    facts: &NativeProgramFacts<'_>,
+    value: Source,
+    consumer: u32,
+    flow: &Flow,
+) -> Option<u32> {
+    let plan = facts.plan();
+    match facts.definition_sites(value.get()).ok()? {
+        [definition] if definition.role() == Producer::Library => {
+            let site = definition.site()?;
+            if flow.skip_action[site as usize] || !facts.strictly_dominates(site, consumer).ok()? {
+                return None;
+            }
+            let Action::LibraryCall { template, output, operands } = plan.blocks()[site as usize].action()
+            else { return None; };
+            if *output != value {
+                return None;
+            }
+            // The caller proves last use of the checked result. Require
+            // sole use of every raw backing forwarded through a guard.
+            if template.primitive() == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite {
+                let [raw] = operands.as_ref() else { return None; };
+                return Some(local_matrix(facts, raw.get(), site)?.producer);
+            }
+            local_numeric(template).then_some(site)
+        }
+        [a, b] => {
+            let (builder, finish) = if a.role() == Producer::CollectionBuilder {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            if builder.role() != Producer::CollectionBuilder
+                || finish.role() != Producer::MaterializedCollection
+            {
+                return None;
+            }
+            let start = builder.site()?;
+            let site = finish.site()?;
+            let Action::CollectionBegin { collection } = plan.blocks()[start as usize].action()
+            else {
+                return None;
+            };
+            let Action::CollectionFinish {
+                collection: completed,
+            } = plan.blocks()[site as usize].action()
+            else {
+                return None;
+            };
+            (collection == completed && plan.collections()[*collection as usize].output() == value)
+                .then_some(site)
+        }
+        _ => None,
+    }
+}
+
 /// Select a final payload use whose held reference can move to the result.
 /// Execution checks that the selected backing is exclusive before writing it.
 pub(super) fn matrix_reuses(
@@ -721,31 +791,24 @@ pub(super) fn matrix_reuses(
                     [left, right],
                 ) if left != right => operands.iter().enumerate().find_map(|(operand, source)| {
                     let proof = last_use(operand, *source)?;
-                    let [definition] = facts.definition_sites(source.get()).ok()? else {
-                        return None;
-                    };
-                    let producer = definition.site()?;
-                    // A finite check forwards storage. Follow a sole-use
-                    // chain from the raw value back to its local producer.
-                    // The checked value may have earlier reads. Its final
-                    // use and exclusive backing are proved separately.
+                    let producer = local_backing_site(&facts, *source, site as u32, flow)?;
                     if flow.skip_action[producer as usize]
                         || !facts.strictly_dominates(producer, site as u32).ok()?
                     {
                         return None;
                     }
-                    let origin = match &actions[producer as usize] {
-                        Recipe::FiniteMatrix { source: raw, output } if output == source =>
-                            local_matrix(&facts, raw.get(), producer)?.producer,
-                        Recipe::Numeric { output, .. } if output == source => producer,
+                    // Finishing a materialized collection publishes a canonical
+                    // matrix. A transpose may only be a borrowed view. Reuse
+                    // still requires the current shape, disjointness, exclusive
+                    // ownership and automatic allocation mode at execution.
+                    match &actions[producer as usize] {
+                        Recipe::Numeric { operation, .. }
+                            if operation.kernel != Kernel::Transpose => {}
+                        Recipe::None if matches!(
+                            prepared.plan().blocks()[producer as usize].action(),
+                            Action::CollectionFinish { .. }
+                        ) => {}
                         _ => return None,
-                    };
-                    // A transpose can borrow its backing.
-                    if flow.skip_action[origin as usize]
-                        || !matches!(&actions[origin as usize],
-                            Recipe::Numeric { operation, .. } if operation.kernel != Kernel::Transpose)
-                    {
-                        return None;
                     }
                     Some(proof)
                 }),
@@ -775,6 +838,8 @@ pub(super) fn emit(
     right_loan: Option<Value>,
     paired: Option<Value>,
     reuse: Option<(FuncRef, usize)>,
+    scalar_division: Option<FuncRef>,
+    column_product: Option<FuncRef>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -910,6 +975,11 @@ pub(super) fn emit(
                     b, left.data, right.data, result[0], [rows, columns, left.columns],
                     right_loan.expect("paired right-transpose admission"), done,
                 );
+            } else if let Some(function) = column_product.filter(|_| view.is_none()) {
+                // The declared output is one column of full quartets. The
+                // source owners and the private result stay live in this entry.
+                b.ins().call(function, &[left.data, right.data, result[0], rows, left.columns]);
+                b.ins().jump(done, &[]);
             } else {
                 numeric_product::emit(
                     b, left.data, right.data, result[0], count, columns, left.columns,
@@ -947,6 +1017,26 @@ pub(super) fn emit(
             let inner = if axis == 0 { input.rows } else { input.columns };
             numeric_sum::emit(b, input.data, result[0], count, inner, axis, done);
         }
+        // With one scalar, broadcast_axis leaves the matrix shape unchanged.
+        // Pairs may cross a row boundary, including on an exclusive in-place
+        // result. Both lanes read their cells before either is overwritten.
+        Computation::Binary(op, Operand::Matrix(matrix), Operand::Scalar(bits)) => {
+            if let (NativeScalarOp::F64Div, Some(function)) = (op, scalar_division) {
+                b.ins().call(function, &[matrix.data, bits, result[0], count]);
+                b.ins().jump(done, &[]);
+            } else {
+                let zero = b.ins().iconst(types::I64, 0);
+                numeric_binary::flat(
+                    b, op, matrix.data, zero, zero, bits, result[0], count, false, true, None, done,
+                );
+            }
+        }
+        Computation::Binary(op, Operand::Scalar(bits), Operand::Matrix(matrix)) => {
+            let zero = b.ins().iconst(types::I64, 0);
+            numeric_binary::flat(
+                b, op, zero, matrix.data, bits, zero, result[0], count, true, false, None, done,
+            );
+        }
         Computation::Binary(op, left, right) => {
             let [left_ptr, left_scalar, left_mode] = left.broadcast(b, rows, columns);
             let [right_ptr, right_scalar, right_mode] = right.broadcast(b, rows, columns);
@@ -977,4 +1067,55 @@ pub(super) fn emit(
         b.switch_to_block(done);
     }
     Ok(())
+}
+
+#[test]
+fn checked_matrix_scans_only_initialized_words_and_reports_arithmetic_before_publication() {
+    use crate::native_artifact::abi::STATUS_ARITHMETIC;
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+
+    let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+    context.func.signature.returns.push(AbiParam::new(types::I64));
+    let mut fb = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [data, len] = <[Value; 2]>::try_from(b.block_params(entry)).unwrap();
+    let error = b.create_block();
+    let status = b.append_block_param(error, types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    let one = b.ins().iconst(types::I64, 1);
+    let view = View::from_lanes(&mut b, [data, len, len, one, len, zero], error);
+    check_magnitudes(&mut b, view.data, view.len, None, error);
+    b.ins().return_(&[zero]);
+    b.switch_to_block(error);
+    b.ins().return_(&[status]);
+    b.seal_all_blocks();
+    b.finalize();
+    let id = module
+        .declare_function("checked_span", Linkage::Local, &context.func.signature)
+        .unwrap();
+    module.define_function(id, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    // SAFETY: the module stays alive, and each slice covers exactly the
+    // initialized span passed to this two-word native entry.
+    let entry: unsafe extern "C" fn(*const u64, u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+    let check = |xs: &[u64]| unsafe { entry(xs.as_ptr(), xs.len() as u64) };
+    assert_eq!(check(&[]), 0);
+    for bad in [f64::INFINITY.to_bits(), f64::NEG_INFINITY.to_bits(), 0x7ff0_0000_0000_0001] {
+        let mut words = [(-0.0_f64).to_bits(), f64::MAX.to_bits(), bad];
+        assert_eq!(check(&words[..2]), 0);
+        assert_eq!(check(&words), STATUS_ARITHMETIC);
+        words.swap(0, 2);
+        assert_eq!(check(&words), STATUS_ARITHMETIC);
+        assert_eq!(check(&words[1..]), 0);
+    }
 }

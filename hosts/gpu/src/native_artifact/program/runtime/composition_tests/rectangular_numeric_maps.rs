@@ -192,6 +192,12 @@ fn exact_kinds(current: bool) {
         ),
         (
             "f64",
+            [0x8000_0000_0000_0000, 0x7fef_ffff_ffff_ffff, 1]
+                .map(|x| Data::F64(F64Bits::from_bits(x)))
+                .to_vec(),
+        ),
+        (
+            "f64",
             [0x8000_0000_0000_0000, 0x7ff8_0000_0000_1234, 1]
                 .map(|x| Data::F64(F64Bits::from_bits(x)))
                 .to_vec(),
@@ -199,12 +205,12 @@ fn exact_kinds(current: bool) {
     ];
     for (kind, cells) in cases {
         let endpoints = if current {
-            "first..=last"
+            "begin..=end"
         } else {
             "1u64..=3u64"
         };
         let prefix = if current {
-            "first := first<u64>\nlast := last<u64>\n"
+            "begin := first<u64>\nend := last<u64>\n"
         } else {
             ""
         };
@@ -253,7 +259,7 @@ fn exact_kinds(current: bool) {
                             .map(|v| v.canonical_data_draft().unwrap())
                             .collect::<Vec<_>>();
                         let mut reference = vec![None; artifact.outputs().len()];
-                        run(
+                        let expected = run(
                             &jit,
                             &args,
                             &mut reference,
@@ -265,8 +271,7 @@ fn exact_kinds(current: bool) {
                                 ..Default::default()
                             },
                         )
-                        .0
-                        .unwrap();
+                        .0;
                         let mut output = vec![None; artifact.outputs().len()];
                         let (result, counts) = run(
                             &jit,
@@ -277,6 +282,18 @@ fn exact_kinds(current: bool) {
                             restored,
                             Flags::default(),
                         );
+                        let nonfinite = cells.iter().any(|cell| matches!(cell, Data::F64(bits) if !bits.to_f64().is_finite()));
+                        if nonfinite {
+                            let error = format!("{:?}", expected.unwrap_err());
+                            assert!(error.contains("NonFiniteInput"), "{error}");
+                            assert_eq!(format!("{:?}", result.unwrap_err()), error);
+                            assert!(output.iter().all(Option::is_none));
+                            assert_eq!(counts.complete, 0);
+                            drop((output, reference, args));
+                            assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+                            continue;
+                        }
+                        expected.unwrap();
                         result.unwrap();
                         assert_eq!(
                             counts.complete,
@@ -323,11 +340,11 @@ fn rectangular_numeric_maps_current_bounds_preserve_finite_limits_and_original_e
 }
 fn finite_limits(current: bool) {
     use super::numeric_maps::{Flags, run, typed_arguments};
-    let source = "data := values<[u64]:1,3>\ndivisor := divisor<u64>\n[[((j == 1u64)? | true => data[i] / divisor | false => data[9u64]) | i <- 1u64..=3u64]' | j <- items<[u64]>]\n";
+    let source = "data := values<[u64]:1,3>\ndenominator := divisor<u64>\n[[((j == 1u64)? | true => data[i] / denominator | false => data[j + 8u64]) | i <- 1u64..=3u64]' | j <- items<[u64]>]\n";
     let source = if current {
         format!(
-            "last := last<u64>\n{}",
-            source.replace("1u64..=3u64", "1u64..=last")
+            "end := last<u64>\n{}",
+            source.replace("1u64..=3u64", "1u64..=end")
         )
     } else {
         source.to_owned()
@@ -579,8 +596,8 @@ fn changed_loans(current: bool) {
     let source = "data := values<[f64]:1,3>\n[[data[i] | i <- 1u64..=3u64]' | j <- items<[u64]>]\n";
     let source = if current {
         format!(
-            "last := last<u64>\n{}",
-            source.replace("1u64..=3u64", "1u64..=last")
+            "end := last<u64>\n{}",
+            source.replace("1u64..=3u64", "1u64..=end")
         )
     } else {
         source.to_owned()
@@ -712,12 +729,12 @@ fn rectangular_numeric_maps_current_endpoints_are_fresh_and_keep_original_failur
     use super::numeric_maps::{Flags, run, typed_arguments};
     for inclusive in [false, true] {
         let range = if inclusive {
-            "first..=last"
+            "begin..=end"
         } else {
-            "first..last"
+            "begin..end"
         };
         let source = format!(
-            "first := first<u64>\nlast := last<u64>\ndata := values<[u64]:1,5>\n[[data[i] + j | i <- {range}]' | j <- items<[u64]>]\n"
+            "begin := first<u64>\nend := last<u64>\ndata := values<[u64]:1,5>\n[[data[i] + j | i <- {range}]' | j <- items<[u64]>]\n"
         );
         for artifact in artifacts(&source) {
             let mode = NativeProgramLimitMode::NoLimits;
@@ -895,7 +912,7 @@ fn rectangular_numeric_maps_current_endpoints_are_fresh_and_keep_original_failur
 #[test]
 fn rectangular_numeric_maps_current_bounds_cannot_become_fixed_phase_banks() {
     use crate::native_artifact::program::prepare::numeric_phase::matrix_maps;
-    let source = "last := last<u64>\ndata := values<[u64]:1,3>\n[[data[i] + j | i <- 1u64..=last]' | j <- 1u64..=4u64]\n";
+    let source = "end := last<u64>\ndata := values<[u64]:1,3>\n[[data[i] + j | i <- 1u64..=end]' | j <- 1u64..=4u64]\n";
     for artifact in artifacts(source) {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
         let metadata = jit.descriptor().metadata();
@@ -925,9 +942,9 @@ fn rectangular_numeric_maps_current_bounds_cannot_become_fixed_phase_banks() {
 fn rectangular_numeric_maps_spent_shared_comparison_fuel_declines_and_recovers() {
     use super::numeric_maps::{Flags, run, typed_arguments};
     for current in [false, true] {
-        let endpoint = if current { "last" } else { "3u64" };
+        let endpoint = if current { "end" } else { "3u64" };
         let source = format!(
-            "last := last<u64>\ndata := values<[u64]:1,3>\n[[data[i] + j | i <- 1u64..={endpoint}]' | j <- items<[u64]>]\n"
+            "end := last<u64>\ndata := values<[u64]:1,3>\n[[data[i] + j | i <- 1u64..={endpoint}]' | j <- items<[u64]>]\n"
         );
         for artifact in artifacts(&source) {
             let mode = NativeProgramLimitMode::NoLimits;
@@ -1076,9 +1093,9 @@ fn rectangular_numeric_maps_pay_each_original_row_transpose_comparison_fee() {
         ),
     ] {
         for current in [false, true] {
-            let endpoint = if current { "last" } else { "3u64" };
+            let endpoint = if current { "end" } else { "3u64" };
             let source = format!(
-                "last := last<u64>\ndata := values<[{kind}]:1,3>\n[[data[i] | i <- 1u64..={endpoint}]' | j <- items<[u64]>]\n"
+                "end := last<u64>\ndata := values<[{kind}]:1,3>\n[[data[i] | i <- 1u64..={endpoint}]' | j <- items<[u64]>]\n"
             );
             for artifact in artifacts(&source) {
                 let mode = NativeProgramLimitMode::NoLimits;

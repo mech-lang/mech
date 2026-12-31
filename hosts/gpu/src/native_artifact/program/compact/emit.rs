@@ -5,14 +5,15 @@ use super::checked_entry::production_reads::{ReadAnchor, ReadControl, ReadOperan
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
-    checked_traversals,
+    checked_read_reuse, checked_traversals,
     collections::Collections,
     constants::{self, Initial},
     flow::Flow,
     guards::Guards,
-    layout::Layout,
+    layout::{Layout, LayoutKind},
+    numeric_matrices::{column_product, scalar_division},
     owner_flow::OwnerFlow,
-    packed, phase_storage, phases,
+    ordered_square_folds, private_indexed_runs, packed, phase_storage, phases,
     prepared_index::PreparedIndex,
     prepared_matches::PreparedMatches,
     recipes::{self, Recipe},
@@ -30,7 +31,7 @@ use crate::native_artifact::codegen::{
     compilation_inputs::CompilationInputs,
     compilation_policy::{FinalCleanupSchedule, PhaseBodySharing},
     control::plan::CodePlan,
-    options::{CompilationControls, OptimizationOptions},
+    options::{CompilationControls, OptimizationOptions, OptimizationPass},
 };
 use crate::native_artifact::program::{codegen::cfg_cleanup, prepare::PreparedNativeProgram};
 use crate::native_artifact::{
@@ -174,7 +175,7 @@ fn define_with_pool<M: ResourceModule>(
     mut checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let plan = prepared.plan();
-    let layout = Layout::derive(plan)?;
+    let layout = Layout::derive_for_entry(prepared)?;
     #[cfg(feature = "early-region-planning")]
     if let Some(windows) = compiler_inputs.var_os("MECH_COMPACT_EARLY_REGION_PREVIEW") {
         let path = compiler_inputs
@@ -619,7 +620,7 @@ fn define_entry<M: ResourceModule>(
     let memory = has_calls || actions
         .iter()
         .enumerate()
-        .any(|(site, a)| flow.reachable[site] && matches!(a, Recipe::Buffer { .. } | Recipe::Numeric { .. }))
+        .any(|(site, a)| flow.reachable[site] && matches!(a, Recipe::Buffer { .. } | Recipe::Numeric { .. } | Recipe::FiniteMatrix { .. }))
         || if is_query {
             plan.blocks().iter().enumerate().any(|(site, block)| {
                 flow.reachable[site] && matches!(block.action(), Action::CollectionBegin { .. })
@@ -901,6 +902,35 @@ fn define_entry<M: ResourceModule>(
             .is_some();
     #[cfg(feature = "early-region-emission")]
     let use_seed = use_seed && early.is_none();
+    let numeric_leaves_allowed = worker.is_none() && workers.is_empty() && !observe
+        && route_sites.is_empty() && !route_locations;
+    #[cfg(feature = "early-region-emission")]
+    let numeric_leaves_allowed = numeric_leaves_allowed && early.is_none();
+    let division_function = (numeric_leaves_allowed && scalar_division::repeated(&flow, layout, actions))
+        .then(|| scalar_division::declare(module))
+        .transpose()?;
+    let column_sites = if numeric_leaves_allowed
+        && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && module.isa().name() == "aarch64"
+    {
+        column_product::sites(plan, &flow, actions)
+    } else {
+        BTreeSet::new()
+    };
+    let column_function = (!column_sites.is_empty())
+        .then(|| column_product::declare(module, column_product::SYMBOL, false))
+        .transpose()?;
+    let mut square_folds = if numeric_leaves_allowed {
+        ordered_square_folds::derive(plan, layout, &flow, actions, initial)
+    } else {
+        BTreeMap::new()
+    };
+    square_folds.retain(|header, _| {
+        !phases.iter().any(|phase| phase.header == *header) && !reductions.contains_key(header)
+    });
+    let square_fold_function = (!square_folds.is_empty())
+        .then(|| ordered_square_folds::declare(module))
+        .transpose()?;
     let seed_proofs = use_seed.then(|| {
         phases::prove_seeded_histograms(prepared, layout, &flow, actions, &owner_flow, &phases)
     });
@@ -1126,6 +1156,10 @@ fn define_entry<M: ResourceModule>(
             } else {
                 let columns = super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
                     prepared, actions, layout, &owner_flow, compiler_inputs, &product_views,
+                    &|product, add| {
+                        column_sites.contains(&product)
+                            && matrix_reuses[add].is_some_and(|proof| proof.operand == 0)
+                    },
                     &source_available, &can_resume,
                 );
                 let updates = super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
@@ -1212,6 +1246,17 @@ fn define_entry<M: ResourceModule>(
             symbol
         };
         let production_entry = !is_query && shared.bounded.as_ref().is_some_and(|proof| proof.is_production());
+        let biased_sites = fused_columns.iter()
+            .filter(|column| column.uses_packed_bias())
+            .map(|column| column.entry())
+            .collect::<BTreeSet<_>>();
+        let biased_leaf = if biased_sites.is_empty() {
+            None
+        } else {
+            let name = format!("{checked_symbol}_biased_column_product");
+            let id = column_product::declare(module, &name, true)?;
+            Some((id, name))
+        };
         let mut signature = module.make_signature();
         let arity = 2 + usize::from(memory) + usize::from(recursive);
         signature.params = vec![AbiParam::new(types::I64); arity];
@@ -1327,11 +1372,15 @@ fn define_entry<M: ResourceModule>(
         let internal_rows;
         let mut range_runs = Vec::new();
         let mut indexed_scans = Vec::new();
+        let borrowed_reshapes;
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
         let mut result_reservation = None;
         let first_rectangle_sites;
+        let map_squares;
+        let mut indexed_runs;
+        let mut gather_folds = Vec::new();
         let inverse_sites;
         let mut outline_packets = BTreeMap::new();
         let mut checked_spans = Vec::new();
@@ -1469,6 +1518,11 @@ fn define_entry<M: ResourceModule>(
             let classified_histogram = shared
                 .classified_histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
+            let scalar_division = division_function
+                .map(|id| module.declare_func_in_func(id, b.func));
+            let column_product = column_function.map(|id| module.declare_func_in_func(id, b.func));
+            let biased_column_product = biased_leaf.as_ref()
+                .map(|(id, _)| module.declare_func_in_func(*id, b.func));
             let scalar_math: BTreeMap<_, _> = shared
                 .scalar_math
                 .iter()
@@ -1526,7 +1580,13 @@ fn define_entry<M: ResourceModule>(
                 collections.bind_repeated_input(&mut b, prepared, &flow, zero);
             }
             internal_rows = arrays.as_ref().and_then(|a| a.rows.as_ref()).map(arrays::Rows::summary);
+            map_squares = if phases.is_empty() {
+                collections.bind_squares(&mut b, prepared, &square_folds)
+            } else {
+                BTreeMap::new()
+            };
             row_generators = collections.row_generator_summary(prepared);
+            borrowed_reshapes = if observe { Vec::new() } else { collections.borrowed_reshape_summary() };
             for (&site, view) in &mut product_views {
                 if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
                     *diagonal_fill = collections.gram_diagonal_fill(site);
@@ -1617,6 +1677,13 @@ fn define_entry<M: ResourceModule>(
             let literals = (direct_literals && outline_allowed)
                 .then(|| scalar_literal_slots(plan, layout, &flow, &inputs, initial))
                 .filter(|literals| !literals.is_empty());
+            let f64_homes = (outline_allowed
+                && memory
+                && !partitioned
+                && !is_helper
+                && plan.iterations().iter().any(|iteration| matches!(iteration, Loop::Tail(_))))
+                .then(|| layout.f64_slots())
+                .filter(|homes| !homes.is_empty());
             let mut words = if let Some(literals) = &literals {
                 eprintln!("compact-stage: direct scalar literals={}", literals.len());
                 Words::new_with_entry_literals(
@@ -1626,6 +1693,17 @@ fn define_entry<M: ResourceModule>(
                     slots,
                     initialize,
                     literals,
+                )?
+            } else if let Some(homes) = &f64_homes {
+                // Keep scalar recurrence values in floating SSA. The words
+                // facade preserves raw bits at the input and result boundaries.
+                Words::new_with_f64_homes(
+                    &mut b,
+                    zero,
+                    CodePlan::Program(prepared),
+                    slots,
+                    homes,
+                    initialize,
                 )?
             } else {
                 Words::new_with_regions_and_initial(
@@ -1732,6 +1810,20 @@ fn define_entry<M: ResourceModule>(
                         }
                     }
                 }
+            }
+            let tail_resumes = (outline_allowed && !partitioned && !is_helper && memory)
+                .then(|| super::tail_dispatch::derive(plan, &flow, layout, actions));
+            let tail_resume = |site: usize| {
+                tail_resumes.as_ref().and_then(|routes| routes[site].as_ref())
+            };
+            let emitted_successors = |site: usize| {
+                tail_resume(site).map_or(cfg_successors[site].as_slice(), |resume| {
+                    std::slice::from_ref(&resume.target)
+                })
+            };
+            let direct_tails = (0..actions.len()).filter(|&site| tail_resume(site).is_some()).count();
+            if direct_tails != 0 {
+                eprintln!("compact literal tail transitions routed: {direct_tails}");
             }
             let blocks = cfg_reachable
                 .iter()
@@ -1845,9 +1937,9 @@ fn define_entry<M: ResourceModule>(
             }
             let source_blocks = blocks.iter().flatten().copied().collect::<BTreeSet<_>>();
             let mut remaining = vec![0usize; blocks.len()];
-            for (site, successors) in cfg_successors.iter().enumerate() {
+            for site in 0..blocks.len() {
                 if cfg_reachable[site] && source_routes[site] == site {
-                    for next in successors.iter().copied().collect::<BTreeSet<_>>() {
+                    for next in emitted_successors(site).iter().copied().collect::<BTreeSet<_>>() {
                         remaining[source_routes[next]] += 1;
                     }
                 }
@@ -1920,11 +2012,65 @@ fn define_entry<M: ResourceModule>(
             for proof in &first_rectangles {
                 remaining[proof.exit] += 1;
             }
+            // Relocating a retain also changes the ownership at intermediate
+            // source sites. Restrict it to roots settled by this ordinary CFG.
+            let has_specialized_regions = !emitted_phases.is_empty() || !projections.is_empty()
+                || !fused_sums.is_empty() || !fused_scaling.is_empty()
+                || !fused_outer_updates.is_empty() || !connected_updates.is_empty()
+                || !fused_columns.is_empty() || !selected_grams.is_empty()
+                || !gram_divisions.is_empty() || !triangular_products.is_empty()
+                || !packs.is_empty() || !reductions.is_empty() || !chains.is_empty()
+                || !overwrite_reuse.is_empty() || !first_rectangles.is_empty();
+            let ordinary_source = outline_allowed && !partitioned
+                && workers.is_empty() && !has_specialized_regions && !forward_empty_source;
+            let reused_reads = if ordinary_source {
+                checked_read_reuse::derive(
+                    plan, layout, &flow, actions, &remaining, emitted_successors,
+                )
+            } else {
+                BTreeMap::new()
+            };
+            if !reused_reads.is_empty() {
+                eprintln!("compact checked scalar reads reused: {:?}", reused_reads);
+            }
+            let projected_owners = if ordinary_source && memory
+                && read_borrows.iter().all(Vec::is_empty)
+            {
+                let routed = tail_resumes.iter().flatten().flatten()
+                    .flat_map(|resume| resume.steps.iter().map(|step| step.site))
+                    .collect::<BTreeSet<_>>();
+                owner_flow.defer_projected_owners(
+                    plan, layout, &flow, actions, &transfers, &remaining, &routed,
+                )
+            } else {
+                Default::default()
+            };
+            if !projected_owners.deferred.is_empty() {
+                eprintln!("compact array projections deferred to live edges: {:?}", projected_owners.deferred);
+            }
+            indexed_runs = if ordinary_source && memory && read_borrows.iter().all(Vec::is_empty) {
+                private_indexed_runs::Analysis {
+                    plan, layout, flow: &flow, recipes: actions, initial, owners: &owner_flow,
+                    square_folds: &square_folds,
+                    projected: &projected_owners, transfers: &transfers, consuming: &consuming,
+                    buffer_results: &buffer_results, prechange: &retire_before_change,
+                }.derive()
+            } else {
+                BTreeMap::new()
+            };
+            for run in indexed_runs.values_mut() {
+                run.admit_inputs(plan, &flow, &mut b, &words);
+            }
             first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
-            if remaining[cfg_entry] == 0 {
-                b.seal_block(blocks[cfg_entry].unwrap());
+            // A direct tail route can bypass every incoming edge to a source
+            // block. Like the entry, these blocks have no pending predecessor
+            // to trigger sealing during emission.
+            for (site, &block) in blocks.iter().enumerate() {
+                if remaining[site] == 0 && source_routes[site] == site && let Some(block) = block {
+                    b.seal_block(block);
+                }
             }
             seal_auxiliary(&mut b, &source_blocks, entry, None, &mut last_layout);
             // One shared action/settlement implementation serves both the
@@ -2030,6 +2176,10 @@ fn define_entry<M: ResourceModule>(
                         let value = words.read(b, layout.slot(source.get()) + 1);
                         words.write(b, layout.slot(output.get()), value);
                     }
+                    Recipe::Read { output, .. } if reused_reads.contains_key(&site) => {
+                        let value = words.read(b, reused_reads[&site]);
+                        words.write(b, layout.slot(output.get()), value);
+                    }
                     Recipe::Read {
                         source,
                         index,
@@ -2065,14 +2215,21 @@ fn define_entry<M: ResourceModule>(
                         let bytes = b.ins().imul_imm(physical, stride as i64);
                         let data = words.read(b, base);
                         let address = b.ins().iadd(data, bytes);
-                        let values = packed::load(b, address, element)?;
-                        if let Some(source) = shared.bounded.as_ref().and_then(|proof| proof.read(site)) {
-                            checked_reads.push(ReadAnchor::record(
-                                b, source, private, guard_block, &values, stride,
-                                ReadOperands { data, selector, length, rows, columns, physical },
-                            )?);
+                        let slot = layout.slot(output.get());
+                        let read = shared.bounded.as_ref().and_then(|proof| proof.read(site));
+                        if read.is_some()
+                            || !matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                            || !words.load_f64_home(b, slot, address)
+                        {
+                            let values = packed::load(b, address, element)?;
+                            if let Some(source) = read {
+                                checked_reads.push(ReadAnchor::record(
+                                    b, source, private, guard_block, &values, stride,
+                                    ReadOperands { data, selector, length, rows, columns, physical },
+                                )?);
+                            }
+                            arrays::write(&words, b, slot, &values);
                         }
-                        arrays::write(&words, b, layout.slot(output.get()), &values);
                     }
                     Recipe::Buffer {
                         operation,
@@ -2169,6 +2326,8 @@ fn define_entry<M: ResourceModule>(
                             right_loan,
                             paired,
                             reuse_matrix.map(|(mode, proof)| (mode, proof.operand)),
+                            scalar_division,
+                            column_product.filter(|_| column_sites.contains(&site)),
                             error,
                         )?;
                     }
@@ -2344,6 +2503,10 @@ fn define_entry<M: ResourceModule>(
                             if read_borrows[site].contains(&slot) {
                                 // Keep the aggregate words and its guards. The
                                 // exact source home owns this checked-read span.
+                                words.write(b, slot, zero);
+                                continue;
+                            }
+                            if projected_owners.deferred.get(&site) == Some(&slot) {
                                 words.write(b, slot, zero);
                                 continue;
                             }
@@ -2714,7 +2877,8 @@ fn define_entry<M: ResourceModule>(
                     column.emit(
                         &mut b, &words, layout, arrays.as_ref().expect("column epilogue owns a result"),
                         source_allocations.expect("column epilogue preserves workspace reservations"),
-                        right_loan, blocks[exit].expect("column epilogue continuation"), error,
+                        right_loan, biased_column_product,
+                        blocks[exit].expect("column epilogue continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
@@ -2895,6 +3059,15 @@ fn define_entry<M: ResourceModule>(
                 if route_locations {
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
+                if let Some(fold) = square_folds.get(&site) {
+                    fold.emit(
+                        module, &mut b, &words, square_fold_function.expect("declared square fold"),
+                        map_squares.get(&site).copied(),
+                    );
+                }
+                if let Some(run) = indexed_runs.get(&site) {
+                    run.emit(&mut b, &words);
+                }
                 let span_owners = emit_action(&mut b, site, error, None, &mut owner_accesses, &mut checked_retirements)?;
                 if let Some(index) = striped_index.filter(|index| index.proof.initialize as usize == site) {
                     let heap = arrays.as_ref().ok_or_else(|| backend("striped index lacks its invocation heap"))?.heap;
@@ -2991,9 +3164,13 @@ fn define_entry<M: ResourceModule>(
                                 &mut checked_retirements,
                             )?;
                         }
-                        for &next in &flow.successors[site] {
-                            if !owner_flow.retire_on_edge(site, next).is_empty() {
-                                edges.entry(next).or_insert_with(|| b.create_block());
+                        if tail_resume(site).is_none() {
+                            for &next in &flow.successors[site] {
+                                if !owner_flow.retire_on_edge(site, next).is_empty()
+                                    || projected_owners.acquisitions.contains_key(&(site, next))
+                                {
+                                    edges.entry(next).or_insert_with(|| b.create_block());
+                                }
                             }
                         }
                     }
@@ -3003,7 +3180,43 @@ fn define_entry<M: ResourceModule>(
                                 .expect("proved reachable source successor")
                         })
                     };
-                    if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
+                    if let Some(resume) = tail_resume(site) {
+                        let arrays = arrays.as_ref().expect("tail route has an owner context");
+                        arrays.retire(
+                            &mut b, &words, &owner_flow.retire_on_edge(site, resume.latch), error,
+                        );
+                        let mut failures = Vec::new();
+                        for step in &resume.steps {
+                            let retire = owner_flow.retire_after(step.site);
+                            let edge = owner_flow.retire_on_edge(step.site, step.next);
+                            if let Some((output, answer)) = step.answer {
+                                let value = b.ins().iconst(types::I64, i64::from(answer));
+                                words.write(&mut b, layout.slot(output.get()), value);
+                            }
+                            if step.site == resume.latch || !(retire.is_empty() && edge.is_empty()) {
+                                let fail = b.create_block();
+                                b.append_block_param(fail, types::I64);
+                                b.set_cold_block(fail);
+                                failures.push((step.site, fail));
+                                arrays.source(step.site);
+                                if step.site == resume.latch {
+                                    emit_action(&mut b, step.site, fail, None)?;
+                                }
+                                arrays.retire(&mut b, &words, &retire, fail);
+                                arrays.retire(&mut b, &words, &edge, fail);
+                            }
+                        }
+                        b.ins().jump(blocks[source_routes[resume.target]].unwrap(), &[]);
+                        for (origin, fail) in failures {
+                            b.switch_to_block(fail);
+                            b.seal_block(fail);
+                            if !b.is_unreachable() {
+                                let status = b.block_params(fail)[0];
+                                let origin = b.ins().iconst(types::I64, origin as i64);
+                                b.ins().return_(&[status, origin]);
+                            }
+                        }
+                    } else if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
                         let arrays = arrays.as_ref().expect("a rectangular builder owns storage");
                         let complete = b.create_block();
                         let header_error = b.create_block();
@@ -3011,7 +3224,7 @@ fn define_entry<M: ResourceModule>(
                         b.set_cold_block(header_error);
                         arrays.source(proof.header);
                         collections.first_rectangle(
-                            module, &mut b, &words, layout, arrays, prepared, proof, complete, header_error,
+                            module, &mut range_runs, &mut b, &words, layout, arrays, prepared, proof, complete, header_error,
                         )?;
                         b.ins().jump(target(proof.header as u32), &[]);
                         b.switch_to_block(complete);
@@ -3192,6 +3405,36 @@ fn define_entry<M: ResourceModule>(
                         if let Some(grid) = &fusion {
                             collections.bind_grid_input(&mut b, grid, &flow);
                         }
+                        if !observe && worker.is_none() && module.isa().name() == "aarch64"
+                            && !owns_specialized_map(site)
+                            && let Some(map) = super::checked_maps::Map::derive(
+                                plan, layout, actions, &owner_flow, &owns_source, iteration,
+                            )
+                        {
+                            if let Some(summary) = map.gather_summary(site) {
+                                gather_folds.push(summary);
+                            } else {
+                                eprintln!("compact checked integer window at header {site}");
+                            }
+                            collections.checked_map(
+                                module, &mut b, &words, layout,
+                                arrays.as_ref().expect("checked map has a concrete allocator"),
+                                plan, &map, iteration, target(exit), error,
+                            )?;
+                        }
+                        let affine_fill = if !observe && worker.is_none()
+                            && module.isa().name() == "aarch64"
+                            && !owns_specialized_map(site)
+                            && prepared.metadata().numeric_maps.at_header(site).is_some_and(|r| {
+                                r.range && r.rectangle.is_none() && r.reduction.is_none()
+                            })
+                        {
+                            super::integer_windows::Fill::derive(
+                                plan, layout, actions, &owner_flow, &owns_source, iteration,
+                            )
+                        } else {
+                            None
+                        };
                         let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
                         let control = b.current_block();
                         let materialized = collections.header(
@@ -3209,7 +3452,8 @@ fn define_entry<M: ResourceModule>(
                             })?,
                             prepared,
                             &initial,
-                            kernel,
+                            &word_kernels,
+                            affine_fill.as_ref(),
                             reuse_pointwise_source,
                             first_rectangle_sites.contains(&site),
                             cursor.is_some(),
@@ -3275,10 +3519,24 @@ fn define_entry<M: ResourceModule>(
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
                             b.switch_to_block(edge);
+                            let mut retiring = owner_flow.retire_on_edge(site, next);
+                            for copy in projected_owners.settle_edge((site, next), &mut retiring) {
+                                let owner = words.read(&mut b, copy.source);
+                                if copy.transfer {
+                                    words.write(&mut b, copy.source, zero);
+                                } else {
+                                    if let Some(proof) = shared.bounded.as_ref() {
+                                        arrays.retain_checked(&mut b, owner, proof.physical_scope(block.iteration()), &mut owner_accesses)?;
+                                    } else {
+                                        arrays.retain(&mut b, owner);
+                                    }
+                                }
+                                words.write(&mut b, copy.destination, owner);
+                            }
                             arrays.retire_checked(
                                 &mut b,
                                 &words,
-                                &owner_flow.retire_on_edge(site, next),
+                                &retiring,
                                 error,
                                 retirement_source,
                                 &mut checked_retirements,
@@ -3316,7 +3574,7 @@ fn define_entry<M: ResourceModule>(
                     let at = b.ins().iconst(types::I64, site as i64);
                     b.ins().return_(&[status, at]);
                 }
-                for next in cfg_successors[site]
+                for next in emitted_successors(site)
                     .iter()
                     .copied()
                     .collect::<BTreeSet<_>>()
@@ -3672,6 +3930,14 @@ fn define_entry<M: ResourceModule>(
                     error
                 }
             })?;
+        let fixed_trip_loops = if outline_allowed {
+            cfg_cleanup::specialize_fixed_trip_loops(&controls, &mut context, module.isa())?
+        } else {
+            0
+        };
+        if fixed_trip_loops != 0 {
+            eprintln!("compact fixed-trip loops specialized: {fixed_trip_loops}");
+        }
         let current_predicates = compiler_inputs
             .var_os("MECH_CURRENT_PREDICATES")
             .is_some()
@@ -3880,14 +4146,20 @@ fn define_entry<M: ResourceModule>(
                 return Err(super::checked_entry::invalid("selected continuation context is ambiguous"));
             }
         }
-        if outline_allowed
-            && compiler_inputs
-                .var_os("MECH_COMPACT_ROOT_SELECTS")
-                .is_some()
-        {
-            let selected = crate::native_artifact::codegen::common::scalar_selects::optimize(
-                &mut context.func,
-            );
+        let diagnostic_selects = compiler_inputs.var_os("MECH_COMPACT_ROOT_SELECTS").is_some();
+        let loop_selects = memory
+            && !is_helper
+            && !partitioned
+            && plan.iterations().iter().any(|iteration| matches!(iteration, Loop::Tail(_)))
+            && controls.enabled(OptimizationPass::ScalarSelects);
+        if outline_allowed && (diagnostic_selects || loop_selects) {
+            use crate::native_artifact::codegen::common::scalar_selects;
+            let selected = if diagnostic_selects {
+                scalar_selects::optimize(&mut context.func)
+            } else {
+                // Select one existing scalar value without moving work from either arm.
+                scalar_selects::optimize_with_limits(&mut context.func, 0, 1)
+            };
             if selected != 0 {
                 context.flowgraph();
                 context.verify(module.isa()).map_err(backend)?;
@@ -3906,25 +4178,46 @@ fn define_entry<M: ResourceModule>(
             }
             eprintln!("compact root proved carries: {folded}");
         }
-        if outline_allowed && let Ok(proofs) = compiler_inputs.var("MECH_COMPACT_ROOT_PROOFS") {
-            let isa = module.isa();
-            if proofs == "ranges" || proofs == "all" {
-                let extrema = compiler_inputs
+        let root_proofs = compiler_inputs.var("MECH_COMPACT_ROOT_PROOFS").ok();
+        let diagnostic_ranges = matches!(root_proofs.as_deref(), Some("ranges" | "all"));
+        // A sealed loop exposes dominating bounds and intrinsic index ranges.
+        // Use those facts to remove impossible checked failures.
+        let loop_ranges = root_proofs.is_none()
+            && memory
+            && !is_helper
+            && !observe
+            && !plan.iterations().is_empty()
+            && controls.enabled(OptimizationPass::UnsignedGuardFacts);
+        let unsigned = if outline_allowed && (diagnostic_ranges || loop_ranges) {
+            let extrema = loop_ranges
+                || compiler_inputs
                     .var_os("MECH_COMPACT_PROVE_UNSIGNED_EXTREMA")
                     .is_some();
-                let unsigned =
+            let modular =
+                diagnostic_ranges || controls.enabled(OptimizationPass::ModularUnsignedRanges);
+            let removed =
                 crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges(
                     &mut context,
                     &[],
-                    true,
+                    modular,
                     extrema,
                 );
-                if unsigned != 0 {
-                    context
-                        .prune_unreachable_and_remove_constant_phis(isa)
-                        .map_err(backend)?;
-                    context.verify(isa).map_err(backend)?;
+            if removed != 0 {
+                context
+                    .prune_unreachable_and_remove_constant_phis(module.isa())
+                    .map_err(backend)?;
+                context.verify(module.isa()).map_err(backend)?;
+                if loop_ranges {
+                    eprintln!("compact root proved unsigned guards: {removed}");
                 }
+            }
+            removed
+        } else {
+            0
+        };
+        if outline_allowed && let Some(proofs) = root_proofs {
+            let isa = module.isa();
+            if diagnostic_ranges {
                 let repeated = cfg_cleanup::share_repeated_bounds(&controls, &mut context, isa)?;
                 let windows =
                     cfg_cleanup::reuse_dominating_window_facts(&controls, &mut context, isa)?;
@@ -4224,6 +4517,7 @@ fn define_entry<M: ResourceModule>(
                     };
                     super::inlining::module_callee(&context.func, func_ref).is_some_and(|callee| {
                         known_region_call == Some(callee)
+                            || square_fold_function == Some(callee)
                             || shared.scalar_math.values().any(|&selected| callee == selected)
                     })
                 });
@@ -4244,7 +4538,8 @@ fn define_entry<M: ResourceModule>(
             eprintln!("compact root defaulted loads folded: {folded}");
         }
         if outline_allowed && memory && !is_helper {
-            let reused = super::allocation_stubs::reuse_in_loops(module, &mut context)?;
+            let reusable = super::allocation_stubs::carries_large_matrix(plan, &flow);
+            let reused = super::allocation_stubs::reuse_in_loops(module, &mut context, reusable)?;
             if reused != 0 {
                 context.verify(module.isa()).map_err(backend)?;
                 eprintln!("compact loop allocations with reusable backing: {reused}");
@@ -4622,6 +4917,9 @@ fn define_entry<M: ResourceModule>(
             if !range_runs.is_empty() {
                 report["range_run_maps"] = serde_json::Value::Array(range_runs);
             }
+            if !borrowed_reshapes.is_empty() {
+                report["borrowed_reshapes"] = serde_json::json!(borrowed_reshapes);
+            }
             if !row_generators.is_empty() {
                 report["closed_row_generators"] = serde_json::json!(row_generators);
             }
@@ -4659,6 +4957,10 @@ fn define_entry<M: ResourceModule>(
                 report["fused_column_epilogues"] = serde_json::json!(
                     fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
                 );
+            }
+            if let Some((function, name)) = biased_leaf {
+                report["biased_column_product_leaf"] =
+                    column_product::define(module, function, &biased_sites, &name, true)?;
             }
             let phase_result = if let [phase] = phases.as_slice()
                 && worker.is_none() && !partitioned && !is_helper && checked_symbol == symbol
@@ -4706,6 +5008,22 @@ fn define_entry<M: ResourceModule>(
             if !reductions.is_empty() {
                 report["widening_reductions"] =
                     serde_json::json!(reductions.keys().collect::<Vec<_>>());
+            }
+            if !gather_folds.is_empty() {
+                report["ordered_gather_folds"] = serde_json::json!(gather_folds);
+            }
+            if !map_squares.is_empty() {
+                report["map_square_folds"] = serde_json::json!(map_squares.keys().collect::<Vec<_>>());
+            }
+            if !square_folds.is_empty() {
+                report["ordered_square_folds"] = serde_json::json!(square_folds.keys().collect::<Vec<_>>());
+            }
+            let mut run_reports: BTreeMap<_, Vec<_>> = BTreeMap::new();
+            for (name, summary) in indexed_runs.values().map(private_indexed_runs::Run::summary) {
+                run_reports.entry(name).or_default().push(summary);
+            }
+            for (name, summaries) in run_reports {
+                report[name] = serde_json::json!(summaries);
             }
             report
         })
@@ -4767,6 +5085,16 @@ fn define_entry<M: ResourceModule>(
         report["initial_owner_fallback"] = serde_json::json!(OWNED_ENTRY_FALLBACK);
     }
     widening_reduction::define(module, &reduction_functions)?;
+    if let Some(function) = square_fold_function {
+        ordered_square_folds::define(module, function)?;
+    }
+    if let Some(function) = division_function {
+        scalar_division::define(module, function)?;
+    }
+    if let Some(function) = column_function {
+        report["column_product_leaf"] =
+            column_product::define(module, function, &column_sites, column_product::SYMBOL, false)?;
+    }
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);
         report["seeded_histograms"] = serde_json::json!(

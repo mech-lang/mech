@@ -1,10 +1,14 @@
 //! Closed, piecewise typed cell expressions. These source facts carry no
 //! current owner, pointer, admission, scratch or publication authority.
-//! The final F64 cell is the only externally visible FP observation. One
+//! Each checked F64 intermediate must be covered by the final cell mask. One
 //! F64 comparison may select already evaluated expressions. Other source
 //! control uses U64 predicates and every admitted arithmetic operation is total. This
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
+
+#[path = "grouped_cells.rs"]
+mod grouped;
+pub(in crate::native_artifact) use grouped::Grouping;
 
 #[path = "domains.rs"]
 mod domains;
@@ -332,14 +336,15 @@ impl Path {
         }
     }
 }
-struct Expression<'a> {
+struct Expression<'a, 'g> {
     source: affine::Builder<'a>,
-    checks: Option<BTreeSet<u32>>,
+    checks: BTreeSet<u32>,
+    groups: Option<&'g mut grouped::Groups>,
     nodes: BTreeMap<u32, usize>,
     values: Vec<CellValue>,
     reads: Vec<Operand>,
 }
-impl Expression<'_> {
+impl Expression<'_, '_> {
     fn value(&mut self, value: u32, depth: usize) -> Option<usize> {
         if depth > 32
             || self.source.plan.values().get(value as usize)?.scalar_kind()
@@ -373,7 +378,11 @@ impl Expression<'_> {
                     return Some(at);
                 }
                 Action::LibraryCall { .. } => {
-                    let operand = self.source.read(value, depth + 1)?;
+                    let operand = if let Some(groups) = &mut self.groups {
+                        groups.read(&mut self.source, value, depth + 1)?
+                    } else {
+                        self.source.read(value, depth + 1)?
+                    };
                     let at = self.reads.len();
                     self.reads.push(operand);
                     CellValue::Read(at)
@@ -382,9 +391,8 @@ impl Expression<'_> {
                     use NativeScalarOp::*;
                     match (*op, &operands[..]) {
                         (F64RequireFinite, [a]) => {
-                            let keep = self.checks.as_ref()?.contains(&site);
                             let at = self.value(a.get(), depth + 1)?;
-                            if !keep {
+                            if !self.checks.contains(&site) {
                                 self.nodes.insert(value, at);
                                 return Some(at);
                             }
@@ -412,17 +420,18 @@ impl Expression<'_> {
         Some(at)
     }
 }
-fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
-    cell_expression(plan, region, path, false)
-}
-fn cell_expression(plan: &Plan, region: &Region, path: &Path, masked: bool) -> Option<ClosedPath> {
+fn cell_expression(plan: &Plan, region: &Region, path: &Path, masked: bool, groups: Option<&mut grouped::Groups>) -> Option<ClosedPath> {
     let mut selected = region.clone();
     selected.body = path.sites.clone();
+    let checks = checks::uncovered(plan, &path.sites, region.result);
+    // Only an unselected private traversal can retain a mask for an
+    // intermediate failure. Otherwise the final cell must prove all checks.
+    if !checks.is_empty() && (!masked || path.choice.is_some()) {
+        return None;
+    }
     let mut e = Expression {
-        // Only the private emitter checks both scalar and vector lanes
-        // before publication. Float-select paths can discard a suffix.
-        checks: (masked && path.choice.is_none())
-            .then(|| checks::uncovered(plan, &path.sites, region.result)),
+        checks,
+        groups,
         source: affine::Builder::new(
             plan,
             &selected,
@@ -840,7 +849,7 @@ fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32
 /// cell path. Every decision must be uniform throughout the guarded box.
 fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>) -> Option<CellPath> {
     let (path, _) = trace_fixed(plan, region, latch, tags, None)?;
-    Some(expression(plan, region, &path)?.cell)
+    Some(cell_expression(plan, region, &path, false, None)?.cell)
 }
 
 fn trace_fixed(
@@ -953,7 +962,7 @@ impl CellProgram {
         while let Some(mut path) = pending.pop() {
             loop {
                 if path.at == latch {
-                    let closed = cell_expression(plan, region, &path, masked)?;
+                    let closed = cell_expression(plan, region, &path, masked, None)?;
                     covered.extend(path.sites);
                     paths.push(closed);
                     break;

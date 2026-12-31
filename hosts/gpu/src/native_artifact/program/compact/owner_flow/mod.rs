@@ -20,8 +20,10 @@ use std::{cell::RefCell, collections::BTreeMap};
 
 #[path = "../owner_reads.rs"]
 mod owner_reads;
+mod projected_owners;
 mod read_borrows;
 mod transfers;
+pub(super) use projected_owners::ProjectedOwners;
 
 pub(super) struct OwnerFlow {
     slots: Vec<usize>,

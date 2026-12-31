@@ -223,7 +223,14 @@ fn compile_maps(source: &str, mut check: impl FnMut(Entry, &serde_json::Value)) 
         );
         let mut module = JITModule::new(builder);
         let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
                 .unwrap();
         let Some(FuncOrDataId::Func(id)) = module.get_name(meta["symbol"].as_str().unwrap()) else {
             panic!("missing compact entry")

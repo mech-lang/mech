@@ -384,6 +384,7 @@ impl Pipeline<'_> {
                 i == 1,
                 repeated.map(|r| r.0),
                 true,
+                false,
             )?;
             let body = module.declare_func_in_func(body, b.func);
             let mut args = vec![first, count, packet, dest[0]];

@@ -1378,6 +1378,11 @@ pub(in crate::native_artifact::program) fn emit(
                             controls.enabled(OptimizationPass::OrderedMapDots),
                             controls.enabled(OptimizationPass::AffineMapCells),
                             false, None, bailout, None,
+                            |b, work| {
+                                if let Some(call) = native.storage.and_then(|storage| storage.map_work(b, site, work)) {
+                                    report.store_observers.insert(call);
+                                }
+                            },
                         )?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
@@ -1410,7 +1415,7 @@ pub(in crate::native_artifact::program) fn emit(
                     b, &words, &map.recipe, base, map.post.elements,
                     continuation.is_some_and(|bounds| bounds.map_bounded), miss, next_dot,
                     |b, cells| {
-                        if let Some(call) = native.storage.and_then(|storage| storage.map_stores(b, site, cells)) {
+                        if let Some(call) = native.storage.and_then(|storage| storage.map_work(b, site, super::numeric_phase_maps::MapWork::DenseCells(cells))) {
                             report.store_observers.insert(call);
                         }
                     },

@@ -78,6 +78,16 @@ impl MatrixMap {
             }
             let range = calls.get(rectangle.range_prepare as usize)?.as_ref()?;
             let transpose = calls.get(rectangle.transpose as usize)?.as_ref()?;
+            if let Some(site) = rectangle.finite_site(plan, &self.region) {
+                let guard = calls.get(site as usize)?.as_ref()?;
+                if guard.template().inputs() != std::slice::from_ref(transpose.template().output())
+                    || guard.template().output() != transpose.template().output()
+                {
+                    return None;
+                }
+                binding_bytes = binding_bytes.checked_add(guard.binding_metadata_bytes())?;
+                binding_work = binding_work.checked_add(guard.binding_work())?;
+            }
             if range.template() != cursor.template()
                 || range.selected_u64_range_cardinality(start, end).ok()? != rows
                 || !transpose.supports_numeric_matrix_transpose()

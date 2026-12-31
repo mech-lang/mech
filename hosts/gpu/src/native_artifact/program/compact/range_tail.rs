@@ -25,7 +25,7 @@ use bounds::Bound;
 #[path = "range_expansion.rs"]
 pub(in crate::native_artifact::program::compact) mod expansion;
 
-#[path = "grid_fusion.rs"]
+#[path = "grid_fusion/mod.rs"]
 pub(in crate::native_artifact::program::compact) mod grid_fusion;
 
 #[path = "periodic_pipeline.rs"]

@@ -135,7 +135,7 @@ impl RowPrefix {
                     return None;
                 }
                 let cell =
-                    expression(plan, if reached_fold { &with_fold } else { region }, &path)?.cell;
+                    cell_expression(plan, if reached_fold { &with_fold } else { region }, &path, false, None)?.cell;
                 let [read] = cell.reads.as_slice() else {
                     return None;
                 };

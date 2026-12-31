@@ -217,6 +217,7 @@ pub(super) fn emit(
         None,
         None,
         &[],
+        None,
         complete,
         miss,
         malformed,
@@ -234,6 +235,7 @@ pub(super) fn emit_with_selection(
     selection: Option<&selection::Selection>,
     whole_output_initialized: Option<Value>,
     admitted: &[super::numeric_phase_reductions::AdmittedView],
+    squares: Option<super::numeric_phase_reductions::MapSquares>,
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -255,6 +257,7 @@ pub(super) fn emit_with_selection(
         &mut loops,
         None,
         admitted,
+        squares,
         complete,
         miss,
         malformed,
@@ -295,6 +298,7 @@ pub(super) fn emit_recorded(
         &mut loops,
         slots,
         admitted,
+        None,
         complete,
         miss,
         malformed,
@@ -336,6 +340,7 @@ pub(super) fn emit_transactional(
         &mut loops,
         slots,
         admitted,
+        None,
         complete,
         miss,
         malformed,
@@ -358,6 +363,7 @@ fn emit_selected(
     loop_bounds: &mut Vec<super::numeric_transaction::LoopBound>,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
     admitted: &[super::numeric_phase_reductions::AdmittedView],
+    squares: Option<super::numeric_phase_reductions::MapSquares>,
     complete: Block,
     miss: Block,
     malformed: Block,
@@ -609,6 +615,7 @@ fn emit_selected(
                 output,
                 selection,
                 whole_output_initialized,
+                squares,
                 complete,
             )?;
         }
@@ -807,6 +814,11 @@ fn emit_selected(
                 }
                 Action::CollectionPush { value, .. } => {
                     let result = word_at(b, &words, value.get())?;
+                    if region.rectangle.as_ref().and_then(|r| r.finite_site(plan, region)).is_some() {
+                        // The cell stream is private. A decline replays the
+                        // complete source row in its original failure order.
+                        primitive(b, mech_engine::native_artifact::NativeScalarOp::F64RequireFinite, &[result], miss);
+                    }
                     if plan.values()[value.get() as usize].scalar_kind()
                         == Some(mech_engine::native_artifact::NativeScalarKind::Bool)
                     {

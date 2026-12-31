@@ -1,5 +1,5 @@
-//! Closed scalar maps use a synchronous numeric leaf. The caller owns the
-//! immutable bindings and result storage, including all replay and cleanup.
+//! Closed numeric maps use synchronous compiled leaves. The caller owns the
+//! immutable bindings and the private result, including all replay and cleanup.
 use super::*;
 use crate::native_artifact::compiler::{compiled_stack_bytes, offset};
 use crate::native_artifact::program::codegen::RangeRuns;
@@ -26,6 +26,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     reusable: bool,
     repeated: Option<usize>,
     windowed: bool,
+    fold_squares: bool,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
     // Optional trailing words name a pointwise peer, a directory and the
@@ -37,6 +38,14 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             + usize::from(repeated.is_some())
     ];
     signature.returns.push(AbiParam::new(types::I64));
+    if fold_squares {
+        // Only complete rectangular producers can also publish an ordered square sum.
+        if windowed || reusable || combine.is_some() || repeated.is_some() {
+            return Err(backend("square fold needs a complete private rectangle"));
+        }
+        signature.params.push(AbiParam::new(types::I64)); // initialized output capacity
+        signature.returns.extend([AbiParam::new(types::I8), AbiParam::new(types::F64)]);
+    }
     let function = module
         .declare_anonymous_function(&signature)
         .map_err(backend)?;
@@ -52,6 +61,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let [source, count, packet, output] = b.block_params(entry)[..4] else {
         unreachable!("fixed compact numeric leaf signature")
     };
+    let capacity = fold_squares.then(|| b.block_params(entry)[4]);
     let mut word = 0;
     let mut load = |b: &mut FunctionBuilder<'_>| -> Result<Value, NativeCompileError> {
         let at = offset(word)?;
@@ -66,7 +76,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .iter()
         .map(|&id| Ok((id, load(&mut b)?)))
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
-    let report = if let Some(runs) = RangeRuns::derive(plan, region) {
+    let squares = fold_squares.then(|| MapSquares::declare(&mut b).check_sum_at_exit());
+    let report = if !fold_squares && let Some(runs) = RangeRuns::derive(plan, region) {
         let peer = combine.map(|(op, first)| (b.block_params(entry)[4], op, first));
         let directory = repeated.map(|index| {
             (
@@ -120,7 +131,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 count,
             }
         };
-        let bytes = b.ins().imul_imm(count, 8);
+        let bytes = capacity.unwrap_or_else(|| b.ins().imul_imm(count, 8));
         emit_compact_map(
             &mut b,
             region,
@@ -134,6 +145,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 write_back: None,
                 deferred: false,
                 current_rectangle: None,
+                squares,
             }),
             None,
             miss,
@@ -141,10 +153,22 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         None
     };
     let complete = b.ins().iconst(types::I64, 0);
-    b.ins().return_(&[complete]);
+    if let Some(squares) = squares {
+        let valid = b.use_var(squares.valid);
+        let sum = b.use_var(squares.sum);
+        b.ins().return_(&[complete, valid, sum]);
+    } else {
+        b.ins().return_(&[complete]);
+    }
     b.switch_to_block(miss);
     let declined = b.ins().iconst(types::I64, 1);
-    b.ins().return_(&[declined]);
+    if fold_squares {
+        let invalid = b.ins().iconst(types::I8, 0);
+        let sum = b.ins().f64const(0.0);
+        b.ins().return_(&[declined, invalid, sum]);
+    } else {
+        b.ins().return_(&[declined]);
+    }
     b.seal_all_blocks();
     b.finalize();
     module
@@ -178,6 +202,7 @@ pub(super) fn call<M: Module>(
     combine: Option<(Value, NativeScalarOp, bool)>,
     reusable: bool,
     directory: Option<(u32, StackSlot)>,
+    squares: Option<(Value, MapSquares)>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let repeated = directory.and_then(|(id, slot)| {
@@ -193,6 +218,7 @@ pub(super) fn call<M: Module>(
         reusable,
         repeated.map(|r| r.0),
         false,
+        squares.is_some(),
     )?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
@@ -217,10 +243,18 @@ pub(super) fn call<M: Module>(
     if let Some((_, slot)) = repeated {
         args.push(b.ins().stack_addr(types::I64, slot, 0));
     }
+    args.extend(squares.map(|(bytes, _)| bytes));
     let call = b.ins().call(body, &args);
     let status = b.inst_results(call)[0];
     let done = b.create_block();
     b.ins().brif(status, miss, &[], done, &[]);
     b.switch_to_block(done);
+    if let Some((_, state)) = squares {
+        let [_, valid, sum] = b.inst_results(call)[..] else {
+            unreachable!("ordered square map returns validity and sum")
+        };
+        b.def_var(state.valid, valid);
+        b.def_var(state.sum, sum);
+    }
     Ok(())
 }

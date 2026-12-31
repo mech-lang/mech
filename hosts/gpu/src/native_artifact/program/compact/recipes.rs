@@ -134,6 +134,20 @@ pub(in crate::native_artifact) fn derive(
             operands,
             output,
         } => match template.primitive() {
+            Primitive::MatrixRequireFinite => {
+                let [source] = operands.as_ref() else {
+                    return Err(backend("compact finite check requires one matrix"));
+                };
+                // The native template certifies the same F64 schema on both
+                // edges. Compact projections may have an inline layout instead.
+                let ty = layout.ty(source.get());
+                if ty != layout.ty(output.get()) || !ty.element().is_ok_and(|element| {
+                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                }) {
+                    return Ok(Recipe::Pending(Primitive::MatrixRequireFinite));
+                }
+                Recipe::FiniteMatrix { source: *source, output: *output }
+            }
             operation @ (Primitive::StringEqual | Primitive::StringNotEqual) => {
                 if operands.len() != 2
                     || operands
@@ -251,18 +265,6 @@ pub(in crate::native_artifact) fn derive(
                     output: *output,
                     words: result.into(),
                 })
-            }
-            Primitive::MatrixRequireFinite => {
-                let &[source] = operands.as_ref() else {
-                    return Err(backend("finite matrix guard requires one operand"));
-                };
-                let ty = layout.ty(source.get());
-                if ty != layout.ty(output.get()) || !matches!(
-                    ty.element()?.kind, LayoutKind::Scalar { bytes: 8, float: true, .. }
-                ) {
-                    return Err(backend("compact finite matrix guard requires an FP64 array"));
-                }
-                Recipe::FiniteMatrix { source, output: *output }
             }
             Primitive::SequenceLength => {
                 if operands.len() != 1 {

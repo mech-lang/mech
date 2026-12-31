@@ -9,15 +9,15 @@ use mech_engine::native_artifact::{
 };
 use std::collections::BTreeSet;
 
-#[path = "grid_fusion/checks.rs"]
+#[path = "checks.rs"]
 mod checks;
-#[path = "grid_fusion/coordinates.rs"]
+#[path = "coordinates.rs"]
 mod coordinates;
-#[path = "grid_fusion/emit.rs"]
+#[path = "emit.rs"]
 mod emit;
-#[path = "grid_fusion/metal.rs"]
+#[path = "metal.rs"]
 mod metal;
-#[path = "grid_fusion/reuse.rs"]
+#[path = "reuse.rs"]
 mod reuse;
 use crate::native_artifact::program::compact::{
     constants::Initial,
@@ -25,11 +25,11 @@ use crate::native_artifact::program::compact::{
 };
 use coordinates::Index;
 
-#[path = "grid_fusion/expand.rs"]
+#[path = "expand.rs"]
 mod expand;
-#[path = "grid_fusion/sign.rs"]
+#[path = "sign.rs"]
 mod sign;
-#[path = "grid_fusion/stream.rs"]
+#[path = "stream.rs"]
 mod stream;
 pub(in crate::native_artifact::program::compact) use expand::Expanded;
 
