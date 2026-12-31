@@ -113,6 +113,19 @@ impl Continuation {
                     .byte_at(u32::from(grouped))
                     .is_some_and(|b| b.is_ascii_alphabetic() || b >= 128 || grouped && b == b'@')
                 {
+                    if !grouped {
+                        match base::possible_lambda_arrow(parser, final_input) {
+                            Some(true) => {}
+                            Some(false) => {
+                                self.expression(Phase::CompleteBody);
+                                return None;
+                            }
+                            None => {
+                                self.expression(Phase::Candidate);
+                                return Some(Progress::NeedInput);
+                            }
+                        }
+                    }
                     let lambda = Lambda {
                         checkpoint: parser.checkpoint(),
                         node: parser.start(),

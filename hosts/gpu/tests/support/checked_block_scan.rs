@@ -1,7 +1,7 @@
 //! Execute the frozen match-cache transitions independently of checked admission.
 use super::{
     Data, JitProgramArtifact, Json, NativeCompilationReport, NativeCompileLimits,
-    NativeCompilerConfiguration, call_with_limits, embedded_artifacts, limits,
+    NativeCompilerConfiguration, artifacts, call_with_limits, embedded_artifacts, limits,
 };
 use mech_gpu::native_artifact::emit_checked_compact_library_object;
 
@@ -253,7 +253,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
         assert_eq!(source == ENCODER, case == "frozen", "{case}");
         for (form, artifact) in ["source", "decoded"]
             .into_iter()
-            .zip(embedded_artifacts(&source).0)
+            .zip(artifacts(&source).0)
         {
             let mut report = NativeCompilationReport::default();
             let result = emit_checked_compact_library_object(

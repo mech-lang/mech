@@ -55,6 +55,33 @@ fn token(byte: u8) -> Option<SyntaxKind> {
         _ => return None,
     })
 }
+
+/// Predict only a negative result. A bare lambda parameter must be
+/// followed by an output operator, allowing intervening whitespace.
+/// Reuse the lexical classes and defer to the grammar for non-ASCII
+/// graphemes and long names. An unfinished prefix needs more input so
+/// speculative parser work stays independent of the stream split.
+pub(in super::super) fn possible_lambda_arrow(
+    parser: &Parser<'_>,
+    final_input: bool,
+) -> Option<bool> {
+    let mut space = false;
+    for offset in 0..32 {
+        let Some(byte) = parser.cursor().byte_at(offset) else {
+            return final_input.then_some(false);
+        };
+        if !byte.is_ascii() || byte == b'=' {
+            return Some(true);
+        }
+        if accepted(Class::Whitespace, byte) {
+            space = true;
+        } else if space || !accepted(Class::Identifier, byte) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
 fn accepted(class: Class, byte: u8) -> bool {
     match class {
         Class::Whitespace => matches!(byte, b' ' | b'\t' | b'\r' | b'\n'),

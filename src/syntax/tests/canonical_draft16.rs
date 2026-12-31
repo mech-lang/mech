@@ -696,3 +696,32 @@ fn trigger_spans_select_only_the_grouped_operators_and_their_operands() {
         support::equivalent(&support::finish(&mut stream, 17), &source);
     }
 }
+
+#[test]
+fn bare_lambda_prediction_preserves_streamed_names_arrows_and_ordinary_calls() {
+    for (expression, lambda) in [
+        ("invoke(sample-rate, 3)", false),
+        ("invoke(sample-rate + 1, 3)", false),
+        ("invoke(sample-rate => sample-rate, 3)", true),
+        ("invoke(sample-rate\t⇒ sample-rate, 3)", true),
+        ("invoke(α => α, 3)", true),
+        ("invoke(the-long-parameter-name-crosses-the-prediction-window => 1, 3)", true),
+        ("invoke((x<u64>, y<u64>) => x + y, 3)", true),
+    ] {
+        let source = format!("answer := {expression}\n");
+        let doc = retained(&source);
+        assert_eq!(
+            descendant(doc.syntax(), SyntaxKind::LambdaExpression).is_some(),
+            lambda,
+            "{source}"
+        );
+        let mut stream = DocumentStream::new(DocumentId(918), ParseConfig::default());
+        for c in source.chars() {
+            support::append(&mut stream, &c.to_string(), 17);
+        }
+        let streamed = support::finish(&mut stream, 17);
+        let direct = parse_canonical_document(streamed.source.clone(), ParseConfig::default());
+        support::equivalent_to(&streamed, &source, &direct);
+        assert_eq!(streamed.stats.parser_steps, direct.stats.parser_steps, "{source}");
+    }
+}

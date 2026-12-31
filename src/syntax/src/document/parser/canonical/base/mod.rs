@@ -3,6 +3,7 @@ use crate::document::{RuleId, SyntaxKind};
 pub(crate) mod continuation;
 pub(super) mod recognition;
 mod sealed;
+pub(super) use sealed::possible_lambda_arrow;
 mod spec;
 pub(super) use spec::{CharacterClass, Spec, specification};
 mod exact_tag;
