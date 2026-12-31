@@ -834,6 +834,67 @@ fn temporal_obligation_survives_decoding_and_cannot_move_to_imu() {
 }
 
 #[test]
+fn temporal_restricted_view_accepts_one_sample_without_widening_the_grant() {
+    let source = FRESH
+        .replace(
+            "gps := @feed/row",
+            "@row := @feed{:read(row)}\ngps := @row/row",
+        )
+        .replace(
+            "correct(gps * 1<m>, 1<m>)",
+            "correct(correct(gps * 1<m>, 1<m>), 2<m>)",
+        );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                GPS.submit_versioned(rt, [("row", 10.)], Some(("row", 1)))
+                    .unwrap();
+                assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 1);
+                let f = |v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v));
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(vec![f(13.), Data::U64(1), f(0.)].into())
+                );
+            },
+        );
+        let denied = source.replace("imu := @feed/accel", "imu := @row/accel");
+        let mut rt = FEED.install(builder()).build().unwrap();
+        rt.set_graph_optimizations(opt);
+        // Both fields have a host grant. The row-only view is narrower.
+        FEED.grant(&mut rt);
+        let error = rt.load_source_program(&denied, Retained).unwrap_err();
+        assert!(
+            error
+                .display_message()
+                .contains("@row does not permit :read at accel"),
+            "{error:?}"
+        );
+        assert_eq!(rt.resident_production_probe().live_sample_checks, 0);
+    });
+}
+
+#[test]
+fn temporal_fixed_owner_still_requires_an_explicit_argument() {
+    let declared = r#"<ticket!> ::= <{serial<u64>}>
+item<ticket ~ :fixed> := ticket({serial: 7u64})
+read(t<ticket>) => <u64> := t.serial.
+"#;
+    crate::each_recovery_executor(|ex, opt| {
+        let valid = format!("{declared}read(item)");
+        on_declared(ex, opt, &valid, |rt| assert_eq!(output(rt), Data::U64(7)));
+        let captured = format!("{declared}use(x<u64>) => <u64> := x + read(item).\nuse(1u64)");
+        rejects(opt, &captured, "Pass live values and contexts explicitly");
+    });
+}
+
+#[test]
 fn temporal_link_needs_read_authority_and_the_promised_producer() {
     let swapped = FRESH.replace(
         "gps := @feed/row\nimu := @feed/accel",
@@ -1209,8 +1270,18 @@ fn temporal_joint_event_requires_both_observations_on_the_same_attempt() {
             assert_eq!(output(rt), f(12.));
             send(rt, 11., 2, 10).unwrap();
             assert_eq!(output(rt), f(13.));
+            // Equal counters on different clocks do not attest each other.
+            // GPS 10 is new. IMU 10 was already committed above.
+            let repeated = send(rt, 12., 10, 10).unwrap_err();
+            assert!(
+                repeated.kind_message().contains(":fresh(imu)"),
+                "{repeated:?}"
+            );
+            assert_eq!(output(rt), f(13.));
+            send(rt, 12., 10, 11).unwrap();
+            assert_eq!(output(rt), f(14.));
             eprintln!(
-                "joint {} optimized={} committed=(1,9)/12 refused=(2,9),(1,10),(2,absent) retained=12 retried=(2,10)/13",
+                "joint {} optimized={} committed=(1,9)/12 refused=(2,9),(1,10),(2,absent) retained=12 retried=(2,10)/13 refused=(10,10) retried=(10,11)/14",
                 ex.name(),
                 opt.lanes
             );
