@@ -401,6 +401,90 @@ impl fmt::Display for GpuExecutionPlanError {
 
 impl std::error::Error for GpuExecutionPlanError {}
 
+/// The device consumes one or two IEEE words per logical float lane.
+/// Dispatch geometry and physical storage follow the same typed extent.
+#[cfg(feature = "draft16-gpu")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FloatKernel {
+    pub(crate) op: mech_engine::draft16::FloatOp,
+    pub(crate) wide: bool,
+    pub(crate) elements: u32,
+}
+
+#[cfg(feature = "draft16-gpu")]
+impl FloatKernel {
+    pub(crate) fn operand_bytes(self) -> u64 {
+        u64::from(self.elements) * if self.wide { 8 } else { 4 }
+    }
+
+    pub(crate) fn plan(
+        self,
+        left: &[u32],
+        right: &[u32],
+    ) -> Result<GpuExecutionPlan, GpuExecutionPlanError> {
+        use mech_engine::draft16::FloatOp;
+
+        let op = match self.op {
+            FloatOp::Add => 0,
+            FloatOp::Sub => 1,
+            FloatOp::Mul => 2,
+            FloatOp::Div => 3,
+        };
+        let words = self.operand_bytes() / 4;
+        let binding = |slot: u32, name: &str, data: Option<&[u32]>| GpuPlanBinding {
+            binding: slot,
+            name: name.into(),
+            slot,
+            elements: words,
+            scalar: GpuPlanScalar::U32,
+            initial_values: data.map(|v| GpuPlanInitialValues::U32(v.to_vec())),
+            role: if data.is_some() {
+                GpuExecutionBindingRole::Input
+            } else {
+                GpuExecutionBindingRole::Output
+            },
+            access: if data.is_some() {
+                GpuBindingAccess::Read
+            } else {
+                GpuBindingAccess::ReadWrite
+            },
+        };
+        let bindings = vec![
+            binding(0, "left", Some(left)),
+            binding(1, "right", Some(right)),
+            binding(2, "result", None),
+        ];
+        let outputs = vec![GpuPlanOutput {
+            name: "result".into(),
+            slot: 2,
+            physical_output: 0,
+            elements: words,
+            elements_per_instance: words,
+            dimensions: vec![words],
+            sample_dimensions: vec![words],
+            physical_layout: GpuPlanLayout::RowMajor,
+        }];
+        let plan = GpuExecutionPlan {
+            version: GPU_EXECUTION_PLAN_VERSION,
+            kernel_kind: GpuPlanKernelKind::Elementwise,
+            wgsl: format!(
+                "const OP = {op}u;\nconst WIDE = {};\nconst WORKGROUP = {WORKGROUP_SIZE}u;\n{}",
+                self.wide,
+                include_str!("draft16_gpu/float.wgsl")
+            ),
+            workgroup_size: WORKGROUP_SIZE,
+            dispatch_elements: self.elements,
+            physical_outputs: physical_outputs(&outputs, &bindings)?,
+            bindings,
+            outputs,
+            states: vec![],
+            constraints: vec![],
+        };
+        plan.validate()?;
+        Ok(plan)
+    }
+}
+
 fn build_elementwise_plan(
     kernel: &ElementwiseKernel,
     input_values: &BTreeMap<String, Vec<f32>>,

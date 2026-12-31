@@ -257,7 +257,7 @@ impl State {
         let region = &selected.region;
         // Generated code has returned and no concurrent worker can own this
         // loan. Read the completed cell once, without lending a shared Frame.
-        let frame = unsafe { *loan.frame.get() };
+        let frame = *loan.frame.get_mut();
         let mut actual = frame;
         actual.completed = 0;
         actual.traversals = [0; banks::MAX_LOOPS];

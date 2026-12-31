@@ -2,85 +2,9 @@
 //! The device sees only IEEE words. All language conversions and effects stay
 //! at their original evaluation boundaries in the engine.
 
-use crate::{
-    GPU_EXECUTION_PLAN_VERSION, GpuBindingAccess, GpuExecutionBindingRole, GpuExecutionPlan,
-    GpuPhysicalOutputPlan, GpuPlanBinding, GpuPlanInitialValues, GpuPlanKernelKind, GpuPlanLayout,
-    GpuPlanOutput, GpuPlanScalar, ResidentGpuSession, WORKGROUP_SIZE,
-};
+use crate::{FloatKernel, ResidentGpuSession, WORKGROUP_SIZE};
 use mech_engine::draft16::{FloatOp, FloatOutput, FloatSlice, NumericBackend};
 use std::{cell::RefCell, collections::VecDeque};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Kernel {
-    op: FloatOp,
-    wide: bool,
-    elements: u32,
-}
-
-impl Kernel {
-    fn plan(self, left: &[u32], right: &[u32]) -> GpuExecutionPlan {
-        let op = match self.op {
-            FloatOp::Add => 0,
-            FloatOp::Sub => 1,
-            FloatOp::Mul => 2,
-            FloatOp::Div => 3,
-        };
-        let words = left.len() as u64;
-        let binding = |slot: u32, name: &str, data: Option<&[u32]>| GpuPlanBinding {
-            binding: slot,
-            name: name.into(),
-            slot,
-            elements: words,
-            scalar: GpuPlanScalar::U32,
-            initial_values: data.map(|v| GpuPlanInitialValues::U32(v.to_vec())),
-            role: if data.is_some() {
-                GpuExecutionBindingRole::Input
-            } else {
-                GpuExecutionBindingRole::Output
-            },
-            access: if data.is_some() {
-                GpuBindingAccess::Read
-            } else {
-                GpuBindingAccess::ReadWrite
-            },
-        };
-        GpuExecutionPlan {
-            version: GPU_EXECUTION_PLAN_VERSION,
-            kernel_kind: GpuPlanKernelKind::Elementwise,
-            wgsl: format!(
-                "const OP = {op}u;\nconst WIDE = {};\nconst WORKGROUP = {WORKGROUP_SIZE}u;\n{}",
-                self.wide,
-                include_str!("float.wgsl")
-            ),
-            workgroup_size: WORKGROUP_SIZE,
-            dispatch_elements: self.elements,
-            bindings: vec![
-                binding(0, "left", Some(left)),
-                binding(1, "right", Some(right)),
-                binding(2, "result", None),
-            ],
-            outputs: vec![GpuPlanOutput {
-                name: "result".into(),
-                slot: 2,
-                physical_output: 0,
-                elements: words,
-                elements_per_instance: words,
-                dimensions: vec![words],
-                sample_dimensions: vec![words],
-                physical_layout: GpuPlanLayout::RowMajor,
-            }],
-            physical_outputs: vec![GpuPhysicalOutputPlan {
-                id: 0,
-                slot: 2,
-                binding: Some(2),
-                sample_elements: words,
-                aliases: vec!["result".into()],
-            }],
-            states: vec![],
-            constraints: vec![],
-        }
-    }
-}
 
 /// A small working set for alternating typed primitives. Bound both the
 /// count and the combined per-operand payload. A larger dispatch may keep
@@ -88,18 +12,12 @@ impl Kernel {
 const MAX_SESSIONS: usize = 4;
 const OPERAND_CACHE_BYTES: u64 = 1024 * 1024;
 
-impl Kernel {
-    fn operand_bytes(self) -> u64 {
-        u64::from(self.elements) * if self.wide { 8 } else { 4 }
-    }
-}
-
 /// Reuse requires an identical operation, width and shape, and a completed
 /// readback of the previous dispatch. Each use uploads both current operands.
 pub struct GpuBackend {
     adapter: wgpu::Adapter,
     work: std::cell::Cell<(usize, std::time::Duration, std::time::Duration)>,
-    cached: RefCell<VecDeque<(Kernel, ResidentGpuSession)>>,
+    cached: RefCell<VecDeque<(FloatKernel, ResidentGpuSession)>>,
     #[cfg(test)]
     preparations: std::cell::Cell<usize>,
 }
@@ -130,7 +48,7 @@ impl GpuBackend {
 
     fn dispatch(
         &self,
-        key: Kernel,
+        key: FloatKernel,
         left: &[u32],
         right: &[u32],
         optimized: bool,
@@ -179,7 +97,7 @@ impl GpuBackend {
             self.preparations.set(self.preparations.get() + 1);
             pollster::block_on(ResidentGpuSession::prepare_on(
                 &self.adapter,
-                key.plan(left, right),
+                key.plan(left, right).map_err(|e| e.to_string())?,
             ))
             .map_err(|e| e.to_string())?
         };
@@ -227,7 +145,7 @@ impl GpuBackend {
         } else {
             right.len()
         };
-        let key = Kernel {
+        let key = FloatKernel {
             op,
             wide: size_of::<T>() == 8,
             elements: u32::try_from(len).map_err(|_| "GPU extent exceeds u32")?,

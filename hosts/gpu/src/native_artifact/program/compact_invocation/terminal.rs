@@ -4,13 +4,7 @@
 use super::{CompactByteContext, CompactContract, LinkedCompactProgram};
 use crate::native_artifact::NativeWorkMeter;
 use mech_core::ManagedMemoryReservation;
-use std::{
-    cell::UnsafeCell,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::sync::{Arc, Mutex};
 
 // One cache line of payload. The bound enters work and memory admission,
 // never recognition of a source predicate or a source literal.
@@ -61,14 +55,11 @@ impl Admission {
 }
 
 struct Storage {
-    busy: AtomicBool,
-    bytes: UnsafeCell<[u8; TERMINAL_CAPACITY]>,
+    // A live result owns the entire allocation. Its pointer stays independent
+    // of the result slot, so a subsequent call may borrow that result as input.
+    bytes: Mutex<Box<[u8]>>,
     _reservation: ManagedMemoryReservation,
 }
-
-// SAFETY: only a successful acquire may write the payload. The sole
-// non-cloneable output retains that lease until its last read is over.
-unsafe impl Sync for Storage {}
 
 /// A prepared, independently metered shortcut for a static byte library.
 /// Its work and stack limits are immutable for the context lifetime.
@@ -80,6 +71,7 @@ pub struct CompactTerminal {
 
 /// Exclusive lease with the same lifetime semantics as an owned result.
 pub struct CompactTerminalOutput {
+    bytes: Box<[u8]>,
     storage: Arc<Storage>,
     len: usize,
     capacity: usize,
@@ -88,9 +80,7 @@ pub struct CompactTerminalOutput {
 impl CompactTerminalOutput {
     #[inline]
     pub fn as_slice(&self) -> &[u8] {
-        // SAFETY: the output owns the lease. Its initialized prefix cannot
-        // be touched by another acquisition before this shared borrow ends.
-        unsafe { &(&*self.storage.bytes.get())[..self.len] }
+        &self.bytes[..self.len]
     }
     #[inline]
     pub fn capacity(&self) -> usize {
@@ -101,7 +91,8 @@ impl CompactTerminalOutput {
 impl Drop for CompactTerminalOutput {
     #[inline]
     fn drop(&mut self) {
-        self.storage.busy.store(false, Ordering::Release);
+        let mut slot = self.storage.bytes.lock().unwrap_or_else(|e| e.into_inner());
+        *slot = std::mem::take(&mut self.bytes);
     }
 }
 
@@ -117,12 +108,11 @@ impl LinkedCompactProgram {
             return None;
         }
         // Charge both reference counts and all backing before allocation.
-        let allocation = size_of::<Storage>() + 2 * size_of::<usize>();
+        let allocation = size_of::<Storage>() + 2 * size_of::<usize>() + TERMINAL_CAPACITY;
         let reservation = memory.budget().reserve_capacity(allocation as u64).ok()?;
         Some(CompactTerminal {
             storage: Arc::new(Storage {
-                busy: AtomicBool::new(false),
-                bytes: UnsafeCell::new([0; TERMINAL_CAPACITY]),
+                bytes: Mutex::new(Box::new([0; TERMINAL_CAPACITY])),
                 _reservation: reservation,
             }),
             admission,
@@ -165,18 +155,13 @@ impl CompactTerminal {
         let start = initial.len();
         let split = start + width;
         let len = split + span.len();
-        if self.storage.busy.swap(true, Ordering::Acquire) {
-            return None;
-        }
-        let output = CompactTerminalOutput {
-            storage: self.storage.clone(),
-            len,
-            capacity,
+        let mut bytes = {
+            let mut slot = self.storage.bytes.try_lock().ok()?;
+            if slot.is_empty() {
+                return None;
+            }
+            std::mem::take(&mut *slot)
         };
-        // SAFETY: this acquire owns the only mutable access. Source slices
-        // cannot borrow the same backing because its live lease would have
-        // refused acquisition. Every destination range fits by the room test.
-        let bytes = unsafe { &mut *self.storage.bytes.get() };
         use crate::native_artifact::compact_runtime::copy_bytes;
         copy_bytes(&mut bytes[..start], initial);
         copy_bytes(
@@ -184,7 +169,12 @@ impl CompactTerminal {
             &append.word.to_le_bytes()[..width],
         );
         copy_bytes(&mut bytes[split..len], span);
-        Some(output)
+        Some(CompactTerminalOutput {
+            bytes,
+            storage: self.storage.clone(),
+            len,
+            capacity,
+        })
     }
 }
 
@@ -274,8 +264,10 @@ mod tests {
         std::thread::scope(|scope| {
             scope.spawn(|| assert!(terminal.try_append(input).is_none()));
         });
+        let backing = first.as_slice().as_ptr();
         drop(first);
         let last = terminal.try_append([(&[3], 1), (&[], 3)]).unwrap();
+        assert_eq!(last.as_slice().as_ptr(), backing);
         drop(terminal);
         drop(context);
         assert_eq!(budget.used_bytes(), charge);

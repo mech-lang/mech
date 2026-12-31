@@ -1,4 +1,5 @@
 use super::*;
+use crate::GpuPlanScalar;
 
 fn hardware() -> Option<GpuBackend> {
     match GpuBackend::new() {
@@ -17,12 +18,14 @@ fn hardware() -> Option<GpuBackend> {
 
 #[test]
 fn physical_shape_counts_words_but_dispatches_lanes() {
-    let key = Kernel {
+    let key = FloatKernel {
         op: FloatOp::Sub,
         wide: true,
         elements: 3,
     };
-    let plan = key.plan(&[0; 6], &[0; 6]);
+    assert!(key.plan(&[0; 3], &[0; 3]).is_err());
+    assert!(key.plan(&[0; 6], &[0; 5]).is_err());
+    let plan = key.plan(&[0; 6], &[0; 6]).unwrap();
     plan.validate().unwrap();
     assert_eq!(plan.dispatch_elements, 3);
     assert_eq!(plan.physical_outputs[0].sample_elements, 6);
