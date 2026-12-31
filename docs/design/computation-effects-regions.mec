@@ -44,6 +44,22 @@ because its allocation has no IO effect. Effect ordering remains source ordering
 set-valued may-effect summaries do not authorize reordering or common-subexpression
 elimination of calls.
 
+(2.1) Draft 16 call contracts
+
+A context input describes required paths and payload kinds. Each call also
+carries its possible actions, transfer obligations and failure checks.
+A declared limit such as `writes-at-most(writer, 1)` bounds logical writes
+in one invocation, including a prefix that ends in failure. Sum sequential
+writes and take the maximum over proven exclusive paths. Preserve guard
+effects before fallthrough. Keep an unknown count for an open writer.
+
+The grant manifest must still cover the declared view when the selected
+body stays silent. Reserve record capacity and payload bytes independently.
+Prepare recoverable operations before acceptance. Defer sends until commit.
+Escape analysis must account for pinned readers, rollback and pending
+actions before reusing storage. The production evidence for these rules
+is tracked under §§6–9 in `docs/design/measurements/draft16-platform.csv`.
+
 3. First implemented slice: native computation summaries
 -------------------------------------------------------------------------------
 

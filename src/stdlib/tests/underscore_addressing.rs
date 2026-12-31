@@ -969,3 +969,65 @@ before{1u64} * 100 + after{1u64} * 10 + next{2u64}
     let (_, results) = execute(source, mech_stdlib::source_catalog());
     assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(497))));
 }
+
+#[test]
+fn resolved_source_roots_shadow_the_catalog_in_live_and_snapshot_projections() {
+    use mech_engine::{ProjectionResources, draft16::Optimizations};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let catalog = mech_stdlib::source_catalog();
+    let reads = BTreeMap::new();
+    let mut mismatches = Vec::new();
+    for (spelling, expected) in [
+        (
+            "values_size",
+            "source-semantics/unavailable-underscore-address",
+        ),
+        (
+            "set/size(values)",
+            "source-semantics/source-module-value-not-callable",
+        ),
+    ] {
+        let root = syntax(&format!("values := {{1u64, 2u64}}\n{spelling}\n"));
+        for (module, blocked) in [("set", true), ("se", false)] {
+            let roots = BTreeSet::from([module.to_owned()]);
+            for options in [Optimizations::NONE, Optimizations::ALL] {
+                for (label, resources) in [
+                    ("root", ProjectionResources::Runtime),
+                    (
+                        "snapshot",
+                        ProjectionResources::Granted {
+                            reads: Some(&reads),
+                            writes: None,
+                        },
+                    ),
+                ] {
+                    let outcome = CanonicalSourceFrontend.compile_document_projection(
+                        "main",
+                        &root,
+                        Some(catalog.clone()),
+                        &BTreeMap::new(),
+                        &BTreeSet::new(),
+                        &BTreeSet::new(),
+                        options,
+                        resources,
+                        Some(&roots),
+                        |_, _| panic!("source names do not request a provider"),
+                    );
+                    let code = outcome.err().map(|error| {
+                        if spelling.starts_with("set/") && blocked {
+                            let start = "values := {1u64, 2u64}\n".len() as u32;
+                            assert_eq!(error.anchor.range.start.0, start);
+                            assert_eq!(error.anchor.range.end.0, start + "set/size".len() as u32);
+                        }
+                        error.code
+                    });
+                    if code != blocked.then_some(expected) {
+                        mismatches.push((spelling, module, label, code));
+                    }
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}

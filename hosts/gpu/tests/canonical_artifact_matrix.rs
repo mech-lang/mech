@@ -175,16 +175,16 @@ fn update_cases() -> Vec<(&'static str, usize, Vec<Data>, Data, u64)> {
         8,
         [
             0x8000_0000_0000_0000,
-            0x7ff8_0000_0000_0001,
+            0x0000_0000_0000_0001,
             0,
-            0x7ff0_0000_0000_0000,
-            0xfff0_0000_0000_0000,
+            0x7fef_ffff_ffff_ffff,
+            0xffef_ffff_ffff_ffff,
             0x3ff0_0000_0000_0000,
         ]
         .map(|bits| Data::F64(F64Bits::from_bits(bits)))
         .into(),
-        Data::F64(F64Bits::from_bits(0x7ff8_0000_0000_0002)),
-        0x7ff8_0000_0000_0002,
+        Data::F64(F64Bits::from_bits(0x8000_0000_0000_0002)),
+        0x8000_0000_0000_0002,
     ));
     cases
 }
@@ -516,9 +516,9 @@ fn typed_comprehension_banks_admit_actual_copies_and_recover_without_publication
                             "f64" => Data::F64(F64Bits::from_bits(
                                 [
                                     0x8000_0000_0000_0000,
-                                    0x7ff8_0000_0000_0001,
-                                    0x7ff0_0000_0000_0000,
-                                    0xfff0_0000_0000_0000,
+                                    0x0000_0000_0000_0001,
+                                    0x7fef_ffff_ffff_ffff,
+                                    0xffef_ffff_ffff_ffff,
                                     0,
                                 ][i],
                             )),
@@ -953,6 +953,104 @@ fn square_root_uses_the_existing_matrix_leaf() {
         jit.evaluate_into(&args, &mut output, limits(), &memory)
             .unwrap();
         check_output(&artifact, &output, [2, 3], &[0., 1., 2., 3., 4., 5.]);
+    }
+}
+
+#[test]
+fn nonfinite_matrix_intermediate_fails_before_a_later_operation_and_recovers() {
+    for artifact in artifacts("root := left<[f64]> * right<[f64]>\n1.0 / root\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+        let args = |v| {
+            inputs(
+                &artifact,
+                &[("left", 1, 2, &[1., v]), ("right", 1, 2, &[2., 2.])],
+                &memory,
+            )
+        };
+        let mut output = vec![None; artifact.outputs().len()];
+        jit.evaluate_into(&args(2.), &mut output, limits(), &memory)
+            .unwrap();
+        check_output(&artifact, &output, [1, 2], &[0.5, 0.25]);
+        let prior = output.clone();
+        for _ in 0..2 {
+            let err = jit
+                .evaluate_into(&args(f64::MAX), &mut output, limits(), &memory)
+                .unwrap_err();
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert!(output.iter().zip(&prior).all(|(a, b)| {
+                a.as_ref()
+                    .unwrap()
+                    .shares_frozen_storage(b.as_ref().unwrap())
+            }));
+        }
+        jit.evaluate_into(&args(4.), &mut output, limits(), &memory)
+            .unwrap();
+        check_output(&artifact, &output, [1, 2], &[0.5, 0.125]);
+    }
+}
+
+#[test]
+fn f64_cell_read_denies_nonfinite_unselected_input_before_publication() {
+    for artifact in artifacts("a := left<[f64]>\na[2u64,3u64]\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+        let good = inputs(
+            &artifact,
+            &[("left", 2, 3, &[1., 2., 3., 4., 5., 6.])],
+            &memory,
+        );
+        let mut output = vec![None; artifact.outputs().len()];
+        jit.evaluate_into(&good, &mut output, limits(), &memory)
+            .unwrap();
+        let prior = output.clone();
+        for first in [
+            f64::NAN,
+            f64::from_bits(0x7ff8_0000_0000_0001),
+            f64::from_bits(0x7ff8_0000_0000_0002),
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            let bad = inputs(
+                &artifact,
+                &[("left", 2, 3, &[first, 2., 3., 4., 5., 7.])],
+                &memory,
+            );
+            let retained = memory.used_bytes();
+            let error = jit
+                .evaluate_into(&bad, &mut output, limits(), &memory)
+                .unwrap_err();
+            use mech_gpu::native_artifact::{
+                NativeExecutionError, NativeProgramExecutionError, NativeValueError,
+            };
+            assert!(
+                matches!(
+                    error,
+                    NativeProgramExecutionError::Value(NativeValueError::Base(
+                        NativeExecutionError::NonFiniteInput { input: 0 }
+                    ))
+                ),
+                "{error:?}"
+            );
+            assert_eq!(memory.used_bytes(), retained);
+            assert!(output.iter().zip(&prior).all(|(a, b)| {
+                a.as_ref()
+                    .unwrap()
+                    .shares_frozen_storage(b.as_ref().unwrap())
+            }));
+        }
+        jit.evaluate_into(&good, &mut output, limits(), &memory)
+            .unwrap();
+        assert_eq!(
+            output
+                .last()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap(),
+            Data::F64(F64Bits::from_f64(6.))
+        );
     }
 }
 
@@ -1742,6 +1840,11 @@ fn copied_public_factory_metadata_cannot_authorize_native_matrix_lowering() {
         ("left<[f64]> / right<[f64]>\n", "math", "div"),
         ("+> math\nmath/pow(left<f64>, right<f64>)\n", "math", "pow"),
         ("+> math\nmath/sqrt(left<[f64]>)\n", "math", "sqrt"),
+        (
+            "+> math\nmath/sqrt(left<[f64]>)\n",
+            "core",
+            "require-finite",
+        ),
         ("a := left<[f64]>\na[1u64,1u64]\n", "access", "scalar"),
     ] {
         let artifact = artifacts(source).into_iter().next().unwrap();

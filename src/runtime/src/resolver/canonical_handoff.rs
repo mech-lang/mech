@@ -135,7 +135,7 @@ impl CanonicalDocumentCompilation {
     /// No declaration is reparsed or translated through the legacy Program AST.
     pub fn from_document(document: &DocumentSyntax) -> Result<Self, CanonicalDocumentHandoffError> {
         let index = SourceIndex::from_document(document)?;
-        let program = CanonicalSourceFrontend.compile_document(document)?;
+        let program = CanonicalSourceFrontend.compile(document)?;
         Self::from_parts(index, SourceScope::Program, program)
     }
 
@@ -147,11 +147,7 @@ impl CanonicalDocumentCompilation {
     ) -> Result<Self, CanonicalDocumentHandoffError> {
         let syntax = document.document();
         let index = SourceIndex::from_document(&syntax)?;
-        let program = if let Some(origin) = document.nominal_origin() {
-            CanonicalSourceFrontend.compile_document_with_nominal_origin(&syntax, origin)?
-        } else {
-            CanonicalSourceFrontend.compile_document(&syntax)?
-        };
+        let program = document.canonical_frontend().compile(&syntax)?;
         Self::from_parts(index, SourceScope::Program, program)
     }
 
@@ -276,6 +272,25 @@ fn named_scope(name: &str) -> SourceScope {
     })
 }
 
+impl SourceImportDeclaration {
+    /// The same selector and local spelling apply before a host lookup
+    /// and when the resolved value is bound into the consumer.
+    pub(crate) fn selected_binding(&self, export: &str) -> Option<String> {
+        match &self.kind {
+            SourceImportKind::DependencyOnly | SourceImportKind::Namespace => {
+                module_namespace_for_import(self).map(|namespace| format!("{namespace}/{export}"))
+            }
+            SourceImportKind::Single { name } if name == export => match &self.alias {
+                Some(SourceImportAlias::Value(alias)) => Some(alias.clone()),
+                Some(SourceImportAlias::Context(_)) => None,
+                None => Some(name.clone()),
+            },
+            SourceImportKind::Single { .. } => None,
+            SourceImportKind::Wildcard => Some(export.to_owned()),
+        }
+    }
+}
+
 pub(crate) fn canonical_import_values<T: Clone>(
     index: &SourceIndex,
     scope: &SourceScope,
@@ -329,21 +344,9 @@ pub(crate) fn canonical_import_values<T: Clone>(
             environment.insert(binding, value);
             Ok(())
         };
-        match &dependency.declaration.kind {
-            SourceImportKind::DependencyOnly | SourceImportKind::Namespace => {
-                if let Some(namespace) = module_namespace_for_import(&dependency.declaration) {
-                    for (name, value) in &dependency.exports {
-                        insert(format!("{namespace}/{name}"), value.clone())?;
-                    }
-                }
-            }
-            SourceImportKind::Single { name } => {
-                if matches!(
-                    dependency.declaration.alias,
-                    Some(SourceImportAlias::Context(_))
-                ) {
-                    continue;
-                }
+        let declaration = &dependency.declaration;
+        if let SourceImportKind::Single { name } = &declaration.kind {
+            if let Some(binding) = declaration.selected_binding(name) {
                 let value = dependency.exports.get(name).cloned().ok_or_else(|| {
                     CanonicalDocumentHandoffError::MissingExport {
                         dependency: dependency.canonical_uri.clone(),
@@ -351,16 +354,12 @@ pub(crate) fn canonical_import_values<T: Clone>(
                         occurrence: occurrence.clone(),
                     }
                 })?;
-                let binding = match &dependency.declaration.alias {
-                    Some(SourceImportAlias::Value(alias)) => alias.clone(),
-                    Some(SourceImportAlias::Context(_)) => unreachable!(),
-                    None => name.clone(),
-                };
                 insert(binding, value)?;
             }
-            SourceImportKind::Wildcard => {
-                for (name, value) in &dependency.exports {
-                    insert(name.clone(), value.clone())?;
+        } else {
+            for (name, value) in &dependency.exports {
+                if let Some(binding) = declaration.selected_binding(name) {
+                    insert(binding, value.clone())?;
                 }
             }
         }

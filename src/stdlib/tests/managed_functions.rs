@@ -1,4 +1,8 @@
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
+#[path = "support/text_and_radix.rs"]
+mod text_and_radix;
+
+#[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
 use mech_core::{ExecutionTarget, ImplementationMemoryClass, OperationId, RuntimeBindingSelector};
 
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
@@ -21,6 +25,23 @@ fn maintained_catalog_has_no_open_or_unclassified_memory_implementation() {
             | ImplementationMemoryClass::CanonicalSortUnique => {}
         }
     }
+}
+
+#[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
+fn is_managed_text_operation(name: &str) -> bool {
+    matches!(
+        name,
+        "number/parse-u64"
+            | "number/format"
+            | "number/format-radix"
+            | "sequence/length"
+            | "text/lines"
+            | "text/join"
+            | "text/split"
+            | "text/split-once"
+            | "text/replace"
+            | "text/byte-length"
+    )
 }
 
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
@@ -86,10 +107,7 @@ fn managed_runtime_family(entry: &mech_core::RuntimeFunctionEntry) -> Option<&'s
     }
     if name.starts_with("Concat")
         || name.starts_with("NumberFormat")
-        || matches!(
-            name,
-            "number/parse-u64" | "sequence/length" | "text/lines" | "text/join"
-        )
+        || is_managed_text_operation(name)
     {
         return Some("F03");
     }
@@ -182,12 +200,7 @@ fn managed_source_family(name: &str, intrinsic: bool) -> Option<&'static str> {
             None
         };
     }
-    if name.starts_with("string/")
-        || matches!(
-            name,
-            "number/parse-u64" | "number/format" | "sequence/length" | "text/lines" | "text/join"
-        )
-    {
+    if name.starts_with("string/") || is_managed_text_operation(name) {
         Some("F03")
     } else if name.starts_with("table/")
         || name.starts_with("set/")
@@ -365,12 +378,30 @@ fn ordinary_map_additions_have_exact_aggregate_families_and_memory_classes() {
 
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
 #[test]
+fn text_and_radix_signatures_agree_with_both_classifiers() {
+    let catalog = mech_stdlib::source_catalog();
+    for (name, signature) in text_and_radix::FACTORIES {
+        let entry = catalog.runtime_entries().find(|e| e.name == name).unwrap();
+        assert_eq!(entry.signature(), signature, "{name}");
+        assert_eq!(managed_source_family(name, false), Some("F03"));
+        assert_eq!(managed_runtime_family(entry), Some("F03"));
+    }
+    assert_eq!(managed_source_family("text/future-operation", false), None);
+}
+
+#[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
+#[test]
 fn ordinary_sort_sum_text_and_word_additions_have_exact_families_and_memory_classes() {
     assert_eq!(managed_source_family("bits/future-operation", false), None);
     let catalog = mech_stdlib::source_catalog();
     for (name, factory, family, arity) in [
         ("sequence/sort-indices", "sequence/sort-indices", "F06", 4),
-        ("sequence/sort-indices", "SequenceValueSortIndices", "F06", 2),
+        (
+            "sequence/sort-indices",
+            "SequenceValueSortIndices",
+            "F06",
+            2,
+        ),
         ("table/sort-indices", "table/sort-indices", "F06", 2),
         ("stats/sum", "stats/sum", "F01", 1),
         ("text/lines", "text/lines", "F03", 1),
@@ -395,7 +426,11 @@ fn ordinary_sort_sum_text_and_word_additions_have_exact_families_and_memory_clas
                 ExecutionTarget::DirectRuntime,
             )
             .collect::<Vec<_>>();
-        let expected_bindings = if name == "sequence/sort-indices" { 2 } else { 1 };
+        let expected_bindings = if name == "sequence/sort-indices" {
+            2
+        } else {
+            1
+        };
         assert_eq!(entries.len(), expected_bindings, "{name}");
         let entry = entries
             .into_iter()
@@ -433,7 +468,9 @@ fn ordinary_sort_sum_text_and_word_additions_have_exact_families_and_memory_clas
         let also_in_prelude = matches!(name, "sequence/sort-indices" | "table/sort-indices");
         assert_eq!(exports.len(), 1 + usize::from(also_in_prelude), "{name}");
         assert_eq!(
-            exports.iter().any(|export| export.exposure == mech_core::FunctionExposure::Prelude),
+            exports
+                .iter()
+                .any(|export| export.exposure == mech_core::FunctionExposure::Prelude),
             also_in_prelude,
             "{name}"
         );

@@ -38,6 +38,7 @@ enum Frame {
     Path(Marker, TextSize, bool),
     Prefix(Marker, usize),
     PrefixResult(Marker),
+    ArgumentEnd(Marker, u32),
 }
 pub(crate) struct Continuation {
     frames: Vec<Frame>,
@@ -146,6 +147,26 @@ impl Continuation {
                 Frame::Path(marker, before, matched_any) => {
                     let accepted = self.result.accepted();
                     if accepted && parser.offset() != before && !parser.is_halted() {
+                        // The enclosing definition owns a trailing period. A
+                        // period inside an address (and any period outside
+                        // a function) remains literal path text. Wait for
+                        // the next byte at an open stream boundary.
+                        if parser.cursor().starts_with(".")
+                            && parser.state.rules.inside(rules::FUNCTION_DEFINE)
+                        {
+                            match parser.cursor().byte_at(1) {
+                                None if !final_input => {
+                                    self.frames.push(Frame::Path(marker, before, matched_any));
+                                    return Progress::NeedInput;
+                                }
+                                None | Some(b' ' | b'\t' | b'\r' | b'\n' | b';') => {
+                                    marker.complete(parser, SyntaxKind::ContextAddressPath);
+                                    self.result = Attempt::Matched;
+                                    continue;
+                                }
+                                _ => {}
+                            }
+                        }
                         self.frames.push(Frame::Path(marker, parser.offset(), true));
                         self.frames
                             .push(Frame::Call(rules::CONTEXT_ADDRESS_PATH_TOKEN));
@@ -165,6 +186,9 @@ impl Continuation {
                                 self.frames.push(Frame::Prefix(marker, 1));
                                 self.base(rules::IDENTIFIER_PATH_SEGMENT);
                             }
+                            1 if !parser.cursor().starts_with("/") => {
+                                self.frames.push(Frame::ArgumentEnd(marker, 0));
+                            }
                             1 => {
                                 self.frames.push(Frame::Prefix(marker, 2));
                                 self.base(rules::SLASH);
@@ -177,6 +201,18 @@ impl Continuation {
                         }
                     }
                 }
+                Frame::ArgumentEnd(marker, offset) => match parser.cursor().byte_at(offset) {
+                    Some(b',' | b')') => {
+                        marker.complete(parser, SyntaxKind::ContextValue);
+                        self.result = Attempt::Matched;
+                    }
+                    Some(b' ' | b'\t') => self.frames.push(Frame::ArgumentEnd(marker, offset + 1)),
+                    None if !final_input => {
+                        self.frames.push(Frame::Prefix(marker, 1));
+                        return Progress::NeedInput;
+                    }
+                    _ => self.result = Attempt::NoMatch,
+                },
                 Frame::PrefixResult(marker) => {
                     if self.result.accepted() {
                         marker.complete(parser, SyntaxKind::PrefixedContextPath);

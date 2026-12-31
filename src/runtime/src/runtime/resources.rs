@@ -312,6 +312,7 @@ impl MechRuntime {
                 .effects
                 .staged_resource_value(&resource_identity, &request.path)
             {
+                let value = crate::resource::checked_resource_input(value)?;
                 return deliver(&self.resources, request, Some(value));
             }
         }

@@ -7925,7 +7925,7 @@ pub(crate) fn close_schema_body(body: &SchemaBody, shape: &ShapeInstance) -> MRe
                     })
                 })
                 .collect::<MResult<Vec<_>>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         SchemaBody::Option(element) => {
             SchemaBody::Option(Box::new(close_schema_body(element, shape)?))
@@ -8160,7 +8160,10 @@ fn standalone_schema(body: SchemaBody) -> MResult<(SchemaId, ShapeInstance, Rc<S
 #[cfg(all(test, any(feature = "f64", feature = "u8", feature = "string")))]
 mod tests {
     use super::*;
-    #[cfg(any(feature = "f64", feature = "u8"))]
+    #[cfg(any(
+        feature = "u8",
+        all(feature = "f64", any(feature = "matrix", feature = "string"))
+    ))]
     use crate::DimensionExpr;
     #[cfg(all(feature = "f64", feature = "matrix"))]
     use crate::{DimensionLifetime, DimensionParameterId, DimensionParameterOrigin};

@@ -16,13 +16,13 @@ use mech_engine::{
 };
 
 #[cfg(feature = "resident-routing-source")]
+use super::compiler::ExecutableProgram;
+#[cfg(feature = "resident-routing-source")]
 use crate::{ModuleBuildOptions, SourceRequest};
 use crate::{
     ResidentExternalCoordinator, ResidentExternalLimits, RuntimeResourceReadRequest,
     RuntimeResourceWriteIntent, runtime::MechRuntime,
 };
-#[cfg(feature = "resident-routing-source")]
-use mech_engine::ProgramCompilationProduct;
 
 use super::diagnostics::activation_failure_for_artifact;
 use super::value::{initial_prepared_value, initial_value};
@@ -55,21 +55,69 @@ fn initial_output_index(
 }
 
 impl MechRuntime {
+    /// Choose optional graph rewrites for subsequent source compilations.
+    /// Admission and the active instance are unaffected.
+    #[cfg(all(feature = "resident-routing-source", not(feature = "no_std")))]
+    pub fn set_graph_optimizations(&mut self, passes: mech_engine::draft16::Optimizations) {
+        self.graph_options = passes;
+    }
+
+    /// Select an already checked target from a linked callback slot.
+    #[cfg(feature = "resident-routing")]
+    pub fn select_callback(&mut self, slot: &str, module: &str, export: &str) -> MResult<()> {
+        self.revalidate_active_resident_grants()?;
+        let incompatible = |_| {
+            route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                format!("no compatible linked replacement {module}/{export} for {slot}"),
+            )
+        };
+        match &mut self.active_program {
+            ActiveProgramExecution::ResidentPure(active) => active
+                .instance
+                .select_callback(slot, module, export)
+                .map_err(incompatible),
+            ActiveProgramExecution::ResidentExternal(active) => {
+                preflight_callback_sites(&self.resources, &active.artifact)?;
+                active
+                    .coordinator
+                    .select_callback(slot, module, export, incompatible)
+            }
+            ActiveProgramExecution::None => Err(invalid_active_program(
+                "callback selection requires an active program",
+            )),
+        }
+    }
+
     #[cfg(feature = "resident-routing-source")]
     pub fn load_source_program(
         &mut self,
         source: &str,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
-        self.load_production_with(durability, |runtime| {
-            Ok(Arc::new(
-                runtime
+        self.load_source_program_with_ieee_intermediates(source, false, durability)
+    }
+
+    /// Select floating-point intermediate semantics for this source load only.
+    /// The selected checks are part of the compiled artifact.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_source_program_with_ieee_intermediates(
+        &mut self,
+        source: &str,
+        enabled: bool,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_production_with_projection(
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            |runtime| {
+                Ok(runtime
                     .compiler_view()?
-                    .compile_source_artifact(source)?
-                    .into_artifact(),
-            ))
-        })
+                    .with_ieee_intermediates(enabled)
+                    .compile_inline_executable(source, false)?
+                    .artifact)
+            },
+        )
     }
 
     /// Compile and activate source with every named root symbol retained as a
@@ -82,19 +130,32 @@ impl MechRuntime {
         source: &str,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                Ok(Arc::new(
-                    runtime
-                        .plan_interactive_source_product(source)?
-                        .into_parts()
-                        .0,
-                ))
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_inline_executable(source, true)?
+                    .artifact)
             },
         )
+    }
+
+    #[cfg(feature = "resident-routing-source")]
+    fn resolve_program_request(
+        &mut self,
+        request: SourceRequest,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<crate::ResolvedSource> {
+        self.ensure_program_slot_available()?;
+        super::ensure_supported_durability(durability)?;
+        self.resolve_source(request.clone())?.ok_or_else(|| {
+            route_failure(
+                ResidentRouteFailureClass::InvalidArtifact,
+                format!("root source `{}` was not found", request.specifier),
+            )
+        })
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -104,41 +165,32 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.load_production_with(durability, |runtime| {
-            let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                route_failure(
-                    ResidentRouteFailureClass::InvalidArtifact,
-                    format!("root source `{}` was not found", request.specifier),
-                )
-            })?;
-            match &resolved.source {
-                MechSourceCode::String(source) => {
-                    runtime.enforce_source_byte_limit(
-                        u64::try_from(source.len()).unwrap_or(u64::MAX),
-                    )?;
-                    Ok(Arc::new(
-                        runtime
-                            .compiler_view()?
-                            .compile_canonical_resolved_root_artifact(
-                                resolved,
-                                false,
-                                Some(module_options),
-                            )?
-                            .0,
-                    ))
-                }
-                MechSourceCode::ByteCode(bytecode) => {
-                    runtime.enforce_source_byte_limit(
-                        u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                    )?;
-                    runtime.decode_artifact(bytecode)
-                }
-                _ => Err(route_failure(
-                    ResidentRouteFailureClass::SemanticUnsupported,
-                    "root source kind is not resident-routable",
-                )),
-            }
-        })
+        self.load_resolved_program(
+            request,
+            module_options,
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            None,
+        )
+    }
+
+    /// Compile one source root and all imports with the requested arithmetic
+    /// policy. A bytecode root already fixes its checks and rejects overrides.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_root_program_with_ieee_intermediates(
+        &mut self,
+        request: SourceRequest,
+        module_options: ModuleBuildOptions<'_>,
+        enabled: bool,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_resolved_program(
+            request,
+            module_options,
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            Some(enabled),
+        )
     }
 
     /// Compile and activate a rooted source graph through the canonical
@@ -151,43 +203,12 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.load_production_with_projection(
+        self.load_resolved_program(
+            request,
+            module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
-            |runtime| {
-                let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                    route_failure(
-                        ResidentRouteFailureClass::InvalidArtifact,
-                        format!("root source `{}` was not found", request.specifier),
-                    )
-                })?;
-                match &resolved.source {
-                    MechSourceCode::String(source) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(source.len()).unwrap_or(u64::MAX),
-                        )?;
-                        Ok(Arc::new(
-                            runtime
-                                .plan_canonical_resolved_root_source_product(
-                                    resolved,
-                                    module_options,
-                                )?
-                                .into_parts()
-                                .0,
-                        ))
-                    }
-                    MechSourceCode::ByteCode(bytecode) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                        )?;
-                        runtime.decode_artifact(bytecode)
-                    }
-                    _ => Err(route_failure(
-                        ResidentRouteFailureClass::SemanticUnsupported,
-                        "root source kind is not resident-routable",
-                    )),
-                }
-            },
+            None,
         )
     }
 
@@ -200,43 +221,64 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.load_production_with_projection(
+        self.load_resolved_program(
+            request,
+            module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
-            |runtime| {
-                let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                    route_failure(
-                        ResidentRouteFailureClass::InvalidArtifact,
-                        format!("root source `{}` was not found", request.specifier),
-                    )
-                })?;
-                match &resolved.source {
-                    MechSourceCode::String(source) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(source.len()).unwrap_or(u64::MAX),
-                        )?;
-                        Ok(Arc::new(
-                            runtime
-                                .plan_interactive_resolved_root_source_product(
-                                    resolved,
-                                    module_options,
-                                )?
-                                .into_parts()
-                                .0,
-                        ))
-                    }
-                    MechSourceCode::ByteCode(bytecode) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                        )?;
-                        runtime.decode_artifact(bytecode)
-                    }
-                    _ => Err(route_failure(
-                        ResidentRouteFailureClass::SemanticUnsupported,
-                        "root source kind is not resident-routable",
-                    )),
+            None,
+        )
+    }
+
+    #[cfg(feature = "resident-routing-source")]
+    fn load_resolved_program(
+        &mut self,
+        request: SourceRequest,
+        module_options: ModuleBuildOptions<'_>,
+        durability: crate::ResidentDurabilityPolicy,
+        projection: InitialValueProjection,
+        ieee_intermediates: Option<bool>,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        let root = self.resolve_program_request(request, durability)?;
+        let interactive = matches!(projection, InitialValueProjection::InteractiveRootResult);
+        self.load_production_with_projection(durability, projection, |runtime| match &root.source {
+            MechSourceCode::String(_) => {
+                let mut compiler = runtime.compiler_view()?;
+                if let Some(enabled) = ieee_intermediates {
+                    compiler = compiler.with_ieee_intermediates(enabled);
                 }
+                Ok(compiler.compile_root_executable(root, interactive, module_options)?.artifact)
+            }
+            MechSourceCode::ByteCode(_) if ieee_intermediates.is_some() => Err(route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                "floating-point intermediate semantics are fixed in bytecode and cannot be overridden",
+            )),
+            MechSourceCode::ByteCode(bytecode) => {
+                runtime.enforce_source_byte_limit(bytecode.len() as u64)?;
+                runtime.decode_artifact(bytecode)
+            }
+            _ => Err(route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                "root source kind is not resident-routable",
+            )),
+        })
+    }
+
+    /// Activate a detached product with this runtime's own live grants.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_executable(
+        &mut self,
+        product: ExecutableProgram,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_production_with_projection(
+            durability,
+            if product.interactive {
+                InitialValueProjection::InteractiveRootResult
+            } else {
+                InitialValueProjection::FirstPublishedOutput
             },
+            |_| Ok(product.artifact),
         )
     }
 
@@ -273,12 +315,16 @@ impl MechRuntime {
         document: &crate::SourceDocument,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
-        self.load_production_with(durability, |runtime| {
-            Ok(Arc::new(
-                runtime.plan_document_product(document)?.into_parts().0,
-            ))
-        })
+        self.load_production_with_projection(
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            |runtime| {
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_executable(document, false, None)?
+                    .artifact)
+            },
+        )
     }
 
     /// Activates a retained canonical document while retaining its root
@@ -289,17 +335,14 @@ impl MechRuntime {
         document: &crate::SourceDocument,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                Ok(Arc::new(
-                    runtime
-                        .plan_interactive_document_product(document)?
-                        .into_parts()
-                        .0,
-                ))
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_executable(document, true, None)?
+                    .artifact)
             },
         )
     }
@@ -331,7 +374,12 @@ impl MechRuntime {
         super::ensure_supported_durability(durability)?;
         let result = self.config.limits.resident_limits().with(|| {
             let artifact = resident(self)?;
-            self.install_resident_artifact(artifact, durability, initial_value_projection)
+            self.install_resident_artifact(
+                artifact,
+                durability,
+                initial_value_projection,
+                ResidentExternalLimits::default(),
+            )
         });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
@@ -340,52 +388,8 @@ impl MechRuntime {
     }
 
     #[cfg(feature = "resident-routing-source")]
-    fn plan_canonical_resolved_root_source_product(
-        &mut self,
-        resolved: crate::ResolvedSource,
-        module_options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?
-            .compile_canonical_resolved_root(resolved, true, Some(module_options))
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_resolved_root_source_product(
-        &mut self,
-        resolved: crate::ResolvedSource,
-        module_options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?
-            .compile_canonical_resolved_root(resolved, true, Some(module_options))
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_source_product(
-        &mut self,
-        source: &str,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_interactive_source(source)
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_document_product(
-        &mut self,
-        document: &crate::SourceDocument,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_document(document)
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_document_product(
-        &mut self,
-        document: &crate::SourceDocument,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_interactive_document(document)
-    }
-
-    #[cfg(feature = "resident-routing-source")]
     fn compiler_view(&self) -> MResult<super::ProgramCompilerView<'_>> {
-        Ok(super::ProgramCompilerView::new(
+        let view = super::ProgramCompilerView::new(
             Arc::clone(&self.function_catalog),
             self.source_resolver.as_ref(),
             &self.resources,
@@ -394,7 +398,10 @@ impl MechRuntime {
             &self.module_manifests,
             self.config.limits.max_steps_per_turn_as_usize()?,
             self.config.limits.max_source_bytes,
-        ))
+            #[cfg(not(feature = "no_std"))]
+            self.graph_options,
+        );
+        Ok(view)
     }
 
     #[cfg(feature = "resident-routing")]
@@ -414,13 +421,45 @@ impl MechRuntime {
         artifact: Arc<ProgramArtifact>,
         durability: crate::ResidentDurabilityPolicy,
         initial_value_projection: InitialValueProjection,
+        limits: ResidentExternalLimits,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         if !artifact.compute_regions().is_empty() {
             return Err(super::unsupported_route(
                 "a program with a compute region must be compiled as a mixed application and installed with a configured compute host",
             ));
         }
+        artifact
+            .check_host_callbacks(&self.function_catalog)
+            .map_err(|message| {
+                route_failure(ResidentRouteFailureClass::SemanticUnsupported, message)
+            })?;
         let external = !artifact.requirements().is_empty();
+        #[cfg(feature = "resident-recovery")]
+        let journal = if durability == crate::ResidentDurabilityPolicy::SynchronousDurable {
+            if !external {
+                return Err(route_failure(
+                    ResidentRouteFailureClass::InternalFailure,
+                    "synchronous durability requires a resident external coordinator",
+                ));
+            }
+            let location = self.resident_journal.take().ok_or_else(|| {
+                route_failure(
+                    ResidentRouteFailureClass::InternalFailure,
+                    "configure a resident recovery journal before loading",
+                )
+            })?;
+            Some(super::external::OpeningJournal::open(
+                location,
+                artifact.revision(),
+            )?)
+        } else {
+            if self.resident_journal.is_some() {
+                return Err(invalid_active_program(
+                    "a configured journal requires synchronous durability",
+                ));
+            }
+            None
+        };
         let activation_options = ResidentActivationOptions {
             memory_budget: self.resident_memory_budget.clone(),
             integrity: ResidentIntegrityMode::Checked,
@@ -438,6 +477,7 @@ impl MechRuntime {
         let (activation_facts, authority) = if external {
             self.preflight_provider_contract_presence(&artifact)?;
             let authority = self.build_resident_authority(&artifact)?;
+            preflight_callback_sites(&self.resources, &artifact)?;
             let facts = self.plan_resident_activation_facts(&artifact)?;
             (facts, Some(authority))
         } else {
@@ -506,7 +546,13 @@ impl MechRuntime {
             });
         }
 
+        #[cfg(not(feature = "resident-recovery"))]
         let instance_id = self.allocate_resident_instance()?;
+        #[cfg(feature = "resident-recovery")]
+        let instance_id = match &journal {
+            Some(opening) => opening.instance(),
+            None => self.allocate_resident_instance()?,
+        };
         let mut instance = prepared_activation
             .realize(instance_id)
             .map_err(|error| activation_failure_for_artifact(&artifact, error))?;
@@ -530,81 +576,62 @@ impl MechRuntime {
         };
 
         let initial_output = initial_output_index(&artifact, initial_value_projection);
-        let mut prepared_initial = None;
-        let mut needs_post_drain_snapshot = false;
+        let prepared_initial;
         let active = if external {
             let authority = authority.expect("external authority was built");
+            // Restoration reuses normal retained binding. The journal
+            // upgrades it before the first observation or publication.
+            #[cfg(feature = "resident-recovery")]
+            let durability = if journal.is_some() {
+                crate::ResidentDurabilityPolicy::Retained
+            } else {
+                durability
+            };
             let mut coordinator = ResidentExternalCoordinator::new_live(
                 instance,
                 Arc::clone(&artifact),
                 &self.resources,
                 &authority,
                 durability,
-                ResidentExternalLimits::default(),
+                limits,
             )?;
             let trigger_sources = coordinator.trigger_sources()?;
             let input_sources = coordinator.input_sources()?;
-            let has_driverless_trigger = coordinator.has_driverless_trigger_observation()?;
             self.ensure_exact_resident_input_drivers(&input_sources)?;
-            let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
-            if coordinator.initial_publication_required() {
-                let turn_started = Instant::now();
-                let admission = coordinator.admit_turn()?;
-                let outcome = coordinator.execute_admitted_initial_turn(admission, |prepared| {
-                    super::super::limits::enforce_turn_duration_limit(
-                        max_turn_duration_ms,
-                        turn_started,
-                    )?;
-                    if prepared.will_have_ready_continuation() {
-                        needs_post_drain_snapshot = true;
-                    } else {
-                        prepared_initial = Some(initial_prepared_value(prepared, initial_output)?);
-                    }
-                    Ok(())
-                })?;
-                if let Some(error) = super::resident_host_turn_error(&outcome) {
-                    return Err(route_failure(
-                        ResidentRouteFailureClass::ActivationFailure,
-                        format!(
-                            "effect-only resident activation did not complete cleanly: {error:?}"
-                        ),
-                    ));
-                }
-                info.resident_accepted_turns = 1;
-            }
-            self.drain_loading_external_continuations(&mut coordinator, &mut info)?;
-            if has_driverless_trigger {
-                let turn_started = Instant::now();
-                let admission = coordinator.admit_turn()?;
-                let outcome = coordinator.execute_admitted_provider_turn(admission, |_| {
-                    super::super::limits::enforce_turn_duration_limit(
-                        max_turn_duration_ms,
-                        turn_started,
-                    )
-                })?;
-                if let Some(error) = super::resident_host_turn_error(&outcome) {
-                    return Err(route_failure(
-                        ResidentRouteFailureClass::ActivationFailure,
-                        format!(
-                            "driverless resident observation did not complete cleanly: {error:?}"
-                        ),
-                    ));
-                }
-                // The provider turn publishes after any dormant initial turn,
-                // so a snapshot captured by that earlier turn is no longer
-                // authoritative even when the bootstrap has no continuation.
-                prepared_initial = None;
-                needs_post_drain_snapshot = true;
-                info.resident_accepted_turns += 1;
-                self.drain_loading_external_continuations(&mut coordinator, &mut info)?;
-            }
-            ActiveProgramExecution::ResidentExternal(ResidentExternalExecution {
+            #[cfg(feature = "resident-recovery")]
+            let restored = match journal {
+                Some(opening) => coordinator.attach_journal(opening, &mut info)?,
+                None => false,
+            };
+            #[cfg(not(feature = "resident-recovery"))]
+            let restored = false;
+            let bootstrap = if restored {
+                Ok(None)
+            } else {
+                self.bootstrap_external(&mut coordinator, &mut info, initial_output)
+            };
+            let retain = coordinator.needs_recovery();
+            let execution = ActiveProgramExecution::ResidentExternal(ResidentExternalExecution {
                 artifact,
                 coordinator,
                 trigger_sources,
                 input_sources,
                 grants: authority,
-            })
+            });
+            prepared_initial = match bootstrap {
+                Ok(value) => value,
+                Err(error) => {
+                    // Acceptance can precede a dispatch error. Interrupted
+                    // cancellation also has an outstanding provider decision.
+                    // Keep the original IDs reachable via the recovery APIs.
+                    if retain {
+                        self.active_program = execution;
+                        self.program_execution_info = info;
+                    }
+                    return Err(error);
+                }
+            };
+            execution
         } else {
             let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
             let turn_started = Instant::now();
@@ -621,11 +648,11 @@ impl MechRuntime {
                 prepared.abort();
                 return Err(error);
             }
-            if prepared.will_have_ready_continuation() {
-                needs_post_drain_snapshot = true;
+            prepared_initial = if prepared.will_have_ready_continuation() {
+                None
             } else {
-                prepared_initial = Some(initial_prepared_value(&prepared, initial_output)?);
-            }
+                Some(initial_prepared_value(&prepared, initial_output)?)
+            };
             prepared.publish().map_err(|error| {
                 route_failure(
                     ResidentRouteFailureClass::ActivationFailure,
@@ -645,7 +672,7 @@ impl MechRuntime {
             return Err(error);
         }
         let initial_snapshot = match prepared_initial {
-            Some(snapshot) if !needs_post_drain_snapshot => Ok(snapshot),
+            Some(snapshot) => Ok(snapshot),
             _ => match &self.active_program {
                 ActiveProgramExecution::ResidentPure(execution) => {
                     initial_value(&execution.instance, initial_output)
@@ -672,6 +699,73 @@ impl MechRuntime {
             initial_value: initial_snapshot,
             info,
         })
+    }
+
+    fn bootstrap_external(
+        &mut self,
+        coordinator: &mut ResidentExternalCoordinator,
+        info: &mut RuntimeProgramExecutionInfo,
+        initial_output: Option<usize>,
+    ) -> MResult<Option<crate::RuntimeValueSnapshot>> {
+        let has_driverless_trigger = coordinator.has_driverless_trigger_observation()?;
+        let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
+        let mut snapshot = None;
+        if coordinator.initial_publication_required() {
+            let turn_started = Instant::now();
+            let admission = coordinator.admit_turn()?;
+            let outcome = coordinator.execute_admitted_initial_turn(admission, |prepared| {
+                super::super::limits::enforce_turn_duration_limit(
+                    max_turn_duration_ms,
+                    turn_started,
+                )?;
+                if !prepared.will_have_ready_continuation() {
+                    snapshot = Some(initial_prepared_value(prepared, initial_output)?);
+                }
+                Ok(())
+            })?;
+            Self::record_loading_outcome(info, &outcome, "effect-only resident activation")?;
+        }
+        self.drain_loading_external_continuations(coordinator, info)?;
+        if has_driverless_trigger {
+            let turn_started = Instant::now();
+            let admission = coordinator.admit_turn()?;
+            let outcome = coordinator.execute_admitted_provider_turn(admission, |_| {
+                super::super::limits::enforce_turn_duration_limit(
+                    max_turn_duration_ms,
+                    turn_started,
+                )
+            })?;
+            Self::record_loading_outcome(info, &outcome, "driverless resident observation")?;
+            // The provider turn supersedes the dormant initial snapshot.
+            snapshot = None;
+            self.drain_loading_external_continuations(coordinator, info)?;
+        }
+        Ok(snapshot)
+    }
+
+    fn record_loading_outcome(
+        info: &mut RuntimeProgramExecutionInfo,
+        outcome: &crate::ResidentExternalTurnOutcome,
+        stage: &str,
+    ) -> MResult<()> {
+        // Count the publication independently of its eventual delivery.
+        let count = match outcome {
+            crate::ResidentExternalTurnOutcome::Rejected { .. } => {
+                &mut info.resident_rejected_turns
+            }
+            crate::ResidentExternalTurnOutcome::Accepted { .. }
+            | crate::ResidentExternalTurnOutcome::PublishedIndeterminate { .. } => {
+                &mut info.resident_accepted_turns
+            }
+        };
+        *count = count.saturating_add(1);
+        if let Some(error) = super::resident_host_turn_error(outcome) {
+            return Err(route_failure(
+                ResidentRouteFailureClass::ActivationFailure,
+                format!("{stage} did not complete cleanly: {error:?}"),
+            ));
+        }
+        Ok(())
     }
 
     fn drain_loading_external_continuations(
@@ -702,7 +796,6 @@ impl MechRuntime {
                 .observe_structural_delta(before, after);
             match &outcome {
                 crate::ResidentExternalTurnOutcome::Rejected { .. } => {
-                    info.resident_rejected_turns = info.resident_rejected_turns.saturating_add(1);
                     self.resident_production_probe.resident_rejections = self
                         .resident_production_probe
                         .resident_rejections
@@ -710,19 +803,13 @@ impl MechRuntime {
                 }
                 crate::ResidentExternalTurnOutcome::Accepted { .. }
                 | crate::ResidentExternalTurnOutcome::PublishedIndeterminate { .. } => {
-                    info.resident_accepted_turns = info.resident_accepted_turns.saturating_add(1);
                     self.resident_production_probe.resident_turns = self
                         .resident_production_probe
                         .resident_turns
                         .saturating_add(1);
                 }
             }
-            if let Some(error) = super::resident_host_turn_error(&outcome) {
-                return Err(route_failure(
-                    ResidentRouteFailureClass::ActivationFailure,
-                    format!("initial resident continuation did not complete cleanly: {error:?}"),
-                ));
-            }
+            Self::record_loading_outcome(info, &outcome, "initial resident continuation")?;
         }
         if coordinator.instance().continuation_wakeup().is_some() {
             return Err(route_failure(
@@ -820,6 +907,9 @@ impl MechRuntime {
                 ResourceIntent::Assign => binding
                     .semantic_write_contract(RuntimeResourceWriteIntent::Assign)
                     .map_err(classify_provider_preflight)?,
+                ResourceIntent::Consume => binding
+                    .semantic_write_contract(RuntimeResourceWriteIntent::Consume)
+                    .map_err(classify_provider_preflight)?,
                 ResourceIntent::Send => binding
                     .semantic_write_contract(RuntimeResourceWriteIntent::Send)
                     .map_err(classify_provider_preflight)?,
@@ -843,6 +933,45 @@ impl MechRuntime {
     ) -> MResult<ActivationFacts> {
         plan_resident_activation_facts(&self.resources, artifact)
     }
+}
+
+/// Decoding and replacing an implementation must re-admit all possible
+/// payloads, including paths unused by the currently selected alternative.
+fn preflight_callback_sites(
+    resources: &crate::RuntimeResourceRegistry,
+    artifact: &ProgramArtifact,
+) -> MResult<()> {
+    if !artifact.nodes().iter().any(|n| {
+        n.as_operation()
+            .is_some_and(|op| op.operation.is_guarded_write())
+    }) {
+        return Ok(());
+    }
+    crate::preflight_artifact_resource_schemas(artifact, |site| {
+        if !site.guarded_write {
+            return Ok(crate::ResourceSchemaPreflight::Validated);
+        }
+        let request = site.request;
+        let intent = super::external::write_intent(request)
+            .expect("artifact validation requires a guarded write");
+        let provider = resources.resident_provider_binding(&request.base_uri)?;
+        crate::validate_artifact_resource_schema_contract(
+            &site,
+            provider.semantic_write_contract(intent)?,
+        )?;
+        resources.preflight_write_schema(
+            crate::RuntimeResourceWritePreflightRequest {
+                base_uri: request.base_uri.clone(),
+                path: request.path.clone(),
+                context_name: request.context_name.clone(),
+                operation: crate::RuntimeCapabilityOperation::from_name(request.operation.clone())?,
+                intent,
+            },
+            site.schema,
+        )
+    })
+    .map_err(classify_provider_preflight)?;
+    Ok(())
 }
 
 /// Provider-owned planning snapshots shared by loading and target preflight.
@@ -972,3 +1101,12 @@ fn classify_provider_preflight(error: MechError) -> MechError {
         format!("resident provider preflight failed: {error:?}"),
     )
 }
+
+#[cfg(all(
+    test,
+    feature = "full_compiler",
+    feature = "resident-routing-source",
+    feature = "full_source"
+))]
+#[path = "tests/writer_capacity.rs"]
+mod writer_capacity;

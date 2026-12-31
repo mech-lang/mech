@@ -18,6 +18,8 @@ use mech_engine::native_artifact::{
 use sha2::Digest;
 use std::collections::BTreeMap;
 
+mod rescale;
+
 #[cfg(test)]
 #[path = "narrow_scalar_tests.rs"]
 mod narrow_scalar_tests;
@@ -533,8 +535,9 @@ pub(in crate::native_artifact) fn primitive(
             };
             return b.ins().bitcast(types::I64, MemFlags::new(), value);
         }
-        F64ToU64 | F64ToI64 => {
-            // The actual core executor rejects nonfinite before truncation.
+        F64Rescale => return rescale::emit(b, args[0], args[1], args[2], error),
+        F64RequireFinite | F64RequireWhole | F64ToU64 | F64ToI64 => {
+            // Guard the original word before any conversion or publication.
             // Inspect raw exponent bits first, so even signaling NaN reaches
             // the checked error without executing a floating instruction.
             let exponent = b.ins().band_imm(args[0], 0x7ff0_0000_0000_0000_i64);
@@ -542,8 +545,17 @@ pub(in crate::native_artifact) fn primitive(
                 .ins()
                 .icmp_imm(IntCC::NotEqual, exponent, 0x7ff0_0000_0000_0000_i64);
             guard(b, finite, error, STATUS_ARITHMETIC);
+            if op == F64RequireFinite {
+                return args[0];
+            }
             let value = b.ins().bitcast(types::F64, MemFlags::new(), args[0]);
             let truncated = b.ins().trunc(value);
+            if op == F64RequireWhole {
+                let whole = b.ins().fcmp(FloatCC::Equal, value, truncated);
+                guard(b, whole, error, STATUS_ARITHMETIC);
+                // Keep the input bits, including the sign of zero.
+                return args[0];
+            }
             let signed = op == F64ToI64;
             let lower = b
                 .ins()
@@ -778,8 +790,9 @@ pub(in crate::native_artifact) fn primitive(
         }
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU8 | U16ToU32 | U16ToU64 | U32ToU8 | U32ToU16
         | U32ToU64 | U64ToU8 | U64ToU16 | U64ToU32 | U64ToI64 | I64ToU64 | U64ToF64 | I64ToF64
-        | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
-        | F64Sqrt | F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
+        | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul
+        | F64Div | F64Neg | F64Sqrt | F64RequireFinite | F64RequireWhole | F64Rescale | F64Eq
+        | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
     }
 }
 
@@ -1121,16 +1134,18 @@ pub(in crate::native_artifact) fn f64_arithmetic(
     left: Value,
     right: Value,
 ) -> Value {
+    use mech_compute::BinaryOperation;
     use mech_engine::native_artifact::NativeScalarOp::*;
-    match op {
-        F64Add => b.ins().fadd(left, right),
-        F64Sub => b.ins().fsub(left, right),
-        F64Mul if is_two(b, left) => b.ins().fadd(right, right),
-        F64Mul if is_two(b, right) => b.ins().fadd(left, left),
-        F64Mul => b.ins().fmul(left, right),
-        F64Div => b.ins().fdiv(left, right),
+    let operation = match op {
+        F64Add => BinaryOperation::Add,
+        F64Sub => BinaryOperation::Subtract,
+        F64Mul if is_two(b, left) => return b.ins().fadd(right, right),
+        F64Mul if is_two(b, right) => return b.ins().fadd(left, left),
+        F64Mul => BinaryOperation::Multiply,
+        F64Div => BinaryOperation::Divide,
         _ => unreachable!("source-selected F64 arithmetic"),
-    }
+    };
+    crate::batched::emit_float_binary(b, operation, left, right)
 }
 
 /// Compare scalar words or independent lanes with the same ordered and

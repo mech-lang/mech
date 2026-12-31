@@ -15,6 +15,9 @@ pub fn rebase_schema_draft_dimensions(
     draft: &SchemaDraft,
     into: &mut DimensionEnvironmentBuilder,
 ) -> Result<SchemaBody, SemanticModelError> {
+    if draft.dimension_parameters.is_empty() && dimension_free(&draft.body) {
+        return Ok(draft.body.clone());
+    }
     let mut old_to_new = Vec::with_capacity(draft.dimension_parameters.len());
     for parameter in &draft.dimension_parameters {
         let lower = rewrite_dimension_references(&parameter.lower_bound, &old_to_new)?;
@@ -34,18 +37,57 @@ use alloc::{boxed::Box, collections::BTreeSet, string::String, vec::Vec};
 #[cfg(not(feature = "no_std"))]
 use std::{boxed::Box, collections::BTreeSet, string::String, vec::Vec};
 
+// No dimension expressions exist below scalar products, options and
+// tagged alternatives. Keep those subtrees shared through normalization
+// and rebasing while retaining the normal name, key and interval checks.
+fn dimension_free(body: &SchemaBody) -> bool {
+    match body {
+        SchemaBody::Enum { variants, .. } => variants
+            .iter()
+            .all(|v| v.payload.as_ref().is_none_or(dimension_free)),
+        SchemaBody::Tuple(items) => items.iter().all(dimension_free),
+        SchemaBody::Option(inner) => dimension_free(inner),
+        SchemaBody::Record(fields) => fields.iter().all(|f| dimension_free(&f.schema)),
+        // Constant axes are already normal and have no parameter to rebase.
+        // A hole, arithmetic expression or parameter still needs the full walk.
+        SchemaBody::Matrix {
+            element,
+            dimensions,
+        } => {
+            dimensions
+                .iter()
+                .all(|axis| matches!(axis, crate::DimensionExpr::Constant(_)))
+                && dimension_free(element)
+        }
+        SchemaBody::Table { .. } | SchemaBody::Map { .. } | SchemaBody::Set { .. } => false,
+        _ => true,
+    }
+}
+
 pub(super) fn finalize_schema(
     body: SchemaBody,
     dimension_parameters: &[DimensionParameterDeclaration],
 ) -> Result<Schema, SemanticModelError> {
     validate_names_and_keyability(&body)?;
-    let body = normalize_body_dimensions(body, dimension_parameters.len())?;
+    let closed = dimension_free(&body);
+    let body = if closed {
+        body
+    } else {
+        normalize_body_dimensions(body, dimension_parameters.len())?
+    };
     let mut references = Vec::new();
-    collect_body_dimension_references(&body, &mut references);
+    if !closed {
+        collect_body_dimension_references(&body, &mut references);
+    }
     let environment = canonicalize_dimension_environment(dimension_parameters, &references)?;
-    let body = rewrite_body_dimensions(&body, &environment.old_to_new)?;
-    let body = normalize_body_dimensions(body, environment.parameters.len())?;
-    validate_names_and_keyability(&body)?;
+    let body = if closed {
+        body
+    } else {
+        let body = rewrite_body_dimensions(&body, &environment.old_to_new)?;
+        let body = normalize_body_dimensions(body, environment.parameters.len())?;
+        validate_names_and_keyability(&body)?;
+        body
+    };
     let mut schema = Schema {
         dimension_parameters: environment.parameters,
         body,
@@ -68,7 +110,7 @@ fn validate_names_and_keyability(body: &SchemaBody) -> Result<(), SemanticModelE
                 variants.iter().map(|variant| &variant.name),
                 SchemaNameCategory::EnumVariant,
             )?;
-            for variant in variants {
+            for variant in variants.iter() {
                 if let Some(payload) = &variant.payload {
                     validate_names_and_keyability(payload)?;
                 }
@@ -129,12 +171,20 @@ fn validate_names_and_keyability(body: &SchemaBody) -> Result<(), SemanticModelE
 }
 
 fn validate_unique_names<'a>(
-    names: impl IntoIterator<Item = &'a String>,
+    names: impl ExactSizeIterator<Item = &'a String> + Clone,
     category: SchemaNameCategory,
 ) -> Result<(), SemanticModelError> {
+    // Short products and binary choices have at most three comparisons.
+    // Keep the same first duplicate and source order for every arity.
+    let small = names.len() <= 3;
     let mut seen = BTreeSet::new();
-    for name in names {
-        if !seen.insert(name) {
+    for (i, name) in names.clone().enumerate() {
+        let duplicate = if small {
+            names.clone().take(i).any(|prior| prior == name)
+        } else {
+            !seen.insert(name)
+        };
+        if duplicate {
             return Err(SemanticModelError::DuplicateSchemaNameV1 {
                 category,
                 name: name.clone(),
@@ -176,7 +226,7 @@ pub(super) fn collect_body_dimension_references(
     match body {
         SchemaBody::IntegerInterval(_) => {}
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 if let Some(payload) = &variant.payload {
                     collect_body_dimension_references(payload, references);
                 }
@@ -274,7 +324,7 @@ fn rewrite_body_dimensions(
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         SchemaBody::Option(element) => {
             SchemaBody::Option(Box::new(rewrite_body_dimensions(element, old_to_new)?))
@@ -346,8 +396,8 @@ fn normalize_body_dimensions(
         SchemaBody::Enum { key, variants } => SchemaBody::Enum {
             key,
             variants: variants
-                .into_vec()
-                .into_iter()
+                .iter()
+                .cloned()
                 .map(|variant| {
                     Ok(EnumVariantSchema {
                         name: variant.name,
@@ -358,7 +408,7 @@ fn normalize_body_dimensions(
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?
-                .into_boxed_slice(),
+                .into(),
         },
         SchemaBody::Option(element) => SchemaBody::Option(Box::new(normalize_body_dimensions(
             *element,

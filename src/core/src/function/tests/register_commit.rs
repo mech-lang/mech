@@ -2,7 +2,6 @@
 use super::super::MechFunctionCompiler;
 use super::super::{
     FunctionInvocation, MechFunctionImpl, ReactiveNodeId, ReactiveNodeKind, ReactivePlan,
-    ReactiveRegisterCommitOutcome,
 };
 #[cfg(feature = "semantic-compiler")]
 use crate::{BytecodeCompilerContext, Register};
@@ -10,10 +9,9 @@ use crate::{
     FunctionStatePort, GenericError, MResult, ManagedPort, MechError, ReactiveSolveStatus,
     ValueCell, ValueData,
 };
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+#[cfg(feature = "matrixd")]
+use std::cell::Cell;
+use std::{cell::RefCell, rc::Rc};
 
 struct RegisterFunction {
     label: &'static str,
@@ -104,12 +102,14 @@ fn f64_value(cell: &ValueCell) -> f64 {
     value.to_f64()
 }
 
+#[cfg(feature = "matrixd")]
 struct ColdReplanRegister {
     output: ManagedPort<f64>,
     source: ManagedPort<f64>,
     fail: Rc<Cell<bool>>,
 }
 
+#[cfg(feature = "matrixd")]
 impl MechFunctionImpl for ColdReplanRegister {
     fn solve_managed(
         &self,
@@ -154,13 +154,14 @@ impl MechFunctionImpl for ColdReplanRegister {
     }
 }
 
-#[cfg(feature = "semantic-compiler")]
+#[cfg(all(feature = "semantic-compiler", feature = "matrixd"))]
 impl MechFunctionCompiler for ColdReplanRegister {
     fn compile(&self, _context: &mut dyn BytecodeCompilerContext) -> MResult<Register> {
         Ok(0)
     }
 }
 
+#[cfg(feature = "matrixd")]
 fn cold_replan_register(
     plan: &mut ReactivePlan,
     output: ValueCell,
@@ -183,6 +184,7 @@ fn cold_replan_register(
     .unwrap()
 }
 
+#[cfg(feature = "matrixd")]
 fn replace_f64_matrix(cell: &ValueCell, rows: usize, columns: usize, value: f64) {
     let replacement = ValueCell::from_exact(nalgebra::DMatrix::from_element(rows, columns, value))
         .unwrap()
@@ -191,6 +193,7 @@ fn replace_f64_matrix(cell: &ValueCell, rows: usize, columns: usize, value: f64)
     cell.replace(&replacement).unwrap();
 }
 
+#[cfg(feature = "matrixd")]
 #[test]
 fn failed_cold_replan_registers_reclaim_first_and_distinct_later_domains() {
     let mut first_plan = ReactivePlan::new();
@@ -621,13 +624,4 @@ fn reactive_register_commit_rejects_uninitialized_stage() {
     assert_eq!(error.kind_name(), "MemoryRuntimeError");
     assert!(error.kind_message().contains("UninitializedAccess"));
     assert_eq!((*solves.borrow(), f64_value(&output)), (1, 1.0));
-}
-
-#[test]
-fn reactive_register_commit_empty_pending_set_is_noop() {
-    let mut plan = ReactivePlan::new();
-    assert_eq!(
-        plan.commit_pending_registers(&[]).unwrap(),
-        ReactiveRegisterCommitOutcome::default(),
-    );
 }

@@ -295,22 +295,38 @@ impl GpuExecutionPlan {
                 )));
             }
         }
-        let constraint_codes = self
-            .constraints
-            .iter()
-            .map(|constraint| constraint.code)
-            .collect::<BTreeSet<_>>();
-        if constraint_codes.len() != self.constraints.len()
-            || constraint_codes.contains(&0)
-            || (!self.constraints.is_empty()
-                && !self
-                    .bindings
-                    .iter()
-                    .any(|binding| binding.role == GpuExecutionBindingRole::IntegrityFault))
+        // Native reads code n at index n-1, while browser execution looks
+        // up the serialized code. Validate their common two-word protocol
+        // before allocating buffers or accepting a decoded plan.
+        if self.constraints.len() > usize::from(u8::MAX)
+            || self
+                .constraints
+                .iter()
+                .enumerate()
+                .any(|(index, constraint)| constraint.code as usize != index + 1)
         {
             return Err(GpuExecutionPlanError::Invalid(
-                "integrity constraints require unique nonzero codes and one fault binding"
-                    .to_owned(),
+                "integrity codes must be consecutive one-based bytes in operation order".to_owned(),
+            ));
+        }
+        let mut faults = self
+            .bindings
+            .iter()
+            .filter(|binding| binding.role == GpuExecutionBindingRole::IntegrityFault);
+        let valid_fault_buffer = match (self.constraints.is_empty(), faults.next()) {
+            (true, None) => true,
+            (false, Some(binding)) => {
+                binding.access == GpuBindingAccess::ReadWrite
+                    && binding.scalar == GpuPlanScalar::U32
+                    && binding.elements == 2
+                    && binding.initial_values == Some(GpuPlanInitialValues::U32(vec![0, u32::MAX]))
+                    && faults.next().is_none()
+            }
+            _ => false,
+        };
+        if !valid_fault_buffer {
+            return Err(GpuExecutionPlanError::Invalid(
+                "checked kernels require exactly one two-word integrity fault buffer".to_owned(),
             ));
         }
         Ok(())
@@ -434,7 +450,7 @@ fn build_elementwise_plan(
             initial_values,
         });
     }
-    let states = kernel
+    let mut states: Vec<_> = kernel
         .state_initializers()
         .map(|(slot, elements, initializer)| GpuPlanState {
             slot: slot.get(),
@@ -444,6 +460,48 @@ fn build_elementwise_plan(
             initial_values: initializer.to_vec(),
         })
         .collect();
+    let mut constraints = Vec::new();
+    for (index, slot) in kernel.finite_checks().enumerate() {
+        // The existing integrity protocol encodes the constraint in eight
+        // bits. An elementwise turn is one instance, regardless of lane count.
+        let code = u8::try_from(index + 1).map_err(|_| {
+            GpuExecutionPlanError::Invalid(
+                "elementwise integrity plan exceeds 255 checked operations".to_owned(),
+            )
+        })?;
+        constraints.push(GpuPlanConstraint {
+            code: u32::from(code),
+            id: slot.get(),
+            name: super::finite_constraint_name(slot),
+        });
+    }
+    if !constraints.is_empty() {
+        // A derived output needs the same two generations as a state slot.
+        // The preceding output remains readable if any lane rejects the turn.
+        for binding in &mut bindings {
+            if binding.role == GpuExecutionBindingRole::Output {
+                binding.role = GpuExecutionBindingRole::StateWrite;
+                let elements = usize::try_from(binding.elements).map_err(|_| {
+                    GpuExecutionPlanError::Invalid("publication extent exceeds usize".to_owned())
+                })?;
+                let mut initial_values = Vec::new();
+                initial_values.try_reserve_exact(elements).map_err(|_| {
+                    GpuExecutionPlanError::Invalid(
+                        "publication buffer allocation failed".to_owned(),
+                    )
+                })?;
+                initial_values.resize(elements, 0.0);
+                states.push(GpuPlanState {
+                    slot: binding.slot,
+                    recurrence: false,
+                    elements: binding.elements,
+                    elements_per_instance: binding.elements,
+                    initial_values,
+                });
+            }
+        }
+        bindings.push(integrity_binding(bindings.len() as u32));
+    }
     let outputs = logical_outputs(GpuPlanKernelKind::Elementwise, kernel.compute_program(), 1)?;
     let physical_outputs = physical_outputs(&outputs, &bindings)?;
     Ok(GpuExecutionPlan {
@@ -458,8 +516,21 @@ fn build_elementwise_plan(
         states,
         outputs,
         physical_outputs,
-        constraints: Vec::new(),
+        constraints,
     })
+}
+
+fn integrity_binding(binding: u32) -> GpuPlanBinding {
+    GpuPlanBinding {
+        binding,
+        name: "integrity-fault".to_owned(),
+        access: GpuBindingAccess::ReadWrite,
+        role: GpuExecutionBindingRole::IntegrityFault,
+        slot: 0,
+        elements: 2,
+        scalar: GpuPlanScalar::U32,
+        initial_values: Some(GpuPlanInitialValues::U32(vec![0, u32::MAX])),
+    }
 }
 
 fn build_fixed_shape_plan(
@@ -513,16 +584,8 @@ fn build_fixed_shape_plan(
         });
     }
     if let Some(integrity) = kernel.integrity_buffer() {
-        bindings.push(GpuPlanBinding {
-            binding: integrity.binding,
-            name: "integrity-fault".to_owned(),
-            access: GpuBindingAccess::ReadWrite,
-            role: GpuExecutionBindingRole::IntegrityFault,
-            slot: 0,
-            elements: integrity.words as u64,
-            scalar: GpuPlanScalar::U32,
-            initial_values: Some(GpuPlanInitialValues::U32(vec![0, u32::MAX])),
-        });
+        debug_assert_eq!(integrity.words, 2);
+        bindings.push(integrity_binding(integrity.binding));
     }
     bindings.sort_by_key(|binding| binding.binding);
     let states = physical_states
@@ -746,6 +809,38 @@ mod tests {
                 GPU_EXECUTION_PLAN_VERSION + 1
             ))
         );
+    }
+
+    #[test]
+    fn decoded_faults_have_one_binding_and_an_unambiguous_operation_order() {
+        let mut plan = test_execution_plan(2);
+        plan.constraints = vec![
+            GpuPlanConstraint {
+                code: 1,
+                id: 8,
+                name: "first".into(),
+            },
+            GpuPlanConstraint {
+                code: 2,
+                id: 4,
+                name: "second".into(),
+            },
+        ];
+        assert!(plan.validate().is_err());
+        plan.bindings.push(integrity_binding(1));
+        let bytes = serde_json::to_vec(&plan).unwrap();
+        let mut decoded: GpuExecutionPlan = serde_json::from_slice(&bytes).unwrap();
+        decoded.validate().unwrap();
+        decoded.constraints.reverse();
+        assert!(decoded.validate().is_err());
+        decoded.constraints.reverse();
+        decoded.bindings.push(integrity_binding(2));
+        assert!(decoded.validate().is_err());
+        decoded.bindings.pop();
+        decoded.bindings.last_mut().unwrap().initial_values = None;
+        assert!(decoded.validate().is_err());
+        decoded.constraints.clear();
+        assert!(decoded.validate().is_err());
     }
 
     #[test]

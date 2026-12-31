@@ -155,7 +155,7 @@ def rust_files(root: Path, entries: tuple[str, ...]):
 
 def impl_blocks(source: str, trait: str):
     code = rust_code(source)
-    for match in re.finditer(rf"\bimpl\b[^{{;]*\b{re.escape(trait)}\b[^{{;]*\{{", code):
+    for match in re.finditer(rf"\bimpl\b[^{{;]*\b{re.escape(trait)}\s+for\b[^{{;]*\{{", code):
         start = code.find("{", match.start())
         depth = 1
         for index in range(start + 1, len(code)):
@@ -181,6 +181,22 @@ def function_bodies(source: str, prefix: str):
                 if depth == 0:
                     yield match.group("name"), code[start + 1 : index]
                     break
+
+
+def function_code(source: str, name: str) -> str:
+    """Restrict a check to one named function, independent of line wrapping."""
+    bodies = [body for key, body in function_bodies(source, name) if key == name]
+    if len(bodies) != 1:
+        return ""
+    return re.sub(r",(?=[)}])", "", re.sub(r"\s+", "", bodies[0]))
+
+
+def in_order(body: str, *pieces: str) -> bool:
+    for piece in pieces:
+        _, match, body = body.partition(piece)
+        if not match:
+            return False
+    return True
 
 
 def failures(root: Path) -> list[str]:
@@ -390,12 +406,13 @@ def failures(root: Path) -> list[str]:
         found.append(
             "program planning omits global identity/liveness closure: complete execution schedule"
         )
-    scheduled_remap = (
-        r"remap_call_allocations\(\s*node,\s*template\.node_points\(node\)\?,"
-        r"\s*call,\s*&object_map,\s*&mut next_id,?\s*\)"
-    )
-    if len(re.findall(scheduled_remap, program)) != 2:
-        found.append("program planning omits global identity/liveness closure: scheduled call remapping")
+    for owner in ("instantiate_program_memory_plan_with_target_overrides", "attach_resident_call_memory_template"):
+        body = function_code(program, owner)
+        if body.count("remap_call_allocations(") != 1 or not re.search(
+            r"remap_call_allocations\(node,template\.node_points\(node\)\?,&?call,&object_map,&mutnext_id\)\?",
+            body,
+        ):
+            found.append(f"program planning omits global identity/liveness closure: scheduled call remapping in {owner}")
     if not re.search(
         r"SlotRole\s*::\s*Output\s*=>\s*PlannedValueClass\s*::\s*PublishedOutput",
         program,
@@ -404,9 +421,7 @@ def failures(root: Path) -> list[str]:
     turn = rust_code(sources.get("src/engine/src/memory_planner/turn.rs", ""))
     for required in (
         "resolved_footprints",
-        "resolve_current_call_memory",
         "published_footprints",
-        "place_allocations(&mut allocations)",
         "apply_observed_turn_demand",
         "grow_transaction_family",
         "grow_transaction_stage_total",
@@ -416,33 +431,117 @@ def failures(root: Path) -> list[str]:
     ):
         if required not in turn:
             found.append(f"turn planning omits deferred budget closure: {required}")
-    # Both public-program and private single-call projections enter the same
-    # derivation. Check the current limit transfer at each entry as well as
-    # the shared closure; checking only the helper could hide an unbounded
-    # projection, while checking only the entries misses a removed recheck.
-    for name, limits in (
-        ("plan_turn_memory", "plan.budget_limits"),
-        ("plan_single_call_turn_memory", "call.target.limits"),
+    # Follow limits and facts across each projection. Indexed turns skip
+    # selection work, but must enter the same demand and budget calculation.
+    def turn_body(name: str) -> str:
+        return function_code(turn, name)
+
+    source = turn_body("program")
+    public = turn_body("plan_turn_memory")
+    projected = turn_body("plan_turn_memory_with_facts")
+    single = turn_body("plan_single_call_turn_memory")
+    indexed = turn_body("plan_resident_turn_with_text")
+    select = turn_body("derive_turn_memory")
+    selected = turn_body("derive_selected_turn_memory")
+    if (
+        "call:plan.call_for_node(node)" not in source
+        or "budget_limits:plan.budget_limits," not in source
+        or public != "plan_turn_memory_with_facts(plan,node,Cow::Borrowed(facts))"
+        or projected != "derive_turn_memory(TurnPlanSource::program(plan,node),node,facts)"
     ):
-        body = dict(function_bodies(turn, name)).get(name, "")
-        if not re.search(
-            r"derive_turn_memory\(\s*TurnPlanSource\s*\{[\s\S]*?budget_limits:\s*"
-            + re.escape(limits) + r",",
-            body,
-        ):
-            found.append(f"turn planning omits deferred budget closure: {name} {limits}")
-    for name in ("derive_turn_memory", "apply_observed_turn_demand", "check_turn_planning_progress", "try_admit_fixed_turn_memory"):
-        body = dict(function_bodies(turn, name)).get(name, "")
-        if not re.search(
-            r"evaluate_call_memory_budget\([\s\S]*?plan\.budget_limits,\s*\)",
-            body,
-        ):
+        found.append("turn planning omits deferred budget closure: plan_turn_memory plan.budget_limits")
+    if not in_order(
+        single,
+        "derive_turn_memory(TurnPlanSource{",
+        "call:Some(call),",
+        "budget_limits:call.target.limits,",
+        "},node,Cow::Borrowed(facts))",
+    ):
+        found.append("turn planning omits deferred budget closure: plan_single_call_turn_memory call.target.limits")
+    if not in_order(
+        indexed,
+        "letsource=TurnPlanSource::program(plan,node);",
+        "derive_selected_turn_memory(source,node,Cow::Owned(facts),allocations,transactions)?",
+        "plan_turn_memory_with_facts(plan,node,Cow::Owned(facts))?",
+    ):
+        found.append("turn planning omits deferred budget closure: plan_resident_turn_with_text")
+    if not in_order(
+        select,
+        "letallocations=select_turn_allocations(&plan,node,&value_transactions);",
+        "derive_selected_turn_memory(plan,node,facts,allocations,value_transactions)",
+    ) or not in_order(
+        selected,
+        "letarenas=place_allocations(&mutallocations)?;",
+        "budget_violations.extend(mech_core::evaluate_call_memory_budget(MemoryObjectOwner::NodeOutput"
+        "{node,port:0},demand,output_bytes,storage_buffer_bytes,plan.budget_limits))",
+        "budget_limits:plan.budget_limits,budget_violations:budget_violations.into_boxed_slice()",
+    ):
+        found.append("turn planning omits deferred budget closure: derive_turn_memory plan.budget_limits")
+
+    # Current and published footprints are distinct inputs to core demand.
+    # Charge the resolved call and retain its original target limits.
+    node_call = turn_body("derive_node_turn_call")
+    resolve = turn_body("derive_turn_call")
+    if (
+        not in_order(
+            selected,
+            "letresolved_call=derive_node_turn_call(call,&regions,node,&facts,call.implementation_memory)?",
+            "refresh_turn_allocations(&mutallocations,call,&resolved_call,node,&facts)?",
+            "demand=checked_demand_add(demand,resolved_call.demand)?",
+        )
+        or "CallFootprints::Node{node,entries:&facts.resolved_footprints}" not in node_call
+        or "facts.published_footprints.get(&(node,ordinal))" not in node_call
+        or not all(
+            f"derive_turn_call(template,implementation,regions,footprints,Some({published}))" in node_call
+            for published in ("&[]", "&[published(0)]", "&published")
+        )
+        or not in_order(
+            resolve,
+            "mech_core::resolve_call_memory_for_implementation("
+            "template,&template.bound_call,resolved,published,regions,&target,implementation)?",
+            "call.target.limits=template.target.limits;",
+        )
+    ):
+        found.append("turn planning omits deferred budget closure: derive_node_turn_call")
+
+    # Packed publication supplies an implementation override directly. All
+    # other measurements forward the complete observation without an override.
+    if turn_body("apply_observed_turn_demand") != "refine_turn_demand(plan.borrow(),observed,final_output,None)":
+        found.append("turn planning omits deferred budget closure: apply_observed_turn_demand")
+    if not in_order(
+        turn_body("refine_turn_demand"),
+        "letcomplete=derive_node_turn_call(call,&call.output_regions,base.node,&facts,"
+        "implementation.unwrap_or(call.implementation_memory))?",
+        "refresh_turn_allocations(&mutallocations,call,&complete,base.node,&facts)?",
+        "demand=checked_demand_add(complete.demand,facts.additional_demand)?",
+        "letobserved=checked_demand_add(observed,facts.additional_demand)?",
+        "demand=demand_max(demand,observed);",
+        "letoutput_bytes=base.output_bytes.max(observed.persistent_bytes);",
+        "if!base.arenas.is_empty()&&allocations.iter().zip(&base.allocations).all(|(a,b)|{"
+        "a.capacity_bytes==b.capacity_bytes&&a.alignment==b.alignment"
+        "&&a.payload_block_capacity==b.payload_block_capacity})"
+        "{base.arenas.clone()}else{place_allocations(&mutallocations)?}",
+        "letmutviolations=mech_core::evaluate_call_memory_budget(MemoryObjectOwner::NodeOutput"
+        "{node:base.node,port:0},demand,output_bytes,storage_buffer_bytes,base.budget_limits).into_vec()",
+        "budget_limits:base.budget_limits,budget_violations:violations.into_boxed_slice()",
+    ):
+        found.append("turn planning omits deferred budget closure: refine_turn_demand base.budget_limits")
+    for name, output in (
+        ("check_turn_planning_progress", "plan.output_bytes"),
+        ("try_admit_fixed_turn_memory", "plan.output_bytes.max(observed.persistent_bytes)"),
+    ):
+        if (
+            "ifletSome(violation)=mech_core::first_call_memory_budget_violation("
+            "MemoryObjectOwner::NodeOutput{node:plan.node,port:0},demand,"
+            f"{output},plan.storage_buffer_bytes,plan.budget_limits)"
+            "{returnErr(MemoryPlanError::TargetLimitExceeded{violation})"
+        ) not in turn_body(name):
             found.append(f"turn planning omits deferred budget closure: {name} plan.budget_limits")
-    if not re.search(
-        r"let\s+call_transactions\b.*?\.chain\s*\(\s*&call_transactions\s*\)",
-        turn,
-        re.DOTALL,
-    ):
+    if not in_order(
+        turn_body("select_turn_allocations"),
+        "letcall_transactions=plan.call.map(|call|call.transactions.as_ref()).unwrap_or_default();",
+        "value_transactions.iter().chain(call_transactions).filter_map(|transaction|transaction_stage(*transaction))",
+    ) or "transactions.extend_from_slice(&call.transactions)" not in selected:
         found.append("turn planning loses remapped call transaction stages for RMW writers")
     for required in (
         "input_witnesses",
@@ -529,11 +628,22 @@ def failures(root: Path) -> list[str]:
             found.append(f"resident payload finalization is incomplete: {required}")
     if "fn resident_value_observed_footprint" not in resident:
         found.append("resident audit copies planned footprints instead of observing backings")
-    if resident.count("finalize_resident_backing_footprints") < 2:
-        found.append(
-            "resident live footprint lifecycle is incomplete: "
-            "finalize_resident_backing_footprints"
+    realization = function_code(resident, "realize_resident_plan")
+    audit = function_code(resident, "finalize_and_audit_resident_backings")
+    if (
+        "finalize_and_audit_resident_backings(artifact,&mutinstance.plan,&instance.activation,"
+        "&instance.state,&instance.workspace)?" not in realization
+        or not in_order(
+            audit,
+            "resident_observation_value(activated,allocation,activation,state,workspace)",
+            "letfootprint=resident_value_observed_footprint(artifact,value)?",
+            "footprints.insert(allocation.owner.clone(),footprint)",
+            "finalize_resident_current_footprints(&mutactivated.memory_plan,&footprints)",
+            "letplan=&activated.memory_plan;",
+            "ensure_resident_plan_admitted(plan)?",
         )
+    ):
+        found.append("resident live footprint lifecycle is incomplete: finalize_and_audit_resident_backings")
     if "resident_state_buffer(allocation)" not in resident:
         found.append(
             "resident live footprint lifecycle is incomplete: "

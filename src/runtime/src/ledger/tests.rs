@@ -132,7 +132,7 @@ fn generation_and_sequence_exhaustion_are_checked() {
     );
 
     let exhausted = capacity(1, 8);
-    exhausted.set_sequence_for_test(NonZeroU64::MAX);
+    exhausted.set_next_sequence(NonZeroU64::MAX);
     let last = reserve(
         &exhausted,
         RecordEstimate {

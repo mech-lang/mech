@@ -7,6 +7,30 @@ fn parse(source: &str) -> mech_core::MResult<MechConfigDocument> {
 }
 
 #[test]
+fn compiler_float_intermediates_is_a_strict_optional_source_default() {
+    let default = parse("config := {:}").unwrap().compiler;
+    assert_eq!(default.ieee_intermediates, None);
+    for (mode, expected) in [("ieee", true), ("checked", false)] {
+        let config = parse(&format!(
+            r#"config := {{compiler: {{float-intermediates: "{mode}"}}}}"#,
+        ))
+        .unwrap();
+        assert_eq!(config.compiler.ieee_intermediates, Some(expected));
+    }
+    for bad in [r#""fast""#, "true", "1"] {
+        let message = err_text(&format!(
+            "config := {{compiler: {{float-intermediates: {bad}}}}}"
+        ));
+        assert!(
+            message.contains("compiler.float-intermediates"),
+            "{message}"
+        );
+    }
+    let unknown = err_text(r#"config := {compiler: {floats: "ieee"}}"#);
+    assert!(unknown.contains("unknown compiler field"), "{unknown}");
+}
+
+#[test]
 fn nested_config_examples_do_not_override_direct_section_configuration() {
     for prefix in [">:", "<<:", ":>>"] {
         for namespace in ["config", "mech-config"] {

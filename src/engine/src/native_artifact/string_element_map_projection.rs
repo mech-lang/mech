@@ -268,7 +268,6 @@ pub(super) fn validate(
     test,
     feature = "pure_text",
     feature = "map_ops",
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler",
     feature = "resident-artifact"

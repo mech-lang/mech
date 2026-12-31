@@ -1,0 +1,4 @@
+window(n<u64 ~ :constant>) => <u64> := n.
+~count<u64> := 4
+~> tick { count += 1u64 }
+window(count)

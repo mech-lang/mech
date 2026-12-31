@@ -408,6 +408,6 @@ impl Plan {
     }
 }
 
-#[cfg(all(test, feature = "source", feature = "semantic-compiler"))]
+#[cfg(all(test, feature = "semantic-compiler"))]
 #[path = "text_line_frontier_tests.rs"]
 mod tests;

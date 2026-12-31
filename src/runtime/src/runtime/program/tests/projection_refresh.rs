@@ -798,3 +798,265 @@ fn replacement_checks_unpublished_document_invariants_against_migrated_state() {
         }
     }
 }
+
+/// Exercise the actual portable graph, including the state declaration,
+/// ordinary arithmetic, activation scope and matrix projection.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn draft16_tick_updates_derived_outputs_and_migrates_the_state_slot() {
+    use crate::ResidentDurabilityPolicy::Retained;
+    let build = |multiple: u64, decoded: bool| {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/draft16/counter.mec"
+        ))
+        .replace("2u64", &format!("{multiple}u64"));
+        let mut active = runtime();
+        active
+            .load_interactive_source_program(&source, Retained)
+            .unwrap();
+        let (artifact, _) = resident_parts(&active);
+        assert!(
+            artifact
+                .slots()
+                .iter()
+                .any(|slot| slot.role == mech_engine::SlotRole::State)
+        );
+        assert!(artifact.nodes().len() >= 3);
+        assert!(artifact.outputs().len() >= 3);
+        if !decoded {
+            return active;
+        }
+        let revision = artifact.revision();
+        let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
+        drop(active);
+        let mut active = runtime();
+        let info = active.load_bytecode_program(&bytes, Retained).unwrap().info;
+        assert_eq!(info.program_revision, Some(revision));
+        active
+    };
+    let check = |active: &crate::MechRuntime, count: u64, multiple: u64| {
+        for (name, expected) in [("count", count), ("doubled", count * multiple)] {
+            let actual = active
+                .root_symbol_value(name)
+                .unwrap_or_else(|e| panic!("at count {count}, multiple {multiple}: {e:?}"));
+            assert!(
+                matches!(actual.value().data(),ValueData::U64(n) if *n == expected),
+                "{name}: {actual:?} expected {expected}"
+            );
+        }
+        let row = active.root_symbol_value("row").unwrap();
+        let mech_core::ValueData::Matrix(values) = row.value().data() else {
+            panic!("missing matrix")
+        };
+        match values.elements() {
+            SequenceView::U64(cells) => assert_eq!(cells, &[count, count * multiple]),
+            SequenceView::Values([ValueData::U64(a), ValueData::U64(b)]) => {
+                assert_eq!((*a, *b), (count, count * multiple))
+            }
+            other => panic!("wrong row: {other:?}"),
+        }
+    };
+    for decoded in [false, true] {
+        let mut active = build(2, decoded);
+        check(&active, 0, 2);
+        for n in 1..=2 {
+            active.step_active_program().unwrap();
+            check(&active, n, 2);
+        }
+        let ActiveProgramExecution::ResidentPure(execution) = &mut active.active_program else {
+            panic!("counter should have a resident state slot")
+        };
+        execution.instance.execute_then_abort(&[]).unwrap();
+        check(&active, 2, 2);
+        let mut edited = build(3, decoded);
+        edited
+            .preserve_compatible_resident_state_from(&active, &BTreeSet::new())
+            .unwrap();
+        check(&edited, 2, 3);
+        edited.step_active_program().unwrap();
+        check(&edited, 3, 3);
+        check(&active, 2, 2);
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn annotations_and_options_never_intercept_standard_recurrences() {
+    for annotation in ["", "<f64>"] {
+        let source = format!("~state{annotation} := 1.0\nstate = state + 1.0\nstate\n");
+        for decoded in [false, true] {
+            let mut active = load(&source, decoded);
+            for expected in [2., 3., 4.] {
+                assert_eq!(
+                    canonical_f64(active.root_symbol_value("state").unwrap().value()),
+                    expected
+                );
+                active.step_active_program().unwrap();
+            }
+        }
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn editing_a_callback_keeps_compatible_choices_without_relabelling_indices() {
+    let source = r#"
+inc(x<f64>) => <f64> := x + 1.
+twice(x<f64>) => <f64> := x * 2.
+<+ inc
+<+ twice
+~slot<f64 => f64> := inc
+~value<f64> := 2
+~> tick { value = slot(value) }
+"#;
+    for decoded in [false, true] {
+        let mut previous = load(source, decoded);
+        previous.select_callback("slot", "main", "twice").unwrap();
+        previous.step_active_program().unwrap();
+        for (edit, expected) in [
+            (source.to_owned(), 8.0),
+            (
+                source
+                    .replace("twice", "triple")
+                    .replace("x * 2.", "x * 3."),
+                5.0,
+            ),
+        ] {
+            let mut candidate = load(&edit, decoded);
+            candidate
+                .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+                .unwrap();
+            assert_eq!(
+                canonical_f64(candidate.root_symbol_value("value").unwrap().value()),
+                4.0
+            );
+            candidate.step_active_program().unwrap();
+            assert_eq!(
+                canonical_f64(candidate.root_symbol_value("value").unwrap().value()),
+                expected
+            );
+        }
+        previous.step_active_program().unwrap();
+        assert_eq!(
+            canonical_f64(previous.root_symbol_value("value").unwrap().value()),
+            8.0
+        );
+    }
+}
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn opaque_results_survive_replacement_and_reject_lost_contracts() {
+    use mech_engine::{
+        decode_program_artifact_sections, encode_program_artifact_sections,
+        resident::ResidentActivationError,
+    };
+    let source = "<month> ::= <u8:1..=12>\n~m := month(6)\n~> tick { m = month(7) }\nm";
+    let read = |runtime: &crate::MechRuntime| {
+        let result = runtime.program_output_value().unwrap().unwrap();
+        let id = result.opaque_identity().expect("nominal result");
+        let (artifact, instance) = resident_parts(runtime);
+        assert_eq!(
+            artifact.opaque_output_key(artifact.outputs()[0].output),
+            Some(id)
+        );
+        let state = artifact
+            .slots()
+            .iter()
+            .find(|s| s.role == SlotRole::State)
+            .unwrap();
+        assert_eq!(artifact.state_unit_key(state.slot), Some(id));
+        for view in [instance.output_borrow(0), instance.state_borrow(state.slot)] {
+            assert!(matches!(view, Some(ResidentValueBorrow::Opaque { key }) if key == id));
+        }
+        assert!(matches!(
+            instance.copied_output(0),
+            Err(ResidentActivationError::OpaqueOutput { output: 0 })
+        ));
+        result
+    };
+    for decoded in [false, true] {
+        let mut previous = load(source, decoded);
+        let initial = read(&previous);
+        previous.step_active_program().unwrap();
+        let committed = read(&previous);
+        assert_ne!(committed, initial);
+        let mut candidate = load(source, decoded);
+        candidate
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(read(&candidate), committed);
+
+        let changed = source
+            .replace("1..=12", "1..=6")
+            .replace("month(7)", "month(5)");
+        let mut narrower = load(&changed, decoded);
+        let reset = read(&narrower);
+        assert_ne!(reset.opaque_identity(), committed.opaque_identity());
+        narrower
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(read(&narrower), reset);
+        assert_eq!(read(&previous), committed);
+
+        let draft = encode_program_artifact_sections(resident_parts(&previous).0).unwrap();
+        let mut outputs: serde_json::Value = serde_json::from_slice(&draft.outputs).unwrap();
+        let mut broken = draft.clone();
+        for replacement in [serde_json::Value::Null, serde_json::json!(vec![0; 32])] {
+            outputs[0]["opaque_kind"] = replacement;
+            broken.outputs = serde_json::to_vec(&outputs).unwrap();
+            let err = decode_program_artifact_sections(&broken)
+                .err()
+                .expect("lost output contract");
+            assert!(format!("{err:?}").contains("opaque revision"), "{err:?}");
+        }
+        let mut broken = draft;
+        let mut graph: serde_json::Value = serde_json::from_slice(&broken.nodes).unwrap();
+        // The trigger reduction also needs a non-erasable graph revision.
+        assert_eq!(graph["revision"], 24);
+        graph["revision"] = 18.into();
+        broken.nodes = serde_json::to_vec(&graph).unwrap();
+        let err = decode_program_artifact_sections(&broken)
+            .err()
+            .expect("old wire revision");
+        assert!(format!("{err:?}").contains("graph revision"), "{err:?}");
+    }
+}
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn replacing_an_interval_witness_validates_the_migrated_value() {
+    let source =
+        |width| format!("~w<u64> := {width}\n~v<u64:1..=w> := 2\n~> tick {{ v += 1u64 }}\nv");
+    let check = |runtime: &crate::MechRuntime, expected| {
+        assert!(
+            matches!(runtime.root_symbol_value("v").unwrap().value().data(),
+                ValueData::U64(value) if *value == expected)
+        );
+    };
+    for decoded in [false, true] {
+        let mut previous = load(&source(4), decoded);
+        previous.step_active_program().unwrap();
+        check(&previous, 3);
+        let mut compatible = load(&source(3), decoded);
+        compatible
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        check(&compatible, 3);
+        let mut narrowed = load(&source(2), decoded);
+        let result = narrowed.preserve_compatible_resident_state_from(&previous, &BTreeSet::new());
+        if result.is_ok() {
+            panic!(
+                "unexpected migration: w={:?}, v={:?}",
+                narrowed.root_symbol_value("w").unwrap().value().data(),
+                narrowed.root_symbol_value("v").unwrap().value().data()
+            );
+        }
+        let error = result.unwrap_err();
+        assert!(error.display_message().contains("Integrity"), "{error:?}");
+        check(&previous, 3);
+        previous.step_active_program().unwrap();
+        check(&previous, 4);
+    }
+}

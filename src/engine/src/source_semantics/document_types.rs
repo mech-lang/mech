@@ -19,10 +19,12 @@ enum RawTypeDeclaration {
 fn collect(
     units: &[DocumentUnit],
     declarations: &mut BTreeMap<String, RawTypeDeclaration>,
+    names: &mut Declarations,
+    aliases: bool,
 ) -> Result<(), SourceSemanticError> {
     for unit in units {
         let (name, declaration, syntax) = match unit {
-            DocumentUnit::Kind(kind) => {
+            DocumentUnit::Kind(kind) if aliases => {
                 let name = kind.name().ok_or_else(|| {
                     internal(
                         SourceSemanticAnchor::for_node(kind.syntax()),
@@ -83,25 +85,13 @@ fn collect(
                 )
             }
             DocumentUnit::Fence(_, _, nested) => {
-                collect(nested, declarations)?;
+                collect(nested, declarations, names, aliases)?;
                 continue;
             }
             _ => continue,
         };
-        if builtin_kind_named(&name).is_some() || matches!(name.as_str(), "ix" | "index" | "id") {
-            return Err(SourceSemanticError {
-                code: "source-semantics/builtin-kind-declaration",
-                message: format!("kind {name} collides with a builtin kind"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        if declarations.insert(name.clone(), declaration).is_some() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/duplicate-kind-declaration",
-                message: format!("kind {name} is declared more than once"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
+        names.bind(&name, Role::Kind, None, syntax)?;
+        declarations.insert(name, declaration);
     }
     Ok(())
 }
@@ -110,7 +100,14 @@ pub(super) fn enum_declarations(
     units: &[DocumentUnit],
 ) -> Result<Vec<(String, SyntaxNode)>, SourceSemanticError> {
     let mut declarations = BTreeMap::new();
-    collect(units, &mut declarations)?;
+    // Identifying enum owners must not parse unrelated kind aliases or
+    // try to resolve a parameterized declaration without its binders.
+    collect(
+        units,
+        &mut declarations,
+        &mut Declarations::default(),
+        false,
+    )?;
     Ok(declarations
         .into_iter()
         .filter_map(|(name, declaration)| match declaration {
@@ -135,16 +132,86 @@ pub(super) fn enum_nominal_key(
     Ok(NominalKey::from_path(NominalKind::Enum, &path))
 }
 
+fn enum_schema(
+    name: &str,
+    variants: &[(String, Option<KindAnnotationSyntax>, SyntaxNode)],
+    syntax: &SyntaxNode,
+    nominal_origin: Option<&CanonicalNominalPath>,
+    mut resolve: impl FnMut(&KindAnnotationSyntax) -> Result<SchemaDraft, SourceSemanticError>,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    let origin = nominal_origin.ok_or_else(|| SourceSemanticError {
+        code: "source-semantics/nominal-origin-required",
+        message: "enum declarations require the defining package and module namespace".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    })?;
+    let key = enum_nominal_key(origin, name).map_err(|error| {
+        internal(
+            SourceSemanticAnchor::for_node(syntax),
+            format!("invalid enum path: {error:?}"),
+        )
+    })?;
+    let variants = variants
+        .iter()
+        .map(|(variant, payload, syntax)| {
+            let payload = payload
+                .as_ref()
+                .map(|payload| {
+                    let payload = resolve(payload)?;
+                    if !payload.dimension_parameters.is_empty() {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/enum-payload-requires-closed-kind",
+                            message: format!(
+                                "enum variant {variant} requires a closed payload kind"
+                            ),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        });
+                    }
+                    Ok(payload.body)
+                })
+                .transpose()?;
+            Ok(mech_core::EnumVariantSchema {
+                name: variant.clone(),
+                payload,
+            })
+        })
+        .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+    Ok(SchemaDraft {
+        body: SchemaBody::Enum {
+            key,
+            variants: variants.into(),
+        },
+        dimension_parameters: Box::new([]),
+    })
+}
+
 impl SemanticBuilder {
     pub(super) fn register_document_types(
         &mut self,
         units: &[DocumentUnit],
         nominal_origin: Option<&CanonicalNominalPath>,
     ) -> Result<(), SourceSemanticError> {
+        self.types.register(
+            units,
+            nominal_origin,
+            &mut self.declaration_schemas,
+            &mut Declarations::default(),
+        )?;
+        Ok(())
+    }
+}
+
+impl DocumentTypes {
+    pub(super) fn register(
+        &mut self,
+        units: &[DocumentUnit],
+        nominal_origin: Option<&CanonicalNominalPath>,
+        declarations: &mut Vec<PendingNominalDeclaration>,
+        names: &mut Declarations,
+    ) -> Result<(), SourceSemanticError> {
         let mut raw = BTreeMap::new();
-        collect(units, &mut raw)?;
+        collect(units, &mut raw, names, true)?;
         let mut pending = raw.keys().cloned().collect::<BTreeSet<_>>();
-        let mut resolved = std::mem::take(&mut self.declared_kinds);
+        let mut resolved = std::mem::take(&mut self.kinds);
         for (name, declaration) in &raw {
             if resolved.contains_key(name) {
                 let (RawTypeDeclaration::Alias { syntax, .. }
@@ -164,52 +231,8 @@ impl SemanticBuilder {
                         annotation_schema_draft_with_declarations(annotation, &resolved, &pending)
                     }
                     RawTypeDeclaration::Enum { variants, syntax } => {
-                        let origin = nominal_origin.ok_or_else(|| SourceSemanticError {
-                            code: "source-semantics/nominal-origin-required",
-                            message: "enum declarations require the defining package and module namespace".to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        })?;
-                        let key = enum_nominal_key(origin, &name).map_err(|error| {
-                            internal(
-                                SourceSemanticAnchor::for_node(syntax),
-                                format!("invalid enum path: {error:?}"),
-                            )
-                        })?;
-                        let variants = variants
-                            .iter()
-                            .map(|(variant, payload, syntax)| {
-                                let payload = payload
-                                    .as_ref()
-                                    .map(|payload| {
-                                        let payload = annotation_schema_draft_with_declarations(
-                                            payload,
-                                            &resolved,
-                                            &pending,
-                                        )?;
-                                        if !payload.dimension_parameters.is_empty() {
-                                            return Err(SourceSemanticError {
-                                                code: "source-semantics/enum-payload-requires-closed-kind",
-                                                message: format!(
-                                                    "enum variant {variant} requires a closed payload kind"
-                                                ),
-                                                anchor: SourceSemanticAnchor::for_node(syntax),
-                                            });
-                                        }
-                                        Ok(payload.body)
-                                    })
-                                    .transpose()?;
-                                Ok(mech_core::EnumVariantSchema {
-                                    name: variant.clone(),
-                                    payload,
-                                })
-                            })
-                            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-                        Ok(SchemaDraft {
-                            body: SchemaBody::Enum {
-                                key,
-                                variants: variants.into_boxed_slice(),
-                            },
-                            dimension_parameters: Box::new([]),
+                        enum_schema(&name, variants, syntax, nominal_origin, |payload| {
+                            annotation_schema_draft_with_declarations(payload, &resolved, &pending)
                         })
                     }
                 };
@@ -245,46 +268,118 @@ impl SemanticBuilder {
                 });
             }
         }
-        self.declared_kinds = resolved;
-        self.document_function_plans.clear();
+        self.kinds = resolved;
         for (name, declaration) in &raw {
-            let RawTypeDeclaration::Enum { variants, .. } = declaration else {
-                continue;
+            if let RawTypeDeclaration::Enum { syntax, .. } = declaration {
+                self.register_enum(name, syntax, declarations)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn register_enum(
+        &mut self,
+        name: &str,
+        syntax: &SyntaxNode,
+        declarations: &mut Vec<PendingNominalDeclaration>,
+    ) -> Result<(), SourceSemanticError> {
+        let schema = self.kinds[name].clone();
+        declarations.push(PendingNominalDeclaration {
+            document_id: SourceSemanticAnchor::for_node(syntax).document.0,
+            relative_path: vec![name.to_owned()].into_boxed_slice(),
+            schema: schema.clone(),
+        });
+        let SchemaBody::Enum { variants, .. } = &schema.body else {
+            unreachable!("resolved enum schema")
+        };
+        for (ordinal, variant) in variants.iter().enumerate() {
+            self.variants
+                .entry(variant.name.clone())
+                .or_default()
+                .push(DeclaredEnumVariant {
+                    schema: schema.clone(),
+                    ordinal: u32::try_from(ordinal).map_err(|_| SourceSemanticError {
+                        code: "source-semantics/enum-variant-identity-exhausted",
+                        message: format!("enum {name} has too many variants"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    })?,
+                    payload: variant.payload.clone(),
+                });
+        }
+        Ok(())
+    }
+}
+
+pub(crate) struct PendingEnums<'a> {
+    raw: BTreeMap<String, RawTypeDeclaration>,
+    origin: Option<&'a CanonicalNominalPath>,
+}
+
+impl<'a> PendingEnums<'a> {
+    pub(super) fn collect(
+        units: &[DocumentUnit],
+        origin: Option<&'a CanonicalNominalPath>,
+        names: &mut Declarations,
+    ) -> Result<Self, SourceSemanticError> {
+        let mut raw = BTreeMap::new();
+        collect(units, &mut raw, names, false)?;
+        Ok(Self { raw, origin })
+    }
+
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.raw.keys().map(String::as_str)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.raw.len()
+    }
+
+    pub(crate) fn resolve(
+        &mut self,
+        types: &mut DocumentTypes,
+        declarations: &mut Vec<PendingNominalDeclaration>,
+        kinds: &mut crate::draft16::Kinds,
+        diagnostics: &mut Vec<crate::draft16::CheckError>,
+    ) -> crate::draft16::CheckResult<()> {
+        use crate::draft16::CheckError;
+        for (name, declaration) in std::mem::take(&mut self.raw) {
+            let RawTypeDeclaration::Enum { variants, syntax } = &declaration else {
+                unreachable!("enum declaration expected")
             };
-            let schema = self.declared_kinds[name].clone();
-            let syntax = match declaration {
-                RawTypeDeclaration::Enum { syntax, .. } => syntax,
-                _ => unreachable!(),
-            };
-            self.declaration_schemas.push(PendingNominalDeclaration {
-                document_id: SourceSemanticAnchor::for_node(syntax).document.0,
-                relative_path: vec![name.clone()].into_boxed_slice(),
-                schema: schema.clone(),
+            let result = enum_schema(&name, variants, syntax, self.origin, |annotation| {
+                annotation_schema_draft_with_declarations(
+                    annotation,
+                    &types.kinds,
+                    &BTreeSet::new(),
+                )
             });
-            let SchemaBody::Enum {
-                variants: schemas, ..
-            } = &schema.body
-            else {
-                unreachable!("resolved enum schema")
-            };
-            for (ordinal, ((variant, _, _), declared)) in
-                variants.iter().zip(schemas.iter()).enumerate()
-            {
-                self.declared_variants
-                    .entry(variant.clone())
-                    .or_default()
-                    .push(DeclaredEnumVariant {
-                        schema: schema.clone(),
-                        ordinal: u32::try_from(ordinal).map_err(|_| SourceSemanticError {
-                            code: "source-semantics/enum-variant-identity-exhausted",
-                            message: format!("enum {name} has too many variants"),
-                            anchor: SourceSemanticAnchor::for_node(match declaration {
-                                RawTypeDeclaration::Enum { syntax, .. } => syntax,
-                                _ => unreachable!(),
-                            }),
-                        })?,
-                        payload: declared.payload.clone(),
-                    });
+            match result {
+                Ok(schema) => {
+                    schema.finalize_ref().map_err(|e| {
+                        CheckError::new(
+                            "source-semantics/invalid-kind-declaration",
+                            format!("{name}: {e:?}"),
+                        )
+                        .at(syntax)
+                    })?;
+                    if let SchemaBody::Enum { key, .. } = &schema.body {
+                        let fields = variants
+                            .iter()
+                            .map(|(_, payload, _)| {
+                                let syntax = payload.as_ref()?.syntax();
+                                kinds.resolve(&node_text(syntax).ok()?).ok()
+                            })
+                            .collect();
+                        types.enum_fields.insert(*key, fields);
+                    }
+                    kinds.insert(&name, crate::draft16::Kind::tag_kind(&schema.body).unwrap())?;
+                    types.kinds.insert(name.clone(), schema);
+                    types.register_enum(&name, syntax, declarations)?;
+                }
+                Err(error) => {
+                    diagnostics.push(error.into());
+                    self.raw.insert(name, declaration);
+                }
             }
         }
         Ok(())

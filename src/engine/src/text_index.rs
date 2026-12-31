@@ -7,7 +7,7 @@ pub(crate) enum PreparedGraphemeIndex {
     // Proven by canonical segmentation, NOT by an ASCII assumption (CRLF).
     #[cfg(any(
         test,
-        feature = "pure_text",
+        all(feature = "resident-artifact", feature = "pure_text"),
         all(
             feature = "native-artifact",
             any(
@@ -23,7 +23,7 @@ pub(crate) enum PreparedGraphemeIndex {
 }
 
 impl PreparedGraphemeIndex {
-    #[cfg(feature = "pure_text")]
+    #[cfg(all(feature = "pure_text", any(test, feature = "resident-artifact")))]
     pub(crate) fn admitted_ascii(text: &str) -> Option<Self> {
         crate::intrinsics::text_graphemes::is_ascii_without_crlf(text)
             .then_some(Self::UnitBoundaries { count: text.len() })
@@ -126,7 +126,7 @@ impl PreparedGraphemeIndex {
             Self::Offsets(boundaries) => boundaries.len() - 1,
             #[cfg(any(
                 test,
-                feature = "pure_text",
+                all(feature = "resident-artifact", feature = "pure_text"),
                 all(
                     feature = "native-artifact",
                     any(
@@ -147,7 +147,7 @@ impl PreparedGraphemeIndex {
             }
             #[cfg(any(
                 test,
-                feature = "pure_text",
+                all(feature = "resident-artifact", feature = "pure_text"),
                 all(
                     feature = "native-artifact",
                     any(
@@ -162,7 +162,7 @@ impl PreparedGraphemeIndex {
             }
             #[cfg(any(
                 test,
-                feature = "pure_text",
+                all(feature = "resident-artifact", feature = "pure_text"),
                 all(
                     feature = "native-artifact",
                     any(

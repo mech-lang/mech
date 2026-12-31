@@ -128,7 +128,6 @@ pub(crate) fn lower(plan: &mut Plan) -> Result<(), &'static str> {
     feature = "map_ops",
     feature = "convert",
     feature = "pure_text",
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler",
     feature = "resident-artifact"

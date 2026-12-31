@@ -42,7 +42,7 @@ intentional compatibility contracts.
 
 - Locations: `ResidentExternalPublicationAuthority` in
   `src/engine/src/resident/general/mod.rs` and its sole runtime implementation
-  in `src/runtime/src/runtime/program/external/coordinator.rs`.
+  in `src/runtime/src/runtime/program/external/coordinator/mod.rs`.
 - type-memory compatibility defines an explicit, non-forgeable publication capability. the managed memory runtime replaces the
   current cross-crate unsafe marker without broadening publication authority.
 

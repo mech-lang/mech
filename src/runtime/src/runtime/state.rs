@@ -49,10 +49,14 @@ pub struct MechRuntime {
     pub(super) function_catalog: Arc<FunctionCatalog>,
     #[cfg(feature = "resident-routing")]
     pub(super) active_program: ActiveProgramExecution,
+    #[cfg(all(feature = "resident-routing-source", not(feature = "no_std")))]
+    pub(super) graph_options: mech_engine::draft16::Optimizations,
     #[cfg(feature = "resident-routing")]
     pub(super) program_execution_info: RuntimeProgramExecutionInfo,
     #[cfg(feature = "resident-routing")]
     pub(super) next_resident_instance: u32,
+    #[cfg(feature = "resident-recovery")]
+    pub(super) resident_journal: Option<super::program::external::JournalLocation>,
     #[cfg(feature = "resident-routing")]
     pub(super) resident_memory_budget: Option<mech_core::ManagedMemoryBudget>,
     #[cfg(feature = "resident-routing")]

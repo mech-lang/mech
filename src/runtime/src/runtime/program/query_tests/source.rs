@@ -115,8 +115,8 @@ impl RuntimeResourceProvider for PlanningWriteProvider {
         assert_eq!(request.base_uri, PLANNING_WRITE_BASE_URI);
         assert_eq!(request.context_name, "sink");
         match request.intent {
-            RuntimeResourceWriteIntent::Assign => {
-                panic!("resident send-contract fixture must not preflight assignment")
+            RuntimeResourceWriteIntent::Assign | RuntimeResourceWriteIntent::Consume => {
+                panic!("resident send-contract fixture must preflight only sends")
             }
             RuntimeResourceWriteIntent::Send => {
                 assert_eq!(request.path, "sent");
@@ -281,14 +281,19 @@ fn plan_source_live_read_only_plans_without_binding_or_driver_effects() {
 #[cfg(feature = "semantic-compiler")]
 #[test]
 fn provider_transaction_contract_reaches_the_source_program_artifact() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_transaction_contract(prefix);
+    }
+}
+
+#[cfg(feature = "semantic-compiler")]
+fn check_transaction_contract(prefix: &str) {
     let (mut compiler, counters) = compiler_with_write_counters();
 
     let bytecode = compiler
-        .compile_source(
-            r#"@out := counting://sink{:write(sent)}
-@out/sent <- 2.0
-"#,
-        )
+        .compile_source(&format!(
+            "{prefix}@out := counting://sink{{:write(sent)}}\n@out/sent <- 2.0\n"
+        ))
         .map(|product| product.into_parts().1)
         .unwrap();
     let parsed = ParsedProgram::from_bytes(&bytecode).unwrap();
@@ -317,48 +322,70 @@ fn live_artifact_reuses_planned_read_schema_at_write_preflight() {
     let source = "@live := mode-read://input{:read(value)}\n\
                   @sink := counting://sink{:write(sent)}\n\
                   @sink/sent <- @live/value\n";
-    for rooted in [false, true] {
-        let read = Arc::new(ExecutionModeCounters::default());
-        let write = Arc::new(PlanningWriteCounters::default());
-        let mut resolver = crate::InMemorySourceResolver::new();
-        resolver.insert_string("main.mec", source).unwrap();
-        let mut compiler = test_runtime_builder()
-            .function_catalog(mech_stdlib::source_catalog())
-            .source_resolver(resolver)
-            .resource_provider(Box::new(ExecutionModeReadProvider {
-                counters: Arc::clone(&read),
-            }))
-            .resource_provider(Box::new(PlanningWriteProvider {
-                counters: Arc::clone(&write),
-            }))
-            .build_compiler()
-            .unwrap();
-        if rooted {
-            compiler
-                .compile_canonical_root(crate::SourceRequest::new("main.mec"))
+    for prefix in ["", "tag<m> := 1\n"] {
+        let source = format!("{prefix}{source}");
+        for rooted in [false, true] {
+            let read = Arc::new(ExecutionModeCounters::default());
+            let write = Arc::new(PlanningWriteCounters::default());
+            let mut resolver = crate::InMemorySourceResolver::new();
+            resolver.insert_string("main.mec", source.as_str()).unwrap();
+            let mut compiler = test_runtime_builder()
+                .function_catalog(mech_stdlib::source_catalog())
+                .source_resolver(resolver)
+                .resource_provider(Box::new(ExecutionModeReadProvider {
+                    counters: Arc::clone(&read),
+                }))
+                .resource_provider(Box::new(PlanningWriteProvider {
+                    counters: Arc::clone(&write),
+                }))
+                .build_compiler()
                 .unwrap();
-        } else {
-            compiler.compile_canonical_source_artifact(source).unwrap();
+            if rooted {
+                compiler
+                    .compile_canonical_root(crate::SourceRequest::new("main.mec"))
+                    .unwrap();
+            } else {
+                compiler.compile_canonical_source_artifact(&source).unwrap();
+            }
+            assert_eq!(read.resource_plans.load(Ordering::SeqCst), 1);
+            assert_eq!(read.resource_reads.load(Ordering::SeqCst), 0);
+            // One resolution during lowering and one during schema preflight.
+            assert_eq!(write.contract_resolutions.load(Ordering::SeqCst), 2);
+            assert_eq!(write.schema_preflights.load(Ordering::SeqCst), 1);
+            assert_eq!(write.payload_plans.load(Ordering::SeqCst), 0);
+            assert_eq!(write.prepares.load(Ordering::SeqCst), 0);
+            assert_eq!(write.deliveries.load(Ordering::SeqCst), 0);
+
+            // An explicit schema never obtained a planning representative.
+            // A previous build of this source must not supply one either.
+            let explicit = source.replace(":read(value)", ":read(value<f64>)");
+            let error = compiler
+                .compile_canonical_source_artifact(&explicit)
+                .err()
+                .expect("a declared observation needs a provider contract");
+            assert!(
+                error
+                    .display_message()
+                    .contains("provider semantic contract differs"),
+                "{error:?}"
+            );
+            assert_eq!(read.resource_plans.load(Ordering::SeqCst), 1);
+            assert_eq!(read.resource_reads.load(Ordering::SeqCst), 0);
+            assert_eq!(write.prepares.load(Ordering::SeqCst), 0);
+            assert_eq!(write.deliveries.load(Ordering::SeqCst), 0);
         }
-        assert_eq!(read.resource_plans.load(Ordering::SeqCst), 1);
-        assert_eq!(read.resource_reads.load(Ordering::SeqCst), 0);
-        // One resolution during lowering and one during schema preflight.
-        assert_eq!(write.contract_resolutions.load(Ordering::SeqCst), 2);
-        assert_eq!(write.schema_preflights.load(Ordering::SeqCst), 1);
-        assert_eq!(write.payload_plans.load(Ordering::SeqCst), 0);
-        assert_eq!(write.prepares.load(Ordering::SeqCst), 0);
-        assert_eq!(write.deliveries.load(Ordering::SeqCst), 0);
     }
 }
 
 #[cfg(feature = "semantic-compiler")]
 #[test]
 fn canonical_ordinary_and_interactive_compilation_preflight_payloads_without_live_effects() {
-    for route in 0..5 {
+    for route in 0..6 {
         for (payload, accepted) in [("1 + 1", true), ("-1.0", false)] {
             let counters = Arc::new(PlanningWriteCounters::default());
+            let prefix = if route == 5 { "tag<m> := 1\n" } else { "" };
             let source = format!(
-                "@out := counting://sink{{:write(sent)}}\nvalue := {payload}\n@out/sent <- value\n"
+                "{prefix}@out := counting://sink{{:write(sent)}}\nvalue := {payload}\n@out/sent <- value\n"
             );
             let mut resolver = crate::InMemorySourceResolver::new();
             resolver.insert_string("main.mec", source.clone()).unwrap();
@@ -386,7 +413,7 @@ fn canonical_ordinary_and_interactive_compilation_preflight_payloads_without_liv
                 3 => compiler
                     .compile_canonical_interactive_root(crate::SourceRequest::new("main.mec"))
                     .map(|_| ()),
-                4 => compiler
+                4 | 5 => compiler
                     .compile_document_artifact_with_inputs(
                         &document,
                         &std::collections::BTreeMap::new(),

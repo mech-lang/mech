@@ -1,7 +1,7 @@
 grammar-name	family	component-id	component-size	recursive-component	same-component-children	closure-children	supporting-external-children
 application-expression	functions	SCC-0001	83	true	application-stage|formula|fsm-pipe|matrix-comprehension|range-expression|set-comprehension	none	none
 application-operator	functions	SCC-0001	83	true	matrix	none	bar|digit-token|right-angle
-application-stage	functions	SCC-0001	83	true	application-operator	none	identifier|whitespace0
+application-stage	functions	SCC-0001	83	true	application-operator|argument-list	none	identifier|whitespace0
 argument-list	functions	SCC-0001	83	true	call-arg|call-arg-with-binding	none	left-parenthesis|list-separator|right-parenthesis
 binding	structures	SCC-0001	83	true	expression|kind-annotation	none	colon|comma|identifier|whitespace0
 brace-subscript	expressions	SCC-0001	83	true	formula-subscript|range-subscript	none	left-brace|list-separator|right-brace|select-all
@@ -38,7 +38,7 @@ kind-record	literals	SCC-0001	83	true	kind-annotation	none	identifier|left-brace
 kind-scalar	literals	SCC-0001	83	true	range-expression	none	colon|identifier
 kind-set	literals	SCC-0001	83	true	kind|literal	none	colon|left-brace|right-brace
 kind-table	literals	SCC-0001	83	true	kind-annotation|literal	none	bar|colon|identifier|list-separator|space-tab1
-kind-tuple	literals	SCC-0001	83	true	kind	none	left-parenthesis|list-separator|right-parenthesis
+kind-tuple	literals	SCC-0001	83	true	kind-with-option	none	left-parenthesis|list-separator|output-operator|right-parenthesis|space-tab0
 kind-with-option	literals	SCC-0001	83	true	kind	none	question
 l1	expressions	SCC-0001	83	true	l2	none	logic-operator
 l2	expressions	SCC-0001	83	true	l3	none	comparison-operator
@@ -47,7 +47,7 @@ l4	expressions	SCC-0001	83	true	l5	none	matrix-operator|mul-div-operator
 l5	expressions	SCC-0001	83	true	l6	none	power-operator
 l6	expressions	SCC-0001	83	true	l7	none	table-operator
 l7	expressions	SCC-0001	83	true	factor	none	set-operator
-literal	literals	SCC-0001	83	true	kind-annotation	none	atom|boolean|empty|number|string
+literal	literals	SCC-0001	83	true	kind-annotation	none	atom|boolean|dot-subscript|empty|number|string
 map	structures	SCC-0001	83	true	mapping	none	left-brace|right-brace|whitespace0
 mapping	structures	SCC-0001	83	true	expression	none	colon|comma|whitespace0
 match-arm	expressions	SCC-0001	83	true	expression|pattern	none	guard-operator|list-separator|output-operator|statement-separator|whitespace0|whitespace1

@@ -47,13 +47,9 @@ impl Selector<'_> {
                     let index = start
                         .checked_add(offset as u64)
                         .ok_or(ResidentKernelError::InvalidInput)?;
-                    // Matrix selectors use the shared sequence conversion,
-                    // including its portable limit and InvalidInput mapping;
-                    // scalar access has a different out-of-bounds diagnostic.
-                    let position =
-                        mech_core::canonical_positional_index(&ValueData::U64(index), upper)
-                            .map_err(|_| ResidentKernelError::InvalidInput)?;
-                    visit(position)?;
+                    // Preserve the ordinal limit and the same out-of-range
+                    // diagnostic as a materialized numeric selector.
+                    visit(access_index(&ValueData::U64(index), upper)?)?;
                 }
                 Ok(())
             }

@@ -1,0 +1,1 @@
+ignore(x<m ~ :fresh(gps)>) => <m ~ :fresh(gps)> := 1<m>.

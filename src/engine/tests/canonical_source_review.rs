@@ -1,4 +1,4 @@
-#![cfg(feature = "source")]
+#![cfg(feature = "semantic-compiler")]
 
 use mech_engine::CanonicalSourceFrontend;
 use mech_syntax::document::{
@@ -65,15 +65,67 @@ fn definition(source: &str) -> mech_syntax::document::VariableDefineSyntax {
     syntax
 }
 
+// Some producers are followed by a separate finite-result check. Verify
+// the actual publication edge, including the guard's sole operand and shape.
+fn result_producer(
+    compiled: &mech_engine::CanonicalSourceProgram,
+    source: &str,
+    operation: &str,
+    guarded: bool,
+) -> usize {
+    let graph = compiled.program();
+    let last = graph.nodes.len() - 1;
+    let producer = last - usize::from(guarded);
+    let edge = |index| SourceValue::NodeOutput {
+        node: index as u32,
+        output_ordinal: 0,
+    };
+    assert_eq!(graph.outputs[0].source, edge(last), "{source}");
+    if guarded {
+        assert_eq!(
+            graph.nodes[last].inputs.as_ref(),
+            &[edge(producer)],
+            "{source}"
+        );
+    }
+    let matrix = matches!(output(compiled), SchemaBody::Matrix { .. });
+    for index in producer..=last {
+        let expected = if index == producer {
+            operation
+        } else {
+            "core/require-finite"
+        };
+        let node = &graph.nodes[index];
+        assert_eq!(
+            node.operation().unwrap().canonical_name(),
+            expected,
+            "{source}"
+        );
+        assert_eq!(
+            node.outputs.as_ref(),
+            &[SourceNodeOutput::Derived {
+                schema: graph.outputs[0].schema,
+            }],
+            "{source}"
+        );
+        assert_eq!(
+            compiled.contracts()[index].as_ref().unwrap(),
+            &mech_core::maintained_operation_contract(expected, node.inputs.len(), matrix).unwrap(),
+            "{source}"
+        );
+    }
+    producer
+}
+
 #[test]
 fn shared_contracts_preserve_variadic_construction_and_matrix_geometry_in_every_producer_profile() {
-    for (source, operation) in [
-        ("[1 2]", "matrix/horzcat"),
-        ("matrix/horzcat(1,2)", "matrix/horzcat"),
-        ("matrix/vertcat(1,2)", "matrix/vertcat"),
-        ("[1 2] ** [3; 4]", "matrix/matmul"),
-        ("[1 0; 0 1] \\ [2; 3]", "matrix/solve"),
-        ("{1 2}", "set/define"),
+    for (source, operation, guarded) in [
+        ("[1 2]", "matrix/horzcat", false),
+        ("matrix/horzcat(1,2)", "matrix/horzcat", true),
+        ("matrix/vertcat(1,2)", "matrix/vertcat", true),
+        ("[1 2] ** [3; 4]", "matrix/matmul", true),
+        ("[1 0; 0 1] \\ [2; 3]", "matrix/solve", true),
+        ("{1 2}", "set/define", false),
     ] {
         let compiled = compile(source);
         for (node, contract) in compiled.program().nodes.iter().zip(compiled.contracts()) {
@@ -95,23 +147,8 @@ fn shared_contracts_preserve_variadic_construction_and_matrix_geometry_in_every_
                 assert_eq!(contract.as_ref(), Some(&expected), "{source}");
             }
         }
-        let contract = compiled
-            .contracts()
-            .last()
-            .unwrap()
-            .as_ref()
-            .unwrap_or_else(|| panic!("missing {source}: {:?}", compiled.source_map().nodes));
-        assert_eq!(
-            compiled
-                .program()
-                .nodes
-                .last()
-                .unwrap()
-                .operation()
-                .expect("ordinary operation fixture")
-                .canonical_name(),
-            operation
-        );
+        let producer = result_producer(&compiled, source, operation, guarded);
+        let contract = compiled.contracts()[producer].as_ref().unwrap();
         if operation.ends_with("cat") {
             assert!(matches!(
                 contract.inputs,
@@ -1360,8 +1397,32 @@ fn contextual_all_empty_matrix_blocks_receive_element_expectations() {
 }
 
 #[test]
-fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
-    for (source, operation, matrix) in [
+fn direct_and_piped_catalog_calls_share_numeric_checks() {
+    for source in [
+        "math/div(4.0, 0.0)",
+        "4.0 |> math/div(_, 0.0)",
+        "0.0 |> math/div(4.0, _)",
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_expression(&expression(source))
+            .err()
+            .expect("a known zero divisor must fail during checking");
+        assert_eq!(error.code, "source-semantics/zero-divisor", "{source}");
+    }
+    for source in ["math/div(x<f64>, 2.0)", "x<f64> |> math/div(_, 2.0)"] {
+        for (ieee, operation) in [(false, "math/div"), (true, "core/ieee-div")] {
+            let graph = CanonicalSourceFrontend
+                .with_ieee_intermediates(ieee)
+                .compile_expression(&expression(source))
+                .unwrap();
+            result_producer(&graph, source, operation, true);
+            graph.compile_artifact().unwrap();
+        }
+    }
+}
+
+fn c32_arithmetic_cases() -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+    [
         ("1<c32> + 2<c32>", "math/add", false),
         ("math/add(1<c32>,2<c32>)", "math/add", false),
         ("1<c32> - 2<c32>", "math/sub", false),
@@ -1372,7 +1433,25 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
         ("math/neg(1<c32>)", "math/neg", false),
         ("left<[c32]:1,2> + right<[c32]:1,2>", "math/add", true),
         ("-(signal<[c32]:1,2>)", "math/neg", true),
-    ] {
+    ]
+    .into_iter()
+    .map(|(source, operation, matrix)| {
+        // The semantic compiler supplies the two scale ports even for
+        // dimensionless complex operands. The source-only profile uses math.
+        let physical = match (cfg!(feature = "semantic-compiler"), operation) {
+            (true, "math/add") => "core/complex-add",
+            (true, "math/sub") => "core/complex-subtract",
+            (true, "math/mul") => "core/complex-product",
+            (true, "math/div") => "core/complex-ratio",
+            _ => operation,
+        };
+        (source, physical, matrix)
+    })
+}
+
+#[test]
+fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
+    for (source, operation, matrix) in c32_arithmetic_cases() {
         let compiled = compile(source);
         let expected = if matrix {
             SchemaBody::Matrix {
@@ -1387,18 +1466,24 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
             SchemaBody::Complex(FloatWidth::W32)
         };
         assert_eq!(output(&compiled), &expected, "{source}");
-        let node = compiled.program().nodes.last().unwrap();
-        assert_eq!(
-            node.operation()
-                .expect("ordinary source operation")
-                .canonical_name(),
-            operation
-        );
-        assert_eq!(
-            compiled.contracts().last().unwrap().as_ref().unwrap(),
-            &mech_core::maintained_operation_contract(operation, node.inputs.len(), matrix)
-                .unwrap()
-        );
+        let scaled = operation.starts_with("core/complex-");
+        let producer = result_producer(&compiled, source, operation, !scaled);
+        let node = &compiled.program().nodes[producer];
+        if scaled {
+            assert_eq!(node.inputs.len(), 4, "{source}");
+            for input in &node.inputs[2..] {
+                let SourceValue::Constant(id) = input else {
+                    panic!("missing scale constant for {source}")
+                };
+                assert!(
+                    matches!(
+                        compiled.constants().get(*id).unwrap().data(),
+                        mech_core::ValueData::U64(1)
+                    ),
+                    "{source}"
+                );
+            }
+        }
         let artifact = compiled.compile_artifact().unwrap();
         let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
@@ -1416,16 +1501,17 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
                 &expected
             );
             assert_eq!(
-                artifact
-                    .nodes()
-                    .last()
-                    .unwrap()
-                    .as_operation()
-                    .unwrap()
-                    .operation
-                    .canonical_name(),
-                operation
+                artifact.nodes().len(),
+                compiled.program().nodes.len(),
+                "{source}"
             );
+            for (actual, planned) in artifact.nodes().iter().zip(compiled.program().nodes.iter()) {
+                assert_eq!(
+                    actual.as_operation().unwrap().operation.canonical_name(),
+                    planned.operation().unwrap().canonical_name(),
+                    "{source}"
+                );
+            }
         }
     }
 }
@@ -1461,23 +1547,11 @@ fn c32_arithmetic_availability_is_a_resident_target_capability() {
     let mut builder = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut builder).unwrap();
     let catalog = builder.build().unwrap();
-    for (source, operation) in [
-        ("1<c32> + 2<c32>", "math/add"),
-        ("math/add(1<c32>,2<c32>)", "math/add"),
-        ("1<c32> - 2<c32>", "math/sub"),
-        ("1<c32> * 2<c32>", "math/mul"),
-        ("1<c32> / 2<c32>", "math/div"),
-        ("1<c32> ^ 2<c32>", "math/pow"),
-        ("-(signal<c32>)", "math/neg"),
-        ("math/neg(1<c32>)", "math/neg"),
-        ("left<[c32]:1,2> + right<[c32]:1,2>", "math/add"),
-        ("-(signal<[c32]:1,2>)", "math/neg"),
-    ] {
+    for (source, operation, _) in c32_arithmetic_cases() {
         let artifact = compile(source).compile_artifact().unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
         for artifact in [&artifact, &decoded] {
-            let node = NodeId::new((artifact.nodes().len() - 1) as u32);
             let binding = preflight_activation(
                 artifact,
                 &catalog,
@@ -1493,16 +1567,26 @@ fn c32_arithmetic_availability_is_a_resident_target_capability() {
             )
             .unwrap_or_else(|error| panic!("{source}: {error:?}"));
             assert_eq!(binding.concrete_cases, capability.concrete_cases);
-            let case = capability
-                .concrete_cases
-                .iter()
-                .find(|case| case.node == node)
-                .expect("arithmetic node must retain its concrete capability");
-            assert_eq!(case.operation.canonical_name(), operation, "{source}");
-            assert!(
-                case.targets.contains(ExecutionTarget::ResidentCpu),
-                "{source}"
-            );
+            let last = artifact.nodes().len() - 1;
+            let producer = last - usize::from(!operation.starts_with("core/complex-"));
+            for index in producer..=last {
+                let node = NodeId::new(index as u32);
+                let case = capability
+                    .concrete_cases
+                    .iter()
+                    .find(|case| case.node == node)
+                    .expect("every operation must retain its concrete capability");
+                let expected = if index == producer {
+                    operation
+                } else {
+                    "core/require-finite"
+                };
+                assert_eq!(case.operation.canonical_name(), expected, "{source}");
+                assert!(
+                    case.targets.contains(ExecutionTarget::ResidentCpu),
+                    "{source}"
+                );
+            }
         }
     }
 }
@@ -1640,6 +1724,26 @@ fn document_subset_never_silently_discards_an_unsupported_semantic_unit() {
 fn named_arguments_reject_unknown_duplicate_missing_and_undeclared_bindings() {
     for (source, code) in [
         (
+            "10 |> math/sub(unknown: _, right: 3)",
+            "source-semantics/unknown-call-argument",
+        ),
+        (
+            "10 |> math/sub(left: 3, left: _)",
+            "source-semantics/duplicate-call-argument",
+        ),
+        (
+            "10 |> math/sub(right: _)",
+            "source-semantics/missing-call-argument",
+        ),
+        (
+            "10 |> math/sub(left: _, 3, 4)",
+            "source-semantics/too-many-call-arguments",
+        ),
+        (
+            "10 |> math/sin(value: _)",
+            "source-semantics/named-arguments-unavailable",
+        ),
+        (
             "math/sub(unknown: 10, unknown: 3)",
             "source-semantics/unknown-call-argument",
         ),
@@ -1745,6 +1849,18 @@ fn review_duplicate_definitions_fail_at_the_second_name() {
             .unwrap();
         assert_eq!(error.code, "source-semantics/variable-already-defined");
         assert_eq!(error.anchor.document, DocumentId(822));
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = CanonicalSourceFrontend
+                .check_module(&document, "main", &[], None)
+                .err()
+                .expect("checked collection must reject a repeated name");
+            assert_eq!(checked.code, error.code);
+            assert_eq!(checked.anchor, error.anchor);
+            assert_eq!(checked.anchor.revision, Revision(6));
+            let span = checked.anchor.range;
+            assert_eq!(&source[span.start.0 as usize..span.end.0 as usize], "x");
+        }
         assert!(error.anchor.range.start.0 >= 7);
     }
 }
@@ -2105,6 +2221,199 @@ fn review_complex_separators_distinguish_hex_digits_from_decimal_exponents() {
     }
 }
 
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_relative_selectors_use_the_producer_extent() {
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ValueData};
+    use mech_engine::draft16::{Optimizations, Program};
+    use mech_engine::resident::{ActivationFacts, activate};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let tree = mech_syntax::draft16::parse_document(
+        "tail(ids<[u64]>) => <u64> := ids[-1].\n\
+         at(ids<[u64]>, i<i64>) => <u64> := ids[i].\n\
+         xs := [7u64 8u64 9u64]\n\
+         tail(xs) + at(xs,-2i64) + xs[1u64]",
+    )
+    .unwrap();
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let artifact = frontend
+            .compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(822, 67),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert!(matches!(
+                instance.copied_output(0).unwrap().data(),
+                ValueData::U64(24)
+            ));
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_empty_sets_preserve_an_open_node_width_and_execute_after_round_trip() {
+    use mech_core::{
+        CardinalitySpec, DimensionExpr, FunctionCatalogBuilder, ReactiveInstanceId, ValueData,
+    };
+    use mech_engine::draft16::{Optimizations, Program};
+    use mech_engine::resident::{ActivationFacts, activate};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    for source in [
+        "<node> := <[u64]:1,_>\n<nodes> := <{node}>\nclosed<nodes> := {}\nclosed",
+        "x<{u64}> := {}\nx",
+    ] {
+        let tree = mech_syntax::draft16::parse_document(source).unwrap();
+        let module = frontend
+            .check_module(&tree, "app", &[], Some(catalog.clone()))
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let compiled = frontend
+                .compile_resolved_sources(
+                    &[(0, "app", tree.clone())],
+                    1,
+                    &program,
+                    catalog.clone(),
+                    options,
+                )
+                .unwrap();
+            assert!(matches!(
+                output(&compiled),
+                SchemaBody::Set {
+                    cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
+                    ..
+                }
+            ));
+            let artifact = compiled.compile_artifact().unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(
+                &mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+            )
+            .unwrap();
+            for artifact in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(822, 66),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                for _ in 0..2 {
+                    instance.turn(&[]).unwrap();
+                    assert!(
+                        matches!(instance.copied_output(0).unwrap().data(), ValueData::Set(items) if items.elements().is_empty())
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    feature = "convert",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_row_set_store_reifies_the_fixed_width_after_round_trip() {
+    use mech_core::{DimensionExpr, FunctionCatalogBuilder, ReactiveInstanceId, ValueDataDraft};
+    use mech_engine::draft16::{Optimizations, Program};
+    use mech_engine::resident::{ActivationFacts, activate};
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let tree = mech_syntax::draft16::parse_document(
+        "<node> := <[u64]:1,_>\n\
+         key(n<u64>) => <node> := [8u64 n].\n\
+         seen<{node}> := {key(1)}\nseen",
+    )
+    .unwrap();
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let graph = frontend
+            .compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap();
+        let SchemaBody::Set { element, .. } = output(&graph) else {
+            panic!()
+        };
+        assert!(
+            matches!(element.as_ref(), SchemaBody::Matrix { dimensions, .. }
+            if matches!(dimensions.as_ref(), [DimensionExpr::Constant(1), DimensionExpr::Parameter(_)]))
+        );
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let mut instance = activate(
+            ReactiveInstanceId::new(822, 68),
+            &decoded,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        assert_eq!(
+            instance
+                .copied_output(0)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap(),
+            ValueDataDraft::Set(Box::new([ValueDataDraft::Matrix(Box::new([
+                ValueDataDraft::U64(8),
+                ValueDataDraft::U64(1),
+            ]))])),
+        );
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn review_annotated_empty_sets_execute_and_share_keyability_admission() {
@@ -2173,6 +2482,8 @@ fn review_maintained_calls_infer_peers_after_argument_binding_and_execute() {
         ("math/add(1, signal)", 1.0, 1.0),
         ("math/sub(left: signal, right: 10)", 1.0, -10.0),
         ("math/sub(right: signal, left: 10)", -1.0, 10.0),
+        ("signal |> math/sub(right: 10, left: _)", 1.0, -10.0),
+        ("signal |> math/sub(right: _, left: 10)", -1.0, 10.0),
     ] {
         let compiled = compile(source);
         assert_eq!(

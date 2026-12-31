@@ -259,7 +259,7 @@ particle-field @compute
 force-point := [0f32; 0f32]
 row := math/mod(1f32..=3f32, 4f32)
 ~matrix := [row; row + 3f32]
-matrix = matrix + force-point
+matrix = matrix + force-point + 0f32 / (force-point * 10000000000f32)
 matrix'
 '''
     config = (ROOT / "examples/gpu-particles/mech.mcfg").read_text()
@@ -314,6 +314,30 @@ try {
       }
       frames.push(actual);
     }
+    // An overflowing product would be hidden by division into zero.
+    // Verify that the intermediate guard survives scheduling and pruning.
+    let rejected = false;
+    try {
+      const command = project.frame(1e30, 20, false, 1 / 60, 8);
+      if (resource) {
+        const submission = resource.submit(command, active);
+        const {integrity} = await resource.finish(submission);
+        if (integrity?.constraint?.includes('nonfinite')) {
+          rejected = true;
+          project.completeComputeCommand({
+            version: 1, token: command.dispatchToken,
+            status: 'integrity-rejected', integrity,
+          });
+        }
+      } else {
+        const latest = Array.from(project.cpuOutput('result'));
+        rejected = JSON.stringify(latest) === JSON.stringify(frames.at(-1));
+      }
+    } catch (error) {
+      if (!/nonfinite|integrity.*reject/i.test(String(error))) throw error;
+      rejected = true;
+    }
+    if (!rejected) throw new Error(backend + ' published an overflowing intermediate');
     project.stop();
     resource?.dispose();
     if (resource?.disposeCompletion) await resource.disposeCompletion;

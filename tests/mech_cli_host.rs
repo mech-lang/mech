@@ -319,6 +319,124 @@ fn configured_cli_host_alias_runs_residently() {
 
 #[cfg(all(feature = "run", feature = "cli_host"))]
 #[test]
+fn configured_terminal_reads_keep_their_instance_and_path_grant() {
+    let root = temp_root("resident-scoped-alias");
+    std::fs::write(
+        root.join("mech.mcfg"),
+        r#"config := {
+  hosts: [{ name: "term" provider: "cli" settings: {} }]
+  run: { grants: [{ target: "term/env" operations: ["read"] paths: ["MECH_CLI_SCOPED_ENV"] }] }
+}"#,
+    )
+    .unwrap();
+    for extra in ["", "tag<m> := 1\n"] {
+        let run = |key: &str| {
+            std::fs::write(
+                root.join("term.mec"),
+                format!("+> @custom := term/env\n{extra}answer := @custom/{key}\nanswer\n"),
+            )
+            .unwrap();
+            std::process::Command::new(env!("CARGO_BIN_EXE_mech"))
+                .args(["run", "--deny-default-capabilities", "term.mec"])
+                .current_dir(&root)
+                .env("MECH_CLI_SCOPED_ENV", "scoped-instance-ok")
+                .env("MECH_CLI_OTHER", "must-not-read")
+                .output()
+                .unwrap()
+        };
+        assert_success_contains(run("MECH_CLI_SCOPED_ENV"), "scoped-instance-ok");
+        let denied = assert_failure_contains(run("MECH_CLI_OTHER"), "CapabilityDenied");
+        assert!(!denied.contains("must-not-read"));
+    }
+}
+
+#[cfg(all(feature = "run", feature = "cli_host"))]
+#[test]
+fn configured_terminal_byte_writes_require_a_byte_path_grant() {
+    let root = temp_root("resident-terminal-bytes");
+    std::fs::write(
+        root.join("send.mec"),
+        "+> @out := term/stdout\n@out/bytes <- [65u8 0u8 255u8]\n",
+    )
+    .unwrap();
+    let run = |path: &str| {
+        std::fs::write(
+            root.join("mech.mcfg"),
+            r#"config := {
+  hosts: [{ name: "term" provider: "cli" settings: {} }]
+  run: { grants: [{ target: "term/stdout" operations: ["write"] paths: ["PATH"] }] }
+}"#
+            .replace("PATH", path),
+        )
+        .unwrap();
+        std::process::Command::new(env!("CARGO_BIN_EXE_mech"))
+            .args(["run", "--deny-default-capabilities", "send.mec"])
+            .current_dir(&root)
+            .output()
+            .unwrap()
+    };
+    let bytes = [65, 0, 255];
+    let denied = run("text");
+    assert!(!denied.stdout.windows(3).any(|chunk| chunk == bytes));
+    assert_failure_contains(denied, "CapabilityDenied");
+    let sent = run("bytes");
+    assert!(sent.status.success(), "{}", combined_output(&sent));
+    assert_eq!(
+        sent.stdout
+            .windows(3)
+            .filter(|chunk| *chunk == bytes)
+            .count(),
+        1
+    );
+}
+
+#[cfg(all(feature = "run", feature = "cli_host"))]
+#[test]
+fn configured_terminal_byte_stream_preserves_the_sample_shape_and_contents() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let root = temp_root("resident-terminal-echo");
+    std::fs::write(
+        root.join("mech.mcfg"),
+        r#"config := {
+  hosts: [{ name: "term" provider: "cli" settings: {} }]
+  run: { grants: [
+    { target: "term/stdin" operations: ["read"] paths: ["bytes"] }
+    { target: "term/stdout" operations: ["write"] paths: ["bytes"] }
+  ] }
+}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("echo.mec"),
+        "+> @input := term/stdin\n+> @out := term/stdout\n@out/bytes <- @input/bytes\n",
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_mech"))
+        .args(["run", "--deny-default-capabilities", "echo.mec"])
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let bytes = [0, 255, 13, 10, 128];
+    child.stdin.take().unwrap().write_all(&bytes).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", combined_output(&output));
+    assert_eq!(
+        output
+            .stdout
+            .windows(bytes.len())
+            .filter(|chunk| *chunk == bytes)
+            .count(),
+        1
+    );
+}
+
+#[cfg(all(feature = "run", feature = "cli_host"))]
+#[test]
 fn resident_cli_source_executes_exactly_once() {
     let root = temp_root("resident-cli-once");
     let source_path = root.join("once.mec");

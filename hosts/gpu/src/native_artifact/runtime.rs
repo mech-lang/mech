@@ -6,7 +6,7 @@ use crate::native_artifact::abi::{
 };
 use crate::native_artifact::memory::{NativeWordStorage, transport_bytes};
 use mech_core::{ManagedMemoryBudget, MemoryRuntimeError, NodeId};
-use mech_engine::native_artifact::{NativeScalarKind, NativeScalarValue};
+use mech_engine::native_artifact::{NativeScalarKind, NativeScalarType, NativeScalarValue};
 use std::ffi::c_void;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,6 +46,12 @@ pub enum NativeExecutionError {
     InputType {
         input: usize,
         expected: NativeScalarKind,
+    },
+    NonFiniteInput {
+        input: usize,
+    },
+    NonFiniteOutput {
+        output: usize,
     },
     InvalidOutputBool {
         output: usize,
@@ -90,11 +96,38 @@ pub enum NativeExecutionError {
         error: MemoryRuntimeError,
     },
 }
+
+/// The private ABI can transport any word. At the public boundary admit
+/// only values of the declared kind, before executing the first node.
+/// Storage is private and setup has already charged for every input.
+pub(super) fn admit_inputs(
+    words: &mut [u64],
+    inputs: &[NativeScalarValue],
+    types: &[NativeScalarType],
+) -> Result<(), NativeExecutionError> {
+    debug_assert_eq!(words.len(), types.len());
+    debug_assert_eq!(inputs.len(), types.len());
+    for (input, ((word, &value), ty)) in words.iter_mut().zip(inputs).zip(types).enumerate() {
+        let expected = ty.kind();
+        if value.kind() != expected {
+            return Err(NativeExecutionError::InputType { input, expected });
+        }
+        if matches!(value, NativeScalarValue::F64(n) if !n.to_f64().is_finite()) {
+            return Err(NativeExecutionError::NonFiniteInput { input });
+        }
+        *word = value.to_bits();
+    }
+    Ok(())
+}
+
 pub(super) fn validate_output_word(
     output: usize,
     kind: NativeScalarKind,
     word: u64,
 ) -> Result<(), NativeExecutionError> {
+    if kind == NativeScalarKind::F64 && !f64::from_bits(word).is_finite() {
+        return Err(NativeExecutionError::NonFiniteOutput { output });
+    }
     if !kind.accepts_bits(word) {
         return Err(if kind == NativeScalarKind::Bool {
             NativeExecutionError::InvalidOutputBool {
@@ -290,37 +323,9 @@ where
         setup_work(as_u64(words)?, input_count)?,
     )?;
     let mut storage = NativeWordStorage::new(words, limits.max_transport_bytes, budget)?;
-    for (index, (value, ty)) in inputs.iter().zip(descriptor.inputs()).enumerate() {
-        if !matches!(
-            (value, ty.kind()),
-            (NativeScalarValue::Bool(_), NativeScalarKind::Bool)
-                | (NativeScalarValue::U8(_), NativeScalarKind::U8)
-                | (NativeScalarValue::U16(_), NativeScalarKind::U16)
-                | (NativeScalarValue::U32(_), NativeScalarKind::U32)
-                | (NativeScalarValue::U64(_), NativeScalarKind::U64)
-                | (NativeScalarValue::I64(_), NativeScalarKind::I64)
-                | (NativeScalarValue::F64(_), NativeScalarKind::F64)
-        ) {
-            return Err(NativeExecutionError::InputType {
-                input: index,
-                expected: ty.kind(),
-            });
-        }
-    }
     let (input_words, rest) = storage.values_mut().split_at_mut(inputs.len());
     let (local_words, output_words) = rest.split_at_mut(descriptor.lets().len());
-    for (word, input) in input_words.iter_mut().zip(inputs) {
-        *word = match input {
-            NativeScalarValue::Bool(value) => u64::from(*value),
-            NativeScalarValue::U8(value) => u64::from(*value),
-            NativeScalarValue::U16(value) => u64::from(*value),
-            NativeScalarValue::U32(value) => u64::from(*value),
-
-            NativeScalarValue::U64(value) => *value,
-            NativeScalarValue::I64(value) => *value as u64,
-            NativeScalarValue::F64(value) => value.bits(),
-        };
-    }
+    admit_inputs(input_words, inputs, descriptor.inputs())?;
     let input_pointer = input_words.as_ptr();
     let local_pointer = local_words.as_mut_ptr();
     let output_pointer = output_words.as_mut_ptr();

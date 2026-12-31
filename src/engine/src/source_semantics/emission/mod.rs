@@ -1,0 +1,1846 @@
+//! Emit the checked module in declaration order into the ordinary source graph.
+//! Contexts and callees remain compile-time references. Fixed-scale arithmetic
+//! and deferred sends use the same operations as unannotated source.
+use super::*;
+use crate::artifact::CallbackSelector;
+use crate::draft16::{
+    Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
+    Program, ProviderAction, Size, Statement,
+};
+use crate::draft16::{HostCallback, Optimizations, Signature};
+use mech_core::{ExecutionResourceRequest, ResourceIntent};
+use sha2::{Digest, Sha256};
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_EMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Clone)]
+enum Operand<'a> {
+    // Static magnitude evidence belongs to this exact immutable binding.
+    Value(PendingValue, &'a Kind, Option<&'a crate::draft16::Number>),
+    Function(&'a str, Option<&'a crate::draft16::Signature>),
+    Lambda(
+        &'a Module,
+        &'a crate::draft16::CheckedLambda,
+        Box<Closure<'a>>,
+    ),
+    Selector(Slot<'a>),
+    Context {
+        provider: &'a str,
+        name: &'a str,
+    },
+}
+
+/// Lexical data available when a function literal is formed. Never copy
+/// the caller's slot, context, or retained state environment into a body.
+type Closure<'a> = Scope<'a>;
+
+impl<'a> Operand<'a> {
+    fn lambda(
+        home: &'a Module,
+        checked: &'a crate::draft16::CheckedLambda,
+        scope: &Scope<'a>,
+        syntax: &SyntaxNode,
+    ) -> Result<Self, SourceSemanticError> {
+        let mut closure = Closure::default();
+        for name in &checked.constants {
+            let key = name.as_str();
+            let Some(value @ Operand::Value(..)) = scope.get(key) else {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    format!("missing checked capture {name}"),
+                ));
+            };
+            closure.insert(key, value.clone());
+        }
+        Ok(Self::Lambda(home, checked, Box::new(closure)))
+    }
+
+    fn function(target: &'a crate::draft16::SelectedFunction) -> Self {
+        Self::Function(&target.origin, Some(&target.signature))
+    }
+
+    // The checker only supplies a target for an immutable closed binding.
+    // Neither the presence of a handler nor a call's result type can turn
+    // such a binding into a replaceable host selector.
+    fn declared(
+        module: &'a Module,
+        statement: &'a Statement,
+        value: &'a Expr,
+        scope: &Scope<'a>,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<Self>, SourceSemanticError> {
+        if let Expr::Lambda(_, _, site) = value {
+            let literal = site.get().ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing checked function literal".into(),
+                )
+            })?;
+            return Self::lambda(module, literal, scope, syntax).map(Some);
+        }
+        let Some(checked) = statement.checked.get() else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "missing checked receiver".into(),
+            ));
+        };
+        if !matches!(checked.kind, Kind::Function(_)) {
+            return Ok(None);
+        }
+        if let Expr::Name(key) = value
+            && let Some(local) = scope.get(key.as_str())
+        {
+            // Retain the actual version. A subsequent selector assignment
+            // updates the original binding, never this saved edge.
+            return Ok(Some(local.clone()));
+        }
+        checked
+            .function
+            .as_deref()
+            .map(Self::function)
+            .map(Some)
+            .ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing checked function binding".into(),
+                )
+            })
+    }
+
+    fn binding(edge: PendingValue, checked: &'a crate::draft16::CheckedValue) -> Self {
+        Self::Value(edge, &checked.kind, checked.constant.as_deref())
+    }
+}
+
+mod bindings;
+mod collections;
+mod invocation;
+mod providers;
+mod values;
+
+use values::{Emitter, Scalar};
+
+#[derive(Clone)]
+struct Slot<'a> {
+    selected: PendingValue,
+    targets: Arc<[Target<'a>]>,
+}
+
+/// The same resident selector chooses between compiled bodies and registered
+/// operations. Only a linked source name may be assigned from Mech itself.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Source(&'a str),
+    Host(&'a HostCallback),
+}
+
+// Preserve the existing serialized source identities. A tagged host
+// identity can never alias an identically spelled source declaration.
+impl serde::Serialize for Target<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Source(name) => serializer.serialize_str(name),
+            Self::Host(host) => {
+                serializer.serialize_newtype_variant("Target", 1, "Host", &host.operation)
+            }
+        }
+    }
+}
+
+type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
+
+/// A handler starts with the document's lexical environment. Working
+/// bindings are private to this activation and only the final value of
+/// each written state can escape. Host selectors follow the same rule.
+#[derive(Clone, Default)]
+struct Bindings<'a> {
+    values: Scope<'a>,
+    states: BTreeMap<&'a str, u32>,
+}
+
+impl<'a> Bindings<'a> {
+    fn bind_edge(&mut self, name: &'a str, edge: PendingValue, kind: &'a Kind) {
+        self.values.insert(name, Operand::Value(edge, kind, None));
+    }
+
+    fn check_publication(
+        &self,
+        builder: &mut SemanticBuilder,
+        program: &crate::draft16::Verified<'_>,
+        emission: &mut Emission,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        for (name, plan) in std::mem::take(&mut emission.pending) {
+            let mut graph = Emitter {
+                depth: 0,
+                scope: &self.values,
+                builder,
+                program,
+                syntax,
+                emission,
+            };
+            let Some(Operand::Value(edge, ..)) = self.values.get(name.as_str()) else {
+                return Err(graph.error("missing retained interval value"));
+            };
+            graph.require_receiver(*edge, &plan)?;
+        }
+        Ok(())
+    }
+}
+
+/// Projection and unrolling create new sites. Walking the existing
+/// checked body also costs compiler work, even for a call or operand
+/// that disappears from the graph. Bound those visits independently
+/// using the control format's operation and operand ceilings.
+#[derive(Clone, Copy)]
+struct ExpansionBudget {
+    sites: usize,
+    calls: usize,
+    operands: usize,
+}
+
+enum Expansion {
+    Sites(usize),
+    Call,
+    Operand,
+}
+
+impl ExpansionBudget {
+    fn new() -> Self {
+        Self {
+            sites: numeric_emission::SPECIALIZATION_BUDGET,
+            calls: crate::MAX_CONTROL_OPERATIONS,
+            operands: crate::MAX_CONTROL_OPERANDS,
+        }
+    }
+
+    fn charge(&mut self, expansion: Expansion) -> Option<()> {
+        let (remaining, cost) = match expansion {
+            Expansion::Sites(count) => (&mut self.sites, count),
+            Expansion::Call => (&mut self.calls, 1),
+            Expansion::Operand => (&mut self.operands, 1),
+        };
+        *remaining = remaining.checked_sub(cost)?;
+        Some(())
+    }
+}
+
+/// Compiler evidence for the active entry. Physical resource nodes remain
+/// ordinary graph operations. All handlers share one expansion budget.
+struct Emission {
+    budget: ExpansionBudget,
+    requirements: Vec<crate::draft16::ProviderAccess>,
+    used: BTreeSet<usize>,
+    samples: BTreeMap<String, PendingValue>,
+    pending: BTreeMap<String, Arc<crate::draft16::ReceiverSizes>>,
+    writes: Bound,
+    guard: Option<PendingValue>,
+    trigger: Option<Trigger>,
+}
+
+// A check at entry dominates all ordinary uses in this activation.
+// A conditional use retains its own lexical obligation.
+#[derive(Clone, Copy, PartialEq)]
+enum CheckPoint {
+    Pending,
+    Shared,
+    Entry,
+    Use(usize),
+}
+
+struct Trigger {
+    first_node: usize,
+    checks: BTreeMap<mech_core::type_system::kind::Event, CheckPoint>,
+    name: String,
+    leaves: Vec<String>,
+    states: BTreeMap<String, u32>,
+    dispatched: bool,
+    edge: PendingValue,
+}
+
+impl Emission {
+    fn enter_handler(&mut self) -> Self {
+        let mut local = Self::new();
+        local.budget = self.budget;
+        std::mem::replace(self, local)
+    }
+
+    fn leave_handler(&mut self, mut outer: Self) {
+        outer.budget = self.budget;
+        *self = outer;
+    }
+
+    fn new() -> Self {
+        #[cfg(test)]
+        TEST_EMISSIONS.set(TEST_EMISSIONS.get() + 1);
+        Self {
+            budget: ExpansionBudget::new(),
+            requirements: Vec::new(),
+            used: BTreeSet::new(),
+            samples: BTreeMap::new(),
+            pending: BTreeMap::new(),
+            writes: Bound::ZERO,
+            guard: None,
+            trigger: None,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn expansion_limits_follow_the_entry_across_handlers() {
+    let mut entry = Emission::new();
+    let sites = numeric_emission::SPECIALIZATION_BUDGET;
+    entry.budget.charge(Expansion::Sites(sites - 1)).unwrap();
+    let outer = entry.enter_handler();
+    assert!(entry.budget.charge(Expansion::Sites(2)).is_none());
+    entry.budget.charge(Expansion::Sites(1)).unwrap();
+    for _ in 0..crate::MAX_CONTROL_OPERATIONS {
+        entry.budget.charge(Expansion::Call).unwrap();
+    }
+    entry.leave_handler(outer);
+    assert!(entry.budget.charge(Expansion::Call).is_none());
+    assert!(entry.budget.charge(Expansion::Sites(1)).is_none());
+    for _ in 0..crate::MAX_CONTROL_OPERANDS {
+        entry.budget.charge(Expansion::Operand).unwrap();
+    }
+    assert!(entry.budget.charge(Expansion::Operand).is_none());
+}
+
+/// One graph keeps state identities and producer edges for every requested
+/// document. Only single-document projections expose interactive symbols.
+#[derive(Default)]
+struct DocumentEdges<'a> {
+    root: Option<usize>,
+    state_keys: BTreeMap<u32, SemanticIdentity>,
+    selectors: BTreeMap<u32, CallbackSelector>,
+    observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest, bool)>,
+    sample_producers: BTreeMap<ExecutionResourceRequest, crate::artifact::SampleRequirement>,
+    bindings: Vec<(&'a str, PendingValue, Option<[u8; 32]>)>,
+    retained: Option<SemanticIdentity>,
+    slots: Vec<(
+        SourceDocumentOutputKind,
+        &'a SyntaxNode,
+        PendingValue,
+        &'a Kind,
+    )>,
+}
+
+/// Resolved programs use dense caller ordinals. An embedding may assign
+/// arbitrary identities and explicitly retain hidden executable dependencies.
+#[derive(Clone, Copy)]
+pub(super) enum Requested<'p> {
+    Prefix(usize),
+    Explicit(&'p BTreeSet<usize>),
+}
+
+impl Requested<'_> {
+    fn publishes(self, id: usize) -> bool {
+        match self {
+            Self::Prefix(n) => id < n,
+            Self::Explicit(visible) => visible.contains(&id),
+        }
+    }
+}
+
+pub(super) enum Publication<'p> {
+    Document(
+        &'p BTreeSet<String>,
+        &'p [mech_syntax::document::ExportDeclarationSyntax],
+    ),
+    Ordered(Requested<'p>),
+}
+
+struct Inliner<'a, 'd> {
+    modules: &'a crate::draft16::Verified<'a>,
+    interactive: bool,
+    hosts: Vec<&'a HostCallback>,
+    builder: SemanticBuilder,
+    source: &'d SyntaxNode,
+    emission: Emission,
+    options: Optimizations,
+}
+
+impl CanonicalSourceFrontend {
+    /// Expose lexical bindings of a single interactive document. This is
+    /// independent of retaining a prior result at an edit boundary.
+    pub fn with_interactive_bindings(mut self) -> Self {
+        self.interactive_bindings = true;
+        self
+    }
+
+    /// The retained source graph is in dependency order. Request indices
+    /// identify the public documents and their order in the product.
+    pub fn compile_resolved_sources(
+        &self,
+        roots: &[(usize, &str, DocumentSyntax)],
+        requested: usize,
+        program: &Program,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        options: Optimizations,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        let empty = BTreeSet::new();
+        let publication = if requested == 1
+            && roots.iter().any(|(id, name, _)| {
+                *id == 0 && program.module(name).is_some_and(|m| m.ordered.is_none())
+            }) {
+            Publication::Document(&empty, &[])
+        } else {
+            Publication::Ordered(Requested::Prefix(requested))
+        };
+        let selected = roots
+            .iter()
+            .map(|(id, name, document)| {
+                Ok((
+                    *id,
+                    *name,
+                    document_lowering::RetainedRoot::document(document)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+        self.emit_checked_graph(
+            &selected,
+            program,
+            Some(catalog),
+            options,
+            publication,
+            None,
+        )
+    }
+
+    pub(super) fn emit_checked_graph(
+        &self,
+        roots: &[(usize, &str, document_lowering::RetainedRoot)],
+        program: &Program,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        options: Optimizations,
+        publication: Publication<'_>,
+        projection: Option<&mut output_projection::InputDefaults>,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        let requested = match publication {
+            Publication::Ordered(selection) => selection,
+            Publication::Document(..) => Requested::Prefix(1),
+        };
+        let source = document_lowering::first_retained_root(
+            roots
+                .iter()
+                .filter(|r| requested.publishes(r.0))
+                .min_by_key(|r| r.0)
+                .map(|r| &r.2.source),
+        )?;
+        let anchor = SourceSemanticAnchor::for_node(source);
+        let mut entries = Vec::with_capacity(roots.len());
+        let mut identities = BTreeSet::new();
+        let mut previous = None;
+        let mut live = BTreeSet::new();
+        // A callable alone uses the defining module's checked body. A value
+        // also needs its producer in the live graph, once per resolved URI.
+        for (id, name, _) in roots.iter().rev() {
+            if matches!(requested, Requested::Explicit(_))
+                || requested.publishes(*id)
+                || live.contains(name)
+            {
+                let module = program
+                    .module(name)
+                    .ok_or_else(|| internal(anchor, format!("unlinked entry {name}")))?;
+                live.insert(*name);
+                live.extend(
+                    module
+                        .value_imports
+                        .values()
+                        .map(|(owner, _)| owner.as_str()),
+                );
+            }
+        }
+        if matches!(requested, Requested::Prefix(n) if n == 0 || n > roots.len()) {
+            return Err(internal(
+                anchor,
+                "invalid number of requested sources".into(),
+            ));
+        }
+        let mut emitted = BTreeSet::new();
+        for (identity, name, document) in roots {
+            if (matches!(requested, Requested::Prefix(_)) && *identity >= roots.len())
+                || !identities.insert(*identity)
+            {
+                return Err(internal(anchor, "invalid resolved source identity".into()));
+            }
+            let site = SourceSemanticAnchor::for_node(&document.source);
+            let module = program
+                .module(name)
+                .ok_or_else(|| internal(site, format!("unlinked entry {name}")))?;
+            if !module.matches_source(&document.source)
+                || module.ieee_intermediates != self.ieee_intermediates
+            {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/stale-module",
+                    message: format!("recheck {name} after changing its source or float policy"),
+                    anchor: site,
+                });
+            }
+            if !live.contains(name) {
+                continue;
+            }
+            let publish = requested.publishes(*identity);
+            if publish {
+                match publication {
+                    Publication::Ordered(_)
+                        if module.follows(previous) && self.retained_result_boundary.is_none() => {}
+                    Publication::Document(..) if module.ordered.is_none() => {}
+                    _ => return Err(internal(site, format!("inconsistent ordered root {name}"))),
+                }
+                previous = Some(module);
+            } else if module.ordered.is_some() && !module.follows(None) {
+                return Err(internal(
+                    site,
+                    format!("dependency {name} inherited root scope"),
+                ));
+            }
+            if !module
+                .value_imports
+                .values()
+                .all(|(owner, _)| emitted.contains(owner.as_str()))
+                || !emitted.insert(*name)
+            {
+                return Err(internal(
+                    site,
+                    format!("invalid value dependency order at {name}"),
+                ));
+            }
+            entries.push((*identity, publish, module, document));
+        }
+        if matches!(publication, Publication::Ordered(_)) {
+            program
+                .ordered_dependencies(&emitted)
+                .map_err(|e| internal(anchor, e))?;
+        }
+        let verified = program.verify_checked(|site, message| {
+            internal(
+                site.map(SourceSemanticAnchor::for_node).unwrap_or(anchor),
+                message,
+            )
+        })?;
+        let mut inliner = Inliner {
+            modules: &verified,
+            interactive: self.interactive_bindings,
+            hosts: catalog
+                .iter()
+                .flat_map(|c| c.resident_factories())
+                .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>())
+                .collect(),
+            builder: match &catalog {
+                Some(host) => SemanticBuilder::with_function_catalog(anchor, host.clone())?,
+                None => SemanticBuilder::new(anchor),
+            },
+            source,
+            emission: Emission::new(),
+            options,
+        };
+        // Retain declarations at their defining document, including those
+        // reached only through a dependency or re-export.
+        inliner
+            .builder
+            .declaration_schemas
+            .extend(program.declarations().cloned());
+        inliner
+            .builder
+            .provider_bases
+            .clone_from(&self.provider_bases);
+        if let [(_, _, doc)] = roots {
+            inliner.builder.checked_contexts = self
+                .checked_contexts
+                .as_ref()
+                .filter(|records| records.belongs_to(&doc.source))
+                .cloned();
+        }
+        inliner.builder.collection_identities = options.tagging;
+        inliner.builder.ieee_intermediates = self.ieee_intermediates;
+        inliner.builder.retained_result_boundary = self.retained_result_boundary;
+        inliner.emit_documents(&entries, publication, projection)
+    }
+}
+
+impl<'a, 'd> Inliner<'a, 'd> {
+    fn callback_slot(
+        &mut self,
+        module: &'a Module,
+        name: &str,
+        signature: &'a Signature,
+        initial: &str,
+    ) -> Result<(u32, Slot<'a>, CallbackSelector), SourceSemanticError> {
+        // Resolve transfer modes at the call boundary, before selecting
+        // the implementation. The alternatives share those argument edges.
+        // The selector must preserve the declared modes even for a target
+        // that never reads a consuming input.
+        let first = module
+            .callable_origin(initial)
+            .ok_or_else(|| self.unsupported("unknown initial callback"))?;
+        let mut choices = Vec::new();
+        let mut targets = Vec::new();
+        let mut seen = BTreeSet::new();
+        let linked = module
+            .linked_callables()
+            .map(|f| (f, Target::Source(f.origin.as_str())));
+        let registered = self
+            .hosts
+            .iter()
+            .filter(|host| host.slot == name)
+            .map(|&host| (&host.callable, Target::Host(host)));
+        for (f, target) in linked.chain(registered) {
+            let origin = f.origin.as_str();
+            let (home, key) = origin
+                .rsplit_once('/')
+                .ok_or_else(|| self.unsupported("missing callback origin"))?;
+            let public = match target {
+                Target::Host(_) => {
+                    if self.modules.module(home).is_some() || !seen.insert(origin) {
+                        return Err(self.unsupported("ambiguous host callback origin"));
+                    }
+                    true
+                }
+                Target::Source(_) => {
+                    if !seen.insert(origin) {
+                        continue;
+                    }
+                    let public = self.modules.module(home).is_some_and(|m| {
+                        m.implementation_name(key).is_some_and(|name| {
+                            m.interface()
+                                .function(name)
+                                .is_ok_and(|d| d.origin == origin)
+                        })
+                    });
+                    let assigned = module.handlers.iter().flat_map(|h| &h.body).any(|s| {
+                        matches!(&s.form, Form::Update {
+                            target: Expr::Name(n), value: Expr::Name(v), ..
+                        } if n == name && module.callable_origin(v) == Some(origin))
+                    });
+                    if origin != first && !assigned && !public {
+                        continue;
+                    }
+                    public
+                }
+            };
+            // Name resolution precedes type compatibility. An incompatible
+            // duplicate must not redirect a request to its namesake.
+            if !f.fits_slot(signature) {
+                continue;
+            }
+            choices.push(target);
+            targets.push(public.then(|| (home.to_owned(), key.to_owned())));
+        }
+        let start = choices
+            .iter()
+            .position(|v| matches!(v, Target::Source(origin) if *origin == first))
+            .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
+        choices.swap(0, start);
+        targets.swap(0, start);
+        // A migrated selector must keep the signature, alternative order and
+        // registered effects even when all physical value layouts coincide.
+        let contract = Sha256::digest(
+            serde_json::to_vec(&(signature, &choices))
+                .map_err(|e| self.unsupported(&e.to_string()))?,
+        )
+        .into();
+        let index = self
+            .builder
+            .constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
+        let selected = self.builder.declare_state(name, index, self.source)?;
+        let PendingValue::State(id) = selected else {
+            unreachable!()
+        };
+        Ok((
+            id,
+            Slot {
+                selected,
+                targets: choices.into(),
+            },
+            CallbackSelector {
+                name: name.into(),
+                contract,
+                targets: targets.into_boxed_slice(),
+            },
+        ))
+    }
+
+    /// The producer's physical value continues through the graph, including
+    /// normal argument binding. Apply privacy only on its public projection.
+    fn output_identity(
+        kind: &Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<SemanticIdentity>, SourceSemanticError> {
+        if kind.affine() {
+            return Err(SourceSemanticError {
+                code: "source-semantics/affine-output",
+                message: "export of an affine owner requires a transfer boundary".into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        Ok(numeric_boundaries::storage_key(kind).map(|key| {
+            if kind.has_nominal_payload() {
+                SemanticIdentity::Opaque(key)
+            } else {
+                SemanticIdentity::Public(key)
+            }
+        }))
+    }
+
+    /// A receiver describes the initializer. A retained binding can have
+    /// different extents in later turns, even when it starts empty.
+    fn binding_kind(
+        &self,
+        module: &'a Module,
+        statement: &'a Statement,
+    ) -> Result<&'a Kind, SourceSemanticError> {
+        let Form::Define { name, mutable, .. } = &statement.form else {
+            return Err(self.unsupported("a non-declaration used as an initializer"));
+        };
+        if *mutable {
+            module.storage_kind(name)
+        } else {
+            statement.checked.get().map(|receiver| &receiver.kind)
+        }
+        .ok_or_else(|| self.unsupported("an unresolved binding"))
+    }
+
+    fn unsupported(&self, cause: &str) -> SourceSemanticError {
+        SourceSemanticError {
+            code: "source-semantics/unsupported-checked-call",
+            message: format!("cannot specialize checked calls with {cause}"),
+            anchor: self.builder.anchor,
+        }
+    }
+
+    fn begin_effects(
+        &mut self,
+        requirements: &[crate::draft16::ProviderAccess],
+        trigger: Option<Trigger>,
+    ) -> Result<(), SourceSemanticError> {
+        self.emission.requirements.clear();
+        self.emission.used.clear();
+        self.emission.writes = Bound::ZERO;
+        self.emission.trigger = trigger;
+        for action in requirements {
+            match action.protocol {
+                ProviderAction::Sample => continue,
+                ProviderAction::Take | ProviderAction::Assign | ProviderAction::Send => {
+                    self.emission.requirements.push(action.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A dormant target cannot discharge the public grant obligation.
+    /// A disabled site contributes a typed requirement but no live intent.
+    fn finish_effects(&mut self, module: &Module, limit: Bound) -> Result<(), SourceSemanticError> {
+        if self.emission.writes > limit {
+            return Err(self.unsupported("more actions than the checked write bound"));
+        }
+        for (site, action) in self.emission.requirements.iter().enumerate() {
+            if self.emission.used.contains(&site) {
+                continue;
+            }
+            let provider = action.provider.as_str();
+            let alias = module
+                .context_for_provider(provider)
+                .ok_or_else(|| self.unsupported("a writer without a resolved provider"))?;
+            let disabled = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+            if action.protocol == ProviderAction::Take {
+                self.builder
+                    .checked_take(action, alias, disabled, self.source)?;
+                continue;
+            }
+            let kind = action
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.unsupported("a write without a checked payload"))?;
+            let schema = SemanticBuilder::checked_payload_schema(kind, self.source)?;
+            let payload = self.builder.inactive_edge(&schema, self.source)?;
+            self.builder
+                .checked_write(action, alias, payload, Some(disabled), self.source)?;
+        }
+        self.emission.trigger = None;
+        Ok(())
+    }
+
+    /// A closed literal may use the declaration's checked value. Never
+    /// substitute a later state sample or skip an extent obligation.
+    fn literal_initializer(
+        &mut self,
+        module: &'a Module,
+        stmt: &'a Statement,
+    ) -> Option<PendingValue> {
+        if !self.options.folding {
+            return None;
+        }
+        let Form::Define { name, value, .. } = &stmt.form else {
+            return None;
+        };
+        let receiver = stmt.checked.get()?;
+        if !receiver.witnesses.is_empty() {
+            return None;
+        }
+        let known = module.checked().initializer(name)?;
+        let data = match (&receiver.kind, value) {
+            // An interval literal carries its declared schema endpoint in
+            // addition to the normalized arithmetic domain.
+            (Kind::Numeric(k), Expr::Number(..)) if k.interval.is_none() => {
+                crate::numeric_storage::data(known.number()?)?
+            }
+            // Matrix cells go through assemble_matrix, which interns the
+            // scalar constants and owns folding and layout for the whole
+            // literal. Do not reconstruct rows from the checker's sample.
+            _ => return None,
+        };
+        let schema = SemanticBuilder::checked_payload_schema(&receiver.kind, self.source).ok()?;
+        Some(self.builder.constant_draft(schema, data))
+    }
+
+    fn emit_documents(
+        mut self,
+        entries: &[(usize, bool, &'a Module, &'d document_lowering::RetainedRoot)],
+        publication: Publication<'_>,
+        projection: Option<&mut output_projection::InputDefaults>,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        let mut env = Bindings::default();
+        let mut edges = DocumentEdges::default();
+        let mut results = BTreeMap::new();
+        let mut exports = BTreeMap::new();
+        let mut presentation = BTreeMap::new();
+        let mut output_keys = BTreeMap::new();
+        let mut document_outputs = Vec::new();
+        let mut document_exports = Vec::new();
+        let empty = BTreeSet::new();
+        let published = match publication {
+            Publication::Document(names, _) => names,
+            Publication::Ordered(_) => &empty,
+        };
+        self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
+        let (_, _, _, document_root) = *entries
+            .iter()
+            .filter(|e| e.1)
+            .min_by_key(|e| e.0)
+            .ok_or_else(|| self.unsupported("missing root"))?;
+        for &(identity, publish, module, document) in entries {
+            self.builder.resource_writes.clear();
+            if let Some(bindings) = &module.resolved_writes {
+                self.builder.resource_writes.clone_from(bindings);
+            }
+            let saved = (!publish).then(|| {
+                (
+                    std::mem::take(&mut env),
+                    std::mem::take(&mut self.emission.samples),
+                    edges.bindings.len(),
+                    edges.retained.take(),
+                )
+            });
+            edges.root =
+                (!publish || matches!(publication, Publication::Ordered(_))).then_some(identity);
+            if publish && matches!(publication, Publication::Ordered(_)) {
+                // Match the ordered checker's data scope. A selector stays
+                // in the graph for replacement through its original targets,
+                // but the next file cannot read or write it by alias.
+                env.values.retain(|name, operand| {
+                    !name.starts_with('@') && matches!(operand, Operand::Value(..))
+                });
+                env.states.retain(|name, _| env.values.contains_key(*name));
+                self.emission
+                    .samples
+                    .retain(|name, _| !name.starts_with('@'));
+            }
+            self.source = &document.source;
+            self.builder.anchor = SourceSemanticAnchor::for_node(self.source);
+            self.builder.local_fsms.clear();
+            self.builder.install_machines(module);
+            for (local, (owner, key)) in &module.value_imports {
+                let edge = exports
+                    .get(&(owner.as_str(), key.as_str()))
+                    .copied()
+                    .ok_or_else(|| self.unsupported("missing producer edge"))?;
+                let kind = module
+                    .checked()
+                    .get(local)
+                    .ok_or_else(|| self.unsupported("missing imported value type"))?
+                    .kind();
+                env.bind_edge(local, edge, kind);
+            }
+            // Resolving imports established their schemas. With no executable
+            // statement there is no consumer and no resident input to bind.
+            if self.interactive
+                && edges.root.is_none()
+                && let Some(owner) = document_root.owner
+                && module.declaration_preparation
+                && module.globals.is_empty()
+                && module.handlers.is_empty()
+                && published.is_empty()
+                && projection.is_none()
+                && self.builder.retained_result_boundary.is_none()
+            {
+                return document_lowering::finish_declarations(self.builder, owner);
+            }
+            let last = self.emit_body(
+                module,
+                if publish { published } else { &empty },
+                &mut env,
+                &mut edges,
+            )?;
+            for (key, export) in &module.interface().values {
+                if let crate::draft16::Export::Value(expected) = export {
+                    let Some(Operand::Value(edge, kind, _)) = env.values.get(key.as_str()) else {
+                        return Err(self.unsupported("missing exported binding"));
+                    };
+                    if *kind != expected.kind() {
+                        return Err(
+                            self.unsupported("exported binding differs from its declared kind")
+                        );
+                    }
+                    exports.insert((module.interface().module.as_str(), key.as_str()), *edge);
+                }
+            }
+            if let Some((outer, samples, count, retained)) = saved {
+                env = outer;
+                self.emission.samples = samples;
+                edges.bindings.truncate(count);
+                edges.retained = retained;
+                edges.slots.clear();
+                continue;
+            }
+            presentation.insert(identity, std::mem::take(&mut edges.slots));
+            let (value, key, syntax, visible) = match last {
+                Some((edge, kind, site, visible)) => {
+                    (edge, Self::output_identity(kind, &site)?, site, visible)
+                }
+                None if matches!(publication, Publication::Ordered(_)) => {
+                    return Err(internal(
+                        self.builder.anchor,
+                        "ordered root has no executable source unit".into(),
+                    ));
+                }
+                None if !module.has_executable_body() => {
+                    return Err(SourceSemanticError::empty_document(self.builder.anchor));
+                }
+                None => (
+                    self.builder
+                        .pack_activation_values(Vec::new(), self.source)?,
+                    None,
+                    self.source.clone(),
+                    true,
+                ),
+            };
+            match publication {
+                Publication::Ordered(_) => {
+                    let name = document_lowering::ordered_result_name(identity, &syntax, |name| {
+                        env.values.contains_key(name)
+                    })?;
+                    results.insert(identity, (name, value, key, syntax, visible));
+                    for local in module
+                        .value_imports
+                        .keys()
+                        .chain(module.host_schemas.keys())
+                    {
+                        env.values.remove(local.as_str());
+                    }
+                }
+                Publication::Document(_, exports) => {
+                    if let Some(identity) = edges.retained.take() {
+                        output_keys.insert(0, identity);
+                    }
+                    let retained = self.builder.retained_result_boundary.is_some();
+                    let result = self.builder.publish_program_result(
+                        value,
+                        &syntax,
+                        visible,
+                        self.interactive,
+                        retained,
+                    )?;
+                    if let Some(key) = key {
+                        output_keys.insert(result.output, key);
+                    }
+                    if document_root.owner.is_some() {
+                        document_outputs.push(result);
+                    }
+                    // Detached hosts select their own outputs. A live document
+                    // publishes its checked values before inline and fence slots.
+                    let live = module.planning_reads.is_none();
+                    document_exports = document_lowering::publish_document_exports(
+                        &mut self.builder,
+                        exports
+                            .iter()
+                            .chain(module.value_exports().filter(|_| live)),
+                        |builder, name, site| match env.values.get(name) {
+                            Some(Operand::Value(edge, kind, _)) if live => {
+                                if let Some(key) = Self::output_identity(kind, site)? {
+                                    output_keys.insert(builder.outputs.len() as u32, key);
+                                }
+                                Ok(Some(*edge))
+                            }
+                            Some(Operand::Value(edge, kind, _))
+                                if !kind.affine()
+                                    && numeric_boundaries::storage_key(kind).is_none() =>
+                            {
+                                Ok(Some(*edge))
+                            }
+                            Some(_) => Err(SourceSemanticError {
+                                code: "source-semantics/unrepresentable-value-export",
+                                message: format!(
+                                    "value export {name} cannot preserve its unit, type or ownership in a snapshot"
+                                ),
+                                anchor: SourceSemanticAnchor::for_node(site),
+                            }),
+                            None => Ok(None),
+                        },
+                    )?;
+                }
+            }
+        }
+        if matches!(publication, Publication::Ordered(_)) {
+            // Constraint queries remain constraints only. Result slots and
+            // their semantic identities are both indexed in caller order.
+            self.builder.outputs.clear();
+            // A lexical input name can appear in several independent roots.
+            // Give each collision its ordinary root result identity so no
+            // output silently takes precedence when the artifact is built.
+            let mut counts = BTreeMap::new();
+            for (name, ..) in results.values() {
+                *counts.entry(name.clone()).or_insert(0usize) += 1;
+            }
+            for (identity, (mut name, edge, key, site, visible)) in results {
+                if counts[&name] > 1 {
+                    name = document_lowering::ordered_result_label(identity);
+                }
+                let result = self
+                    .builder
+                    .publish_ordered_result(&name, edge, &site, visible);
+                if let Some(key) = key {
+                    output_keys.insert(result.output, key);
+                }
+                document_outputs.push(result);
+            }
+        }
+        for (role, owner, edge, kind) in presentation.into_values().flatten() {
+            let key = Self::output_identity(kind, owner)?;
+            let value = self.builder.read_document_binding(edge, owner)?;
+            let slot = self.builder.publish_document_slot(
+                role,
+                value,
+                owner,
+                matches!(publication, Publication::Ordered(_)),
+            );
+            if let Some(key) = key {
+                output_keys.insert(slot.output, key);
+            }
+            document_outputs.push(slot);
+        }
+        // Presentation slots keep their source order and precede lexical
+        // symbols. Ordered roots expose only the requested document results.
+        if matches!(publication, Publication::Document(..)) {
+            for (name, edge, key) in edges.bindings {
+                if let Some(key) = key {
+                    output_keys.insert(
+                        self.builder.outputs.len() as u32,
+                        SemanticIdentity::Public(key),
+                    );
+                }
+                self.builder
+                    .publish_interactive_binding(name, edge, &document_root.source);
+            }
+        }
+        self.builder
+            .project_observation_guards(edges.observed.values().map(|(edge, ..)| *edge));
+        self.builder.publish_input_defaults()?;
+        self.builder.order_document_state_writers();
+        let mut graph = self.builder.finish_with_projection(projection)?;
+        for (name, (_, kind, request, bind)) in edges.observed {
+            if let Some(key) = numeric_boundaries::storage_key(kind) {
+                graph.observation_units.insert(name.clone(), key);
+            }
+            if bind {
+                graph = graph.bind_resource_input(&name, request)?;
+            }
+        }
+        graph.sample_producers = edges.sample_producers;
+        graph.state_keys = edges.state_keys;
+        graph.callback_selectors = edges.selectors;
+        graph.output_keys = output_keys;
+        if matches!(publication, Publication::Document(..)) {
+            graph.document_owner = document_root.owner;
+        }
+        graph.document_outputs = document_outputs.into_boxed_slice();
+        graph.document_exports = document_exports.into_boxed_slice();
+        Ok(graph)
+    }
+
+    fn emit_body(
+        &mut self,
+        module: &'a Module,
+        published: &BTreeSet<String>,
+        env: &mut Bindings<'a>,
+        edges: &mut DocumentEdges<'a>,
+    ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode, bool)>, SourceSemanticError> {
+        let source = self.source;
+        // Hidden dependencies and ordered roots never publish local symbols.
+        let interactive = self.interactive && edges.root.is_none();
+        let mut fences = module.fences.iter().peekable();
+        let mut slots = BTreeMap::new();
+        let points = module.inline_capture_points();
+        let mut snapshots = BTreeMap::new();
+        let mut writes = BTreeMap::new();
+        let mut last: Option<(PendingValue, &'a Kind, SyntaxNode, bool)> = None;
+        let mut retained_kind = None;
+        self.builder
+            .external_definitions
+            .clone_from(&module.external_definitions);
+        for (name, kind) in &module.host_inputs {
+            let schema = match module.host_schemas.get(name) {
+                Some(schema) => schema.clone(),
+                None => SemanticBuilder::checked_payload_schema(kind, source)?,
+            };
+            let port;
+            let input = if let Some(root) = edges.root
+                && module.host_schemas.contains_key(name)
+            {
+                port = document_lowering::ordered_input_name(root, name);
+                &port
+            } else {
+                name
+            };
+            let occurrence = module.input_occurrences.get(name).unwrap_or(source);
+            let edge = self.builder.host_input_edge(input, schema, occurrence)?;
+            env.bind_edge(name, edge, kind);
+            if published.contains(name) {
+                edges.bindings.push((name.as_str(), edge, None));
+            }
+        }
+        // A producer used by several handlers can be required on
+        // different paths. Keep the tests inside those activations.
+        let mut shared = BTreeMap::new();
+        for (_, contract) in module.scheduled_handlers() {
+            for origin in contract.live_samples.keys() {
+                shared
+                    .entry(origin)
+                    .and_modify(|v| *v = true)
+                    .or_insert(false);
+            }
+        }
+        let mut handlers = module.scheduled_handlers().peekable();
+        let mut covered = module.global_requirements().to_vec();
+        self.begin_effects(module.global_requirements(), None)?;
+        self.bind_observations(
+            module,
+            module.global_requirements(),
+            &module.global_observations,
+            env,
+            edges,
+            source,
+        )?;
+        for i in 0..=module.globals.len() {
+            while let Some((handler, contract)) =
+                handlers.next_if(|(_, contract)| contract.entry == i)
+            {
+                let event = handler.trigger.single().unwrap_or("");
+                let syntax = &handler.syntax;
+                let required = &contract.required;
+                let mut frame = env.clone();
+                let outer = self.emission.enter_handler();
+                let inputs = self.bind_observations(
+                    module,
+                    required,
+                    &contract.observations,
+                    &mut frame,
+                    edges,
+                    syntax,
+                )?;
+                // Timing requirements cannot add or remove a trigger.
+                let trigger = self.activation_trigger(module, handler, contract, &frame, inputs)?;
+                if let Some(kind) = &contract.payload {
+                    frame.bind_edge(crate::draft16::ACTIVATION_PAYLOAD, trigger, kind);
+                }
+                // Keep a compound check together so that a later missing
+                // observation cannot mask an earlier failure.
+                let lexical = contract.live_samples.keys().any(|id| shared[id]);
+                self.begin_effects(
+                    required,
+                    Some(Trigger {
+                        first_node: self.builder.nodes.len(),
+                        checks: contract
+                            .live_samples
+                            .keys()
+                            .map(|origin| {
+                                (
+                                    origin.clone(),
+                                    if lexical {
+                                        CheckPoint::Shared
+                                    } else {
+                                        CheckPoint::Pending
+                                    },
+                                )
+                            })
+                            .collect(),
+                        name: event.into(),
+                        leaves: contract.producers.keys().cloned().collect(),
+                        states: handler
+                            .body
+                            .iter()
+                            .filter_map(Statement::activation_arms)
+                            .flat_map(crate::draft16::Arm::destinations)
+                            .filter_map(|name| {
+                                frame.states.get(name).map(|id| (name.to_owned(), *id))
+                            })
+                            .collect(),
+                        dispatched: false,
+                        edge: trigger,
+                    }),
+                )?;
+                self.activation_block(module, handler, trigger, frame)?;
+                for (origin, path) in &contract.live_samples {
+                    let qualified = |id: &mech_core::type_system::kind::Event| match id {
+                        mech_core::type_system::kind::Event::Named { module, name } => {
+                            Ok((module.clone(), name.clone()))
+                        }
+                        _ => Err(self.unsupported("fresh sample without an explicit producer")),
+                    };
+                    let input = edges.root.map_or_else(
+                        || path.clone(),
+                        |id| document_lowering::ordered_input_name(id, path),
+                    );
+                    let (_, _, request, _) = edges.observed.get(&input).ok_or_else(|| {
+                        self.unsupported("fresh sample without its checked observation")
+                    })?;
+                    let requirement = crate::artifact::SampleRequirement {
+                        producer: qualified(origin)?,
+                        compositions: module
+                            .sample_compositions(origin, path)
+                            .map(qualified)
+                            .collect::<Result<_, _>>()?,
+                        at_use: match self
+                            .emission
+                            .trigger
+                            .as_ref()
+                            .and_then(|t| t.checks.get(origin))
+                        {
+                            Some(CheckPoint::Entry) => false,
+                            Some(CheckPoint::Use(_)) => true,
+                            _ => return Err(self.unsupported("missing protected sample use")),
+                        },
+                        activation: if contract.observations.contains(path) {
+                            Some(qualified(contract.producers.get(event).ok_or_else(
+                                || self.unsupported("missing packet activation"),
+                            )?)?)
+                        } else {
+                            None
+                        },
+                    };
+                    match edges.sample_producers.entry(request.clone()) {
+                        std::collections::btree_map::Entry::Vacant(entry) => {
+                            entry.insert(requirement);
+                        }
+                        std::collections::btree_map::Entry::Occupied(mut entry) => {
+                            let prior = entry.get_mut();
+                            if prior.producer != requirement.producer
+                                || prior.activation.is_some()
+                                    && requirement.activation.is_some()
+                                    && prior.activation != requirement.activation
+                            {
+                                return Err(self.unsupported("ambiguous sample producer"));
+                            }
+                            prior.activation = prior.activation.take().or(requirement.activation);
+                            prior.compositions.extend(requirement.compositions);
+                            prior.at_use |= requirement.at_use;
+                        }
+                    }
+                }
+                self.finish_effects(module, contract.writes)?;
+                self.emission.leave_handler(outer);
+                covered.extend_from_slice(required);
+            }
+            let Some(stmt) = module.globals.get(i) else {
+                break;
+            };
+            let syntax = stmt.checked.source.as_ref().unwrap_or(source);
+            let inline = module.inlines.get(&syntax.range().start);
+            for (&name, _) in points.get(&i).into_iter().flatten() {
+                let (edge, kind) = if name == "ans" {
+                    last.as_ref()
+                        .map(|(edge, kind, ..)| (*edge, *kind))
+                        .ok_or_else(|| {
+                            self.unsupported("ans requires a preceding interactive value")
+                        })?
+                } else if let Some(Operand::Value(edge, kind, _)) = env.values.get(name) {
+                    (*edge, *kind)
+                } else {
+                    return Err(self.unsupported("missing inline capture"));
+                };
+                let edge = self.builder.read_document_binding(edge, syntax)?;
+                snapshots.insert((i, name), Operand::Value(edge, kind, None));
+            }
+            if let Form::Define {
+                name,
+                mutable: true,
+                value,
+                ..
+            } = &stmt.form
+                && let Kind::Function(sig) = self.binding_kind(module, stmt)?
+            {
+                let Expr::Name(initial) = value else {
+                    return Err(self.unsupported("an anonymous callback initializer"));
+                };
+                let (id, slot, selector) = self.callback_slot(module, name, sig, initial)?;
+                edges.selectors.insert(id, selector);
+                env.states.insert(name, id);
+                env.values.insert(name, Operand::Selector(slot));
+                continue;
+            }
+            let start = (
+                self.builder.nodes.len(),
+                self.builder.states.len(),
+                self.builder.constraints.len(),
+                self.builder.outputs.len(),
+            );
+            let initializer = self.literal_initializer(module, stmt);
+            let mut restore = Vec::new();
+            if let Some(site) = inline {
+                for (name, &point) in &site.captures {
+                    let saved = snapshots
+                        .get(&(point, name.as_str()))
+                        .ok_or_else(|| self.unsupported("missing presentation capture"))?;
+                    restore.push((name.as_str(), env.values.insert(name, saved.clone())));
+                }
+            } else if !env.values.contains_key("ans")
+                && let Some((edge, kind, ..)) = &last
+                && stmt.accepts_answer(kind)
+            {
+                env.bind_edge("ans", *edge, kind);
+                restore.push(("ans", None));
+            }
+            if let Some(name) = module.prior_inputs.get(&i) {
+                let edge = self.builder.host_input_edge(
+                    name,
+                    builtin_schema_draft(BuiltinSchema::Dynamic),
+                    syntax,
+                )?;
+                restore.push((
+                    name.as_str(),
+                    env.values
+                        .insert(name, Operand::Value(edge, &Kind::Dynamic, None)),
+                ));
+            }
+            let operand = env.statement(
+                module,
+                stmt,
+                &mut self.builder,
+                self.modules,
+                &mut self.emission,
+                syntax,
+                &mut writes,
+                initializer,
+            )?;
+            for (name, value) in restore {
+                if let Some(value) = value {
+                    env.values.insert(name, value);
+                } else {
+                    env.values.remove(name);
+                }
+            }
+            let Some(mut operand) = operand else {
+                continue;
+            };
+            // An effect can be the only result of a document. Keep the
+            // emitted unit for interactive ans without displaying a value
+            // or replacing a preceding expression.
+            if stmt.checked.get().is_some_and(|v| v.write.is_some()) {
+                if let Operand::Value(unit, kind, _) = operand {
+                    last.get_or_insert((unit, kind, syntax.clone(), false));
+                }
+                continue;
+            }
+            for (name, mutable, _) in stmt.definitions() {
+                let value = env
+                    .values
+                    .get(name.as_str())
+                    .ok_or_else(|| self.unsupported("missing checked binding"))?;
+                let &Operand::Value(mut edge, declared, _) = value else {
+                    if matches!(stmt.form, Form::Destructure { .. }) {
+                        return Err(self.unsupported("missing tuple member"));
+                    }
+                    continue;
+                };
+                let kind = if mutable {
+                    self.binding_kind(module, stmt)?
+                } else {
+                    declared
+                };
+                let key = numeric_boundaries::storage_key(kind);
+                let external = module.external_definitions.contains(name);
+                if (external || published.contains(name)) && (kind.affine() || key.is_some()) {
+                    return Err(
+                        self.unsupported(&format!("host port {name} would lose its checked kind"))
+                    );
+                }
+                // Destructured defaults apply to individual projections.
+                // Their producer remains the document result.
+                if external && matches!(stmt.form, Form::Define { .. }) {
+                    edge = self.builder.external_definition(
+                        name, edge, syntax, syntax, start.0, start.1, start.2, start.3,
+                    )?;
+                    env.bind_edge(name, edge, kind);
+                    operand = Operand::Value(edge, kind, None);
+                } else if mutable {
+                    edge = self.builder.declare_checked_state(
+                        name,
+                        edge,
+                        kind,
+                        stmt.checked.source.as_ref().unwrap_or(syntax),
+                        self.source,
+                    )?;
+                    let PendingValue::State(id) = edge else {
+                        unreachable!()
+                    };
+                    env.states.insert(name, id);
+                    env.bind_edge(name, edge, kind);
+                    if let Some(plan) = module.retained_intervals().get(name) {
+                        let mut graph = Emitter {
+                            depth: 0,
+                            scope: &env.values,
+                            builder: &mut self.builder,
+                            program: self.modules,
+                            syntax,
+                            emission: &mut self.emission,
+                        };
+                        graph.retain_interval(name, edge, plan)?;
+                    }
+                    self.emission.samples.insert(name.to_owned(), edge);
+                    operand = Operand::Value(edge, kind, None);
+                    if let Some(key) = key {
+                        let identity = if kind.has_nominal_payload() {
+                            SemanticIdentity::Opaque(key)
+                        } else {
+                            SemanticIdentity::Public(key)
+                        };
+                        edges.state_keys.insert(id, identity);
+                    }
+                }
+                if !kind.has_nominal_payload()
+                    && !kind.affine()
+                    && (interactive
+                        || published.contains(name)
+                        || (mutable && module.planning_reads.is_some())
+                        || (!module.handlers.is_empty()
+                            && (mutable
+                                || (module.global_observations.is_empty()
+                                    && module.host_inputs.is_empty()))))
+                {
+                    edges.bindings.push((name.as_str(), edge, key));
+                }
+            }
+            if let Operand::Value(edge, kind, _) = operand {
+                // A deferred expression can run after a later definition.
+                // Keep presentation in written order and the aggregate result
+                // at its latest non-comment site.
+                let site = if let Some(inline) = inline {
+                    let owner = &inline.owner;
+                    slots.insert(
+                        owner.range().start,
+                        (SourceDocumentOutputKind::Inline, owner, edge, kind),
+                    );
+                    if inline.comment && last.is_some() {
+                        continue;
+                    }
+                    owner
+                } else {
+                    syntax
+                };
+                if self.builder.retain_document_result(edge, site) {
+                    retained_kind = Some((kind, site));
+                }
+                if last
+                    .as_ref()
+                    .is_some_and(|(_, _, previous, _)| previous.range().start > site.range().start)
+                {
+                    continue;
+                }
+                while fences
+                    .next_if(|(owner, _)| owner.range().end <= site.range().start)
+                    .is_some()
+                {}
+                let fence = fences
+                    .peek()
+                    .filter(|(owner, _)| owner.range().contains_range(site.range()));
+                if let Some((owner, true)) = fence {
+                    slots.insert(
+                        owner.range().start,
+                        (SourceDocumentOutputKind::Fence, owner, edge, kind),
+                    );
+                }
+                last = Some((
+                    edge,
+                    kind,
+                    site.clone(),
+                    inline.is_none() && fence.is_none(),
+                ));
+            } else if inline.is_some() {
+                return Err(self.unsupported("a presentation expression without a value"));
+            }
+        }
+        if interactive {
+            // Match document publication order. The result alias refers to
+            // the final expression, never an imported or retained prefix.
+            edges.bindings.retain(|(name, ..)| *name != "ans");
+            if let Some((edge, kind, ..)) = &last
+                && !kind.has_nominal_payload()
+                && !kind.affine()
+            {
+                edges
+                    .bindings
+                    .push(("ans", *edge, numeric_boundaries::storage_key(kind)));
+            }
+            edges.bindings.sort_by_key(|(name, ..)| *name);
+        }
+        edges.slots.extend(slots.into_values());
+        if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {
+            return Err(self.unsupported("unaccounted activation or provider access"));
+        }
+        env.check_publication(&mut self.builder, self.modules, &mut self.emission, source)?;
+        for (state, edge) in writes {
+            let writer = self.builder.states[state as usize].producer_node as usize;
+            self.builder.nodes[writer].inputs[0] = edge;
+        }
+        self.finish_effects(module, module.writes())?;
+        // Check only the selected prefix result. A nominal capture stays
+        // opaque, and an affine owner may not escape through the prefix.
+        if let Some((kind, site)) = retained_kind {
+            edges.retained = Self::output_identity(kind, site)?;
+        }
+        Ok(last)
+    }
+
+    /// Bind every read through its checked view before looking up an
+    /// existing input edge. An observation belongs to its own source path.
+    fn bind_observations(
+        &mut self,
+        module: &'a Module,
+        required: &'a [crate::draft16::ProviderAccess],
+        names: &'a [String],
+        env: &mut Bindings<'a>,
+        edges: &mut DocumentEdges<'a>,
+        syntax: &SyntaxNode,
+    ) -> Result<Vec<PendingValue>, SourceSemanticError> {
+        let mut inputs = Vec::new();
+        let mut reads = BTreeSet::new();
+        for name in names {
+            let (ctx, path) = name
+                .split_once('/')
+                .ok_or_else(|| self.unsupported("missing observation path"))?;
+            let provider = module
+                .context_provider(ctx)
+                .ok_or_else(|| self.unsupported("unknown observation context"))?;
+            let (site, access) = required
+                .iter()
+                .enumerate()
+                .find(|(_, r)| {
+                    r.provider == provider
+                        && r.protocol == ProviderAction::Sample
+                        && r.access.path == path
+                })
+                .ok_or_else(|| self.unsupported("an observation outside its checked view"))?;
+            let kind = access
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.unsupported("an untyped observation"))?;
+            // The host matrix carrier supplies rows and columns. An
+            // unranked view takes both from the sample. Never turn a
+            // different explicit rank into that carrier by flattening.
+            if matches!(kind, Kind::Matrix(_, axes) if !axes.is_empty() && axes.len() != 2) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/matrix-observation-rank",
+                    message: format!("the observation {name} requires two matrix axes"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            if required.iter().any(|other| {
+                other.protocol == ProviderAction::Assign
+                    && other.provider == provider
+                    && other.access.path == path
+                    && other.access.payload.as_ref() != Some(kind)
+            }) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/context-payload",
+                    message: format!(
+                        "incompatible assigned and observed kinds for {provider}/{path}"
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            let resolved = module
+                .read_schemas
+                .get(&(provider.to_owned(), path.to_owned()));
+            let schema = match resolved {
+                Some((_, inferred, schema)) if inferred == kind => schema.clone(),
+                Some(_) => return Err(self.unsupported("inconsistent observation contracts")),
+                None => SemanticBuilder::checked_payload_schema(kind, syntax)?,
+            };
+            let input = edges.root.map_or_else(
+                || name.clone(),
+                |id| document_lowering::ordered_input_name(id, name),
+            );
+            let grant = module
+                .planning_reads
+                .as_ref()
+                .map(|reads| {
+                    reads.get(name).ok_or_else(|| {
+                        self.unsupported("observation outside the admitted resource reads")
+                    })
+                })
+                .transpose()?;
+            let context = grant
+                .map(|r| r.context_name.as_str())
+                .or_else(|| resolved.map(|(context, _, _)| context.as_str()))
+                .unwrap_or(ctx);
+            let request = access
+                .request(context, &self.builder.provider_bases)
+                .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+            if grant.is_some_and(|g| g != &request) {
+                return Err(self.unsupported("observation differs from the admitted resource read"));
+            }
+            if module.resolved_writes.is_some()
+                && let Some((base, path)) = self
+                    .builder
+                    .checked_contexts
+                    .as_ref()
+                    .and_then(|records| records.observations.get(name))
+                && (*base != request.base_uri || *path != request.path)
+            {
+                return Err(self.unsupported("observation differs from its resolved origin"));
+            }
+            let bind =
+                module.planning_reads.is_none() && !module.detached_observations.contains_key(name);
+            let edge = if let Some((edge, previous, prior, live)) = edges.observed.get(&input) {
+                if *previous != kind || prior != &request || *live != bind {
+                    return Err(self.unsupported("inconsistent observation contracts"));
+                }
+                *edge
+            } else {
+                // A detached port has the same admission contract as other
+                // host inputs. Live provider reads still need an explicit guard.
+                let edge = match module.detached_observations.get(name) {
+                    Some((expected, supplied)) if expected == kind => self
+                        .builder
+                        .host_input_edge(&input, supplied.clone(), syntax)?,
+                    Some(_) => return Err(self.unsupported("inconsistent host observation schema")),
+                    None => self.builder.observation_edge(&input, schema, syntax)?,
+                };
+                edges.observed.insert(input, (edge, kind, request, bind));
+                edge
+            };
+            env.bind_edge(name, edge, kind);
+            self.emission.samples.insert(name.to_owned(), edge);
+            inputs.push(edge);
+            reads.insert(site);
+        }
+        if required
+            .iter()
+            .enumerate()
+            .any(|(i, r)| r.protocol == ProviderAction::Sample && !reads.contains(&i))
+        {
+            return Err(self.unsupported("a read without checked observation evidence"));
+        }
+        Ok(inputs)
+    }
+
+    fn activation_trigger(
+        &mut self,
+        module: &Module,
+        handler: &crate::draft16::Handler,
+        contract: &crate::draft16::HandlerContract,
+        env: &Bindings<'_>,
+        inputs: Vec<PendingValue>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let syntax = &handler.syntax;
+        if let Some(kind) = &contract.payload {
+            use crate::TriggerOp as Op;
+            use mech_core::type_system::kind::Event;
+            use mech_syntax::document::ActivationTriggerSyntax as T;
+            fn lower(
+                tree: &T,
+                env: &Bindings<'_>,
+                contract: &crate::draft16::HandlerContract,
+                ops: &mut Vec<Op>,
+                edges: &mut Vec<PendingValue>,
+            ) -> Result<(), SourceSemanticError> {
+                let op = match tree {
+                    T::Name { name, node } => match &contract.producers[name] {
+                        Event::Tick => Op::Tick,
+                        Event::Named {
+                            module,
+                            name: producer,
+                        } => {
+                            let Some(&Operand::Value(edge, ..)) = env.values.get(name.as_str())
+                            else {
+                                return Err(SourceSemanticError {
+                                    code: "source-semantics/invalid-activation-trigger",
+                                    message: format!("unbound activation producer {name}"),
+                                    anchor: SourceSemanticAnchor::for_node(node),
+                                });
+                            };
+                            edges.push(edge);
+                            Op::Input {
+                                label: name.clone(),
+                                producer: (module.clone(), producer.clone()),
+                            }
+                        }
+                    },
+                    T::And { left, right, .. } | T::Or { left, right, .. } => {
+                        lower(left, env, contract, ops, edges)?;
+                        lower(right, env, contract, ops, edges)?;
+                        if matches!(tree, T::And { .. }) {
+                            Op::And
+                        } else {
+                            Op::Or
+                        }
+                    }
+                    T::Rendezvous { children, .. } => {
+                        for child in children {
+                            lower(child, env, contract, ops, edges)?;
+                        }
+                        Op::Rendezvous(children.len().try_into().map_err(|_| {
+                            internal(
+                                SourceSemanticAnchor::for_node(children[0].leaves()[0].1),
+                                "too many trigger inputs".into(),
+                            )
+                        })?)
+                    }
+                };
+                ops.push(op);
+                Ok(())
+            }
+            let mut ops = Vec::new();
+            let mut edges = Vec::new();
+            lower(&handler.trigger, env, contract, &mut ops, &mut edges)?;
+            // A direct ingress already carries its admitted occurrence. Keep
+            // the original edge so that an absent sibling observation stays
+            // optional. Derived values still need their resolved input roots.
+            if let ([Op::Input { .. }], [edge]) = (ops.as_slice(), edges.as_slice())
+                && (matches!(edge, PendingValue::Input(_)) || module.direct_observation(handler))
+            {
+                return Ok(*edge);
+            }
+            let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
+            let index = self.builder.nodes.len() as u32;
+            self.builder.nodes.push(PendingNode {
+                body: PendingNodeBody::Trigger(ops.into_boxed_slice()),
+                inputs: edges,
+                schema: schema.into(),
+                inferable_projection: false,
+                exposes_output: true,
+                state: None,
+                semantic: SourceSemanticNode {
+                    operation: "activation-trigger".into(),
+                    role: "activation-trigger",
+                    detail: None,
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                },
+            });
+            return Ok(PendingValue::Node(index));
+        }
+        // A provider packet is triggered by its declared observations.
+        let event = handler
+            .trigger
+            .single()
+            .ok_or_else(|| self.unsupported("missing checked trigger payload"))?;
+        match inputs.as_slice() {
+            [] => Err(SourceSemanticError {
+                code: "source-semantics/invalid-activation-trigger",
+                message: format!("unbound activation trigger {event}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }),
+            [edge] => Ok(*edge),
+            _ => self.builder.pack_activation_values(inputs, syntax),
+        }
+    }
+
+    fn activation_block(
+        &mut self,
+        module: &'a Module,
+        handler: &'a crate::draft16::Handler,
+        trigger: PendingValue,
+        mut frame: Bindings<'a>,
+    ) -> Result<(), SourceSemanticError> {
+        let mut candidates = BTreeMap::new();
+        let mut shifted = Vec::new();
+        let event = handler.trigger.single().unwrap_or("");
+        let syntax = &handler.syntax;
+        let statements = &handler.body;
+        let mut build = |builder: &mut SemanticBuilder| {
+            for stmt in statements {
+                let result = frame.statement(
+                    module,
+                    stmt,
+                    builder,
+                    self.modules,
+                    &mut self.emission,
+                    syntax,
+                    &mut candidates,
+                    None,
+                )?;
+                if let Some(arms) = stmt.activation_arms() {
+                    let Some(Operand::Value(edge, _, _)) = result else {
+                        return Err(internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "missing activation result".into(),
+                        ));
+                    };
+                    let outputs = crate::draft16::Arm::destinations(arms);
+                    for (i, name) in outputs.iter().enumerate() {
+                        let state = frame.states.get(name).ok_or_else(|| {
+                            internal(
+                                SourceSemanticAnchor::for_node(syntax),
+                                "missing activation destination".into(),
+                            )
+                        })?;
+                        let value = if outputs.len() == 1 {
+                            edge
+                        } else {
+                            builder.tuple_member(edge, i, syntax)?
+                        };
+                        candidates.insert(*state, value);
+                    }
+                }
+            }
+            frame.check_publication(builder, self.modules, &mut self.emission, syntax)?;
+            builder
+                .claim_activation_states(&candidates.keys().copied().collect::<Vec<_>>(), syntax)?;
+            if self.options.history {
+                candidates.retain(|state, edge| {
+                    if matches!(edge, PendingValue::State(_)) {
+                        shifted.push((*state, *edge));
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            builder.pack_activation_values(candidates.values().copied().collect(), syntax)
+        };
+        let activation = if statements.iter().any(Statement::dispatches_event) {
+            build(&mut self.builder)?
+        } else {
+            self.builder
+                .ordered_region(Region::Activation(event, trigger), syntax, build)?
+        };
+        for (_, edge) in &mut shifted {
+            *edge = self.builder.event_value(event, trigger, *edge, syntax)?;
+        }
+        self.builder.publish_activation_states(
+            activation,
+            &candidates.keys().copied().collect::<Vec<_>>(),
+            &shifted,
+            syntax,
+        )
+    }
+}

@@ -26,6 +26,30 @@ use crate::{
 #[path = "resource_text_delivery.rs"]
 mod text_delivery;
 
+#[cfg(any(test, feature = "runtime"))]
+pub(crate) fn checked_resource_input(value: Value) -> MResult<Value> {
+    if value.data().has_finite_components() {
+        Ok(value)
+    } else {
+        Err(MechError::new(NonFiniteResourceInput, None))
+    }
+}
+
+#[cfg(any(test, feature = "runtime"))]
+#[derive(Clone, Debug)]
+struct NonFiniteResourceInput;
+
+#[cfg(any(test, feature = "runtime"))]
+impl MechErrorKind for NonFiniteResourceInput {
+    fn name(&self) -> &str {
+        "RuntimeResourceNonFiniteInput"
+    }
+
+    fn message(&self) -> String {
+        "resource input contains a non-finite floating-point component".to_owned()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeResourceReadRequest {
     pub base_uri: String,
@@ -37,6 +61,8 @@ pub struct RuntimeResourceReadRequest {
 pub enum RuntimeResourceWriteIntent {
     Assign,
     Send,
+    /// Isolated mutation with a reply, never an outbox delivery.
+    Consume,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,6 +130,63 @@ pub struct RuntimeResourceWriteRequest {
     pub idempotency_key: String,
 }
 
+/// The decision is final before this operation is called, even if the
+/// original grant has since been revoked. Recovery may only finish the
+/// matching prepared operation. It must never create a new reservation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeParticipantDecision {
+    Abort,
+    Commit,
+}
+
+pub trait RuntimeParticipantRecovery {
+    /// A restart-capable participant persists resolved identities. It can
+    /// also prove absence when cancellation races the original preparation.
+    /// Opting in means an Abort for a never-created preparation is an
+    /// idempotent no-op. A matching Commit must still require preparation.
+    fn supports_durable_decisions(&self) -> bool {
+        false
+    }
+
+    /// Resolve the original preparation idempotently. Reject mismatched
+    /// identities, unprepared commits and conflicting decisions. A lost
+    /// reply may cause another call with the same identity and decision.
+    fn resolve(
+        &self,
+        id: crate::RuntimeEffectId,
+        idempotency_key: &str,
+        decision: RuntimeParticipantDecision,
+    ) -> MResult<()>;
+}
+
+/// Identity is assigned before contacting the participant. An abort of
+/// an identity that never completed preparation must be an idempotent no-op.
+#[derive(Debug, Clone)]
+pub struct RuntimeConsumeRequest {
+    pub source: RuntimeResourceReadRequest,
+    pub id: crate::RuntimeEffectId,
+    pub idempotency_key: String,
+}
+
+pub trait RuntimeConsumingParticipant: RuntimeParticipantRecovery {
+    /// Reserve the next item in program order, returning its isolated reply.
+    /// Only a matching commit may remove the reserved item.
+    fn prepare_consume(&self, request: RuntimeConsumeRequest) -> MResult<Value>;
+}
+
+/// Provider evidence about one previously attempted delivery. An error or
+/// timeout by itself is never proof that the receiver did nothing.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RuntimeDeliveryStatus {
+    #[default]
+    Unknown,
+    Delivered,
+    /// The attempt did not take effect and cannot do so in the future.
+    NotDelivered,
+}
+
+use mech_core::type_system::temporal::ObservationBinding;
+
 pub trait RuntimeResourceProvider: std::fmt::Debug {
     fn scheme(&self) -> &str;
 
@@ -112,6 +195,21 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
     }
 
     fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
+        None
+    }
+
+    /// The complete observation bindings offered at registration. The
+    /// runtime verifies each protected port against versioned_event again
+    /// when linking an artifact. Registration never reads the provider.
+    fn activation_observations(&self) -> Vec<ObservationBinding> {
+        Vec::new()
+    }
+
+    /// Identify a packet-only producer by defining module and event. There
+    /// is no fallback snapshot on this port. A protected payload must carry
+    /// a positive version increasing on commitment. Retrying an uncommitted
+    /// payload may reuse its version. Ordinary observations default to None.
+    fn versioned_event(&self, _request: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
         None
     }
 
@@ -240,6 +338,32 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
         ))
     }
 
+    /// A typed consuming operation cannot be serviced by a snapshot read.
+    fn resident_consumer(&self) -> Option<&dyn RuntimeConsumingParticipant> {
+        None
+    }
+
+    /// Required at live binding for isolated prepare/commit operations.
+    /// Returning this handle is an effect-free protocol declaration.
+    fn resident_participant(
+        &self,
+        _intent: RuntimeResourceWriteIntent,
+    ) -> Option<&dyn RuntimeParticipantRecovery> {
+        None
+    }
+
+    /// Inspect the original ID and key without issuing another operation.
+    /// Only return a definitive answer for that exact identity.
+    fn resident_delivery_status(
+        &self,
+        _id: crate::RuntimeEffectId,
+        _idempotency_key: &str,
+    ) -> MResult<RuntimeDeliveryStatus> {
+        Ok(RuntimeDeliveryStatus::Unknown)
+    }
+
+    /// A true answer guarantees deduplication against earlier attempts with
+    /// the same effect ID and idempotency key, including lost acknowledgments.
     fn supports_resident_idempotency(&self, _intent: RuntimeResourceWriteIntent) -> bool {
         false
     }
@@ -248,6 +372,8 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
 #[derive(Debug)]
 struct RuntimeResourceProviderEntry {
     scheme: String,
+    #[cfg(feature = "resident-external")]
+    observations: Rc<[ObservationBinding]>,
     bases: Vec<String>,
     #[cfg(any(test, feature = "runtime"))]
     equivalent_base_uri_groups: Vec<Vec<String>>,
@@ -259,6 +385,7 @@ struct RuntimeResourceProviderEntry {
 #[cfg(feature = "resident-external")]
 pub(crate) struct RuntimeResidentProviderBinding {
     scheme: String,
+    observations: Rc<[ObservationBinding]>,
     provider: Rc<dyn RuntimeResourceProvider>,
 }
 
@@ -295,6 +422,7 @@ impl RuntimeResidentProviderBinding {
             "plan_read",
             || self.provider.plan_read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     pub(crate) fn semantic_write_contract(
@@ -304,7 +432,38 @@ impl RuntimeResidentProviderBinding {
         invoke_extension_value(
             format_args!("resource provider `{}`", self.scheme),
             "semantic_write_contract",
-            || self.provider.semantic_write_contract(intent),
+            || match intent {
+                RuntimeResourceWriteIntent::Consume => self
+                    .provider
+                    .resident_consumer()
+                    .map(|_| crate::resource_consume_contract()),
+                _ => self.provider.semantic_write_contract(intent),
+            },
+        )
+    }
+
+    pub(crate) fn attests_activation(
+        &self,
+        request: &RuntimeResourceReadRequest,
+        activation: (&str, &str),
+        producer: (&str, &str),
+    ) -> bool {
+        self.observations.iter().any(|binding| {
+            binding.base_uri == request.base_uri
+                && binding.path == request.path
+                && (binding.activation.0.as_str(), binding.activation.1.as_str()) == activation
+                && (binding.producer.0.as_str(), binding.producer.1.as_str()) == producer
+        })
+    }
+
+    pub(crate) fn versioned_event(
+        &self,
+        request: &RuntimeResourceReadRequest,
+    ) -> MResult<Option<(&str, &str)>> {
+        invoke_extension_value(
+            format_args!("resource provider `{}`", self.scheme),
+            "versioned_event",
+            || self.provider.versioned_event(request),
         )
     }
 
@@ -316,6 +475,57 @@ impl RuntimeResidentProviderBinding {
             format_args!("resource provider `{}`", self.scheme),
             "observation_requires_input_driver",
             || self.provider.observation_requires_input_driver(request),
+        )
+    }
+
+    pub(crate) fn prepare_consume(&self, request: RuntimeConsumeRequest) -> MResult<Value> {
+        invoke_extension(
+            format_args!("resource provider {}", self.scheme),
+            "prepare_consume",
+            || {
+                self.provider
+                    .resident_consumer()
+                    .ok_or_else(|| {
+                        MechError::new(
+                            RuntimeResourceWriteUnsupported {
+                                scheme: self.scheme.to_string(),
+                                base_uri: request.source.base_uri.clone(),
+                                path: request.source.path.clone(),
+                            },
+                            None,
+                        )
+                    })?
+                    .prepare_consume(request)
+            },
+        )
+    }
+
+    pub(crate) fn participant(
+        &self,
+        intent: RuntimeResourceWriteIntent,
+    ) -> MResult<Option<&dyn RuntimeParticipantRecovery>> {
+        invoke_extension_value(
+            format_args!("resource provider `{}`", self.scheme),
+            "resident_participant",
+            || match intent {
+                RuntimeResourceWriteIntent::Consume => self
+                    .provider
+                    .resident_consumer()
+                    .map(|p| p as &dyn RuntimeParticipantRecovery),
+                _ => self.provider.resident_participant(intent),
+            },
+        )
+    }
+
+    pub(crate) fn delivery_status(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+    ) -> MResult<RuntimeDeliveryStatus> {
+        invoke_extension(
+            format_args!("resource provider `{}`", self.scheme),
+            "resident_delivery_status",
+            || self.provider.resident_delivery_status(id, key),
         )
     }
 
@@ -333,6 +543,7 @@ impl RuntimeResidentProviderBinding {
             "read",
             || self.provider.read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     pub(crate) fn prepare_write(
@@ -357,13 +568,26 @@ impl RuntimeResourceRegistry {
         Self::default()
     }
 
+    #[cfg(feature = "resident-routing-source")]
+    pub(crate) fn registered_bases(&self) -> impl Iterator<Item = &str> {
+        self.providers
+            .iter()
+            .flat_map(|entry| entry.bases.iter().map(String::as_str))
+    }
+
+    #[cfg(feature = "resident-routing-source")]
+    pub(crate) fn activation_observations(&self) -> impl Iterator<Item = &ObservationBinding> {
+        self.providers.iter().flat_map(|p| p.observations.iter())
+    }
+
     pub fn register_provider(&mut self, provider: Box<dyn RuntimeResourceProvider>) -> MResult<()> {
-        let (scheme, bases, equivalent_groups) =
+        let (scheme, bases, equivalent_groups, observations) =
             catch_extension("resource provider", "registration metadata", || {
                 (
                     provider.scheme().to_string(),
                     provider.base_uris(),
                     provider.equivalent_base_uri_groups(),
+                    provider.activation_observations(),
                 )
             })
             .map_err(|panic| panic.into_error())?;
@@ -378,6 +602,25 @@ impl RuntimeResourceRegistry {
         }
 
         let bases = normalize_provider_bases(&scheme, bases)?;
+        let mut declared = std::collections::BTreeSet::new();
+        for obs in &observations {
+            if !bases.contains(&obs.base_uri)
+                || obs.path.is_empty()
+                || obs.activation.0.is_empty()
+                || obs.activation.1.is_empty()
+                || obs.producer.0.is_empty()
+                || obs.producer.1.is_empty()
+                || !declared.insert((&obs.activation, &obs.base_uri, &obs.path))
+            {
+                return Err(MechError::new(
+                    RuntimeResourceInvalidUri {
+                        uri: obs.base_uri.clone(),
+                        reason: "ambiguous or incomplete provider observation binding".to_owned(),
+                    },
+                    None,
+                ));
+            }
+        }
         #[cfg(any(test, feature = "runtime"))]
         let equivalent_base_uri_groups =
             normalize_provider_equivalence_groups(&scheme, &bases, equivalent_groups)?;
@@ -422,6 +665,8 @@ impl RuntimeResourceRegistry {
 
         self.providers.push(RuntimeResourceProviderEntry {
             scheme,
+            #[cfg(feature = "resident-external")]
+            observations: observations.into(),
             bases,
             #[cfg(any(test, feature = "runtime"))]
             equivalent_base_uri_groups,
@@ -513,6 +758,7 @@ impl RuntimeResourceRegistry {
         Ok(RuntimeResidentProviderBinding {
             scheme,
             provider: Rc::clone(&target.provider),
+            observations: Rc::clone(&target.observations),
         })
     }
 
@@ -533,6 +779,7 @@ impl RuntimeResourceRegistry {
             "read",
             || entry.provider.read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     #[cfg(any(
@@ -555,6 +802,7 @@ impl RuntimeResourceRegistry {
             "plan_read",
             || entry.provider.plan_read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     #[cfg(any(
@@ -579,7 +827,7 @@ impl RuntimeResourceRegistry {
         )
     }
 
-    #[cfg(feature = "resident-routing-source")]
+    #[cfg(feature = "resident-routing")]
     pub(crate) fn preflight_write_schema(
         &self,
         request: RuntimeResourceWritePreflightRequest,
@@ -691,6 +939,11 @@ impl RuntimeResourceRegistry {
                     intent: RuntimeResourceWriteIntent::Send,
                     value: crate::RuntimeHostInputValue::String(String::new()).into_value()?,
                 })?;
+            }
+            ResourceIntent::Consume => {
+                return Err(invalid(
+                    "native ports require a resident participant for consumption",
+                ));
             }
             ResourceIntent::Assign => {
                 return Err(invalid("native ports do not support assignment"));

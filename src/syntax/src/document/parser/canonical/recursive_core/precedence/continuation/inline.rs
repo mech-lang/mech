@@ -128,6 +128,9 @@ impl Continuation {
                         parser.checkpoint(),
                     ));
                     self.inline(Phase::Item);
+                    if parser.cursor().starts_with(",") {
+                        self.base(rules::LIST_SEPARATOR);
+                    }
                 }
             }
             Phase::Next(mut committed, before, separator, checkpoint) => {

@@ -984,10 +984,32 @@ pub fn with_planning_step_limit<T>(limit: usize, execute: impl FnOnce() -> T) ->
     })
 }
 
+/// A packed filter replaces calls with one metered physical kernel. It
+/// precharges the actual traversal and maximum output. Keep lexical calls
+/// when a host selected custom per-call limits or a compiler step quota.
+pub(super) fn packed_filter_policy() -> bool {
+    let defaults = ResidentExecutionLimits::DEFAULT;
+    collection_calls_have_unlimited_policy()
+        || (ResidentExecutionLimits::current() == defaults
+            && PLANNING_STEPS.with(|steps| steps.borrow().is_none())
+            && with_control_root_limits(|limits| {
+                limits.get() == Some((defaults.work.compute, defaults.work.comparison))
+            })
+            && with_active_turn_plan(|active| {
+                active.as_ref().is_some_and(|plan| {
+                    let limits = plan.budget_limits;
+                    ResidentExecutionLimits::from_plan(limits) == defaults
+                        && limits.max_scalar_instructions.is_none()
+                        && limits.max_transfer_bytes.is_none()
+                        && limits.max_storage_buffer_bytes.is_none()
+                        && limits.max_storage_bindings.is_none()
+                })
+            }))
+}
+
 /// The packed loop removes the original visits and call-local demand checks.
 /// It may do so only when those visits cannot deny an otherwise valid step.
 /// Physical output admission and the turn's own work debit still apply.
-#[cfg(feature = "pure_text")]
 pub(super) fn collection_calls_have_unlimited_policy() -> bool {
     let unlimited_steps = PLANNING_STEPS.with(|active| active.borrow().is_none());
     unlimited_steps
@@ -2014,8 +2036,8 @@ pub(crate) struct PublishedOutputFootprint {
 #[derive(Clone, Copy)]
 enum PublicationPlan {
     Estimated,
+    Control,
     Measured(PublishedOutputFootprint),
-    #[cfg(feature = "pure_text")]
     PackedMatrix(PublishedOutputFootprint),
 }
 
@@ -2159,18 +2181,26 @@ impl KernelCostEstimate {
         self,
         publication: PublicationPlan,
     ) -> Result<ResidentBudgetPermit, ResidentKernelError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _planning =
+            crate::resident::turn_profile::enter(crate::resident::turn_profile::Phase::Refinement);
         observe_control_work(self.demand)?;
         let active = with_active_turn_plan(|plan| plan.clone());
         if let Some(active) = active {
+            if matches!(publication, PublicationPlan::Control) && self.demand.persistent_bytes != 0
+            {
+                return crate::memory_planner::refine_control_output(&active, self.demand)
+                    .map_err(memory_plan_kernel_error)
+                    .and_then(ResidentBudgetPermit::from_turn_plan);
+            }
             let fixed = active
                 .call
                 .as_ref()
                 .and_then(|call| call.outputs.first())
                 .map_or(0, |output| output.value.current_address_span_bytes);
             let final_output = match publication {
-                PublicationPlan::Estimated => None,
+                PublicationPlan::Estimated | PublicationPlan::Control => None,
                 PublicationPlan::Measured(output) => Some(output),
-                #[cfg(feature = "pure_text")]
                 PublicationPlan::PackedMatrix(output) => Some(output),
             }
             .map(|output| {
@@ -2187,19 +2217,20 @@ impl KernelCostEstimate {
                 })
             })
             .transpose()?;
-            #[cfg(feature = "pure_text")]
             if matches!(publication, PublicationPlan::PackedMatrix(_)) {
                 // Refine this candidate only. A failed shape/index check falls
                 // back before admission, using the original canonical plan.
-                let mut plan = (*active).clone();
-                if let Some(call) = &mut plan.call
-                    && call.implementation_memory
-                        == mech_core::ImplementationMemoryClass::CanonicalFinalize
-                {
-                    call.implementation_memory =
-                        mech_core::ImplementationMemoryClass::PackedMatrixFinalize;
-                }
-                return apply_observed_turn_demand(plan, self.demand, final_output)
+                let implementation = active.call.as_ref().and_then(|call| {
+                    (call.implementation_memory
+                        == mech_core::ImplementationMemoryClass::CanonicalFinalize)
+                        .then_some(mech_core::ImplementationMemoryClass::PackedMatrixFinalize)
+                });
+                return crate::memory_planner::refine_turn_demand(
+                    &active,
+                    self.demand,
+                    final_output,
+                    implementation,
+                )
                     .map_err(memory_plan_kernel_error)
                     .and_then(ResidentBudgetPermit::from_turn_plan);
             }
@@ -2229,7 +2260,7 @@ impl KernelCostEstimate {
             {
                 return result;
             }
-            return apply_observed_turn_demand((*active).clone(), self.demand, final_output)
+            return apply_observed_turn_demand(active.as_ref(), self.demand, final_output)
                 .map_err(memory_plan_kernel_error)
                 .and_then(ResidentBudgetPermit::from_turn_plan);
         }
@@ -2575,7 +2606,6 @@ impl<P> PreparedKernel<P> {
         })
     }
 
-    #[cfg(feature = "pure_text")]
     pub(crate) fn admit_packed_matrix(
         self,
         output: PublishedOutputFootprint,
@@ -2605,7 +2635,7 @@ impl<P> PreparedKernel<P> {
         let _scope = ControlWorkScopeGuard::enter();
         Ok(AdmittedKernel {
             plan: self.plan,
-            _permit: self.cost.checked()?,
+            _permit: self.cost.turn_plan(PublicationPlan::Control)?,
         })
     }
 }
@@ -3086,7 +3116,7 @@ fn borrowed_footprint_schema_supported(
             Ok(true)
         }
         SchemaBody::Enum { variants, .. } => {
-            for variant in variants {
+            for variant in variants.iter() {
                 // Payload-free variants still require a header inspection.
                 meter.charge_compute_work(BORROWED_FOOTPRINT_METADATA_WORK)?;
                 if let Some(payload) = &variant.payload

@@ -2,452 +2,234 @@
 
 use super::*;
 
-impl SemanticBuilder {
-    pub(in super::super) fn map_replace_call(
-        &mut self,
-        receiver: Option<PendingValue>,
-        arguments: &[ExpressionSyntax],
-        names: &[String],
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let error = |code, message: &str| SourceSemanticError {
-            code,
-            message: message.to_owned(),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        let (map, key, value) = match (receiver, arguments) {
-            (Some(map), [key, value]) => (map, key, value),
-            (None, [map, key, value]) => (self.expression(map)?.0, key, value),
-            _ => return Err(error(
-                "source-semantics/incompatible-call-arity",
-                "map replacement takes a map, a key, and a value",
-            )),
-        };
-        if names.iter().any(|name| !name.is_empty()) {
-            return Err(error(
-                "source-semantics/invalid-call-argument",
-                "map replacement takes positional arguments",
-            ));
+impl AssignmentPlace {
+    fn field(base: PendingValue, selector: PendingValue) -> Self {
+        Self {
+            base,
+            selectors: vec![selector],
+            operation: "core/assign/collection-entry",
         }
-        let map_schema = self.schema_draft_of(map)?;
-        let SchemaBody::Map { key: key_kind, .. } = &map_schema.body else {
-            return Err(error(
-                "source-semantics/incompatible-replacement-kind",
-                "map replacement requires a map",
-            ));
-        };
-        let key_kind = comprehension::canonical_component_schema_draft(&map_schema, key_kind, key.syntax())?;
-        let key = self.expression_with_expected(key, Some(ExpectedSchema::CallArgument(&key_kind)))?.0;
-        let (_, selected, selectors, operation) =
-            self.document_assignment_selection(map, vec![Some(key)], syntax, false)?;
-        let replacement = self.expression_with_expected(value, Some(ExpectedSchema::CallArgument(&selected)))?.0;
-        let replacement = self.conform_assignment_value(replacement, selected, value.syntax())?;
-        Ok(self.emit_addressed_update(map, replacement, selectors, operation, map_schema, syntax))
     }
 
-    fn emit_addressed_update(
-        &mut self,
-        base: PendingValue,
-        replacement: PendingValue,
-        selectors: Vec<PendingValue>,
-        operation: &str,
-        schema: PendingSchema,
-        syntax: &SyntaxNode,
-    ) -> PendingValue {
-        let mut inputs = vec![base, replacement];
-        inputs.extend(selectors);
-        self.emit_with_schema_draft(operation, inputs, schema, syntax, "state-update", None)
-    }
-
-    /// A transition-local mutable binding is an SSA value, not retained
-    /// document state. Each write consumes the preceding local version.
-    pub(super) fn document_local_assignment(
-        &mut self,
-        name: &str,
-        current: PendingValue,
-        target: &SliceRefSyntax,
-        expression: &ExpressionSyntax,
-        arithmetic: Option<&str>,
-        statement: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let expected = self.schema_draft_of(current)?;
-        let mut value = if arithmetic.is_none() && target.subscripts().is_none() {
-            self.expression_with_expected(expression, Some(ExpectedSchema::Value(&expected)))?
-                .0
-        } else {
-            self.expression(expression)?.0
+    /// The resident owner widens each visited lane to the incoming
+    /// representation, then checks the stored value before another visit.
+    pub(in super::super) fn accepts_arithmetic(
+        &self,
+        k: &crate::draft16::NumericKind,
+        operator: CanonicalOperator,
+        plan: &mech_core::type_system::quantity::ResolvedBinary<crate::draft16::Number>,
+        linear: bool,
+        matrix_rhs: bool,
+    ) -> bool {
+        use crate::draft16::Repr;
+        use mech_core::type_system::quantity::OperandStep::{FixedExponent, Keep, Promote};
+        let (Some(incoming), Some(result)) = (plan.right.kind(), plan.result.kind()) else {
+            return false;
         };
-        if let Some(subscripts) = target.subscripts() {
-            value = self.document_selected_update(
-                current,
-                &subscripts.items(),
-                value,
-                arithmetic,
-                statement,
-                expression.syntax(),
-            )?;
-        } else if let Some(operation) = arithmetic {
-            let Some((inputs, schema)) =
-                self.resolve_maintained_call(operation, vec![current, value], statement)?
-            else {
-                return Err(internal(
-                    SourceSemanticAnchor::for_node(statement),
-                    format!("assignment operation {operation} has no maintained type declaration"),
-                ));
-            };
-            value = self.emit_with_schema_draft(
-                operation,
-                inputs,
-                schema,
-                statement,
-                "local-update",
-                None,
-            );
+        if k.interval.is_some() || !plan.residual.is_scalar() {
+            return false;
         }
-        value = self.conform_schema_draft(
-            value,
-            &expected,
-            expression.syntax(),
-            "source-semantics/incompatible-assignment-kind",
-            "assignment value does not satisfy the local binding's schema",
-        )?;
-        self.bindings
-            .insert(name.to_owned(), PendingBinding::MutableLocal(value));
-        Ok(value)
-    }
-
-    pub(super) fn document_selected_update(
-        &mut self,
-        base: PendingValue,
-        items: &[SubscriptItemSyntax],
-        mut replacement: PendingValue,
-        arithmetic: Option<&str>,
-        statement: &SyntaxNode,
-        value_syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let Some((item, remaining)) = items.split_first() else {
-            if let Some(operation) = arithmetic {
-                let Some((inputs, schema)) =
-                    self.resolve_maintained_call(operation, vec![base, replacement], statement)?
-                else {
-                    return Err(internal(
-                        SourceSemanticAnchor::for_node(statement),
-                        format!(
-                            "assignment operation {operation} has no maintained type declaration"
-                        ),
-                    ));
-                };
-                replacement = self.emit_with_schema_draft(
-                    operation,
-                    inputs,
-                    schema,
-                    statement,
-                    "state-update",
-                    None,
-                );
+        if linear {
+            // The indexed kernel charges each occurrence before publishing
+            // the candidate, including repeated uses of a scalar exponent.
+            if !matrix_rhs
+                && operator == CanonicalOperator::Power
+                && plan.steps == [Keep; 2]
+                && k == incoming
+                && k == result
+                && matches!(k.repr, Repr::C32 | Repr::C64)
+            {
+                return true;
             }
-            let expected = self.schema_draft_of(base)?;
-            return self.conform_assignment_value(replacement, expected.into(), value_syntax);
-        };
-        let schema = self.schema_draft_of(base)?;
-        if !matches!(
-            schema.body,
-            SchemaBody::Matrix { .. }
-                | SchemaBody::Record(_)
-                | SchemaBody::Table { .. }
-                | SchemaBody::Tuple(_)
-                | SchemaBody::Map { .. }
-        ) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unsupported-assignment-target",
-                message: "assignment selection requires a mutable collection".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(item.syntax()),
-            });
+            return matches!(
+                operator,
+                CanonicalOperator::Add | CanonicalOperator::Subtract
+            ) && plan.steps == [Keep; 2]
+                && k.repr.is_float()
+                && k == result
+                && matrix_rhs;
         }
-        if items.len() > 1
-            && arithmetic.is_some()
-            && matches!(&schema.body, SchemaBody::Matrix { element, .. }
-                if !matches!(element.as_ref(), SchemaBody::Matrix { .. } | SchemaBody::Record(_) | SchemaBody::Table { .. } | SchemaBody::Tuple(_) | SchemaBody::Map { .. }))
-            && items.iter().all(|item| {
-                matches!(
-                    item,
-                    SubscriptItemSyntax::Bracket(_) | SubscriptItemSyntax::Brace(_)
-                )
-            })
+        if self.operation == "core/assign/nested"
+            && operator == CanonicalOperator::Power
+            && k.repr == Repr::R64
+            && incoming.repr == Repr::I32
+            && k == result
+            && matches!(plan.steps, [Keep, FixedExponent(_)])
         {
-            return self.document_nested_matrix_update(
+            return true;
+        }
+        let repr = result.repr;
+        matches!(operator, CanonicalOperator::Add | CanonicalOperator::Subtract
+            | CanonicalOperator::Multiply | CanonicalOperator::Divide | CanonicalOperator::Power)
+            && (repr.is_float() || repr.is_integer()
+                || ((repr == Repr::C32 || (cfg!(feature = "c64") && repr == Repr::C64))
+                    && plan.steps == [Keep; 2]))
+            && k.unit == result.unit
+            // Integer result intervals describe the checked arithmetic.
+            // The destination check still runs on each converted lane.
+            && result.interval.as_ref().is_none_or(|bounds| result.repr.domain().is_some_and(|domain| bounds.is_subset_of(&domain)))
+            && match plan.steps {
+                [Keep, Keep] => k.repr == repr && incoming.repr == repr,
+                [Promote(to), Keep] => to == repr && incoming.repr == repr && k.repr.lossless_to(repr),
+                [Keep, Promote(to)] => !matrix_rhs && to == repr && k.repr == repr && incoming.repr.lossless_to(repr),
+                _ => false,
+            }
+    }
+
+    fn inputs(self, replacement: PendingValue) -> Vec<PendingValue> {
+        let mut inputs = vec![self.base, replacement];
+        inputs.extend(self.selectors);
+        inputs
+    }
+}
+
+impl MatrixAssignment {
+    pub(in super::super) fn new(
+        builder: &SemanticBuilder,
+        base: PendingValue,
+    ) -> Result<Self, SourceSemanticError> {
+        Ok(Self {
+            place: AssignmentPlace {
                 base,
-                items,
-                replacement,
-                arithmetic.unwrap(),
-                statement,
-                value_syntax,
-            );
-        }
-        let read_selection = !remaining.is_empty()
-            || (arithmetic.is_some() && !matches!(schema.body, SchemaBody::Matrix { .. }));
-        let (selected, selected_schema, selectors, operation) = match item {
-            SubscriptItemSyntax::Bracket(bracket) => {
-                let selectors = self.subscript_values(base, &bracket.values())?;
-                self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
-            }
-            SubscriptItemSyntax::Brace(brace) => {
-                let selectors = self.subscript_values(base, &brace.values())?;
-                self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
-            }
-            SubscriptItemSyntax::Dot(dot) => {
-                let field = self.required(dot.identifier(), dot.syntax(), "a selected field")?;
-                let name = node_text(field.syntax())?;
-                let selected = self.select_field(base, &name, item.syntax())?;
-                let selector = self.constant_exact(
-                    SchemaBody::Id,
-                    ValueDataDraft::Id(mech_core::hash_str(&name)),
-                );
-                (
-                    Some(selected),
-                    self.schema_draft_of(selected)?.into_owned(),
-                    vec![selector],
-                    "core/assign/collection-entry",
-                )
-            }
-            SubscriptItemSyntax::DotInteger(dot) => {
-                let integer = self.required(dot.integer(), dot.syntax(), "a selected ordinal")?;
-                let text = canonical_numeric_text(integer.syntax())?;
-                let suffix = integer_literal_suffix(&integer)?;
-                let (schema, data) = decode_number(&text, None, suffix)
-                    .ok_or_else(|| missing_kind_child(dot.syntax(), "a valid selected ordinal"))?;
-                let selector = self.constant(schema, data);
-                self.document_assignment_selection(
-                    base,
-                    vec![Some(selector)],
-                    item.syntax(),
-                    read_selection,
-                )?
-            }
-            SubscriptItemSyntax::Swizzle(swizzle) => {
-                let selected = self.select(base, item)?;
-                let replacement = self.document_selected_update(
-                    selected,
-                    remaining,
-                    replacement,
-                    arithmetic,
-                    statement,
-                    value_syntax,
-                )?;
-                let mut updated = base;
-                for (ordinal, name) in swizzle.identifiers().enumerate() {
-                    let name = node_text(name.syntax())?;
-                    let ordinal = self.constant_exact(
-                        SchemaBody::Index,
-                        ValueDataDraft::Index((ordinal + 1) as u64),
-                    );
-                    let value =
-                        self.select_values(replacement, vec![Some(ordinal)], item.syntax())?;
-                    let field = self.constant_exact(
-                        SchemaBody::Id,
-                        ValueDataDraft::Id(mech_core::hash_str(&name)),
-                    );
-                    updated = self.emit_with_schema_draft(
-                        "core/assign/collection-entry",
-                        vec![updated, value, field],
-                        schema.clone(),
-                        statement,
-                        "state-update",
-                        None,
-                    );
-                }
-                return Ok(updated);
-            }
-        };
-        if remaining.is_empty()
-            && let Some(arithmetic) = arithmetic
-            && matches!(schema.body, SchemaBody::Matrix { .. })
-            && matches!(
-                operation,
-                "core/assign/indexed-axis"
-                    | "core/assign/indexed-rows"
-                    | "core/assign/indexed-columns"
-                    | "core/assign/indexed-rectangle"
-            )
-        {
-            // A gather followed by arithmetic and replacement loses repeated
-            // selector occurrences. Carry the update into the addressed RMW
-            // owner so each occurrence reads the current candidate value.
-            let declaration = self.source_type_declaration(arithmetic).map_err(|_| {
-                internal(
-                    SourceSemanticAnchor::for_node(statement),
-                    format!("assignment operation {arithmetic} has no maintained type declaration"),
-                )
-            })?;
-            let (inputs, _) = self.resolve_declared_call_with_destination(
-                arithmetic,
-                vec![base, replacement],
-                statement,
-                declaration,
-                Some(selected_schema),
-            )?;
-            let replacement = inputs[1];
-            let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
-            let mut inputs = vec![base, replacement];
-            inputs.extend(selectors);
-            return Ok(self.emit_with_schema_draft(
-                &operation,
-                inputs,
-                schema,
-                statement,
-                "state-update",
-                None,
-            ));
-        }
-        let replacement = if remaining.is_empty() && arithmetic.is_none() {
-            self.conform_assignment_value(replacement, selected_schema, value_syntax)?
-        } else {
-            self.document_selected_update(
-                selected.expect("nested and arithmetic assignments retain the selected read"),
-                remaining,
-                replacement,
-                arithmetic,
-                statement,
-                value_syntax,
-            )?
-        };
-        Ok(self.emit_addressed_update(base, replacement, selectors, operation, schema, statement))
+                selectors: Vec::new(),
+                operation: "core/assign/nested",
+            },
+            schema: builder.schema_draft_of(base)?,
+            projected: base,
+            pending: Vec::new(),
+        })
     }
 
-    fn document_nested_matrix_update(
+    pub(in super::super) fn view(&mut self, builder: &mut SemanticBuilder) -> PendingValue {
+        for (mut selection, syntax) in self.pending.drain(..) {
+            selection.inputs.insert(0, self.projected);
+            self.projected = builder.emit_selection(selection, &syntax);
+        }
+        self.projected
+    }
+
+    pub(in super::super) fn push(
+        &mut self,
+        builder: &mut SemanticBuilder,
+        selectors: Vec<Option<PendingValue>>,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        let selectors = if matches!(self.schema.body, SchemaBody::Matrix { .. })
+            && builder.coordinate_pair_selector(&selectors)?.is_some()
+        {
+            let view = self.view(builder);
+            builder.lower_coordinate_selector(view, selectors, syntax)?
+        } else {
+            selectors
+        };
+        let mode = match selectors.as_slice() {
+            [None] => 1,
+            [Some(_)] => 2,
+            [Some(_), None] => 3,
+            [None, Some(_)] => 4,
+            [Some(_), Some(_)] => 5,
+            [None, None] => 6,
+            _ => {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "invalid matrix selection arity".into(),
+                ));
+            }
+        };
+        let (operation, inputs, schema) =
+            builder.prepare_selection_schema(self.schema.clone(), selectors, syntax)?;
+        self.place
+            .selectors
+            .push(builder.constant_exact(SchemaBody::Index, ValueDataDraft::Index(mode)));
+        self.place.selectors.extend_from_slice(&inputs);
+        self.schema = schema.clone().into();
+        self.pending.push((
+            PendingSelection {
+                operation,
+                inputs,
+                schema,
+            },
+            syntax.clone(),
+        ));
+        Ok(())
+    }
+}
+
+impl SemanticBuilder {
+    pub(in super::super) fn addressed_field(
         &mut self,
         base: PendingValue,
-        items: &[SubscriptItemSyntax],
+        name: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<(PendingValue, AssignmentPlace), SourceSemanticError> {
+        let (value, selector) = self.project_field(base, name, syntax)?;
+        Ok((value, AssignmentPlace::field(base, selector)))
+    }
+
+    /// Both callers have resolved the operand representations. Re-running
+    /// overload resolution here could change an already checked store.
+    pub(in super::super) fn emit_resolved_indexed_compound(
+        &mut self,
+        place: AssignmentPlace,
         replacement: PendingValue,
         arithmetic: &str,
         statement: &SyntaxNode,
-        _value_syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let schema = self.schema_draft_of(base)?;
-        let SchemaBody::Matrix { .. } = &schema.body else {
-            unreachable!()
-        };
-        // The final RMW owner retains the complete selector chain. This keeps
-        // turn-varying selector populations live without materializing a dense
-        // selected-value proxy or a base-sized identity-address matrix.
-        let mut selected_schema = schema.clone();
-        let mut selection_plan = Vec::new();
-        let mut projected = base;
-        let mut pending_projections = Vec::new();
-        for item in items {
-            let values = match item {
-                SubscriptItemSyntax::Bracket(bracket) => bracket.values(),
-                SubscriptItemSyntax::Brace(brace) => brace.values(),
-                _ => unreachable!("nested matrix updates admit bracket and brace selectors"),
-            };
-            // Only a relative range needs the runtime extent of its immediate
-            // base. Replay already-lowered selector values, never source expressions.
-            let selectors = self.subscript_values_with(&values, |builder| {
-                for (prior, syntax) in pending_projections.drain(..) {
-                    projected = builder.select_values(projected, prior, syntax)?;
-                }
-                Ok(Some(projected))
-            })?;
-            let selectors = if matches!(selected_schema.body, SchemaBody::Matrix { .. })
-                && self.coordinate_pair_selector(&selectors)?.is_some()
-            {
-                for (prior, syntax) in pending_projections.drain(..) {
-                    projected = self.select_values(projected, prior, syntax)?;
-                }
-                self.lower_coordinate_selector(projected, selectors, item.syntax())?
-            } else {
-                selectors
-            };
-            pending_projections.push((selectors.clone(), item.syntax()));
-            let mode = match selectors.as_slice() {
-                [None] => 1,
-                [Some(_)] => 2,
-                [Some(_), None] => 3,
-                [None, Some(_)] => 4,
-                [Some(_), Some(_)] => 5,
-                [None, None] => 6,
-                _ => unreachable!("selection validation checks arity"),
-            };
-            let (_, selectors, next_schema) =
-                self.prepare_selection_schema(selected_schema.into(), selectors, item.syntax())?;
-            selection_plan
-                .push(self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(mode)));
-            selection_plan.extend(selectors);
-            selected_schema = next_schema.into();
-        }
-        let declaration = self.source_type_declaration(arithmetic).map_err(|_| {
-            internal(
-                SourceSemanticAnchor::for_node(statement),
-                format!("assignment operation {arithmetic} has no maintained type declaration"),
-            )
-        })?;
-        let (inputs, _) = self.resolve_declared_call_with_destination(
-            arithmetic,
-            vec![base, replacement],
-            statement,
-            declaration,
-            Some(selected_schema.into()),
-        )?;
+        let schema = self.schema_draft_of(place.base)?;
         let operation = format!(
-            "core/assign/nested/{}",
+            "{}/{}",
+            place.operation,
             arithmetic.strip_prefix("math/").unwrap()
         );
-        let mut inputs = vec![base, inputs[1]];
-        inputs.extend(selection_plan);
-        Ok(
-            self.emit_with_schema_draft(
-                &operation,
-                inputs,
-                schema,
-                statement,
-                "state-update",
-                None,
-            ),
-        )
+        let inputs = place.inputs(replacement);
+        self.emit_checked_operation(&operation, inputs, schema, statement, "state-update", None)
     }
 
-    fn conform_assignment_value(
+    pub(in super::super) fn emit_addressed_update(
         &mut self,
+        place: AssignmentPlace,
         replacement: PendingValue,
-        mut expected: SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        // Maintained matrix assignment broadcasts scalar replacement values.
-        if !matches!(
-            self.schema_draft_of(replacement)?.body,
-            SchemaBody::Matrix { .. }
-        ) && let SchemaBody::Matrix { element, .. } = &expected.body
-        {
-            expected.body = *element.clone();
-        }
-        self.conform_schema_draft(
-            replacement,
-            &expected,
-            syntax,
-            "source-semantics/incompatible-assignment-kind",
-            "assignment value does not satisfy the selected binding's schema",
-        )
+        let schema = self.schema_draft_of(place.base)?;
+        let operation = place.operation;
+        let inputs = place.inputs(replacement);
+        Ok(self.emit_with_schema_draft(operation, inputs, schema, syntax, "state-update", None))
     }
 
-    fn document_assignment_selection(
+    /// Read all replacements from the same tuple before rebuilding the
+    /// record. A swap must observe the original values of both fields.
+    pub(in super::super) fn replace_fields(
+        &mut self,
+        mut base: PendingValue,
+        names: &[String],
+        replacement: PendingValue,
+        syntax: &SyntaxNode,
+        statement: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        for (ordinal, name) in names.iter().enumerate() {
+            let ordinal = self.constant_exact(
+                SchemaBody::Index,
+                ValueDataDraft::Index((ordinal + 1) as u64),
+            );
+            let value = self.select_values(replacement, vec![Some(ordinal)], syntax)?;
+            let place = AssignmentPlace::field(base, self.field_key(name));
+            base = self.emit_addressed_update(place, value, statement)?;
+        }
+        Ok(base)
+    }
+
+    pub(in super::super) fn document_assignment_selection(
         &mut self,
         base: PendingValue,
         selectors: Vec<Option<PendingValue>>,
         syntax: &SyntaxNode,
         read: bool,
-    ) -> Result<
-        (
-            Option<PendingValue>,
-            SchemaDraft,
-            Vec<PendingValue>,
-            &'static str,
-        ),
-        SourceSemanticError,
-    > {
+    ) -> Result<(Option<PendingValue>, SchemaDraft, AssignmentPlace), SourceSemanticError> {
         // Validate once through the read-selection authority, but emit a read
         // only when nested or mixed-kind arithmetic actually consumes it.
         // Whole-value writes preserve the destination geometry.
-        let selection = if matches!(selectors.as_slice(), [None] | [None, None]) {
+        let mut selection = if matches!(selectors.as_slice(), [None] | [None, None]) {
             PendingSelection {
                 operation: None,
                 inputs: vec![base],
@@ -457,17 +239,20 @@ impl SemanticBuilder {
             self.prepare_selection(base, selectors.clone(), syntax)?
         };
         let selected_schema = selection.schema.clone();
-        let mut resolved_selectors = selection.inputs[1..].to_vec();
-        // The read and write of a matrix slot have identical positional
-        // semantics. Pass known positive ordinals in the native word kind.
-        // Map keys and tuple selectors retain their own kinds.
+        // Normalize a positive matrix ordinal once, on the prepared inputs.
+        // A checked u64 already has the kernel representation. Keep relative
+        // selectors, live edges, map keys and tuple ordinals as supplied.
         if matches!(self.schema_draft_of(base)?.body, SchemaBody::Matrix { .. }) {
-            for selector in &mut resolved_selectors {
-                if let Some(index) = self.constant_selection_ordinal(*selector) {
+            for selector in &mut selection.inputs[1..] {
+                if matches!(*selector, PendingValue::Constant(_))
+                    && self.schema_of(*selector)? != Some(BuiltinSchema::U64)
+                    && let Some(index) = self.constant_selection_ordinal(*selector)
+                {
                     *selector = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(index));
                 }
             }
         }
+        let resolved_selectors = selection.inputs[1..].to_vec();
         let selected =
             (read || selection.operation.is_none()).then(|| self.emit_selection(selection, syntax));
         let operation = match selectors.as_slice() {
@@ -482,11 +267,106 @@ impl SemanticBuilder {
             },
             _ => unreachable!("selection validation checks arity"),
         };
-        Ok((
-            selected,
-            selected_schema,
-            resolved_selectors,
+        let place = AssignmentPlace {
+            base,
+            selectors: resolved_selectors,
             operation,
-        ))
+        };
+        Ok((selected, selected_schema, place))
+    }
+}
+
+#[test]
+fn field_assignment_reuses_the_projection_selector() {
+    use mech_syntax::document::{ParseConfig, TextSnapshot, parse_canonical_document};
+
+    fn assignment(node: SyntaxNode) -> Option<VariableAssignSyntax> {
+        VariableAssignSyntax::cast(node.clone()).or_else(|| node.children().find_map(assignment))
+    }
+
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(1), Revision(1), "row.flag = false").unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let update = assignment(parsed.syntax()).unwrap();
+    let syntax = update.syntax();
+    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(syntax));
+    let initial = builder.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+    let base = builder
+        .pack_record(vec![("flag".to_owned(), initial)], syntax)
+        .unwrap();
+    let before = builder.nodes.len();
+    let (_, place) = builder.addressed_field(base, "flag", syntax).unwrap();
+    let replacement = builder.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+    let PendingValue::Node(result) = builder
+        .emit_addressed_update(place, replacement, syntax)
+        .unwrap()
+    else {
+        panic!("field update must produce a new version");
+    };
+    // Inspect the pending edges before constant deduplication can hide
+    // a second allocation of the same field ID.
+    let read = &builder.nodes[before].inputs;
+    let write = &builder.nodes[result as usize].inputs;
+    assert!(read[0] == base && write[0] == base);
+    assert!(read[1] == write[2]);
+}
+
+#[test]
+fn matrix_assignment_shares_one_selector_with_its_read() {
+    use mech_syntax::document::{ParseConfig, TextSnapshot, parse_canonical_document};
+
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(1), Revision(1), "a[1] = true").unwrap(),
+        ParseConfig::default(),
+    );
+    let syntax = parsed.syntax();
+    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(&syntax));
+    let matrix = builder.constant_exact(
+        SchemaBody::Matrix {
+            element: Box::new(SchemaBody::Bool),
+            dimensions: vec![DimensionExpr::Constant(1); 2].into_boxed_slice(),
+        },
+        ValueDataDraft::Matrix(vec![ValueDataDraft::Bool(false)].into_boxed_slice()),
+    );
+    let cell = builder.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+    let native = builder.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
+    let small = builder.constant(BuiltinSchema::U8, ValueDataDraft::U8(1));
+    let relative = builder.constant(BuiltinSchema::I32, ValueDataDraft::I32(-1));
+    let live = builder.declare_state("index", small, &syntax).unwrap();
+    let map = builder.pack_map(vec![(small, cell)], &syntax).unwrap();
+    let tuple = builder.pack_tuple(vec![cell, cell], &syntax).unwrap();
+
+    // Observe the edges before finalization can deduplicate constants.
+    for (base, selector, normalize) in [
+        (matrix, native, false),
+        (matrix, small, true),
+        (matrix, relative, false),
+        (matrix, live, false),
+        (map, small, false),
+        (tuple, small, false),
+    ] {
+        let before = builder.constants.len();
+        let (Some(PendingValue::Node(read)), _, place) = builder
+            .document_assignment_selection(base, vec![Some(selector)], &syntax, true)
+            .unwrap()
+        else {
+            panic!("expected a selected read");
+        };
+        let PendingValue::Node(write) =
+            builder.emit_addressed_update(place, cell, &syntax).unwrap()
+        else {
+            panic!("expected an addressed update");
+        };
+        let edge = builder.nodes[read as usize].inputs[1];
+        assert!(edge == builder.nodes[write as usize].inputs[2]);
+        if normalize {
+            assert_eq!(builder.schema_of(edge).unwrap(), Some(BuiltinSchema::U64));
+            assert_eq!(builder.constant_selection_ordinal(edge), Some(1));
+        } else {
+            assert!(edge == selector);
+        }
+        assert_eq!(builder.constants.len(), before + usize::from(normalize));
     }
 }

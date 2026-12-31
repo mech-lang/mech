@@ -1,0 +1,16 @@
+@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>), :read(limit<u64>), :read(divisor<u64>)}
+a := @feed/a
+b := @feed/b
+limit := @feed/limit
+divisor := @feed/divisor
+~left<u64> := 0
+~right<u64> := 0
+~> a, b
+  | (x, y), x / limit > 0u64 => {
+      left = x
+      next := y / divisor
+      right = next
+    }
+  | * => { right = 4u64 }
+answer := left * 10u64 + right
+answer

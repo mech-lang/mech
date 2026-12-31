@@ -683,6 +683,10 @@ pub struct BoundCall {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct BoundCallCertificate {
+    // A shape refresh keeps the operation contract and arity. Rebinding
+    // the contract replaces these requirements on the new certificate.
+    // Capacity, implementation scratch and admission stay per invocation.
+    port_requirements: Option<crate::OperationMemoryRequirements>,
     operation: ResolvedOperationDescriptor,
     origin: BoundCallOrigin,
     implementation: BoundImplementationId,
@@ -720,6 +724,7 @@ impl BoundCall {
     ) -> Self {
         Self {
             certificate: Arc::new(BoundCallCertificate {
+                port_requirements: operation.contract.memory_requirements(inputs.len()).ok(),
                 operation,
                 origin,
                 implementation,
@@ -865,13 +870,20 @@ impl BoundCall {
         &self.certificate.operation
     }
 
+    pub(crate) fn port_requirements(&self) -> Option<&crate::OperationMemoryRequirements> {
+        self.certificate.port_requirements.as_ref()
+    }
+
     pub fn resolve_operation_contract(
         &mut self,
         contract: &OperationContractDeclaration,
     ) -> MResult<()> {
+        self.operation_descriptor().validate()?;
+        let port_requirements = contract.memory_requirements(self.inputs().len()).ok();
         let certificate = Arc::make_mut(&mut self.certificate);
         certificate.operation.contract = contract.clone();
-        certificate.operation.validate()
+        certificate.port_requirements = port_requirements;
+        Ok(())
     }
 
     pub fn origin(&self) -> &BoundCallOrigin {

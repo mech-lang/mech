@@ -182,6 +182,45 @@ pub enum ValueData {
 }
 
 impl ValueData {
+    /// Check the language boundary without changing the raw snapshot codec.
+    /// Packed columns are borrowed, including those inside tables, and no
+    /// aggregate or numeric payload is materialized just to test finiteness.
+    pub fn has_finite_components(&self) -> bool {
+        let complex32 =
+            |x: &Complex32Bits| x.real().to_f32().is_finite() && x.imaginary().to_f32().is_finite();
+        let complex64 =
+            |x: &Complex64Bits| x.real().to_f64().is_finite() && x.imaginary().to_f64().is_finite();
+        let sequence = |xs: SequenceView<'_>| match xs {
+            SequenceView::F32(v) => v.iter().all(|x| x.to_f32().is_finite()),
+            SequenceView::F64(v) => v.iter().all(|x| x.to_f64().is_finite()),
+            SequenceView::Complex32(v) => v.iter().all(complex32),
+            SequenceView::Complex64(v) => v.iter().all(complex64),
+            SequenceView::Values(v) => v.iter().all(Self::has_finite_components),
+            _ => true,
+        };
+        match self {
+            Self::F32(n) => n.to_f32().is_finite(),
+            Self::F64(n) => n.to_f64().is_finite(),
+            Self::Complex32(n) => complex32(n),
+            Self::Complex64(n) => complex64(n),
+            Self::Dynamic(x) => x.value().is_none_or(|v| v.data().has_finite_components()),
+            Self::Enum(x) => x.payload().is_none_or(Self::has_finite_components),
+            Self::Option(x) => x.as_deref().is_none_or(Self::has_finite_components),
+            Self::Tuple(v) => v.iter().all(Self::has_finite_components),
+            Self::Record(v) => v.fields().iter().all(Self::has_finite_components),
+            Self::Matrix(x) => sequence(x.elements()),
+            Self::Table(x) => (0..x.len()).all(|i| x.column(i).is_some_and(sequence)),
+            Self::Set(x) => x
+                .elements()
+                .iter()
+                .all(|key| key.data().has_finite_components()),
+            Self::Map(x) => x.entries().iter().all(|e| {
+                e.key().data().has_finite_components() && e.value().has_finite_components()
+            }),
+            _ => true,
+        }
+    }
+
     pub const fn kind(&self) -> super::ValueDataKind {
         use super::ValueDataKind;
         match self {

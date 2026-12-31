@@ -125,6 +125,7 @@ struct ProviderTrace {
     fail_prepare: bool,
     fail_prepare_at: Option<usize>,
     delivery_failures_remaining: usize,
+    refused: Vec<(crate::RuntimeEffectId, String)>,
     transactional_prepare_fail: bool,
     transactional_commit_fail: bool,
     transactional_abort_fail: bool,
@@ -216,7 +217,31 @@ struct EffectProvider {
     protocol: ProviderProtocol,
 }
 
+impl crate::RuntimeParticipantRecovery for EffectProvider {
+    fn resolve(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+        decision: crate::RuntimeParticipantDecision,
+    ) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        assert!(trace.prepared.contains(&(id, key.to_owned())));
+        trace.lifecycle.push(match decision {
+            crate::RuntimeParticipantDecision::Abort => "recover abort",
+            crate::RuntimeParticipantDecision::Commit => "recover commit",
+        });
+        Ok(())
+    }
+}
+
 impl RuntimeResourceProvider for EffectProvider {
+    fn resident_participant(
+        &self,
+        _: RuntimeResourceWriteIntent,
+    ) -> Option<&dyn crate::RuntimeParticipantRecovery> {
+        matches!(self.protocol, ProviderProtocol::Transactional).then_some(self)
+    }
+
     fn scheme(&self) -> &str {
         "test-resource"
     }
@@ -267,6 +292,19 @@ impl RuntimeResourceProvider for EffectProvider {
             }
         }
     }
+    fn resident_delivery_status(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+    ) -> MResult<crate::RuntimeDeliveryStatus> {
+        // The injected refusal occurs before the fixture applies anything.
+        let trace = self.trace.lock().unwrap();
+        Ok(if trace.refused.contains(&(id, key.to_owned())) {
+            crate::RuntimeDeliveryStatus::NotDelivered
+        } else {
+            crate::RuntimeDeliveryStatus::Unknown
+        })
+    }
     fn supports_resident_idempotency(&self, _intent: RuntimeResourceWriteIntent) -> bool {
         self.protocol != ProviderProtocol::AfterCommitNoIdempotency
     }
@@ -303,9 +341,8 @@ impl RuntimeResourceProvider for EffectProvider {
         if let ValueData::F64(value) = request.value.data() {
             trace.prepared_f64.push(value.to_f64());
         }
-        trace
-            .prepared
-            .push((request.effect_id, request.idempotency_key));
+        let identity = (request.effect_id, request.idempotency_key);
+        trace.prepared.push(identity.clone());
         if trace.fail_prepare || trace.fail_prepare_at == Some(trace.prepared.len()) {
             return Err(test_error("injected provider preparation failure"));
         }
@@ -318,6 +355,7 @@ impl RuntimeResourceProvider for EffectProvider {
             | ProviderProtocol::AfterCommitAtMostOnceDistinct
             | ProviderProtocol::AfterCommitAtLeastOnce => {
                 PreparedRuntimeEffect::AfterCommit(Box::new(SceneDelivery {
+                    identity,
                     trace: self.trace.clone(),
                 }))
             }
@@ -328,6 +366,7 @@ impl RuntimeResourceProvider for EffectProvider {
                     }))
                 } else {
                     PreparedRuntimeEffect::AfterCommit(Box::new(SceneDelivery {
+                        identity,
                         trace: self.trace.clone(),
                     }))
                 }
@@ -348,6 +387,7 @@ impl RuntimeResourceProvider for EffectProvider {
 
 #[derive(Debug)]
 struct SceneDelivery {
+    identity: (crate::RuntimeEffectId, String),
     trace: Arc<Mutex<ProviderTrace>>,
 }
 
@@ -370,6 +410,7 @@ impl RuntimeAfterCommitEffect for SceneDelivery {
         trace.lifecycle.push("deliver");
         if trace.delivery_failures_remaining > 0 {
             trace.delivery_failures_remaining -= 1;
+            trace.refused.push(self.identity.clone());
             return Err(test_error("injected delivery failure"));
         }
         Ok(())
@@ -1696,6 +1737,53 @@ fn capacity_is_reserved_before_observation_capture() -> MResult<()> {
 }
 
 #[test]
+fn capture_uses_the_admitted_packet_once_and_never_resamples_it() -> MResult<()> {
+    let trace = Arc::new(Mutex::new(ProviderTrace::default()));
+    let (artifact, instance, providers) = fixture(trace.clone(), ProviderProtocol::AfterCommit)?;
+    let mut active = coordinator(
+        instance,
+        &artifact,
+        &providers,
+        ResidentExternalLimits::default(),
+    )?;
+    let mut update = crate::RuntimeHostInputUpdate {
+        source: crate::RuntimeHostInputSource::new("test-resource://ekf/frame", "sample")?,
+        value: RuntimeHostInputValue::F64Matrix {
+            rows: 4,
+            columns: 1,
+            values: vec![0.2, 0.01, 5.0, -2.0],
+        },
+    };
+    assert!(
+        active
+            .admit_host_turn(&[update.clone(), update.clone()])
+            .is_err()
+    );
+    assert_eq!(active.input_facts().count(), 0);
+    let admission = active.admit_host_turn(std::slice::from_ref(&update))?;
+    // Editing the host packet after admission cannot change the checked facts.
+    let RuntimeHostInputValue::F64Matrix { values, .. } = &mut update.value else {
+        unreachable!()
+    };
+    values[2] = 42.0;
+    active.execute_admitted_host_turn(admission, |_| Ok(()))?;
+    active.execute_turn_with_host_updates(&[update])?;
+    let mut captured = Vec::new();
+    for (_, batch) in active.input_facts() {
+        let ValueData::Matrix(matrix) = batch.facts[0].value.data() else {
+            panic!("expected matrix")
+        };
+        let SequenceView::F64(values) = matrix.elements() else {
+            panic!("expected dense f64")
+        };
+        captured.push(values[2].to_f64());
+    }
+    assert_eq!(captured, [5.0, 42.0]);
+    assert_eq!(trace.lock().unwrap().reads, 0);
+    Ok(())
+}
+
+#[test]
 fn sample_only_host_updates_obey_the_live_snapshot_byte_limit() -> MResult<()> {
     let trace = Arc::new(Mutex::new(ProviderTrace::default()));
     let (artifact, instance, providers) = fixture(trace, ProviderProtocol::AfterCommit)?;
@@ -2504,6 +2592,34 @@ fn source_fixture_artifact(
         ))
     })?;
     Ok((product.artifact().clone(), decoded))
+}
+
+#[cfg(feature = "semantic-compiler")]
+#[test]
+fn bare_provider_writes_retain_the_exact_grant_and_respect_narrower_views() -> MResult<()> {
+    let source =
+        include_str!("../../../../../../tests/fixtures/resident-external/effect-source.mec");
+    let compile = |view: &str| {
+        let src = source.replace(
+            "test-resource://scene/output",
+            &format!("test-resource://scene/output{view}"),
+        );
+        source_fixture_artifact(&src, ProviderProtocol::AfterCommit)
+    };
+    let (bare, decoded) = compile("")?;
+    let (restricted, _) = compile("{:write(frame)}")?;
+    assert_eq!(bare.requirements(), restricted.requirements());
+    assert_eq!(decoded.requirements(), restricted.requirements());
+    for view in ["{:write(other)}", "{:read(frame)}"] {
+        let error = compile(view)
+            .err()
+            .expect("a restricted view cannot infer a grant");
+        assert!(
+            error.display_message().contains("does not permit :write"),
+            "{error:?}"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(feature = "semantic-compiler")]

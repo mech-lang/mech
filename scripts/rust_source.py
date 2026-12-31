@@ -3,6 +3,9 @@
 import re
 
 RAW_LITERAL = re.compile(r'(?:br|rb|cr|r)(?P<hashes>#{0,255})"')
+# Search for possible delimiters in one pass over ordinary Rust text. Include
+# prefixes so a byte or raw literal is masked starting at its first byte.
+OPENING = re.compile(r'''/[/*]|b?'|[bc]?"|''' + RAW_LITERAL.pattern)
 CHAR_LITERAL = re.compile(
     r"(?:b)?'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f_]+\}|[^\r\n])|[^\\'\r\n])'"
 )
@@ -25,7 +28,8 @@ def rust_code(source: str, *, preserve_literals: bool = False) -> str:
                 output[offset] = " "
 
     index = 0
-    while index < size:
+    while opening := OPENING.search(source, index):
+        index = opening.start()
         if source.startswith("//", index):
             end = source.find("\n", index + 2)
             end = size if end < 0 else end

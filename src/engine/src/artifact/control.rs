@@ -64,6 +64,15 @@ pub enum ControlValue {
     Local { block: ControlBlockId, node: u32 },
 }
 
+impl ControlValue {
+    pub(super) fn constant_id(&self) -> Option<ConstantId> {
+        match self {
+            Self::Constant(id) => Some(*id),
+            Self::Parameter { .. } | Self::Local { .. } => None,
+        }
+    }
+}
+
 /// Each local has one writer and one exactly typed owned result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ControlOperation<C = OperationContractId> {
@@ -92,6 +101,9 @@ pub enum ControlOperationBody<C = OperationContractId> {
     /// the candidate; true produces the same Bool. This is engine-owned
     /// control, not a document constraint or a selected library implementation.
     Assert,
+    /// A lexical check on a linked producer. The enclosing turn supplies
+    /// the witness. No sampled payload is copied into the operation.
+    RequireCurrent(Box<(String, String)>),
 
     /// Suspend the enclosing declared FSM with the operation's single state
     /// input. Suspension publishes no result in the current turn; resident
@@ -159,7 +171,7 @@ pub struct MatchDeclaration<C = OperationContractId> {
     pub arms: Box<[ControlMatchArm<C>]>,
 }
 
-pub(super) fn structurally_irrefutable_shape<S, V>(
+pub(crate) fn structurally_irrefutable_shape<S, V>(
     pattern: &super::CollectionPattern<S, V>,
 ) -> bool {
     match pattern {
@@ -456,47 +468,9 @@ pub(crate) fn structurally_irrefutable_for_schema<V>(
 }
 
 fn structural_coverage_space(expected: &mech_core::Schema) -> StructuralCoverageSpace {
-    match expected.body() {
-        mech_core::SchemaBody::Option(_) => StructuralCoverageSpace::Bool,
-        mech_core::SchemaBody::Bool => StructuralCoverageSpace::Bool,
-        mech_core::SchemaBody::Enum { variants, .. } => StructuralCoverageSpace::Enum(
-            variants
-                .iter()
-                .map(|variant| {
-                    variant.payload.as_ref().map(|payload| {
-                        component_schema(expected, payload)
-                            .map_or(StructuralCoverageSpace::Opaque, |payload| {
-                                structural_coverage_space(&payload)
-                            })
-                    })
-                })
-                .collect(),
-        ),
-        mech_core::SchemaBody::Tuple(fields) => StructuralCoverageSpace::Tuple(
-            fields
-                .iter()
-                .map(|field| {
-                    component_schema(expected, field)
-                        .map_or(StructuralCoverageSpace::Opaque, |field| {
-                            structural_coverage_space(&field)
-                        })
-                })
-                .collect(),
-        ),
-        mech_core::SchemaBody::Matrix { element, .. } => {
-            super::comprehension::fixed_matrix_element_count(expected)
-                .and_then(|count| {
-                    component_schema(expected, element).map(|element| {
-                        StructuralCoverageSpace::Repeated {
-                            element: Box::new(structural_coverage_space(&element)),
-                            count,
-                        }
-                    })
-                })
-                .unwrap_or(StructuralCoverageSpace::Opaque)
-        }
-        _ => StructuralCoverageSpace::Opaque,
-    }
+    StructuralCoverageSpace::for_body(expected.body(), |matrix| {
+        super::comprehension::fixed_matrix_element_count(&component_schema(expected, matrix)?)
+    })
 }
 
 fn structural_coverage_pattern(
@@ -974,7 +948,7 @@ pub(super) fn validate_match_inner(
                                 guarded,
                             )?;
                         }
-                        ControlOperationBody::Assert => {
+                        ControlOperationBody::Assert | ControlOperationBody::RequireCurrent(_) => {
                             if !is_assertion_signature(&draft.schemas, &inputs, operation.schema) {
                                 return Err(invalid(
                                     "lexical assertion requires one Bool input and Bool result",
@@ -1059,7 +1033,13 @@ pub(super) fn validate_match_inner(
                     }
                     continue;
                 };
-                super::validation::validate_operation(reference)?;
+                super::validation::validate_call(
+                    draft,
+                    node,
+                    reference,
+                    &operation.inputs,
+                    ControlValue::constant_id,
+                )?;
                 let Some(ResolvedOperationContract::Declared(contract)) =
                     draft.contracts.get(*contract_id)
                 else {
@@ -1153,6 +1133,7 @@ pub(super) fn validate_match_inner(
                 }
             }
             let yielded = value_schema(block.yield_value, block.operations.len())?;
+            super::validation::ieee::block(draft, node, block)?;
             if (is_guard && !boolean(yielded)) || (!is_guard && yielded != output) {
                 return Err(invalid("guard or arm yield schema mismatch"));
             }
@@ -1316,6 +1297,7 @@ fn control_counts<C>(
                                 | ControlOperationBody::Recur(_)
                                 | ControlOperationBody::Suspend
                                 | ControlOperationBody::Assert
+                                | ControlOperationBody::RequireCurrent(_)
                                 | ControlOperationBody::Publish => {}
                             }
                         }
@@ -1355,6 +1337,7 @@ fn control_counts<C>(
                                 | ControlOperationBody::Recur(_)
                                 | ControlOperationBody::Suspend
                                 | ControlOperationBody::Assert
+                                | ControlOperationBody::RequireCurrent(_)
                                 | ControlOperationBody::Publish => {}
                             }
                         }
@@ -1385,6 +1368,7 @@ fn control_counts<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1437,6 +1421,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1461,6 +1446,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1481,6 +1467,7 @@ fn validate_control_depth<C>(
                         | ControlOperationBody::Recur(_)
                         | ControlOperationBody::Suspend
                         | ControlOperationBody::Assert
+                        | ControlOperationBody::RequireCurrent(_)
                         | ControlOperationBody::Publish => {}
                     }
                 }
@@ -1578,6 +1565,7 @@ impl<C> MatchDeclaration<C> {
                     ControlOperationBody::Operation { .. }
                     | ControlOperationBody::Recur(_)
                     | ControlOperationBody::Assert
+                    | ControlOperationBody::RequireCurrent(_)
                     | ControlOperationBody::Publish => false,
                 })
         })
@@ -1648,6 +1636,9 @@ impl<C> MatchDeclaration<C> {
                                     ControlOperationBody::Recur(*ancestor)
                                 }
                                 ControlOperationBody::Assert => ControlOperationBody::Assert,
+                                ControlOperationBody::RequireCurrent(id) => {
+                                    ControlOperationBody::RequireCurrent(id.clone())
+                                }
 
                                 ControlOperationBody::Suspend => ControlOperationBody::Suspend,
                                 ControlOperationBody::Publish => ControlOperationBody::Publish,
@@ -1693,6 +1684,7 @@ impl<C> super::ComprehensionDeclaration<C> {
                 ControlOperationBody::Operation { .. }
                 | ControlOperationBody::Recur(_)
                 | ControlOperationBody::Assert
+                | ControlOperationBody::RequireCurrent(_)
                 | ControlOperationBody::Publish => false,
             }
         })
@@ -1884,6 +1876,7 @@ pub fn is_u64_row_key(body: &mech_core::SchemaBody) -> bool {
     row_key_layout(body).is_some()
 }
 
+#[cfg(feature = "resident-artifact")]
 pub(crate) fn accepts_u64_row_key(
     expected: &mech_core::SchemaBody,
     actual: &mech_core::SchemaBody,
@@ -1898,7 +1891,7 @@ pub(crate) fn accepts_u64_row_key(
 
 // The destination is a single free-width row-key set. Forgetting a known
 // row width here leaves the key contents and the set cardinality intact.
-#[cfg(any(feature = "source", all(feature = "resident-artifact", feature = "convert")))]
+#[cfg(any(feature = "semantic-compiler", all(feature = "resident-artifact", feature = "convert")))]
 pub(crate) fn widens_row_set(source: &mech_core::Schema, target: &mech_core::Schema) -> bool {
     use mech_core::{CardinalitySpec, DimensionExpr, DimensionLifetime, SchemaBody};
     let open_key = |schema: &mech_core::Schema| match schema.body() {
@@ -1937,6 +1930,9 @@ pub(crate) fn is_control_pattern_schema(schema: &mech_core::Schema) -> bool {
                 Some(true)
             }
             B::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
+            // Only the selected present arm binds the inner value. The
+            // binding schema is checked against the projected payload below.
+            B::Option(payload) => carrier(payload),
             B::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),
@@ -2037,11 +2033,9 @@ pub(crate) fn is_control_capture_schema(schema: &mech_core::Schema) -> bool {
                 Some(true)
             }
             SchemaBody::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
-            SchemaBody::Map { key, value, .. }
-                if is_control_closed_component(key) && is_control_closed_component(value) =>
-            {
-                Some(true)
-            }
+            // A map nested in a carrier cannot borrow an enclosing axis
+            // through its cardinality, even if both components are closed.
+            SchemaBody::Map { .. } if is_control_closed_component(body) => Some(true),
             SchemaBody::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),
@@ -2655,8 +2649,7 @@ mod tests {
                         name: "Items".into(),
                         payload: Some(matrix.clone()),
                     },
-                ]
-                .into_boxed_slice(),
+                ].into(),
             },
         ] {
             let turn = schema(body.clone(), DimensionLifetime::Turn);

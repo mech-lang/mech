@@ -588,7 +588,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     mod fallback_caller {
         use super::*;
         use crate::native_artifact::{

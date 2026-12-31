@@ -87,7 +87,9 @@ proper_superset = ["runtime", "relations"]
 subset = ["runtime", "relations"]
 superset = ["runtime", "relations"]
 
-size = ["runtime", "setdata", "u64"]
+# Operation families and enabled representations are independent. Native
+# plans derive the required u64 representation from SetSizeFxn's signature.
+size = ["runtime", "setdata"]
 
 bool = ["mech-core/bool"]
 string = ["mech-core/string"]

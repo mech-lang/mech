@@ -524,6 +524,10 @@ define_syntax_kinds! {
   FunctionDefineExpression => node,
   ReceiverMember => node,
   KindFunction => node,
+  ExtendedKind => node,
+  ContextValue => node,
+  LambdaExpression => node,
+  TemporalClause => node,
 }
 
 #[cfg(test)]

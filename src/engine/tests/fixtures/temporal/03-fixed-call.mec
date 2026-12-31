@@ -1,0 +1,10 @@
+configure(n<u64 ~ :fixed>) => <u64 ~ :fixed> := n.
+identity(x<u64>) => <u64> := x.
+
+rate<u64> := 60
+~count<u64> := 1
+~> tick { count += 1u64 }
+
+scale := configure(rate)
+seconds := identity(count) / scale
+seconds

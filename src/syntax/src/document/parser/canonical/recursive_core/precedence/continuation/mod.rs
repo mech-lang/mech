@@ -1836,6 +1836,30 @@ mod tests {
     }
 
     #[test]
+    fn grouped_patterns_continue_through_infix_operators() {
+        use super::super::super::super::continuation_test_support::run;
+        for (rule, text) in [
+            (rules::FSM_OUTPUT, "=> (seed + copy) / signal"),
+            (rules::FSM_OUTPUT, "=> ((a+b)*c) / d"),
+            (rules::FSM_VALUE, ":Saved((x+1) / n)"),
+            (rules::PATTERN, "(x + y) > 0"),
+            (rules::PATTERN, "(*,y)"),
+            (rules::FSM_OUTPUT, "=> (x,y)"),
+        ] {
+            let (parsed, _) = run::<Continuation>(rule, text, &[text], u64::MAX, false);
+            assert_eq!(parsed.result, Attempt::Matched, "{text}: {parsed:?}");
+            assert_eq!(parsed.end.to_usize(), text.len(), "{text}: {parsed:?}");
+        }
+        assert_partitions::<Continuation>(&[
+            (rules::FSM_OUTPUT, "=> (x+y) / n"),
+            (rules::FSM_VALUE, ":Saved((x+y)*n)"),
+            (rules::PATTERN, "(x,y) => z"),
+            (rules::PATTERN, "(x,*) => z"),
+            (rules::FSM_OUTPUT, "=> (x+y) /"),
+        ]);
+    }
+
+    #[test]
     fn definition_fsm_and_pattern_owners_preserve_every_cut_and_resource_limit() {
         assert_partitions::<Continuation>(&[
             (rules::VARIABLE_DEFINE, "x = 1"),

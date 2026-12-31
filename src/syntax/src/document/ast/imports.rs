@@ -56,6 +56,35 @@ pub enum CanonicalModuleImportBodySyntax {
 }
 
 impl CanonicalModuleImportBodySyntax {
+    pub fn module(&self) -> Option<ModuleRootSyntax> {
+        match self {
+            Self::Module(m) => m.module(),
+            Self::AliasedItem(m) => m.module(),
+            Self::Suffix(m) => m.module(),
+        }
+    }
+
+    pub fn alias(&self) -> Option<ModuleImportAliasSyntax> {
+        match self {
+            Self::AliasedItem(m) => m.alias(),
+            _ => None,
+        }
+    }
+
+    /// Paths in written order. Whole-module and wildcard imports have no
+    /// explicit paths. A missing item on a recovered node is an error.
+    pub fn explicit_items(&self) -> Option<Vec<ModuleImportPathSyntax>> {
+        match self {
+            Self::Module(_) => Some(Vec::new()),
+            Self::Suffix(m) if m.is_glob() => Some(Vec::new()),
+            Self::Suffix(m) => match m.group() {
+                Some(group) => group.items().map(|i| i.path()).collect(),
+                None => Some(alloc::vec![m.item()?]),
+            },
+            Self::AliasedItem(m) => Some(alloc::vec![m.item()?]),
+        }
+    }
+
     pub fn syntax(&self) -> &SyntaxNode {
         match self {
             Self::AliasedItem(syntax) => syntax.syntax(),

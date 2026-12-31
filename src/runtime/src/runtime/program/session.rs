@@ -1,7 +1,7 @@
 use mech_core::{MResult, MechError, MechErrorKind};
 
+use crate::runtime::MechRuntime;
 use crate::{ResidentDurabilityPolicy, RuntimeValueSnapshot};
-use crate::{ResidentExternalHealth, runtime::MechRuntime};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -68,6 +68,11 @@ pub(crate) fn unsupported_route(reason: impl Into<String>) -> mech_core::MechErr
 }
 
 pub(crate) fn ensure_supported_durability(policy: ResidentDurabilityPolicy) -> MResult<()> {
+    #[cfg(feature = "resident-recovery")]
+    if policy == ResidentDurabilityPolicy::SynchronousDurable {
+        // The loader also requires an exclusive journal and an external plan.
+        return Ok(());
+    }
     if matches!(
         policy,
         ResidentDurabilityPolicy::Volatile | ResidentDurabilityPolicy::Retained
@@ -99,17 +104,41 @@ impl MechRuntime {
         while let Some(receipt) = execution.coordinator.release_next_receipt() {
             evidence.receipts.push(receipt);
         }
+        #[cfg(feature = "resident-recovery")]
+        execution.coordinator.save_progress()?;
         Ok(evidence)
     }
 
+    /// Inspect a pending send without preparing it or consuming a retry.
+    pub fn pending_resident_delivery(&self) -> Option<crate::ResidentPendingDelivery<'_>> {
+        match &self.active_program {
+            ActiveProgramExecution::ResidentExternal(execution) => {
+                execution.coordinator.pending_delivery()
+            }
+            _ => None,
+        }
+    }
+
+    /// Finish a recorded cancellation or commitment even after revocation.
+    /// Sending deferred messages is a separate, freshly authorized operation.
+    pub fn recover_resident_participants(&mut self) -> MResult<()> {
+        let ActiveProgramExecution::ResidentExternal(execution) = &mut self.active_program else {
+            return Err(invalid_active_program(
+                "participant recovery requires an active external resident program",
+            ));
+        };
+        execution.coordinator.recover_participants()
+    }
+
     pub fn retry_resident_outbox(&mut self) -> MResult<Box<[crate::RuntimeEffectFailure]>> {
+        self.recover_resident_participants()?;
         self.revalidate_active_resident_grants()?;
         let ActiveProgramExecution::ResidentExternal(execution) = &mut self.active_program else {
             return Err(invalid_active_program(
                 "resident outbox retry requires an active external resident program",
             ));
         };
-        execution.coordinator.retry_outbox()
+        execution.coordinator.retry_after_recovery()
     }
 
     /// Advances the active program through its owning execution route.
@@ -123,7 +152,7 @@ impl MechRuntime {
                         .coordinator
                         .instance()
                         .plan
-                        .has_input_free_activation_roots()
+                        .accepts_explicit_step()
         ) {
             self.revalidate_active_resident_grants()?;
         }
@@ -149,6 +178,8 @@ impl MechRuntime {
                         format!("resident pure publication failed: {error:?}"),
                     )
                 })?;
+                self.resident_production_probe
+                    .observe_activations(execution.instance.take_activation_counts());
                 self.program_execution_info.resident_accepted_turns = self
                     .program_execution_info
                     .resident_accepted_turns
@@ -169,7 +200,7 @@ impl MechRuntime {
                     .coordinator
                     .instance()
                     .plan
-                    .has_input_free_activation_roots() =>
+                    .accepts_explicit_step() =>
             {
                 let turn_started = Instant::now();
                 let admission = execution.coordinator.admit_turn()?;
@@ -359,10 +390,7 @@ impl MechRuntime {
         &self,
         operation: &'static str,
     ) -> MResult<()> {
-        if matches!(
-            self.active_program,
-            ActiveProgramExecution::ResidentPure(_) | ActiveProgramExecution::ResidentExternal(_)
-        ) {
+        if !matches!(self.active_program, ActiveProgramExecution::None) {
             Err(MechError::new(
                 ResidentEnvironmentFrozen { operation },
                 None,
@@ -388,8 +416,7 @@ impl MechRuntime {
                 .map(|live| !live)
             })?;
         if let ActiveProgramExecution::ResidentExternal(execution) = &self.active_program {
-            if execution.coordinator.health() != &ResidentExternalHealth::Healthy
-                || execution.coordinator.pending_outbox_count() != 0
+            if execution.coordinator.needs_recovery()
                 || execution.coordinator.has_active_candidate()
                 || execution.coordinator.input_facts().next().is_some()
                 || execution.coordinator.receipts().next().is_some()
@@ -405,5 +432,15 @@ impl MechRuntime {
         self.program_execution_info = RuntimeProgramExecutionInfo::default();
         self.resident_production_probe = Default::default();
         Ok(())
+    }
+}
+
+impl MechRuntime {
+    /// Reuse empty intent storage sized by the installed graph's verified
+    /// effect sites. This leaves authorization and outbox byte limits intact.
+    pub fn set_resident_effect_reservation(&mut self, enabled: bool) {
+        if let ActiveProgramExecution::ResidentExternal(active) = &mut self.active_program {
+            active.coordinator.reserve_effect_workspace(enabled);
+        }
     }
 }

@@ -97,7 +97,9 @@ pub(in crate::native_artifact::program) use numeric_map_dots::row_selection::cop
 pub(super) mod numeric_phase_maps;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_phase_row_prefix;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_phase_magnitude;
+#[cfg(feature = "canonical-native-program")]
 mod projection_schedule;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;

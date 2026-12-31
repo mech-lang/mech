@@ -1,0 +1,2 @@
+rate⟨u64:1..=120 ~ :constant⟩ := 60
+rate

@@ -1,4 +1,4 @@
-#![cfg(all(feature = "source", not(feature = "math_add")))]
+#![cfg(all(feature = "semantic-compiler", not(feature = "math_add")))]
 
 use mech_engine::CanonicalSourceFrontend;
 use mech_syntax::document::{

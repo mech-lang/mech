@@ -70,6 +70,16 @@ pub struct PreparedLedgerAppend<R> {
 }
 
 impl<R> PreparedLedgerAppend<R> {
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn entry(&self) -> (LedgerSequence, &R) {
+        (
+            self.reservation().sequence,
+            self.record
+                .as_ref()
+                .expect("prepared append owns its record"),
+        )
+    }
+
     pub(crate) fn reservation(&self) -> CapacityReservation {
         *self
             .reservation

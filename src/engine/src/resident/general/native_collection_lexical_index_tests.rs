@@ -276,7 +276,7 @@ fn index_matches_original_ordered_walker_for_mixed_and_malformed_scopes() {
     assert!(successful > 1000);
 }
 
-#[cfg(all(feature = "source", feature = "artifact-codec"))]
+#[cfg(all(feature = "semantic-compiler", feature = "artifact-codec"))]
 #[test]
 fn cache_follows_immutable_artifact_clones_and_is_absent_from_bytecode() {
     use mech_syntax::document::{

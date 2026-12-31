@@ -89,6 +89,60 @@ fn standalone_scalar_aggregate_keeps_its_scalar_owner() {
 }
 
 #[test]
+fn independent_packs_keep_local_layouts_when_a_choice_joins_different_extents() {
+    let source = r#"
+narrow := row<[u16]:1,_>
+wide := current<[u16]>
+selected := (choose<bool>? | true => {items: narrow, cursor: 1u64} | false => {items: wide, cursor: 2u64})
+independent := {items: wide, cursor: 3u64}
+(selected.items[1u64], independent.items[1u64])
+"#;
+    for plan in plans(source) {
+        let facts = plan.facts();
+        let frames = facts.buffer_frames();
+        let mut layouts = Vec::new();
+        let mut accesses = Vec::new();
+        for (i, block) in plan.blocks().iter().enumerate() {
+            let Action::LibraryCall {
+                template,
+                operands,
+                output,
+            } = block.action()
+            else {
+                continue;
+            };
+            match template.primitive() {
+                Primitive::CompositePack(2)
+                    if matches!(template.output().body(), SchemaBody::Record(_)) =>
+                {
+                    layouts.push((
+                        plan.values()[output.get() as usize].schema(),
+                        frames.slot(*output).is_some(),
+                    ));
+                }
+                Primitive::RecordFieldAccess => {
+                    // Both field reads have a data origin. Only one owns a
+                    // private frame, and the join remains a distinct value.
+                    let (source, ordinal) = facts.unique_data_projection(*output).unwrap();
+                    assert_eq!(source, operands[0]);
+                    let SchemaBody::Record(fields) = template.inputs()[0].body() else {
+                        panic!("expected record input");
+                    };
+                    assert_eq!(fields[ordinal].name, "items");
+                    assert_eq!(facts.unique_data_projection(source), None);
+                    accesses.push(frames.action(i).is_some());
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(layouts.len(), 3);
+        assert!(layouts.iter().all(|(schema, _)| *schema == layouts[0].0));
+        assert_eq!(layouts.iter().filter(|(_, admitted)| *admitted).count(), 1);
+        assert_eq!(accesses, [false, true]);
+    }
+}
+
+#[test]
 fn numeric_matrix_frames_keep_managed_owners_and_exact_scalar_lanes() {
     for kind in ["f64", "i64", "bool", "u8", "u16", "u32", "u64"] {
         let source = format!(
@@ -178,7 +232,26 @@ read-word(index<{string:u64}>, count<u64>) => (out<u64>) :=
 #[test]
 fn private_tagged_maps_have_disjoint_variant_payload_spans() {
     for plan in plans(TAGGED_MAP) {
-        let frames = plan.facts().buffer_frames();
+        let facts = plan.facts();
+        let frames = facts.buffer_frames();
+        for action in frames.actions.iter().flatten() {
+            match action.operation() {
+                NativeBufferFrameOperation::Observe { output, .. } => {
+                    assert_eq!(facts.unique_data_projection(*output), None);
+                }
+                NativeBufferFrameOperation::Project {
+                    source,
+                    ordinal,
+                    output,
+                } => {
+                    assert_eq!(
+                        facts.unique_data_projection(*output),
+                        Some((*source, *ordinal))
+                    );
+                }
+                _ => {}
+            }
+        }
         let mut tags = 0;
         for value in 0..plan.values().len() {
             let Some([field]) = frames.fields_at(value) else {

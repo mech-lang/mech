@@ -61,8 +61,10 @@ pub(super) fn retained_sources(
                 continue;
             }
             let request = mech_runtime::resolver::source_request_for_import(&import, Some(uri));
-            let filesystem_request = mech_runtime::SourceRequest::new(&request.specifier)
-                .with_referrer(mech_runtime::path_to_file_uri(path)?);
+            let filesystem_request = mech_runtime::SourceRequest::import(
+                &request.specifier,
+                Some(&mech_runtime::path_to_file_uri(path)?),
+            );
             let resolved = filesystem
                 .resolve_filesystem_path(&filesystem_request)?
                 .and_then(|candidate| owners.get(&candidate));

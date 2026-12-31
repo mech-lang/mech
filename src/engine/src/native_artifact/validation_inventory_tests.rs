@@ -70,6 +70,7 @@ fn same_plan_validation_rechecks_changed_edges_and_definition_table_limits() {
 
 #[test]
 fn validation_inventory_reuse_matches_fresh_original_and_decoded_plans() {
+    let mut observed = [false; 2];
     for source in SOURCES {
         for plan in plans(source) {
             same(&plan).unwrap();
@@ -81,7 +82,14 @@ fn validation_inventory_reuse_matches_fresh_original_and_decoded_plans() {
             text_join_sink::validate(&inputs).unwrap();
             assert!(inputs.inputs.actions.get().is_none());
             guarded_histogram_query::validate(&inputs).unwrap();
-            assert!(inputs.inputs.actions.get().is_some());
+            let has_query = plan.collections().iter().any(|collection| {
+                matches!(
+                    collection.result(),
+                    crate::native_artifact::NativeCollectionResult::GuardedHistogramQuery(_)
+                )
+            });
+            assert_eq!(inputs.inputs.actions.get().is_some(), has_query, "{source}");
+            observed[usize::from(has_query)] = true;
             let first = inputs.actions().unwrap();
             assert!(std::ptr::eq(first, inputs.actions().unwrap()));
             assert_eq!(
@@ -90,6 +98,11 @@ fn validation_inventory_reuse_matches_fresh_original_and_decoded_plans() {
             );
         }
     }
+    assert_eq!(
+        observed,
+        [true, true],
+        "exercise both lazy and demanded inventories"
+    );
 }
 
 #[test]

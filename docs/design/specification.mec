@@ -334,7 +334,11 @@ Identifiers start with letters or most UTF-8 encoded emoji characters, and can c
   A*
 ```
 
-Note: Underscores `_` are not allowed in identifiers, as kebab-case is the preferred style in Mech. Underscores are reported as syntax errors.
+Use hyphens between identifier words. The underscore has separate grammatical
+roles. `counts_keys` projects a member and `m_f64` specifies a quantity
+representation in a kind. Preserve digit separators such as `1_000`, the
+empty literal `_` and context path text such as `input/_value`. Resolve
+projections after parsing. A failed lookup never changes the tokenization.
 
 4. Literals
 -------------------------------------------------------------------------------
@@ -419,6 +423,31 @@ kind-scalar := identifier ;
 ```
 
 Kinds are used to specify the type of a literal or expression in Mech. Kinds are specified with a syntax structure called a "kirby" e.g. `&ltstring&gt`, which indicates a String data type; or `<[u64]:3,1>`, which indicates a 3x1 matrix of 32-bit unsigned integeres.
+
+Draft 16 extends this grammar with kind application, transfer modes, typed
+contexts and arrows. Parse `m/s` as a single name and `m / s` as a
+quotient independently of available declarations. Resolve a type-only
+export such as `<+ <scan>` without granting constructor or inspection rights.
+An imported constructor preserves its declaring module and its argument
+checks. A result axis `*k` binds the actual size of the selected return on
+each invocation. An input-dependent axis must still equal its witness.
+
+A bare constructor import binds the value and its result kind atomically.
+A bracketed import selects the kind alone. Report a conflict at both
+declarations. Re-exporting a binding preserves its origin and access.
+For a projection, resolve the receiver first and require one visible
+pure unary operation with the requested member name. An alias for a
+call leaves that member name unchanged.
+
+Function kinds associate to the right. Preserve the number of inputs,
+their transfer modes, references to earlier inputs and the result kind.
+For example, `<(n<u64>) => [f64]:1,n>` promises the supplied width.
+A replacement must accept every permitted input and preserve the promised
+result and write limit. A limit of zero also admits a silent body with
+an explicit context input.
+
+See `docs/reference/kind.mec` and the Draft 16 conformance ledger for
+notation and current compiler coverage.
 
 (4.1.1) Kind
 
@@ -1277,14 +1306,14 @@ select-all := ":" ;
 
 ```
 array := [10, 20, 30, 40, 50]
-slice_1 := array[1:]                -- Select all from index 1 to the end (select-all)
-slice_2 := array[1, 3]              -- Range subscript (from index 1 to 3)
-slice_3 := array[2, 4]              -- Another range from index 2 to 4
-slice_4 := array[:4]                -- Select all up to index 4
-slice_formula := array[(x + y), 3]  -- Formula-based subscript, with a calculated index
+slice-1 := array[1:]                -- Select all from index 1 to the end (select-all)
+slice-2 := array[1, 3]              -- Range subscript (from index 1 to 3)
+slice-3 := array[2, 4]              -- Another range from index 2 to 4
+slice-4 := array[:4]                -- Select all up to index 4
+slice-formula := array[(x + y), 3]  -- Formula-based subscript, with a calculated index
 
 matrix := { {1, 2}, {3, 4}, {5, 6} }
-brace_index := matrix{(x * y)}      -- Formula-based indexing within braces
+brace-index := matrix{(x * y)}      -- Formula-based indexing within braces
 ```
 
 (7.2) Dot Index
@@ -1295,8 +1324,8 @@ dot-subscript-int := ".", integer-literal ;
 ```
 (7.2.1) Examples
 ```
-dot_result_1 := object.field        -- Dot subscript with identifier
-dot_result_2 := object.42           -- Dot subscript with integer literal
+dot-result-1 := object.field        -- Dot subscript with identifier
+dot-result-2 := object.42           -- Dot subscript with integer literal
 ```
 (7.3) Swizzle
 
@@ -1310,8 +1339,8 @@ swizzle-subscript := "."
 
 ```
     vector := {x: 1, y: 2, z: 3}
-    swizzle_result := vector.x, y      -- Swizzling: selecting x and y
-    swizzle_combined := vector.x, y, z -- Swizzling: selecting x, y, z
+    swizzle-result := vector.x, y      -- Swizzling: selecting x and y
+    swizzle-combined := vector.x, y, z -- Swizzling: selecting x, y, z
 ```
 
 8. Statements
@@ -2410,8 +2439,30 @@ still require a valid callback and captures. Any lane failure aborts the whole
 publication. Current scheduling is serial in canonical element order; syntax
 does not promise parallel scheduling. Effectful callbacks are not admitted.
 
+An application stage may supply an ordinary argument list. Exactly one
+bare `_` identifies the carried argument. A stage without a list has a
+single implicit input. Parameter labels work as in a direct call.
+
+```mech
++> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+log(@o<logger>, s<string>) => (r<string>) :=
+  @o/line <- s
+  r := s.
+out := "ready" |3> log(@out, _)
+```
+
+The initial value is evaluated once. Each of the three calls receives
+the previous result and the explicit context. Other arguments are
+evaluated once per invocation in written order. The context never
+becomes part of the stored carrier. A zero count checks the step but
+does not invoke it. Ordered whole-value calls charge every action in
+the executed prefix, including those before a failure. A failed turn
+discards all staged sends. Bracketed counts still require a pure step.
+
 The existing `|N>` shorthand retains whole-value iteration, including callbacks
-that take a matrix as one carrier. `|>` remains ordinary unary application.
+that take a matrix as one carrier. `|>` applies the step once and permits
+a different result kind. Evaluate the seed before the listed arguments.
 Bracketed counts are canonical resident control; canonical native lowering of
 iteration remains separate work.
 
@@ -2648,7 +2699,7 @@ raw-text := alpha-token
           | symbol ;
 
 identifier := (alpha-token | emoji),
-              *(alpha-token | digit-token | underscore | identifier-symbol | emoji) ;
+              *(alpha-token | digit-token | identifier-symbol | emoji) ;
 identifier-path-segment-emoji :=
   ¬(slash | asterisk | comma | colon | equal | left-brace | right-brace
     | underscore | space | tab | new-line),
@@ -2673,7 +2724,8 @@ literal := (number
           | atom
           | boolean
           | empty
-          | kind-annotation),
+          | kind-annotation
+          | dot-subscript),
           ?kind-annotation ;
 empty := +underscore ;
 atom := colon, identifier ;
@@ -2767,8 +2819,8 @@ kind-record := left-brace, whitespace0,
                ?(",…"), whitespace0, right-brace ;
 kind-matrix := left-bracket, kind-with-option, right-bracket,
                ?colon, ?[list-separator, literal] ;
-kind-tuple := left-parenthesis, [list-separator, kind],
-              right-parenthesis ;
+kind-tuple := left-parenthesis, [list-separator, kind-with-option],
+              right-parenthesis, ?(space-tab0, output-operator, space-tab0, kind-with-option) ;
 kind-scalar := identifier, ?(colon, range-expression) ;
 
 expression := application-expression,
@@ -2778,7 +2830,7 @@ application-expression := (fsm-pipe
                         | matrix-comprehension
                         | range-expression
                         | formula), *application-stage ;
-application-stage := whitespace0, application-operator, whitespace0, identifier ;
+application-stage := whitespace0, application-operator, whitespace0, identifier, ?argument-list ;
 application-operator := bar, (*digit-token | matrix), right-angle ;
 formula := l1 ;
 l1 := l2, *(logic-operator, l2) ;
@@ -3327,7 +3379,8 @@ fsm-args := left-parenthesis,
             ?[list-separator, (call-arg-with-binding | call-arg)],
             right-parenthesis ;
 
-activation-scope := async-transition-operator, expression, whitespace0,
+activation-trigger := expression, *(list-separator, whitespace0, expression) ;
+activation-scope := async-transition-operator, activation-trigger, whitespace0,
                     ((left-brace, whitespace0,
                       ?mech-code, right-brace)
                      | (+activation-arm, ?period)) ;
@@ -4015,7 +4068,7 @@ async; `fsm-pipe` tries state, async, then output. These are ordinary ordered
 alternatives.
 
 Selection rule:
-After activation `~>`, the trigger expression is committed. A following left
+After activation `~>`, the trigger list is committed. A following left
 brace selects the fixed block form; otherwise one-or-more pattern arms are
 committed. Within each arm, a left brace selects a block body; otherwise an
 expression body is required. Empty fixed blocks and empty arm blocks are
@@ -4026,6 +4079,70 @@ The leading `~>` is an activation operator only when followed by a trigger
 expression, so bare `~> { ... }` is not an activation. In an FSM, `~>`
 introduces an asynchronous value transition, while a braced FSM transition is
 introduced only by `->`.
+
+Activation occurrences and payloads (Draft 16 proposal)
+
+A turn admits one batch of producer occurrences. An occurrence carries its
+payload even when the payload is false or has the same bits as an earlier
+version. Initialization, a held read, a capture update and re-delivery of an
+already committed version establish no occurrence. Provider versions are
+subject to admission. Every operator can emit at most once per turn.
+
+Only producer references, grouping, conjunction, disjunction and comma
+are valid trigger expressions. Logical operators have their ordinary
+spellings, precedence and associativity. Both logical operators associate
+to the left at one level, so `a || b && c` groups as `(a || b) && c`.
+Comma binds last. An ungrouped
+comma list produces one flat tuple in source order. Parentheses preserve
+a grouped child. This rule applies between the activation operator and
+the start of its body. It leaves ordinary expressions, tuples, arm guards,
+temporal clauses and FSM transitions unchanged.
+
+* `~> a` emits the occurrence payload of a.
+* `~> a && b` or `~> a ∧ b` requires both children in this batch and emits
+  their ordered pair. A partial conjunction retains nothing.
+* `~> a || b` or `~> a ∨ b` emits `:a(av)`, `:b(bv)` or `:both((av, bv))`.
+  Evaluate both children against the same complete batch. For a composite
+  child, duplicate labels or a collision with `:both`, the individual labels
+  are `:left` and `:right` at that binary node. In `(a || b) || c` an isolated
+  b(3) produces `:left(:b(3))`. Labels are independent of producer identity.
+* `~> a, b` retains one latest complete payload per child until all children
+  are ready. Replace all arrivals before testing readiness. A completed
+  child can fill a parent on the same turn. Consumption clears every slot
+  of the completed node on commit. Pending slots are local to one handler
+  instance. Abort preserves prior slots and state and suppresses delivery.
+
+The root payload is the subject of the ordinary exhaustive arm match.
+Bindings are arm-local. Guards sample captures in order only on a firing.
+A repeated name compares the projected values using ordinary typed equality.
+For example, 1 m equals 100 cm. Comparing a length with an acceleration is
+a dimension error even when both occupy an f64 lane. This applies inside
+variants, tuples and array patterns. A selected arm is a statement block.
+It can update several targets in sequence. Untouched state keeps its value.
+A failed guard or statement aborts all candidate writes and staged deliveries
+and preserves the pending values from before the turn.
+A simultaneous alternative needs coverage, possibly by a wildcard. For
+`~> c, (a || b)`, separate arrivals a(2), b(3), c(10) emit `(10, :b(3))`.
+A single batch containing a(2) and b(3) followed by c(10) instead emits
+`(10, :both((2, 3)))`. A subsequent c alone waits for another right child.
+
+Live replacement matches pending children by the mapped handler state,
+ordered producers, grouping, observable labels, resolved provider contracts
+and semantic payloads, including dimensions and unit scales. Source offsets
+only locate diagnostics. A formatting edit preserves compatible arrivals.
+Strict preservation rejects an incompatible replacement before publication.
+Reset discards the incompatible arrivals and waits for new occurrences.
+
+A temporal clause on a Kirby qualifies a use of a value. A single clause
+or a braced set can require a compile-time constant, activation stability,
+an upper bound on changes or current producer data. For example
+`<m ~ {:on(gps), :fresh(gps)}>` requires both properties. A change bound
+does not schedule a turn or grant access. Freshness requires a real data
+contribution on every successful path from a current, attested observation.
+History can coexist with it. A tag, a guard, a literal and the activation
+itself provide no such evidence. A waiting comma component may be historical.
+A pending payload stores neither authority nor an attempt proof. Revalidate
+on retry or resume. See Draft 16 §§1.6, 6.4.3, 7.6, 9.1.1, 11.9.3 and 11.9.4.
 
 FSM continuation semantics:
 

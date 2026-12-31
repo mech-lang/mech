@@ -39,7 +39,7 @@ pub(super) fn requirements(
                 ResourceIntent::Send => {
                     request.delivery == ResourceDelivery::Snapshot && request.operation == "write"
                 }
-                ResourceIntent::Assign => false,
+                ResourceIntent::Assign | ResourceIntent::Consume => false,
             };
             if !supported || request.context_name.is_empty() {
                 return Err(Error::UnsupportedProgram {

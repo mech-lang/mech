@@ -24,6 +24,7 @@ fn nested<'a, C>(
         | ControlOperationBody::Recur(_)
         | ControlOperationBody::Suspend
         | ControlOperationBody::Assert
+        | ControlOperationBody::RequireCurrent(_)
         | ControlOperationBody::Publish => return,
     };
     pending.push((control, depth));
@@ -124,7 +125,8 @@ pub(super) fn report(program: &SourceProgram) {
             }
             SourceNodeBody::Comprehension(value) => Control::Collection(value),
             SourceNodeBody::Iteration(value) => Control::Iteration(value),
-            SourceNodeBody::Operation { .. } => continue,
+            // The trigger reduces occurrences. The activation owns its only control region.
+            SourceNodeBody::Operation { .. } | SourceNodeBody::Trigger(_) => continue,
             SourceNodeBody::Fsm(_) => {
                 panic!("compressor qualification does not use FSM declarations")
             }

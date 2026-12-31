@@ -141,7 +141,15 @@ The package remains v0.3.6 until the release is qualified.
 
 (2.4) Post-v0.4 direction
 
-The planned v0.5 type-system direction is:
+The Draft 16 proposal extends the type system in the existing Platform compiler.
+Track production coverage in `docs/design/measurements/draft16-platform.csv`.
+
+- kind constructors, nominal identity and separate construction rights
+- generic arguments, dependent axes and fresh result sizes
+- units of measure, checked conversions and complex rational quantities
+- function kinds, transfer modes and bounds on writes per invocation
+
+The work also includes
 
 - computation types
 - effect types

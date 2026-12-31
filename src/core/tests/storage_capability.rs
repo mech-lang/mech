@@ -450,7 +450,7 @@ fn canonical_value_accepts_every_semantic_topology() {
         SchemaBody::Bool,
         SchemaBody::Enum {
             key: NominalKey::from_bytes([1; 32]),
-            variants: Box::new([]),
+            variants: [].into(),
         },
         SchemaBody::Tuple(Box::new([])),
         f64_matrix(vec![DimensionExpr::Constant(1)]),

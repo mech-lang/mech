@@ -38,10 +38,8 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
     if options.debug || options.trace {
         return build_error("canonical Cranelift builds do not support --debug or --trace");
     }
-    if !options.thin_host && !options.compact && options.config_path.is_some() {
-        return build_error(
-            "the managed Cranelift host accepts runtime configuration through its launch JSON",
-        );
+    if options.no_config && options.config_path.is_some() {
+        return build_error("--config cannot be combined with --no-config");
     }
     Ok(())
 }

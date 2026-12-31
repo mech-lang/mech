@@ -497,6 +497,15 @@ impl MemoryDomain {
                     key: candidate.object,
                 },
             )?;
+            // Retaining the realization keeps the arena alive, but a later
+            // scheduled object may overwrite this offset. Publish from a
+            // dedicated region or copy to one before preparing the candidate.
+            if region.reuses_storage() {
+                return Err(MemoryRuntimeError::CandidateValidationFailed {
+                    object: Some(candidate.object.object()),
+                    reason: "reusable storage cannot escape through publication".into(),
+                });
+            }
             if !region
                 .initialization
                 .contains_region(access, region.initialized_bytes)

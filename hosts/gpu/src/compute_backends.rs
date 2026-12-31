@@ -142,6 +142,7 @@ impl ComputeExecutable for CpuScalarExecutable {
                 Ok(Box::new(CpuScalarSession {
                     backend: self.backend.clone(),
                     session,
+                    faults: Default::default(),
                 }))
             }
             CpuScalarProgram::Fixed(program) => {
@@ -163,6 +164,7 @@ impl ComputeExecutable for CpuScalarExecutable {
 struct CpuScalarSession {
     backend: BackendId,
     session: OwnedResidentCpuSession,
+    faults: crate::batched::BatchedFaultRecorder,
 }
 
 impl ComputeSession for CpuScalarSession {
@@ -186,14 +188,30 @@ impl ComputeSession for CpuScalarSession {
     ) -> Result<ComputeDispatchReport, ComputeExecutionError> {
         let turns = request.turns;
         let started = Instant::now();
-        self.session
-            .dispatch_turns(turns.get())
-            .map_err(|error| execution_error(&self.backend, "dispatch", error.to_string()))?;
-        Ok(ComputeDispatchReport {
-            completed_turns: turns.get(),
-            dispatch_milliseconds: started.elapsed().as_secs_f64() * 1_000.0,
-            ..Default::default()
-        })
+        let before = self.faults.attempted_turns();
+        let result = (0..turns.get()).try_for_each(|_| {
+            let attempted_turn = self.faults.next_turn();
+            self.session.dispatch_turns(1).map_err(|error| match error {
+                crate::CpuExecutionError::NonFinite(failure) => {
+                    self.faults.record(BatchedIntegrityFault {
+                        attempted_turn,
+                        instance: 0,
+                        constraint: mech_core::IntegrityConstraintId::new(failure.output.get()),
+                        constraint_name: crate::finite_constraint_name(failure.output).into(),
+                    })
+                }
+                other => BatchedExecutionError::Native(other.to_string()),
+            })
+        });
+        dispatch_report(
+            &self.backend,
+            turns,
+            started,
+            result,
+            self.faults.attempted_turns().saturating_sub(before),
+            self.faults.fault_count,
+            self.faults.last_fault.as_ref(),
+        )
     }
 
     fn read_outputs(
@@ -235,7 +253,7 @@ impl ComputeSession for FixedScalarSession {
         let started = Instant::now();
         let attempted_before = self.session.attempted_turns();
         let result = self.session.dispatch_turns(turns.get());
-        fixed_dispatch_report(
+        dispatch_report(
             &self.backend,
             turns,
             started,
@@ -423,7 +441,7 @@ impl ComputeSession for FixedSimdSession {
         let started = Instant::now();
         let attempted_before = self.session.attempted_turns();
         let result = self.session.dispatch_turns(turns.get());
-        fixed_dispatch_report(
+        dispatch_report(
             &self.backend,
             turns,
             started,
@@ -478,7 +496,7 @@ impl ComputeSession for FixedJitSession {
         let started = Instant::now();
         let attempted_before = self.session.attempted_turns();
         let result = self.session.dispatch_turns(turns.get());
-        fixed_dispatch_report(
+        dispatch_report(
             &self.backend,
             turns,
             started,
@@ -658,6 +676,27 @@ impl ComputeExecutable for WgpuExecutable {
 }
 
 #[cfg(feature = "native")]
+fn dispatch_managed_gpu(
+    backend: &BackendId,
+    session: &mut BatchedResidentGpuSession,
+    request: &ComputeDispatchRequest,
+) -> Result<ComputeDispatchReport, ComputeExecutionError> {
+    let turns = request.turns;
+    let started = Instant::now();
+    let attempted_before = session.attempted_turns();
+    let result = session.dispatch_turns(turns.get()).map(|_| ());
+    dispatch_report(
+        backend,
+        turns,
+        started,
+        result,
+        session.attempted_turns().saturating_sub(attempted_before),
+        session.fault_count(),
+        session.last_fault(),
+    )
+}
+
+#[cfg(feature = "native")]
 struct WgpuSession {
     backend: BackendId,
     program: ElementwiseKernel,
@@ -684,6 +723,9 @@ impl ComputeSession for WgpuSession {
         &mut self,
         request: &ComputeDispatchRequest,
     ) -> Result<ComputeDispatchReport, ComputeExecutionError> {
+        if let Some(session) = self.session.checked_session() {
+            return dispatch_managed_gpu(&self.backend, session, request);
+        }
         let turns = request.turns;
         let elapsed = self
             .session
@@ -733,21 +775,7 @@ impl ComputeSession for FixedWgpuSession {
         &mut self,
         request: &ComputeDispatchRequest,
     ) -> Result<ComputeDispatchReport, ComputeExecutionError> {
-        let turns = request.turns;
-        let started = Instant::now();
-        let attempted_before = self.session.attempted_turns();
-        let result = self.session.dispatch_turns(turns.get()).map(|_| ());
-        fixed_dispatch_report(
-            &self.backend,
-            turns,
-            started,
-            result,
-            self.session
-                .attempted_turns()
-                .saturating_sub(attempted_before),
-            self.session.fault_count(),
-            self.session.last_fault(),
-        )
+        dispatch_managed_gpu(&self.backend, &mut self.session, request)
     }
 
     fn read_outputs(
@@ -1122,7 +1150,7 @@ fn fixed_column_major_to_row_major(
     Ok(logical)
 }
 
-fn fixed_dispatch_report(
+fn dispatch_report(
     backend: &BackendId,
     turns: NonZeroU32,
     started: Instant,
@@ -1232,7 +1260,7 @@ mod tests {
             constraint: IntegrityConstraintId::new(0),
             constraint_name: "finite".into(),
         };
-        let report = fixed_dispatch_report(
+        let report = dispatch_report(
             &BackendId::new(CPU_SCALAR_BACKEND).unwrap(),
             NonZeroU32::new(3).unwrap(),
             Instant::now(),

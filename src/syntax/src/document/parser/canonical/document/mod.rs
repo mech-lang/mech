@@ -2,6 +2,7 @@
 
 pub(crate) mod continuation;
 mod definition_replay;
+mod platform;
 
 use crate::document::{ExpectedSyntax, NodeFlags, RuleId, SyntaxKind};
 

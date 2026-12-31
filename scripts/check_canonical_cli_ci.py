@@ -15,6 +15,7 @@ UNIT_NAMES = {
         "canonical_options_reject_unsupported_modes_before_reading_inputs",
         "retained_source_bundle_survives_deletion_and_bytecode_is_explicitly_unpaired",
         "discovered_runtime_configuration_is_not_native_launch_authority",
+        "managed_compiler_defaults_do_not_grant_launch_authority",
         "exact_linked_name_grammar_rejects_before_compilation_without_sanitizing",
         "explicit_compile_policy_is_strict_and_separate_from_launch_authority",
         "ordinary_turn_inputs_are_rejected_without_another_execution_route",
@@ -183,12 +184,18 @@ def complete(log_dir, evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("unit-selection", "public-selection", "pins", "complete"))
+    parser.add_argument("mode", choices=("unit-selection", "public-filters", "public-selection", "pins", "complete"))
     parser.add_argument("--log-dir", type=Path, default=Path("target/native-plan-logs"))
     parser.add_argument("--evidence-dir", type=Path)
     args = parser.parse_args()
     if args.mode == "unit-selection":
         selection(args.log_dir / "canonical-cli-unit-selection.log", UNIT_NAMES)
+    elif args.mode == "public-filters":
+        # Both harness invocations consume this exact manifest. A missing
+        # filter would run every ignored test in canonical_native_build.
+        require(PUBLIC_NAMES and all(name.isidentifier() for name in PUBLIC_NAMES),
+                "invalid or empty public CLI test manifest")
+        print(*sorted(PUBLIC_NAMES))
     elif args.mode == "public-selection":
         selection(args.log_dir / "canonical-cli-public-selection.log", PUBLIC_NAMES)
     elif args.mode == "pins":

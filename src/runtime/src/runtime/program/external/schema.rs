@@ -20,6 +20,10 @@ pub struct ArtifactResourceSchemaSite<'a> {
     pub requirement: ApplicationRequirementId,
     pub request: &'a ExecutionResourceRequest,
     pub contract: &'a DeclaredOperationContract,
+    /// True for either a conditional send or conditional assignment.
+    pub guarded_write: bool,
+    /// Retained for adapters which distinguish conditional sends.
+    pub guarded_send: bool,
     pub schema: &'a Schema,
     pub schema_id: SchemaId,
     pub payload_source: Option<ArtifactSource>,
@@ -82,25 +86,27 @@ pub fn preflight_artifact_resource_schemas(
             ));
         };
         let (schema_id, payload_source, observation_output) = match request.intent {
-            ResourceIntent::Read => {
+            ResourceIntent::Read | ResourceIntent::Consume => {
                 let [output] = contract.outputs.as_ref() else {
                     return Err(invalid(node.node, "resource read requires one output"));
                 };
-                if !contract.inputs.is_empty() {
-                    return Err(invalid(
-                        node.node,
-                        "resource read cannot have payload inputs",
-                    ));
+                if contract.inputs.len() != usize::from(request.intent == ResourceIntent::Consume) {
+                    return Err(invalid(node.node, "invalid resource input guard arity"));
                 }
                 let [BindingDeclaration::Output { target, .. }] = &artifact.bindings()
                     [node.output_bindings.start as usize..node.output_bindings.end as usize]
                 else {
                     return Err(invalid(node.node, "resource read output binding is absent"));
                 };
-                (output.schema, None, Some(*target))
+                (
+                    output.schema,
+                    None,
+                    (request.intent == ResourceIntent::Read).then_some(*target),
+                )
             }
             ResourceIntent::Assign | ResourceIntent::Send => {
-                let [input] = contract.inputs.as_ref() else {
+                let arity = 1 + usize::from(operation.operation.is_guarded_write());
+                if contract.inputs.len() != arity {
                     return Err(invalid(
                         node.node,
                         "resource write requires one payload input",
@@ -109,15 +115,17 @@ pub fn preflight_artifact_resource_schemas(
                 if !contract.outputs.is_empty() {
                     return Err(invalid(node.node, "resource write cannot have outputs"));
                 }
-                let [BindingDeclaration::Input { source, .. }] = &artifact.bindings()
-                    [node.input_bindings.start as usize..node.input_bindings.end as usize]
+                let inputs = &artifact.bindings()
+                    [node.input_bindings.start as usize..node.input_bindings.end as usize];
+                let Some(BindingDeclaration::Input { source, .. }) =
+                    inputs.first().filter(|_| inputs.len() == arity)
                 else {
                     return Err(invalid(
                         node.node,
                         "resource write payload binding is absent",
                     ));
                 };
-                (input.schema, Some(*source), None)
+                (contract.inputs[0].schema, Some(*source), None)
             }
         };
         // ProgramArtifact construction already verifies that these contract
@@ -131,6 +139,8 @@ pub fn preflight_artifact_resource_schemas(
             requirement,
             request,
             contract,
+            guarded_write: operation.operation.is_guarded_write(),
+            guarded_send: operation.operation.is_guarded_send(),
             schema,
             schema_id,
             payload_source,
@@ -151,7 +161,9 @@ pub fn validate_artifact_resource_schema_contract(
     site: &ArtifactResourceSchemaSite<'_>,
     provider: Option<&OperationContractDeclaration>,
 ) -> MResult<()> {
-    if provider.is_some_and(|provider| super::provider::contract_matches(site.contract, provider)) {
+    if provider.is_some_and(|provider| {
+        super::provider::contract_matches(site.contract, provider, site.guarded_write)
+    }) {
         Ok(())
     } else {
         Err(invalid(
@@ -209,7 +221,7 @@ pub fn artifact_has_closed_resource_payloads(artifact: &ProgramArtifact) -> bool
                 None => contract.interaction == ExternalInteraction::Pure,
                 Some(requirement) => matches!(artifact.requirements().get(requirement),
                     Some(ApplicationRequirement::Resource(request))
-                        if request.intent != ResourceIntent::Read
+                        if matches!(request.intent, ResourceIntent::Assign | ResourceIntent::Send)
                             && matches!(contract.interaction,
                                 ExternalInteraction::Effect(_)
                                     | ExternalInteraction::TransactionalExternal(_))),
@@ -225,7 +237,9 @@ pub fn artifact_has_closed_resource_payloads(artifact: &ProgramArtifact) -> bool
             .operations
             .iter()
             .all(|operation| pure_control(artifact, &operation.body)),
-        ExecutableNodeBody::Activation(_) | ExecutableNodeBody::Fsm(_) => false,
+        ExecutableNodeBody::Activation(_)
+        | ExecutableNodeBody::Trigger(_)
+        | ExecutableNodeBody::Fsm(_) => false,
     })
 }
 
@@ -262,7 +276,9 @@ fn pure_control(artifact: &ProgramArtifact, body: &ControlOperationBody) -> bool
             .operations
             .iter()
             .all(|operation| pure_control(artifact, &operation.body)),
-        ControlOperationBody::Recur(_) | ControlOperationBody::Assert => true,
+        ControlOperationBody::Recur(_)
+        | ControlOperationBody::Assert
+        | ControlOperationBody::RequireCurrent(_) => true,
         ControlOperationBody::Suspend | ControlOperationBody::Publish => false,
     }
 }

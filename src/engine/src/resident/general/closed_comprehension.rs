@@ -1568,6 +1568,7 @@ fn fold_block(
             | crate::ControlOperationBody::Recur(_)
             | crate::ControlOperationBody::Suspend
             | crate::ControlOperationBody::Assert
+            | crate::ControlOperationBody::RequireCurrent(_)
             | crate::ControlOperationBody::Publish => None,
         };
         let Some(result) = result else {

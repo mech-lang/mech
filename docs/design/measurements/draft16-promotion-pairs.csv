@@ -1,0 +1,76 @@
+case,source,356f13fb2b,356f13fb2b with prefix,ac110d6721,ac110d6721 with prefix
+00s,a<u8> := 1\nb<f64> := 2\nout := a + b\nout,exit 0 · 3,exit 0 · 3,exit 0 · 3,exit 0 · 3
+00m,"a<[u8]:1,2> := [1 2]\nb<[f64]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5]
+01s,a<u16> := 1\nb<f32> := 2\nout := a + b\nout,exit 0 · 3,exit 0 · 3,exit 0 · 3,exit 0 · 3
+01m,"a<[u16]:1,2> := [1 2]\nb<[f32]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5]
+02s,a<u32> := 1\nb<f32> := 2\nout := a + b\nout,exit 0 · 3,exit 0 · 3,exit 0 · 3,exit 0 · 3
+02m,"a<[u32]:1,2> := [1 2]\nb<[f32]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5]
+03s,a<u8> := 1\nb<i8> := 2\nout := a + b\nout,exit 0 · 3,exit 0 · 3,exit 0 · 3,exit 0 · 3
+03m,"a<[u8]:1,2> := [1 2]\nb<[i8]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5]
+04s,a<u64> := 1\nb<i64> := 2\nout := a + b\nout,exit 0 · 3,exit 0 · 3,exit 0 · 3,exit 0 · 3
+04m,"a<[u64]:1,2> := [1 2]\nb<[i64]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5],exit 0 · [3 5]
+05s,a<u32> := 1\nb<r64> := 2\nout := a + b\nout,exit 0 · 3/1,exit 0 · 3/1,exit 0 · 3/1,exit 0 · 3/1
+05m,"a<[u32]:1,2> := [1 2]\nb<[r64]:1,2> := [2 3]\nout := a + b\nout",exit 0 · [3/1 5/1],exit 0 · [3/1 5/1],exit 0 · [3/1 5/1],exit 0 · [3/1 5/1]
+06s,a<f64> := 1\nb<c32> := 2\nout := a + b\nout,exit 0 · 3+0i,exit 0 · 3+0i,exit 0 · 3+0i,exit 0 · 3+0i
+06m,"a<[f64]:1,2> := [1 2]\nb<[c32]:1,2> := [2 3]\nout := a + b\nout","exit 1 · SemanticUnsupported: OperationUnavailableForTarget(ResidentCpu) at Some(NodeId(2)) (Some(OperationReference { module_path: [""math""], operation_name: ""add"" })): KernelBind { node: NodeId(2), error: UnsupportedLayout }",exit 0 · [3+0i 5+0i],exit 0 · [3+0i 5+0i],exit 0 · [3+0i 5+0i]
+07s,a<u64> := 1\nb<f64> := 2\nout := a + b\nout,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: binding out: no lossless promotion for u64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: binding out: no lossless promotion for u64 and f64
+07m,"a<[u64]:1,2> := [1 2]\nb<[f64]:1,2> := [2 3]\nout := a + b\nout",exit 1 · source-semantics/non-numeric-arithmetic-kind: type resolution for `math/add` failed; dimensions 2 do not match 1; matrix<f64;1×2> does not satisfy Number; matrix<u64;1×2> does not satisfy Number; u64 and f64 have no lossless common numeric type,exit 1 · main: binding out: no lossless promotion for u64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: binding out: no lossless promotion for u64 and f64
+08s,a<r64> := 1\nb<f64> := 2\nout := a + b\nout,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for r64 and f64,exit 1 · main: binding out: no lossless promotion for r64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for r64 and f64,exit 1 · main: binding out: no lossless promotion for r64 and f64
+08m,"a<[r64]:1,2> := [1 2]\nb<[f64]:1,2> := [2 3]\nout := a + b\nout",exit 1 · source-semantics/non-numeric-arithmetic-kind: type resolution for `math/add` failed; dimensions 2 do not match 1; matrix<f64;1×2> does not satisfy Number; matrix<r64;1×2> does not satisfy Number; r64 and f64 have no lossless common numeric type,exit 1 · main: binding out: no lossless promotion for r64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for r64 and f64,exit 1 · main: binding out: no lossless promotion for r64 and f64
+09s,a<u64> := 1\nb<r64> := 2\nout := a + b\nout,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and r64,exit 1 · main: binding out: no lossless promotion for u64 and r64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and r64,exit 1 · main: binding out: no lossless promotion for u64 and r64
+09m,"a<[u64]:1,2> := [1 2]\nb<[r64]:1,2> := [2 3]\nout := a + b\nout",exit 1 · source-semantics/non-numeric-arithmetic-kind: type resolution for `math/add` failed; dimensions 2 do not match 1; matrix<r64;1×2> does not satisfy Number; matrix<u64;1×2> does not satisfy Number; u64 and r64 have no lossless common numeric type,exit 1 · main: binding out: no lossless promotion for u64 and r64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and r64,exit 1 · main: binding out: no lossless promotion for u64 and r64
+10s,a<u128> := 1\nb<i128> := 2\nout := a + b\nout,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u128 and i128,exit 1 · main: binding out: no lossless promotion for u128 and i128,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u128 and i128,exit 1 · main: binding out: no lossless promotion for u128 and i128
+10m,"a<[u128]:1,2> := [1 2]\nb<[i128]:1,2> := [2 3]\nout := a + b\nout",exit 1 · source-semantics/non-numeric-arithmetic-kind: type resolution for `math/add` failed; dimensions 2 do not match 1; matrix<i128;1×2> does not satisfy Number; matrix<u128;1×2> does not satisfy Number; u128 and i128 have no lossless common numeric type,exit 1 · main: binding out: no lossless promotion for u128 and i128,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u128 and i128,exit 1 · main: binding out: no lossless promotion for u128 and i128
+div,"x<[u32]:1,2> := [5 7]\nout := x / 2\nout",exit 0 · [2 3],exit 0 · [2 3],exit 0 · [2 3],exit 0 · [2 3]
+rem,"x<[u32]:1,2> := [5 7]\nout := x % 2\nout",exit 0 · [1 1],exit 0 · [1 1],exit 0 · [1 1],exit 0 · [1 1]
+neg,"x<[u32]:1,2> := [1 2]\nout := x - 2\nout","exit 1 · ActivationFailure: resident activation failed: ActivationKernelExecution { node: NodeId(0), error: Arithmetic }",exit 1 · main: binding out: no valid result in u32,exit 1 · source-semantics/integer-interval-violation: integer overflow for u32,exit 1 · main: binding out: no valid result in u32
+peer,"x<[u32]:1,2> := [1 2]\nout := 2 * x\nout",exit 0 · [2 4],exit 0 · [2 4],exit 0 · [2 4],exit 0 · [2 4]
+lit,"out<[u32]:1,2> := [5 7] / 2\nout","exit 1 · ActivationFailure: resident activation failed: ActivationKernelExecution { node: NodeId(1), error: Arithmetic }",exit 1 · main: binding out: fractional result cannot be stored as u32,exit 1 · source-semantics/fractional-integer-store: integer storage requires a whole value. Round explicitly first,exit 1 · main: binding out: fractional result cannot be stored as u32
+add,"out<[u32]:1,2> := [5 7] + [4 3]\nout",exit 0 · [9 10],exit 0 · [9 10],exit 0 · [9 10],exit 0 · [9 10]
+cmp,"a<[u32]:1,2> := [1 2]\nb<[f32]:1,2> := [2 2]\nout := a < b\nout",exit 0 · [true false],exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 0 · [true false],exit 0 · [true false]
+parentheses,a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := (a + b)\nx,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48
+return,"a<m_f64> := 0.5\nb<ft_f64> := 1\nadd(x<m_f64>,y<ft_f64>) => <cm_f64> := x + y.\no := add(a,b)\no",exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48
+field,a<m_f64> := 0.5\nb<ft_f64> := 1\nr<{distance<cm_f64>}> := {distance: a + b}\nr.distance,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48
+update,a<m_f64> := 0.5\nb<ft_f64> := 1\n~x<cm_f64> := 50\nx += b\nx,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48,exit 0 · 80.48
+nested,a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := (a + b) * 1\nx,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999
+call,a<m_f64> := 0.5\nb<ft_f64> := 1\ncm-id(s<cm_f64>) => <cm_f64> := s.\nx := cm-id(a + b)\nx,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999,exit 0 · 80.47999999999999
+twoD,"a<[u32]:2,2> := [1 2;3 4]\nb<[f32]:2,2> := [2 2; 2 5]\na < b",exit 0 · [true false; false true],exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 0 · [true false; false true],exit 0 · [true false; false true]
+shape,"a<[u32]:1,2> := [1 2]\nb<[f32]:2,1> := [2;2]\na < b",exit 0 · [true false; true false],exit 1 · main: line 4: different matrix shapes,exit 0 · [true false; true false],exit 0 · [true false; true false]
+complex,"a<[f64]:1,2> := [1 2]\nb<[c32]:1,2> := [2i 3i]\na + b","exit 1 · SemanticUnsupported: OperationUnavailableForTarget(ResidentCpu) at Some(NodeId(2)) (Some(OperationReference { module_path: [""math""], operation_name: ""add"" })): KernelBind { node: NodeId(2), error: UnsupportedLayout }",exit 0 · [1+2i 2+3i],exit 0 · [1+2i 2+3i],exit 0 · [1+2i 2+3i]
+eq,"a<[u32]:1,2> := [1 2]\nb<[u32]:1,2> := [2 2]\na == b",exit 0 · [false true],exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 0 · [false true],exit 0 · [false true]
+oob,"a<[u8]:1,2> := [1 2]\na + 256","exit 1 · source-semantics/invalid-number-literal: canonical number ""256"" could not be represented",exit 1 · main: line 3: integer overflow for u8,exit 1 · source-semantics/integer-interval-violation: integer overflow for u8,exit 1 · main: line 3: integer overflow for u8
+shape_float,"a<[f64]:1,2> := [1 2]\nb<[f64]:2,1> := [2;2]\na + b",exit 0 · [3 4; 3 4],exit 1 · main: line 4: different matrix shapes,exit 0 · [3 4; 3 4],exit 0 · [3 4; 3 4]
+quot,"a<[u32]:1,2> := [1 2]\nb<[u32]:1,2> := [2 2]\na / b",exit 0 · [0 1],exit 0 · [0 1],exit 0 · [0 1],exit 0 · [0 1]
+row_cmp,"a<[u32]:1,2> := [1 2]\nb<[u32]:1,2> := [2 2]\na < b",exit 0 · [true false],exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 0 · [true false],exit 0 · [true false]
+add_one,"a<[u32]:1,2> := [1 2]\nb<[u32]:1,1> := [2]\na + b",exit 0 · [3 4],exit 1 · main: line 4: different matrix shapes,exit 0 · [3 4],exit 0 · [3 4]
+too-wide,x<u8> := 1\ny<f64> := x + 256\ny,exit 1 · source-semantics/integer-interval-violation: integer overflow for u8,exit 1 · main: binding y: integer overflow for u8,exit 1 · source-semantics/integer-interval-violation: integer overflow for u8,exit 1 · main: binding y: integer overflow for u8
+unrelated,x<u64:0..=2> := 1\ny<f64> := 2\nz<f64> := x + y\nz,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: binding z: no lossless promotion for u64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: binding z: no lossless promotion for u64 and f64
+cmp-wide,x<u64> := 5\ny<f64> := 3\nx < y,exit 1 · source-semantics/incompatible-comparison-kinds: no lossless promotion for u64 and f64,exit 1 · main: line 4: no lossless promotion for u64 and f64,exit 1 · source-semantics/incompatible-comparison-kinds: no lossless promotion for u64 and f64,exit 1 · main: line 4: no lossless promotion for u64 and f64
+div-wide,x<u64> := 5\ny<f64> := 3\nx / y,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: line 4: no lossless promotion for u64 and f64,exit 1 · source-semantics/non-numeric-arithmetic-kind: no lossless promotion for u64 and f64,exit 1 · main: line 4: no lossless promotion for u64 and f64
+small-wide,x<u32> := 16777217\ny<f32> := 1\nx + y,exit 0 · 16777218,exit 0 · 16777218,exit 0 · 16777218,exit 0 · 16777218
+c-wide,x<u8> := 4\ny<c32> := 2i\nx + y,exit 0 · 4+2i,exit 0 · 4+2i,exit 0 · 4+2i,exit 0 · 4+2i
+unsigned,"x<[u32]:1,2> := [16777217 16777219]\ny<[f32]:1,2> := [1 2]\nout := x - y\nout",exit 0 · [16777216 16777217],exit 0 · [16777216 16777217],exit 0 · [16777216 16777217],exit 0 · [16777216 16777217]
+broadcast_select,"a<[u32]:1,3> := [1 2 4]\nb<[f32]:2,1> := [2;4]\nout := a + b\nout[2]",exit 0 · 5,exit 1 · main: binding out: different matrix shapes,exit 0 · 5,exit 0 · 5
+broadcast_select_cmp,"a<[u32]:1,3> := [1 2 4]\nb<[f32]:2,1> := [2;4]\nout := a < b\nout[2]",exit 0 · true,exit 1 · main: binding out: different matrix shapes,exit 0 · true,exit 0 · true
+compare-hr,"~a<[in]:1,2> := [7 7.000000000000001]\nb<m> := 0.1778\nout := a < b\n~> tick {a[1] = 8<in>}\nout",exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 1 · source-semantics/unsupported-checked-call: missing matrix lane plan,exit 0 · [true false],exit 0 · [true false]
+control-1,5<(m / m)_u32> / 2<(m / m)_u32>,exit 0 · 2,,exit 0 · 2,
+control-2,5<m_u32> / 2<m_u32>,exit 0 · 5/2,,exit 0 · 5/2,
+control-3,1<m_u32> / 1<ft_u32>,exit 0 · 1250/381,,exit 0 · 1250/381,
+control-4,bad<(m / ft)_u32> := 3\nbad,exit 1 · a dimensionless scale requires a magnitude,,exit 1 · a dimensionless scale requires a magnitude,
+control-5,3<(m / ft)_u32>,exit 1 · a dimensionless scale requires a magnitude,,exit 1 · a dimensionless scale requires a magnitude,
+control-6,x<m_f32_f64> := 3\nx,exit 1 · expected one '_' joining a unit and numeric representation,,exit 1 · expected one '_' joining a unit and numeric representation,
+control-7,x<m / s_f64> := 1\nx,"exit 1 · expected two dimensions or two units, parenthesize a compound unit before '_'",,"exit 1 · expected two dimensions or two units, parenthesize a compound unit before '_'",
+control-8,x<(m / s)_f64> := 1\ny<m/s_f64> := x\ny,exit 0 · 1,,exit 0 · 1,
+control-9,"x<quantity(m, f32)> := 2\ny<m_f32> := x\ny",exit 0 · 2,,exit 0 · 2,
+control-10,distance<mm_u16:0..=30000> := 30001\ndistance,exit 1 · main: binding distance: value outside interval 0..=30000,,exit 1 · main: binding distance: value outside interval 0..=30000,
+control-11,double(x<f64>) => <f64> := x * 2.\ndouble(0.1),exit 0 · 0.2,,exit 0 · 0.2,
+control-12,offset() => <f64> := 0.1.\noffset(),exit 0 · 0.1,,exit 0 · 0.1,
+control-13,"weights<[f64]:1,3> := [0.1 0.2 0.3]\nweights",exit 0 · [0.1 0.2 0.3],,exit 0 · [0.1 0.2 0.3],
+control-14,tenth<r64> := 0.1\ntenth,exit 0 · 1/10,,exit 0 · 1/10,
+control-15,bad<u8> := 0.1\nbad,"exit 1 · source-semantics/invalid-number-literal: canonical number ""0.1"" could not be represented",,"exit 1 · source-semantics/invalid-number-literal: canonical number ""0.1"" could not be represented",
+control-16,x<u8:1..=10> := 11\nx,exit 1 · source-semantics/integer-interval-violation: integer literal is outside its annotated interval,,exit 1 · source-semantics/integer-interval-violation: integer literal is outside its annotated interval,
+control-17,tag<m> := 1\nx<u8:1..=10> := 11\nx,exit 1 · main: binding x: value outside interval 1..=10,,exit 1 · main: binding x: value outside interval 1..=10,
+control-18,x<u8> := 1\ny<u8> := 3\nx / y,exit 0 · 0,,exit 0 · 0,
+control-19,5<m_f64> / 2<ft_f64>,exit 0 · 8.202099737532809,,exit 0 · 8.202099737532809,
+control-20,5<ft_f64> * 2<(1 / m)_f64>,exit 0 · 3.048,,exit 0 · 3.048,
+control-21,"v<m> := 2\n~x<[m_f64]:1,2> := [5 7]\n~> tick { x[1] = 2<m> }\nout := x / 2<ft_f64>\nout",exit 0 · [8.202099737532809 11.482939632545932],,exit 0 · [8.202099737532809 11.482939632545932],

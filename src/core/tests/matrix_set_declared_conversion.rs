@@ -96,8 +96,7 @@ fn event() -> SchemaBody {
                 name: "word".into(),
                 payload: Some(SchemaBody::String),
             },
-        ]
-        .into_boxed_slice(),
+        ].into(),
     }
 }
 fn enumeration(ordinal: u32, text: Option<&str>) -> ValueDataDraft {
@@ -167,7 +166,7 @@ fn declared_nominal_enum_set_conversion_retains_variants_and_payload_identity() 
     // A nominal key is not permission to replace its declared variant schema.
     let mut wrong = event();
     if let SchemaBody::Enum { variants, .. } = &mut wrong {
-        variants[1].payload = Some(SchemaBody::Bool);
+        std::sync::Arc::make_mut(variants)[1].payload = Some(SchemaBody::Bool);
     }
     let wrong = schema(set(wrong), Box::new([]));
     assert_eq!(

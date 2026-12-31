@@ -196,6 +196,7 @@ pub(in crate::native_artifact) fn control_visits<'a>(
     Ok(visits)
 }
 
+#[cfg(feature = "canonical-native-program-runtime")]
 pub(in crate::native_artifact) fn charge_completion_work(
     visits: &mut [NativeIterationVisit],
     completion: u64,

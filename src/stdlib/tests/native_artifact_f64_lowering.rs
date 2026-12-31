@@ -69,7 +69,12 @@ fn dense_f64_scalar_ops_have_exact_native_host_memory_and_bool_results() {
         for artifact in artifacts(source) {
             let plan =
                 lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
-            assert_eq!(plan.lets().len(), 1);
+            if kind == NativeScalarKind::F64 {
+                assert_eq!(plan.lets().len(), 2);
+                assert_eq!(plan.lets()[1].op(), F64RequireFinite);
+            } else {
+                assert_eq!(plan.lets().len(), 1);
+            }
             let node = &plan.lets()[0];
             assert_eq!(node.op(), op);
             assert_eq!(node.ty().kind(), kind);
@@ -117,11 +122,18 @@ fn f64_direct_constants_and_dead_ieee_nodes_remain_exact_and_ordered() {
                 .all(|output| output.ty().kind() == NativeScalarKind::F64)
         );
     }
-    for artifact in artifacts("+> math\nunused := left<f64> / 0.0\nmath/sqrt(right<f64>)\n") {
+    for artifact in
+        artifacts("+> math\nunused := left<f64> / divisor<f64>\nmath/sqrt(right<f64>)\n")
+    {
         let plan = lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
         assert_eq!(
             plan.lets().iter().map(|node| node.op()).collect::<Vec<_>>(),
-            [NativeScalarOp::F64Div, NativeScalarOp::F64Sqrt]
+            [
+                NativeScalarOp::F64Div,
+                NativeScalarOp::F64RequireFinite,
+                NativeScalarOp::F64Sqrt,
+                NativeScalarOp::F64RequireFinite,
+            ]
         );
         assert_eq!(
             plan.lets()
@@ -160,7 +172,6 @@ fn f64_unsupported_work_and_lifecycle_or_replacement_impls_remain_rejected() {
         "left<f64> ^ right<f64>\n",
         "left<f32> + right<f32>\n",
         "left<[f64]:1,1>\n",
-        "1.0 / 0.0\n",
         "~state := 0.0\nstate\n",
         "flag<bool>? | true => left<f64> | false => right<f64>\n",
     ] {

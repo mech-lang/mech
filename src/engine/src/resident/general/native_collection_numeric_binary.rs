@@ -1,6 +1,7 @@
 //! Descriptive source selection, shared geometry and full source cost bounds.
 //! Neither an opcode nor an estimate grants a view, invocation or publication.
 use super::NativePreparedLibraryCall;
+#[cfg(feature = "sequence_buffers")]
 use crate::native_artifact::NativeCollectionPrimitive as P;
 use mech_core::{ResourceDemand, SchemaBody, WorkDemand};
 
@@ -148,6 +149,7 @@ impl NativePreparedLibraryCall {
     /// Complete conservative source construction envelope for fixed numeric
     /// frame/array factories. Counts describe the exact caller-proved shape;
     /// they grant no view, permit, execution or publication authority.
+    #[cfg(feature = "sequence_buffers")]
     pub fn fixed_numeric_source_bound(
         &self,
         inputs: u64,
@@ -214,6 +216,7 @@ impl NativePreparedLibraryCall {
     /// The same full source construction/publication and replay envelope for
     /// a compiler-selected canonical numeric tuple/record. This grants no
     /// current owner, shape, entry or output authority.
+    #[cfg(feature = "sequence_buffers")]
     pub fn canonical_numeric_pack_source_bound(
         &self,
         inputs: u64,

@@ -243,6 +243,7 @@ mod build_input_tests {
             native_compile_limits: None,
             native_scalar: false,
             native_loop_fma: false,
+            ieee_intermediates: None,
             name: Some("output".to_string()),
             output_path: Some(output_path.join("output.mecb")),
             target: None,
@@ -420,6 +421,29 @@ mod build_argument_tests {
         assert_eq!(options.profile, BuildProfile::Release);
         assert!(options.target.is_none());
         assert!(options.workspace_root.is_none());
+    }
+
+    #[test]
+    fn build_float_intermediates_are_source_only() {
+        assert_eq!(
+            options(&["mech", "build"]).unwrap().ieee_intermediates,
+            None
+        );
+        for (name, enabled) in [("ieee", true), ("checked", false)] {
+            let opts = options(&[
+                "mech",
+                "build",
+                "--float-intermediates",
+                name,
+                "--emit",
+                "bytecode",
+                "program.mecb",
+            ])
+            .unwrap();
+            assert_eq!(opts.ieee_intermediates, Some(enabled));
+            let error = run_build(opts).err().expect("explicit mode on bytecode");
+            assert!(error.full_chain_message().contains("--float-intermediates"));
+        }
     }
 
     #[test]

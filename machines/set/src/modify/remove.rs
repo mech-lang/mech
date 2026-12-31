@@ -1,5 +1,5 @@
 #[cfg(feature = "source")]
-use crate::canonical::specialize_dynamic_set;
+use crate::canonical::specialize_set_operation;
 use crate::canonical::{ArbitraryInput, SetInput, SetOutput};
 use crate::*;
 
@@ -88,6 +88,6 @@ impl CanonicalFunctionSpecializer for SetRemove {
         invocation: &SpecializationInvocation,
         context: &mut SpecializationContext<'_>,
     ) -> MResult<SpecializedFunction> {
-        specialize_dynamic_set::<SetRemoveFxn>(invocation, context)
+        specialize_set_operation(invocation, context)
     }
 }

@@ -175,8 +175,49 @@ pub(super) fn schedule(
     qualifiers: Vec<ComprehensionQualifierSyntax>,
     outer_binding: impl Fn(&str) -> bool,
 ) -> Result<Vec<ComprehensionQualifierSyntax>, SourceSemanticError> {
+    let order = qualifier_order(&qualifiers, outer_binding)?;
+    let mut qualifiers: Vec<_> = qualifiers.into_iter().map(Some).collect();
+    Ok(order
+        .indices
+        .into_iter()
+        .map(|index| qualifiers[index].take().expect("unique qualifier"))
+        .collect())
+}
+
+/// Forward references require a dependency graph. Keep only the resolved
+/// edges so verification can check the order without looking up names again.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct QualifierOrder {
+    pub(crate) indices: Vec<usize>,
+    after: Vec<BTreeSet<usize>>,
+}
+
+impl QualifierOrder {
+    fn sequential(count: usize) -> Self {
+        Self {
+            indices: (0..count).collect(),
+            after: Vec::new(),
+        }
+    }
+
+    pub(crate) fn valid(&self, count: usize, guard: impl Fn(usize) -> bool) -> bool {
+        if self.after.is_empty() {
+            self.indices.iter().copied().eq(0..count)
+        } else {
+            self.after.len() == count
+                && ready_order(&self.after, guard).is_ok_and(|indices| indices == self.indices)
+        }
+    }
+}
+
+/// The checker retains the chosen order alongside each generator's
+/// type evidence. Emission never reschedules a checked expression.
+pub(crate) fn qualifier_order(
+    qualifiers: &[ComprehensionQualifierSyntax],
+    outer_binding: impl Fn(&str) -> bool,
+) -> Result<QualifierOrder, SourceSemanticError> {
     if qualifiers.len() < 2 {
-        return Ok(qualifiers);
+        return Ok(QualifierOrder::sequential(qualifiers.len()));
     }
     let mut seen = BTreeSet::new();
     let mut bindings = BTreeMap::<String, Vec<usize>>::new();
@@ -203,7 +244,7 @@ pub(super) fn schedule(
         })
     });
     if !needs_schedule {
-        return Ok(qualifiers);
+        return Ok(QualifierOrder::sequential(qualifiers.len()));
     }
 
     let mut after = vec![BTreeSet::new(); names.len()];
@@ -239,21 +280,34 @@ pub(super) fn schedule(
             }
         }
     }
-    let mut remaining = vec![0_usize; names.len()];
-    for children in &after {
+    let indices =
+        ready_order(&after, |index| names[index].guard).map_err(|blocked| SourceSemanticError {
+            code: "source-semantics/cyclic-comprehension-qualifiers",
+            message: "comprehension qualifiers form a dependency cycle".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(qualifiers[blocked].syntax()),
+        })?;
+    Ok(QualifierOrder { indices, after })
+}
+
+fn ready_order(
+    after: &[BTreeSet<usize>],
+    guard: impl Fn(usize) -> bool,
+) -> Result<Vec<usize>, usize> {
+    let mut remaining = vec![0_usize; after.len()];
+    for children in after {
         for &child in children {
             remaining[child] += 1;
         }
     }
     // A ready guard can reject a binding before a deferred computation uses it.
     // Guards keep their source order. Among ready generators, choose by position.
-    let priority = |index: usize| (!names[index].guard, index);
+    let priority = |index: usize| (!guard(index), index);
     let mut ready: BTreeSet<_> = remaining
         .iter()
         .enumerate()
         .filter_map(|(index, &count)| (count == 0).then(|| priority(index)))
         .collect();
-    let mut order = Vec::with_capacity(names.len());
+    let mut order = Vec::with_capacity(after.len());
     while let Some((_, index)) = ready.pop_first() {
         order.push(index);
         for &child in &after[index] {
@@ -263,20 +317,8 @@ pub(super) fn schedule(
             }
         }
     }
-    if order.len() != names.len() {
-        let blocked = remaining
-            .iter()
-            .position(|count| *count != 0)
-            .expect("blocked qualifier");
-        return Err(SourceSemanticError {
-            code: "source-semantics/cyclic-comprehension-qualifiers",
-            message: "comprehension qualifiers form a dependency cycle".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(qualifiers[blocked].syntax()),
-        });
+    if let Some(blocked) = remaining.iter().position(|count| *count != 0) {
+        return Err(blocked);
     }
-    let mut qualifiers: Vec<_> = qualifiers.into_iter().map(Some).collect();
-    Ok(order
-        .into_iter()
-        .map(|index| qualifiers[index].take().expect("unique qualifier"))
-        .collect())
+    Ok(order)
 }

@@ -1,0 +1,14 @@
+@feed := sensor://activation/integers{:read(a<u64>), :read(b<u64>)}
+a := @feed/a
+b := @feed/b
+
+~simultaneous<u64> := 0u64
+~paired<u64> := 0u64
+
+~> a && b
+  | (x, y) => { simultaneous = x + y }
+
+~> a, b
+  | (x, y) => { paired = x + y }
+
+(simultaneous, paired)

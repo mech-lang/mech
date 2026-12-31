@@ -149,6 +149,18 @@ class MemoryRuntimeCheckerTests(unittest.TestCase):
                 self.write(root, path, source[:offset] + "resident_token: SharedOwnershipCell::from(0)" + source[offset + len(anchor):])
                 self.assert_failure(root, "do not preserve shared frozen ownership")
 
+    def test_00f_each_value_constructor_must_forward_ownership(self):
+        path = "src/core/src/snapshot/validation.rs"
+        for old, new in (
+            ("new_frozen_value(schema, schema_key,", "independent_value(schema, schema_key,"),
+            ("Ok(new_frozen_value(", "Ok(independent_value("),
+            ("Some(schemas),\n        Some(owner),", "Some(schemas),\n        None,"),
+        ):
+            with self.subTest(constructor=old):
+                root = self.fixture()
+                self.replace(root, path, old, new)
+                self.assert_failure(root, "do not preserve shared frozen ownership")
+
     def test_01_runtime_receipt_serialization_fails(self):
         root = self.fixture()
         self.append(
@@ -454,6 +466,21 @@ fn new_invocation(invocation: FunctionInvocation) -> MResult<Box<dyn MechFunctio
             "removed_domain: MemoryDomain,",
         )
         self.assert_failure(root, "does not own one ordinary program memory session")
+
+    def test_activation_must_keep_the_budget_on_both_routes(self):
+        path = "src/engine/src/resident/general/mod.rs"
+        for old, new in (
+            ("realize_resident_plan(id, artifact, plan, memory_budget)",
+             "realize_resident_plan(id, artifact, plan, None)"),
+            ("plan: preflight.plan,\n        memory_budget,", "plan: preflight.plan,\n        memory_budget: None,"),
+            ("realize_resident_plan(id, self.artifact, self.plan, self.memory_budget)",
+             "realize_resident_plan(id, self.artifact, self.plan, None)"),
+            ("&plan.memory_plan, memory_budget.as_ref()", "&plan.memory_plan, None"),
+        ):
+            with self.subTest(edge=old):
+                root = self.fixture()
+                self.replace(root, path, old, new)
+                self.assert_failure(root, "do not share the retained program memory session")
 
     def test_29_source_constants_cannot_create_per_value_sessions(self):
         root = self.fixture()
@@ -1134,7 +1161,7 @@ impl MechFunctionImpl for Bypass {
         root = self.fixture()
         self.replace(
             root,
-            "src/engine/src/resident/composite.rs",
+            "src/engine/src/resident/composite/mod.rs",
             ".admit()?\n    .into_plan();\n    let dynamic_constructor;",
             ".into_plan();\n    let dynamic_constructor;",
         )
@@ -1144,7 +1171,7 @@ impl MechFunctionImpl for Bypass {
         root = self.fixture()
         self.replace(
             root,
-            "src/engine/src/resident/composite.rs",
+            "src/engine/src/resident/composite/mod.rs",
             "let admitted_children = super::budget::PreparedKernel::new(",
             "let _early = current_constructor(plan, inputs)?;\n    let admitted_children = super::budget::PreparedKernel::new(",
         )

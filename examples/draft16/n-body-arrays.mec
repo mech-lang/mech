@@ -1,0 +1,61 @@
++> math
++> combinatorics
+
+-- The source ephemeris gives positions in AU and velocities in AU/day.
+-- A model year is 365.24 days, matching the resident N-body example.
+<au> ::= 149597870700<m>
+<yr> ::= 31556736<s>
+<day> ::= 86400<s>
+<velocity> := <au / yr>
+<per-day> := <au / day>
+<area> := <au * au>
+<volume> := <area * au>
+<gravity> := <volume / (yr * yr)>
+<bodies(*T)> := <[T]:1,10>
+<positions> := <bodies(au)>
+<velocities> := <bodies(velocity)>
+<parameters> := <bodies(gravity)>
+
+step<yr> := 0.01
+pi := 3.141592654
+solar-gm<gravity> := 4<gravity> * pi * pi
+
+-- Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto.
+~x<positions> := [0 -0.38972469318558057 -0.71803521454713496 -0.17713546150023925 1.3907159267594730 4.84143144246472090 8.34336671824457987 12.8943695621391310 15.3796971148509165 -9.87512510193949936]
+~y<positions> := [0 -0.15022403533011131 0.041947688018485076 0.96724162210078579 -0.013415706106135855 -1.16032004402742839 4.12479856412430479 -15.1111514016986312 -25.9193146099879641 -27.9392880241831424]
+~z<positions> := [0 0.023476059815063703 0.041304042456734767 -0.0000039007362829064718 -0.034467796700612273 -0.103622044471123109 -0.403523417114321381 -0.223307578892655734 0.179258772950371181 5.06873275440839440]
+~vx<velocities> := [0<per-day_f64> 0.0042923857521344092<per-day_f64> -0.0013897739822126357<per-day_f64> -0.017201146327519165<per-day_f64> 0.00021345415375975118<per-day_f64> 0.00166007664274403694<per-day_f64> -0.00276742510726862411<per-day_f64> 0.00296460137564761618<per-day_f64> 0.00268067772490389322<per-day_f64> 0.00344178030872987300<per-day_f64>]
+~vy<velocities> := [0<per-day_f64> -0.021425298453769862<per-day_f64> -0.020119890903497486<per-day_f64> -0.0031864352617521142<per-day_f64> 0.015123072614264662<per-day_f64> 0.00769901118419740425<per-day_f64> 0.00499852801234917238<per-day_f64> 0.00237847173959480950<per-day_f64> 0.00162824170038242295<per-day_f64> -0.00152819214839188910<per-day_f64>]
+~vz<velocities> := [0<per-day_f64> -0.0023708721826123731<per-day_f64> -0.00030021717325320866<per-day_f64> 0.00000018827814191274<per-day_f64> 0.00030512951698556953<per-day_f64> -0.0000690460016972063023<per-day_f64> 0.0000230417297573763929<per-day_f64> -0.0000296589568540237556<per-day_f64> -0.000095159225451971587<per-day_f64> -0.00129137458409475460<per-day_f64>]
+mu<parameters> := [(1 * solar-gm) (1.660120e-07 * solar-gm) (2.447838e-06 * solar-gm) (3.003489e-06 * solar-gm) (3.227151e-07 * solar-gm) (0.000954791938424326609 * solar-gm) (0.000285885980666130812 * solar-gm) (0.0000436624404335156298 * solar-gm) (0.0000515138902046611451 * solar-gm) (6.547e-09 * solar-gm)]
+
+-- Generate the unordered pairs once, in lexicographic order.
+ids<bodies(u64)> := 1..=10
+pairs := combinatorics/n-choose-k(ids, 2u64)
+left := pairs[1,:]
+right := pairs[2,:]
+
+~> tick {
+  -- Gather each difference once. Reduce the three axes in x, y, z order.
+  dx := x[left] - x[right]
+  dy := y[left] - y[right]
+  dz := z[left] - z[right]
+  squared := dx * dx + dy * dy + dz * dz
+  distance := math/sqrt(squared / 1<area>) * 1<au>
+  factor := step / (squared * distance)
+
+  -- Each body sees its earlier neighbours first, then the later ones.
+  -- Every repeated index contributes to the working velocity.
+  vx[right] += dx * mu[left] * factor
+  vy[right] += dy * mu[left] * factor
+  vz[right] += dz * mu[left] * factor
+  vx[left] -= dx * mu[right] * factor
+  vy[left] -= dy * mu[right] * factor
+  vz[left] -= dz * mu[right] * factor
+
+  x += vx * step
+  y += vy * step
+  z += vz * step
+}
+
+x

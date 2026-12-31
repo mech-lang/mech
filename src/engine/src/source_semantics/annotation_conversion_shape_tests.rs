@@ -14,7 +14,7 @@ fn compile(source: &str) -> Result<CanonicalSourceProgram, SourceSemanticError> 
         parsed.diagnostics
     );
     let mut builder = mech_core::FunctionCatalogBuilder::new();
-    crate::install_intrinsic_resident(&mut builder).unwrap();
+    crate::install_intrinsic_source(&mut builder).unwrap();
     CanonicalSourceFrontend.compile_document_with_catalog(
         &DocumentSyntax::cast(parsed.syntax()).unwrap(),
         Arc::new(builder.build().unwrap()),

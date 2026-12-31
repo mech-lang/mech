@@ -187,6 +187,57 @@ fn imported_enum_uses_its_contextual_schema_for_qualified_payload_patterns() {
 }
 
 #[test]
+fn imported_enum_checks_the_payload_before_binding_it_to_an_arm() {
+    let catalog = mech_stdlib::source_catalog();
+    let compile = |pattern: &str| {
+        let dependency = ResolvedSource::new(
+            "dep.mec",
+            "memory:app/dep.mec",
+            MechSourceCode::String(
+                "<event> := :data<f64> | :idle\nvalue<event> := :data(3.0)\n<+ value\nvalue\n"
+                    .to_owned(),
+            ),
+        )
+        .with_kind(SourceKind::Mech)
+        .retain_source_document(Revision(0), ParseConfig::default())
+        .unwrap()
+        .with_nominal_origin(CanonicalNominalPath::new(vec!["sample-package".to_owned()]).unwrap())
+        .with_nominal_package_id("sample-package");
+        let root = format!(
+            "+> ./dep.mec\nresult := dep/value?\n  | {pattern}, x > 2.0 => x\n  | * => 0.\nresult\n"
+        );
+        let resolver = InMemorySourceResolver::new()
+            .with_string("app/main.mec", &root)
+            .with_source("app/dep.mec", dependency);
+        RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_root(SourceRequest::new("app/main.mec"))
+    };
+    let compiled = compile(":event/data(x)").unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(compiled.bytecode()).unwrap();
+    for artifact in [compiled.artifact(), &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x805, 0),
+            artifact,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let result = RuntimeValueSnapshot::from_value(instance.copied_output(0).unwrap()).unwrap();
+        assert_eq!(result.format_canonical_inline(), "3");
+    }
+    let error = compile(":event/idle(x)").expect_err("a payload-free variant cannot bind x");
+    assert!(
+        error.kind_message().contains("does not accept a payload"),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn imported_enum_rejects_a_misspelled_qualified_payload_pattern() {
     let dependency_source =
         "<event> := :data<f64> | :idle\nvalue<event> := :data(3.0)\n<+ value\nvalue\n";
@@ -233,8 +284,9 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         .map(|export| export.canonical_name.clone())
         .collect::<BTreeSet<_>>();
     // Keep the historical census independently visible, and account for each
-    // deliberate text/number, map, collection, reduction, and word addition by exact name.
+    // deliberate math, text/number, map, collection, reduction and word addition by exact name.
     let additions = BTreeSet::from([
+        "math/exp",
         "number/parse-u64",
         "number/format",
         "number/format-radix",
@@ -276,7 +328,11 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         120,
         "review any change to the retained catalog census"
     );
-    assert_eq!(names.len(), 150, "review every catalog addition by name");
+    assert_eq!(
+        names.len(),
+        120 + additions.len(),
+        "review every catalog addition by name"
+    );
     let mut checked = 0;
     for name in names {
         if catalog.all_exports().any(|export| {
@@ -349,6 +405,49 @@ fn configured_empty_catalog_does_not_recover_global_named_declarations() {
         assert_eq!(
             rejected(source, Arc::new(FunctionCatalog::empty())).code,
             "source-semantics/unknown-function"
+        );
+    }
+}
+
+#[test]
+fn only_a_visible_prelude_name_can_be_shadowed_by_a_qualified_function() {
+    let catalog = mech_stdlib::source_catalog();
+    // An ordinary local with the same leaf remains a separate declaration.
+    let source =
+        "add(x<u64>) => <u64> := 4u64.\nmath/add(x<*T>) => <T> := x.\nmath/add(9u64) + add(2u64)\n";
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .build_compiler()
+        .unwrap();
+    let product = compiler.compile_document(&document(source)).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    let mut instance = activate(
+        ReactiveInstanceId::new(0x804, 0),
+        &decoded,
+        &catalog,
+        &ActivationFacts::default(),
+    )
+    .unwrap();
+    instance.turn(&[]).unwrap();
+    let actual = RuntimeValueSnapshot::from_value(instance.copied_output(0).unwrap()).unwrap();
+    assert_eq!(actual.format_canonical_inline(), "13");
+
+    for (name, distribution) in [
+        ("other/add", Arc::clone(&catalog)),
+        ("math/cos", catalog),
+        ("math/add", Arc::new(FunctionCatalog::empty())),
+    ] {
+        let source = format!("{name}(x<u64>) => <u64> := x.\n{name}(9u64)\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(distribution)
+            .build_compiler()
+            .unwrap();
+        let error = compiler
+            .compile_document(&document(&source))
+            .expect_err("an unbound prefix cannot grant a local declaration");
+        assert!(
+            error.kind_message().contains("cannot contain /"),
+            "{error:?}"
         );
     }
 }
@@ -617,6 +716,14 @@ found ∧ cost == 10 ∧ key(4) ∈ also ∧ key(2) ∉ also
 }
 
 fn assert_standard_module_true(source: &str) {
+    let (import, body) = source.split_once('\n').unwrap();
+    let tagged = format!("{import}\ntag<m> := 1\n{body}");
+    for text in [source, tagged.as_str()] {
+        run_standard_module(text);
+    }
+}
+
+fn run_standard_module(source: &str) {
     let mut resolver = InMemorySourceResolver::new().with_string("main.mec", source);
     for (name, code) in mech_stdlib::SOURCE_MODULES {
         resolver = resolver.with_string(*name, *code);

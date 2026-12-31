@@ -157,8 +157,7 @@ fn partial_payload_case(enum_payload: bool, present: bool) {
                     name: "rows".into(),
                     payload: Some(matrix),
                 },
-            ]
-            .into_boxed_slice(),
+            ].into(),
         }
     } else {
         SchemaBody::Option(Box::new(matrix))

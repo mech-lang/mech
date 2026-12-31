@@ -64,6 +64,42 @@ impl<R> RetainedTurnLedger<R> {
         self.controller.retained().bytes
     }
 
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn next_sequence(&self) -> MResult<LedgerSequence> {
+        self.controller.next_sequence()
+    }
+
+    /// Only used by a coordinator installing a private, freshly allocated
+    /// ledger. Never allow restoration to rewind a running stream.
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn restore_entries(
+        &mut self,
+        next: LedgerSequence,
+        entries: Vec<(LedgerSequence, R)>,
+    ) -> MResult<()>
+    where
+        R: AccountedRecord,
+    {
+        let mut last = 0;
+        for (sequence, record) in entries {
+            if sequence.get() <= last || sequence >= next {
+                return Err(super::invalid_permit("invalid retained ledger sequence"));
+            }
+            self.controller
+                .set_next_sequence(sequence.get().try_into().unwrap());
+            let permit = self.reserve(RecordEstimate {
+                records: 1,
+                bytes: record.retained_bytes(),
+            })?;
+            let prepared = self.prepare_append(permit, record)?;
+            self.append(prepared);
+            last = sequence.get();
+        }
+        self.controller
+            .set_next_sequence(next.get().try_into().unwrap());
+        Ok(())
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (LedgerSequence, &R)> {
         self.records
             .iter()
@@ -126,7 +162,7 @@ impl<R> RetainedTurnLedger<R> {
 
     #[cfg(test)]
     pub(super) fn set_sequence_for_test(&self, next: core::num::NonZeroU64) {
-        self.controller.set_sequence_for_test(next);
+        self.controller.set_next_sequence(next);
     }
 }
 

@@ -6,6 +6,14 @@ request official bytecode v1, a native build plan, or a generated Cargo project.
 Every build accepts exactly one resident source root or one official `.mecb`
 file.
 
+When building source, `--float-intermediates checked` or
+`--float-intermediates ieee` overrides `compiler.float-intermediates`
+in the project config. Without either setting, arithmetic is checked.
+Managed Cranelift builds accept a config containing only this compiler
+setting. For projects with host settings, pass `--no-config` and the
+arithmetic flag together. Runtime permissions still come from launch JSON.
+A bytecode input already contains its arithmetic choices.
+
 1. Default native build
 -------------------------------------------------------------------------------
 
@@ -70,6 +78,7 @@ mech build target/mech/main.mecb \
 
 ```text
 --emit native|bytecode|plan|cargo-project
+--float-intermediates checked|ieee
 --name
 --out
 --target
@@ -87,3 +96,8 @@ checkout.
 
 `--keep-project` places a destination-adjusted generated Cargo project beside
 the requested artifact.
+
+For source builds, `--float-intermediates ieee` allows binary64 infinities
+and NaNs between supported arithmetic operations. The default is `checked`.
+The compiled graph keeps the selected operations and finite checks. When
+building from bytecode, omit this option. Rebuild from source to change it.

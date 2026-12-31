@@ -161,7 +161,7 @@ impl RuntimeContextBinding {
                 }
                 (
                     RuntimeContextBase::ResourceUri(uri.clone()),
-                    canonical_context_name_from_base_uri(uri),
+                    mech_core::type_system::context_path::provider_context_name(uri).to_owned(),
                 )
             }
             SourceContextBase::Context(name) => {
@@ -240,15 +240,6 @@ impl RuntimeContextBinding {
     }
 }
 
-fn canonical_context_name_from_base_uri(base_uri: &str) -> String {
-    base_uri
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or(base_uri)
-        .to_owned()
-}
-
 fn runtime_context_capability_from_source(
     context_name: &str,
     capability: &SourceContextCapability,
@@ -288,22 +279,15 @@ pub fn runtime_context_scope_contains(
     base_scope: &RuntimeContextCapabilityScope,
     requested_scope: &RuntimeContextCapabilityScope,
 ) -> bool {
-    match (base_scope, requested_scope) {
-        (RuntimeContextCapabilityScope::Wildcard, _) => true,
-        (RuntimeContextCapabilityScope::Path(_), RuntimeContextCapabilityScope::Wildcard) => false,
-        (
-            RuntimeContextCapabilityScope::Path(base),
-            RuntimeContextCapabilityScope::Path(requested),
-        ) => {
-            if base == requested {
-                return true;
-            }
-            let Some(prefix) = base.strip_suffix("/*") else {
-                return false;
-            };
-            requested
-                .strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.starts_with('/'))
+    use mech_core::type_system::context_path::path_covers;
+    path_covers(base_scope.path(), requested_scope.path())
+}
+
+impl RuntimeContextCapabilityScope {
+    pub(crate) fn path(&self) -> &str {
+        match self {
+            Self::Wildcard => "*",
+            Self::Path(path) => path,
         }
     }
 }

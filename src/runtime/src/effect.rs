@@ -169,6 +169,8 @@ pub enum RuntimeEffectFailurePhase {
     Commit,
     Deliver,
     Audit,
+    Authorize,
+    Uncertain,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

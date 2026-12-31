@@ -686,8 +686,7 @@ fn nested_canonical_index_cases(
                 variants: vec![EnumVariantSchema {
                     name: "index".into(),
                     payload: Some(tuple()),
-                }]
-                .into_boxed_slice(),
+                }].into(),
             },
             ValueDataDraft::Enum(EnumDraft {
                 ordinal: 0,

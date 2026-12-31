@@ -1549,6 +1549,17 @@ fn materialize_sampled_outputs(
 }
 
 fn sampled_output_value(port: &ComputePort, value: ComputeValue) -> MResult<Value> {
+    // Sampling a single instance must not hide a bad lane in a received batch.
+    let lanes = match &value {
+        ComputeValue::ScalarF32(value) => std::slice::from_ref(value),
+        ComputeValue::TensorF32 { values, .. } => values.as_ref(),
+    };
+    port.require_finite(lanes).map_err(|error| {
+        compute_host_error(
+            "ComputeHostRead",
+            format!("invalid compute output: {error}"),
+        )
+    })?;
     let inner_elements = port.elements().map_err(|error| {
         compute_host_error(
             "ComputeHostRead",
@@ -2128,6 +2139,42 @@ mod tests {
         .unwrap();
         let error = compute_input_update(&program, port, &overflow).unwrap_err();
         assert!(error.display_message().contains("outside the f32 range"));
+    }
+
+    #[test]
+    fn compute_provider_validates_all_input_and_sample_lanes_before_use() {
+        let program = program();
+        let port = &program.interface().inputs[0];
+        for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+            let mut values = vec![1.0; 6];
+            values[5] = bad;
+            let input = RuntimeHostInputValue::F32Matrix {
+                rows: 2,
+                columns: 3,
+                values: values.clone(),
+            }
+            .into_value()
+            .unwrap();
+            let error = compute_input_update(&program, port, &input).unwrap_err();
+            assert!(error.display_message().contains("NonFinite"), "{error:?}");
+
+            // The invalid value is outside the sampled first instance.
+            let sample = ComputeValue::TensorF32 {
+                dimensions: vec![2, 2, 3].into(),
+                layout: TensorLayout::RowMajor,
+                values: vec![1.0; 6]
+                    .into_iter()
+                    .chain(values)
+                    .collect::<Vec<_>>()
+                    .into(),
+            };
+            let error = sampled_output_value(port, sample).unwrap_err();
+            let message = error.display_message();
+            assert!(
+                message.contains("NonFinite") && message.contains("11"),
+                "{error:?}"
+            );
+        }
     }
 
     #[test]

@@ -16,7 +16,11 @@ use mech_syntax::document::{ParseConfig, Revision};
 
 #[test]
 fn closed_boolean_matrix_literals_supply_selector_populations() {
-    assert_closed_selector_source("x := [42 43]\np := 1 == 1\nmask := [p false]\nx[mask]\n");
+    for prefix in ["", "tag<m> := 1\n"] {
+        assert_closed_selector_source(&format!(
+            "{prefix}x := [42 43]\np := 1 == 1\nmask := [p false]\nx[mask]\n"
+        ));
+    }
 }
 
 fn assert_closed_selector_source(source: &str) {
@@ -459,18 +463,30 @@ fn closed_variable_width_aggregate_gathers_drive_strict_selectors() {
 }
 
 #[test]
+fn invalid_closed_inputs_fail_before_the_ekf_predicate() {
+    let catalog = mech_engine::__resident::frozen_ekf_compiler_catalog().unwrap();
+    let mut compiler = mech_runtime::RuntimeBuilder::new()
+        .function_catalog(catalog)
+        .build_compiler()
+        .unwrap();
+    for args in [
+        "[1; 2; 0 / 0], [1 0 0; 0 2 0; 0 0 3]",
+        "[1; 2; 3], [1 0 0; 0 2 0; 0 0 1 / 0]",
+    ] {
+        let source = format!("+> ekf\np := ekf/candidate-finite({args})");
+        let err = compiler
+            .compile_source(&source)
+            .err()
+            .expect("invalid quotient");
+        assert!(err.kind_message().contains("zero-divisor"), "{err:?}");
+    }
+}
+
+#[test]
 fn closed_ekf_predicates_retain_false_and_tolerance_boundary_semantics() {
     let catalog = mech_engine::__resident::frozen_ekf_compiler_catalog().unwrap();
     for (predicate, expected) in [
         ("candidate-finite([1; 2; 3], [1 0 0; 0 2 0; 0 0 3])", true),
-        (
-            "candidate-finite([1; 2; 0 / 0], [1 0 0; 0 2 0; 0 0 3])",
-            false,
-        ),
-        (
-            "candidate-finite([1; 2; 3], [1 0 0; 0 2 0; 0 0 1 / 0])",
-            false,
-        ),
         ("covariance-positive-diagonal([1 0 0; 0 0 0; 0 0 3])", false),
         (
             "covariance-positive-diagonal([1 0 0; 0 -2 0; 0 0 3])",
@@ -545,15 +561,20 @@ fn closed_lexical_comprehensions_supply_direct_and_composed_masks() {
         "[(y ? | 1 => false | * => true) | y <- [1 2 3]]",
         "[(y ? | item, item > 1 => true | * => false) | y <- [1 2 3]]",
         "[head > 1 | ([head | rest], flag) <- [([1 2 3], true) ([4 5 6], false) ([7 8 9], true)]]",
+        // Pattern positions visit columns within each row, even for native storage.
+        "[b > 2 | ([a b | rest], flag) <- [([1 2; 9 4], true) ([1 3; 1 4], false) ([1 5; 1 4], true)]]",
     ] {
         for consumer in ["mask", "mask == true", "logic/and(mask, true)"] {
-            let source = format!("x := [42 43 44]\nmask := {producer}\nx[{consumer}]\n");
-            let artifact = compile(&source);
-            assert!(artifact.nodes().iter().any(|node| matches!(
-                node.body,
-                mech_engine::ExecutableNodeBody::Comprehension(_)
-            )));
-            exact_closed_mask_identity(&source, "[43; 44]", (2, 1));
+            for prefix in ["", "tag<m> := 1\n"] {
+                let source =
+                    format!("{prefix}x := [42 43 44]\nmask := {producer}\nx[{consumer}]\n");
+                let artifact = compile(&source);
+                assert!(artifact.nodes().iter().any(|node| matches!(
+                    node.body,
+                    mech_engine::ExecutableNodeBody::Comprehension(_)
+                )));
+                exact_closed_mask_identity(&source, "[43; 44]", (2, 1));
+            }
         }
     }
 }
@@ -1364,9 +1385,19 @@ fn refused_snapshot_boolean_copy_cannot_publish_selector_facts_through_masks() {
                         &ActivationFacts::default(),
                     );
                     if refused {
+                        // The producer's output limit is known before mask shape
+                        // resolution. Check that exact refusal on both artifacts.
                         assert!(
-                            matches!(result, Err(ResidentActivationError::UnresolvedShape { .. })),
-                            "refused snapshot {operation} supplied {comparison} mask facts"
+                            matches!(
+                                result.as_ref(),
+                                Err(ResidentActivationError::ResidentMemoryPlanRejected {
+                                    error: mech_core::MemoryPlanError::TargetLimitExceeded { violation }
+                                }) if violation.dimension == mech_core::MemoryBudgetDimension::OutputElements
+                                    && violation.required == 80_000
+                                    && violation.limit == 65_536
+                            ),
+                            "unexpected {operation} refusal for {comparison}: {:?}",
+                            result.as_ref().err()
                         );
                     } else {
                         let mut instance = result.unwrap();
@@ -1388,9 +1419,10 @@ fn refused_snapshot_boolean_copy_cannot_publish_selector_facts_through_masks() {
                     ResidentDurabilityPolicy::Volatile,
                 );
                 if refused {
+                    let error = format!("{:?}", result.err().expect("resident refusal"));
                     assert!(
-                        format!("{:?}", result.err().expect("resident refusal"))
-                            .contains("UnresolvedShape")
+                        error.contains("TargetLimitExceeded") && error.contains("OutputElements"),
+                        "{error}"
                     );
                     runtime
                         .load_source_program("[42]\n", ResidentDurabilityPolicy::Volatile)
@@ -2160,12 +2192,28 @@ fn closed_comparisons_compose_through_resident_unary_float_operations() {
         "tgamma",
         "trunc",
     ] {
+        // atanh(1) is infinite. Keep this positive control inside its domain.
+        let x = if operation == "atanh" { "0.5" } else { "1.0" };
         exact_closed_mask(
             &format!(
-                "+> math\nx := [42 43]\ny := math/{operation}([1.0 1.0])\nmask := y == y\nx[mask]\n"
+                "+> math\nx := [42 43]\ny := math/{operation}([{x} {x}])\nmask := y == y\nx[mask]\n"
             ),
             "[42; 43]",
         );
+    }
+    // A nonfinite result must never prove a downstream selector width.
+    let invalid =
+        compile("+> math\nx := [42 43]\ny := math/atanh([1.0 1.0])\nmask := y == y\nx[mask]\n");
+    for graph in [&invalid, &roundtrip(&invalid)] {
+        assert!(matches!(
+            activate(
+                ReactiveInstanceId::new(0x58c, 12),
+                graph,
+                &mech_stdlib::source_catalog(),
+                &ActivationFacts::default(),
+            ),
+            Err(ResidentActivationError::UnresolvedShape { .. })
+        ));
     }
     for operation in ["j0", "j1", "y0", "y1"] {
         exact_closed_mask(

@@ -507,7 +507,7 @@ impl Lower<'_> {
                 )
             }
             (
-                P::MatrixRangeAccess,
+                op @ (P::MatrixRangeAccess | P::MatrixColumns),
                 [
                     Value::Vector(source, kind, _),
                     Value::Vector(indices, _, length),
@@ -522,7 +522,7 @@ impl Lower<'_> {
                         S::Index
                     },
                     *length,
-                    true,
+                    op == P::MatrixRangeAccess,
                 ) =>
             {
                 Value::Vector(self.call(H::Gather, &[*source, *indices]), *kind, *length)

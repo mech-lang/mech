@@ -1,4 +1,4 @@
-#![cfg(all(feature = "source", feature = "resident-artifact"))]
+#![cfg(all(feature = "semantic-compiler", feature = "resident-artifact"))]
 
 use mech_core::{
     FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, SchemaBody, ValueData,
@@ -207,6 +207,80 @@ fn canonical_composite_construction_roundtrips_and_tracks_live_children() {
                 assert_eq!(entries[1].items[1], f(value));
             }
         }
+    }
+}
+
+#[test]
+fn canonical_set_literals_collapse_duplicate_keys_across_turns() {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (source, size) in [
+        ("x := {1, 1, 2}", 2),
+        ("x := {1u8, 2u8, 1u8}", 2),
+        (r#"x := {"a", "b", "a"}"#, 2),
+        ("x := set/union({1, 1, 2}, {2, 3})", 3),
+    ] {
+        let artifact = roundtrip(source);
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x556, 0),
+            &artifact,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let output = instance.copied_output(0).unwrap();
+        let ValueData::Set(set) = output.data() else {
+            panic!("{source}")
+        };
+        assert_eq!(set.elements().len(), size, "{source}");
+        if source.starts_with("x := {") {
+            assert!(matches!(
+                artifact.schemas().get(output.schema()).unwrap().body(),
+                SchemaBody::Set {
+                    cardinality: mech_core::CardinalitySpec::Exact(
+                        mech_core::DimensionExpr::Constant(2)
+                    ),
+                    ..
+                }
+            ));
+        }
+    }
+
+    let artifact = roundtrip("x := {key<f64>, 0.0, 0.0}");
+    let mut instance = activate(
+        ReactiveInstanceId::new(0x557, 0),
+        &artifact,
+        &catalog,
+        &ActivationFacts::default(),
+    )
+    .unwrap();
+    let slot = instance.plan.inputs[0].slot;
+    for (key, expected) in [
+        (2.0, vec![0.0, 2.0]),
+        (-0.0, vec![0.0]),
+        (-1.0, vec![-1.0, 0.0]),
+    ] {
+        instance
+            .turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::F64(&[key]),
+            }])
+            .unwrap();
+        let output = instance.copied_output(0).unwrap();
+        let ValueData::Set(set) = output.data() else {
+            panic!()
+        };
+        let actual = set
+            .elements()
+            .iter()
+            .map(|key| match key.data() {
+                ValueData::F64(value) => value.to_f64(),
+                _ => panic!(),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
     }
 }
 

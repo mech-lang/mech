@@ -1,7 +1,7 @@
 grammar-name	parser-module	emission-policy	syntax-kind	kind-origin	notes
 application-expression	expressions	conditional-node	ApplicationExpression	new	Emits an ordered application owner only when at least one stage is present.
 application-operator	expressions	node	ApplicationOperator	new	Owns ordinary, literal-count and bracketed matrix-count operators.
-application-stage	expressions	node	ApplicationStage	new	Owns one application operator and its lexical callback.
+application-stage	expressions	node	ApplicationStage	new	Owns one application operator, its lexical callback and optional argument list.
 argument-list	calls	node	ArgumentList	new	Emits the complete call argument list.
 binding	structures	node	RecordBinding	new	Uses the concrete record-binding role.
 brace-subscript	subscripts	node	BraceSubscript	new	Preserves brace-delimited subscript structure.
@@ -38,7 +38,7 @@ kind-record	kinds	node	KindRecord	new	Emits a record kind.
 kind-scalar	kinds	node	KindScalar	new	Emits a scalar kind.
 kind-set	kinds	node	KindSet	new	Emits a set kind.
 kind-table	kinds	node	TableKind	new	Emits a table kind.
-kind-tuple	kinds	node	KindTuple	new	Emits a tuple kind.
+kind-tuple	kinds	node	KindTuple	new	Emits a tuple kind with optional members, or a function kind when an output arrow follows.
 kind-with-option	kinds	node	KindWithOption	new	Emits a kind and its optional marker.
 l1	precedence	conditional-node	LogicExpression	new	Wraps only when a logic chain forms.
 l2	precedence	conditional-node	ComparisonExpression	new	Wraps only when a comparison chain forms.

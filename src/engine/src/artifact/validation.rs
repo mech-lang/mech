@@ -1,3 +1,6 @@
+#[path = "ieee_validation.rs"]
+pub(super) mod ieee;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use mech_core::{
@@ -42,6 +45,22 @@ fn canonical_name(value: &str) -> bool {
 }
 
 pub(super) fn validate_operation(operation: &OperationReference) -> Result<(), ArtifactBuildError> {
+    // An old operation ID can never be rebound to a differently named
+    // factory. Require recompilation instead of providing a source alias.
+    if operation.module_path.as_ref() == ["set"] {
+        let replacement = match operation.operation_name.as_str() {
+            "not_equals" => Some("set/not-equals"),
+            "proper_subset" => Some("set/proper-subset"),
+            _ => None,
+        };
+        if let Some(replacement) = replacement {
+            return Err(ArtifactBuildError::StaleOperationIdentity {
+                operation: operation.clone(),
+                stale_id: mech_core::hash_str(&operation.canonical_name()),
+                replacement,
+            });
+        }
+    }
     if operation.module_path.is_empty()
         || !canonical_name(&operation.operation_name)
         || operation
@@ -51,6 +70,35 @@ pub(super) fn validate_operation(operation: &OperationReference) -> Result<(), A
     {
         return Err(ArtifactBuildError::InvalidOperationReference {
             operation: operation.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// The power's last port is the fixed exponent that determined the
+/// output kind. It must remain a constant in every kind of control block.
+/// The actual exponent edge is compared with it at the point of use.
+pub(super) fn validate_call<T>(
+    draft: &ProgramArtifactDraft,
+    node: NodeId,
+    operation: &OperationReference,
+    inputs: &[T],
+    constant: impl FnOnce(&T) -> Option<ConstantId>,
+) -> Result<(), ArtifactBuildError> {
+    validate_operation(operation)?;
+    if operation.module_path.as_ref() == ["core"]
+        && operation.operation_name == "quantity-power"
+        && !(inputs.len() == 3
+            && matches!(
+                constant(&inputs[2])
+                    .and_then(|id| draft.constants.get(id))
+                    .map(|v| v.data()),
+                Some(mech_core::ValueData::I32(_))
+            ))
+    {
+        return Err(ArtifactBuildError::InvalidControl {
+            node,
+            reason: "integer power requires a fixed i32 witness",
         });
     }
     Ok(())
@@ -408,7 +456,19 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
 
         let (input_schemas, output_schemas, operation_contract) = match &node.body {
             super::ExecutableNodeBody::Operation(operation) => {
-                validate_operation(&operation.operation)?;
+                validate_call(
+                    draft,
+                    node.node,
+                    &operation.operation,
+                    &draft.bindings[inputs.clone()],
+                    |input| match input {
+                        BindingDeclaration::Input {
+                            source: ArtifactSource::Constant(id),
+                            ..
+                        } => Some(*id),
+                        _ => None,
+                    },
+                )?;
                 let contract = require_contract(draft, operation.contract)?;
                 validate_node_requirement(draft, node.node, operation, contract)?;
                 validate_signal_bindings(contract)?;
@@ -437,6 +497,7 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
                 )
             }
             super::ExecutableNodeBody::Match(_)
+            | super::ExecutableNodeBody::Trigger(_)
             | super::ExecutableNodeBody::Activation(_)
             | super::ExecutableNodeBody::Comprehension(_)
             | super::ExecutableNodeBody::Fsm(_)
@@ -483,6 +544,9 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
                         &input_schemas,
                         output.schema,
                     )?,
+                    super::ExecutableNodeBody::Trigger(tree) => {
+                        validate_trigger(draft, node.node, tree, &input_schemas, output.schema)?
+                    }
                     super::ExecutableNodeBody::Activation(control) => {
                         if control.scrutinee != 0 || control.partial {
                             return Err(ArtifactBuildError::InvalidControl {
@@ -610,6 +674,7 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
             .unwrap_or(NodeId(0));
         return Err(ArtifactBuildError::BindingRangeMismatch { node });
     }
+    validate_trigger_consumers(draft)?;
     validate_activation_trigger_writes(draft, &state_writers)?;
     for slot in &draft.slots {
         if slot.role == SlotRole::State {
@@ -728,6 +793,73 @@ fn source_state_dependencies(
     Ok(states)
 }
 
+// A reduction has no ordinary value on an incomplete turn. Its only
+// legal consumers are the activation regions protected by its fire bit.
+// Check after binding validation so ranges and slot identities are trusted.
+fn validate_trigger_consumers(draft: &ProgramArtifactDraft) -> Result<(), ArtifactBuildError> {
+    use super::ExecutableNodeBody;
+    let mut triggers = BTreeMap::new();
+    for node in &draft.nodes {
+        if matches!(node.body, ExecutableNodeBody::Trigger(_))
+            && let BindingDeclaration::Output { target, .. } =
+                draft.bindings[node.output_bindings.start as usize]
+        {
+            triggers.insert(target, (node.node, false));
+        }
+    }
+    if triggers.is_empty() {
+        return Ok(());
+    }
+    let invalid = |node| ArtifactBuildError::InvalidControl {
+        node,
+        reason: "a trigger payload is only defined at its activation scrutinee",
+    };
+    for binding in &draft.bindings {
+        if let BindingDeclaration::Input {
+            source: ArtifactSource::Slot(id),
+            node,
+            port_ordinal,
+            ..
+        } = binding
+            && let Some((owner, used)) = triggers.get_mut(id)
+        {
+            let consumer = require_node(draft, *node)?;
+            if !matches!(&consumer.body,ExecutableNodeBody::Activation(control) if *port_ordinal == control.scrutinee)
+            {
+                return Err(invalid(*owner));
+            }
+            *used = true;
+        }
+    }
+    for slot in &draft.slots {
+        let source = match (slot.producer, slot.initializer) {
+            (
+                ProducerReference::Output {
+                    source: ArtifactSource::Slot(id),
+                    ..
+                },
+                _,
+            )
+            | (_, Some(InitializerReference::Activation(id))) => id,
+            _ => continue,
+        };
+        if let Some((owner, _)) = triggers.get(&source) {
+            return Err(invalid(*owner));
+        }
+    }
+    for out in &draft.outputs {
+        if let Some((owner, _)) = triggers.get(&out.source) {
+            return Err(invalid(*owner));
+        }
+    }
+    for (owner, used) in triggers.into_values() {
+        if !used {
+            return Err(invalid(owner));
+        }
+    }
+    Ok(())
+}
+
 fn validate_activation_trigger_writes(
     draft: &ProgramArtifactDraft,
     state_writers: &BTreeMap<CellSlotId, Vec<(NodeId, u16)>>,
@@ -809,11 +941,73 @@ fn validate_node_requirement(
         )?),
         None => None,
     };
+    if node.operation.is_consuming_input()
+        || matches!(requirement, Some(ApplicationRequirement::Resource(req)) if req.intent == ResourceIntent::Consume)
+    {
+        let mismatch =
+            || ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id };
+        let ResolvedOperationContract::Declared(declared) = contract else {
+            return Err(mismatch());
+        };
+        let [gate] = declared.inputs.as_ref() else {
+            return Err(mismatch());
+        };
+        let [reply] = declared.outputs.as_ref() else {
+            return Err(mismatch());
+        };
+        if !node.operation.is_consuming_input()
+            || !matches!(requirement, Some(ApplicationRequirement::Resource(req))
+                if req.intent == ResourceIntent::Consume
+                    && req.operation == "consume" && req.delivery == ResourceDelivery::Snapshot)
+            || !matches!(
+                draft.schemas.get(gate.schema).map(|s| s.body()),
+                Some(mech_core::SchemaBody::Bool)
+            )
+        {
+            return Err(mismatch());
+        }
+        let expected = mech_core::OperationContractDeclaration::consuming_resource();
+        let input = expected.inputs.resolve(1).map_err(|_| mismatch())?;
+        let out = &expected.outputs[0];
+        if declared.interaction != expected.interaction
+            || gate.access != input[0].access
+            || gate.delivery != input[0].delivery
+            || reply.access != out.access
+            || reply.delivery != out.delivery
+            || reply.construction != out.construction
+            || reply.alias != out.alias
+            || reply.change_detection != out.change_detection
+        {
+            return Err(mismatch());
+        }
+        return Ok(());
+    }
     let ResolvedOperationContract::Declared(contract) = contract else {
         // Host calls remain valid generic artifact data until their explicit
         // resident contract is declared. Resident external admission rejects them.
         return Ok(());
     };
+    // The protocol is part of the operation identity. Substituting a
+    // different resource requirement must not turn a send into a store.
+    if let Some((intent, guarded)) = node.operation.resource_write()
+        && (!matches!(requirement, Some(ApplicationRequirement::Resource(request)) if request.intent == intent)
+            || contract.inputs.len() != 1 + usize::from(guarded))
+    {
+        return Err(
+            ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id },
+        );
+    }
+    if node.operation.is_guarded_write()
+        && !(matches!(&contract.interaction, ExternalInteraction::Effect(_))
+            && matches!(&*contract.inputs, [_, guard]
+                if guard.access == mech_core::AccessMode::Read
+                    && guard.delivery == mech_core::DeliveryMode::Signal
+                    && matches!(draft.schemas.get(guard.schema).map(|s|s.body()), Some(mech_core::SchemaBody::Bool))))
+    {
+        return Err(
+            ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id },
+        );
+    }
     match (&contract.interaction, requirement) {
         (ExternalInteraction::Pure, None) => Ok(()),
         (ExternalInteraction::Pure, Some(_)) => {
@@ -1054,6 +1248,9 @@ fn validate_constants(draft: &ProgramArtifactDraft) -> Result<(), ArtifactBuildE
         let constant = ConstantId::new(raw as u32);
         let value = draft.constants.get(constant).expect("dense ConstantStore");
         value.validate_against(&draft.schemas)?;
+        if !value.data().has_finite_components() {
+            return Err(ArtifactBuildError::NonFiniteConstant { constant });
+        }
     }
     Ok(())
 }
@@ -1108,8 +1305,16 @@ fn validate_combinational_graph(draft: &ProgramArtifactDraft) -> Result<(), Arti
         .filter_map(|(node, count)| (*count == 0).then_some(node))
         .collect::<Vec<_>>();
     let mut visited = 0usize;
+    let mut unchecked = draft
+        .nodes
+        .iter()
+        .any(ieee::starts_expression)
+        .then(|| vec![false; draft.slots.len()]);
     while let Some(node) = ready.pop() {
         visited += 1;
+        if let Some(unchecked) = &mut unchecked {
+            ieee::visit(draft, &draft.nodes[node], unchecked)?;
+        }
         for next in &downstream[node] {
             incoming[*next] -= 1;
             if incoming[*next] == 0 {
@@ -1119,6 +1324,133 @@ fn validate_combinational_graph(draft: &ProgramArtifactDraft) -> Result<(), Arti
     }
     if visited != draft.nodes.len() {
         return Err(ArtifactBuildError::CombinationalCycle);
+    }
+    if let Some(unchecked) = &unchecked {
+        ieee::validate_boundaries(draft, unchecked)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod operation_identity_tests {
+    use super::*;
+
+    #[test]
+    fn stale_set_operations_report_the_old_id_and_require_recompilation() {
+        for (old, current) in [
+            ("not_equals", "not-equals"),
+            ("proper_subset", "proper-subset"),
+        ] {
+            let operation = |name: &str| OperationReference {
+                module_path: Box::new(["set".into()]),
+                operation_name: name.into(),
+            };
+            let old = operation(old);
+            let current = operation(current);
+            let Err(ArtifactBuildError::StaleOperationIdentity {
+                stale_id,
+                replacement,
+                ..
+            }) = validate_operation(&old)
+            else {
+                panic!("accepted stale {}", old.canonical_name());
+            };
+            assert_eq!(stale_id, mech_core::hash_str(&old.canonical_name()));
+            assert_ne!(stale_id, mech_core::hash_str(&current.canonical_name()));
+            assert_eq!(replacement, current.canonical_name());
+            validate_operation(&current).unwrap();
+        }
+    }
+}
+
+/// Check the encoded reduction against its actual input and output schemas.
+/// Descending from the output also verifies the exact nested enum payloads.
+fn validate_trigger(
+    draft: &ProgramArtifactDraft,
+    node: NodeId,
+    tree: &[super::TriggerOp],
+    inputs: &[SchemaId],
+    output: SchemaId,
+) -> Result<(), ArtifactBuildError> {
+    use super::TriggerOp::*;
+    use mech_core::SchemaBody;
+    fn check<'a>(
+        draft: &ProgramArtifactDraft,
+        tree: &mut std::iter::Rev<std::slice::Iter<'a, super::TriggerOp>>,
+        inputs: &mut std::iter::Rev<std::slice::Iter<'_, SchemaId>>,
+        body: &SchemaBody,
+        depth: usize,
+    ) -> Option<Option<&'a str>> {
+        if depth > 128 {
+            return None;
+        }
+        match tree.next()? {
+            Input { label, producer } => {
+                if label.is_empty() || producer.0.is_empty() || producer.1.is_empty() {
+                    return None;
+                }
+                let schema = draft.schemas.get(*inputs.next()?)?;
+                (schema.body() == body).then_some(Some(label.as_str()))
+            }
+            Tick => (*body == SchemaBody::Bool).then_some(Some("tick")),
+            op @ (And | Rendezvous(_)) => {
+                let SchemaBody::Tuple(fields) = body else {
+                    return None;
+                };
+                let n = if let Rendezvous(n) = op {
+                    *n as usize
+                } else {
+                    2
+                };
+                if n < 2 || n != fields.len() {
+                    return None;
+                }
+                for field in fields.iter().rev() {
+                    check(draft, tree, inputs, field, depth + 1)?;
+                }
+                Some(None)
+            }
+            Or => {
+                let SchemaBody::Enum { variants, .. } = body else {
+                    return None;
+                };
+                let [a, b, both] = variants.as_ref() else {
+                    return None;
+                };
+                let SchemaBody::Tuple(pair) = both.payload.as_ref()? else {
+                    return None;
+                };
+                if both.name != "both"
+                    || pair.len() != 2
+                    || &pair[0] != a.payload.as_ref()?
+                    || &pair[1] != b.payload.as_ref()?
+                {
+                    return None;
+                }
+                let right = check(draft, tree, inputs, &pair[1], depth + 1)?;
+                let left = check(draft, tree, inputs, &pair[0], depth + 1)?;
+                let (x, y) = match (left, right) {
+                    (Some(x), Some(y)) if x != y && x != "both" && y != "both" => (x, y),
+                    _ => ("left", "right"),
+                };
+                (x == a.name && y == b.name).then_some(None)
+            }
+        }
+    }
+    let mut ops = tree.iter().rev();
+    let mut schemas = inputs.iter().rev();
+    if draft
+        .schemas
+        .get(output)
+        .and_then(|schema| check(draft, &mut ops, &mut schemas, schema.body(), 0))
+        .is_none()
+        || ops.next().is_some()
+        || schemas.next().is_some()
+    {
+        return Err(ArtifactBuildError::InvalidControl {
+            node,
+            reason: "invalid trigger reduction, arity, label or payload schema",
+        });
     }
     Ok(())
 }

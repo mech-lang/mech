@@ -68,6 +68,8 @@ pub(super) enum Phase {
     Exit(ParserCheckpoint),
     Choice(Marker, usize),
     Selected(Marker, usize),
+    TuplePrefix(Marker, ParserCheckpoint),
+    TupleOperator(Marker, ParserCheckpoint, usize),
     Prefix(Marker, List),
     Name(Marker, List),
     Open(Marker, List),
@@ -221,7 +223,11 @@ impl Continuation {
                 }
             }
             Phase::Choice(node, index) => {
-                self.pattern(Phase::Selected(node, index));
+                if index == 4 {
+                    self.pattern(Phase::TuplePrefix(node, parser.checkpoint()));
+                } else {
+                    self.pattern(Phase::Selected(node, index));
+                }
                 if index == 2 {
                     self.push(Frame::Primitive(Box::new(primitives::Continuation::new(
                         rules::WILDCARD,
@@ -237,6 +243,34 @@ impl Continuation {
                             rules::EXPRESSION,
                         ][index],
                     ));
+                }
+            }
+            Phase::TuplePrefix(node, before) => {
+                // A tuple pattern may be only the prefix of a grouped
+                // expression. Preserve bindings and recovery unless a real
+                // infix operator continues a complete, value-only pattern.
+                if self.pattern_facts == FactAttempt::Matched(PatternFacts::default())
+                    && !parser.is_halted()
+                {
+                    self.pattern(Phase::TupleOperator(node, before, 0));
+                    self.push(Frame::Operator(0, 0));
+                } else {
+                    self.pattern(Phase::Selected(node, 4));
+                }
+            }
+            Phase::TupleOperator(node, before, level) => {
+                if parser.is_halted() {
+                    self.pattern_finish(parser, node, SyntaxKind::Pattern);
+                } else if self.result == Attempt::Matched {
+                    // The expression owner consumes both the group and its
+                    // operator using its normal precedence and spacing rules.
+                    parser.rewind(before);
+                    self.pattern(Phase::Choice(node, 5));
+                } else if level + 1 < LEVELS.len() {
+                    self.pattern(Phase::TupleOperator(node, before, level + 1));
+                    self.push(Frame::Operator(level + 1, 0));
+                } else {
+                    self.pattern(Phase::Selected(node, 4));
                 }
             }
             Phase::Selected(node, index) => {

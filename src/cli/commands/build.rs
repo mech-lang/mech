@@ -54,6 +54,7 @@ impl From<BuildProfile> for NativeBuildProfile {
 pub(crate) fn command() -> Command {
     Command::new("build")
         .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
+        .arg(super::float_intermediates_arg())
         .arg(
             Arg::new("mech_build_file_paths")
                 .help("Exactly one resident source root or one .mecb bytecode file")
@@ -225,6 +226,7 @@ impl PreparedBuildInput {
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
+    pub ieee_intermediates: Option<bool>,
     pub cranelift: bool,
     pub compact: bool,
     pub thin_host: bool,
@@ -266,7 +268,10 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
-            compact: matches.get_one::<String>("build_backend").is_some_and(|b| b == "compact"),
+            ieee_intermediates: matches.get_one::<bool>("float-intermediates").copied(),
+            compact: matches
+                .get_one::<String>("build_backend")
+                .is_some_and(|b| b == "compact"),
             cranelift: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "cranelift"),
@@ -317,6 +322,11 @@ fn prepare_build_input(
     native_planning: bool,
 ) -> MResult<(PreparedBuildInput, Option<crate::LoadedMechConfig>)> {
     Ok(if bytecode_count == 1 {
+        if options.ieee_intermediates.is_some() {
+            return build_error(
+                "--float-intermediates applies only to source. Bytecode already fixes its arithmetic checks.",
+            );
+        }
         let path = PathBuf::from(&options.paths[0]);
         let bytecode = fs::read(&path)?;
         let config = load_build_config(options, Some(&path))?;
@@ -376,6 +386,12 @@ fn prepare_build_input(
             None,
             &source_roots,
         )?;
+        let configured = loaded_config
+            .as_ref()
+            .and_then(|config| config.document.compiler.ieee_intermediates);
+        if let Some(enabled) = options.ieee_intermediates.or(configured) {
+            compiler = compiler.with_ieee_intermediates(enabled);
+        }
         let requests = roots
             .iter()
             .map(|root| SourceRequest::from_filesystem_path(root))
@@ -395,12 +411,31 @@ fn prepare_build_input(
     })
 }
 
+// Closed hosts may consume compiler options, but never infer host authority
+// from the source project. Backend-specific build options are checked separately.
+fn has_host_configuration(doc: &mech_runtime::MechConfigDocument) -> bool {
+    doc.runtime != Default::default()
+        || doc.serve.is_some()
+        || doc.run.is_some()
+        || !doc.hosts.is_empty()
+        || !doc.capabilities.is_empty()
+        || doc.host.is_some()
+        || doc.module.is_some()
+}
+
 fn validate_prepared_build_config(
     config: Option<&crate::LoadedMechConfig>,
     binary_name: &str,
     managed_native_host: bool,
 ) -> MResult<()> {
-    if managed_native_host && config.is_some() {
+    if managed_native_host
+        && config.is_some_and(|loaded| {
+            let doc = &loaded.document;
+            doc.compiler.ieee_intermediates.is_none()
+                || doc.build.is_some()
+                || has_host_configuration(doc)
+        })
+    {
         return build_error(
             "canonical Cranelift builds do not accept runtime configuration; use --no-config and supply the executable's explicit launch JSON",
         );
@@ -1002,6 +1037,7 @@ mod tests {
                 native_compile_limits: None,
                 native_scalar: false,
                 native_loop_fma: false,
+                ieee_intermediates: None,
                 name: Some("demo".into()),
                 output_path: Some(output.clone()),
                 target: None,

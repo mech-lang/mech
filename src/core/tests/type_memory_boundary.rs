@@ -215,8 +215,7 @@ fn canonical_storage_is_universal_mechanics_not_universal_semantics() {
         variants: vec![
             EnumVariantSchema { name: "none".into(), payload: None },
             EnumVariantSchema { name: "some".into(), payload: Some(f64_body()) },
-        ]
-        .into_boxed_slice(),
+        ].into(),
     };
     let accepted = vec![
         ("bool", SchemaBody::Bool, ValueDataDraft::Bool(true)),

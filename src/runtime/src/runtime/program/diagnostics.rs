@@ -19,6 +19,7 @@ pub(crate) fn activation_failure(error: ResidentActivationError) -> mech_core::M
     let class = match &error {
         UnsupportedControlLayout { .. }
         | LegacyOpaque { .. }
+        | OpaqueOutput { .. }
         | UnsupportedInteraction { .. }
         | UnsupportedDelivery { .. }
         | UnsupportedValue { .. }
@@ -41,6 +42,7 @@ pub(crate) fn activation_failure(error: ResidentActivationError) -> mech_core::M
         | MemoryRuntime { .. }
         | StaticSelectorResolutionLimit { .. }
         | KernelBind { .. }
+        | LexicalIntegrity { .. }
         | ActivationKernel { .. }
         | ActivationKernelExecution { .. }
         | ActiveCandidate
@@ -94,6 +96,8 @@ pub(crate) fn activation_failure_for_artifact(
                         mech_engine::ExecutableNodeBody::Operation(operation) =>
                             operation.operation.canonical_name(),
                         mech_engine::ExecutableNodeBody::Match(_) => "Typed match".to_owned(),
+                        mech_engine::ExecutableNodeBody::Trigger(_) =>
+                            "Activation trigger".to_owned(),
                         mech_engine::ExecutableNodeBody::Activation(_) => {
                             "Activation scope".to_owned()
                         }

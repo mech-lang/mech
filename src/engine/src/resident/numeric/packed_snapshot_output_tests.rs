@@ -831,3 +831,103 @@ fn direct_float_binary_accepts_empty_broadcasts_without_reading_either_operand()
         }
     }
 }
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn graph_numeric_scoped_dispatch_preserves_snapshot_and_dense_layouts() {
+    use crate::resident::{GraphNumericBackend, ResidentBackend};
+    let element = SchemaBody::FloatingPoint(F::W64);
+    let (schemas, ids) = table([matrix(&element, 2, 3)]);
+    let draft = |n| ValueDataDraft::F64(F64Bits::from_f64(n));
+    let left = [Some(value(
+        &schemas,
+        ids[0],
+        (1..=6).map(|n| draft(f64::from(n))).collect(),
+    ))];
+    let right = [10.0, 40.0, 20.0, 50.0, 30.0, 60.0];
+    let args = Inputs(&[
+        ResidentValueRef::Snapshot(&left),
+        ResidentValueRef::F64(&right),
+    ]);
+    let add = kernel(
+        snapshot_numeric_binary,
+        &schemas,
+        ids[0],
+        vec![SemanticArithmetic::Add as u64, 0, 1, 1, 0, 2, 3, 2, 3],
+    );
+    let mul = BoundResidentKernel::new(
+        multiply,
+        Box::new([1, 3, BINARY_BROADCAST_EXACT, BINARY_BROADCAST_SCALAR]),
+    );
+    for lanes in [false, true] {
+        for optimized in [false, true] {
+            let graph = GraphNumericBackend::new(
+                Some(Box::new(ResidentBackend::default())),
+                optimized,
+                lanes,
+            );
+            let interpreted = GraphNumericBackend::new(None, optimized, lanes);
+            graph.with(|| {
+                let mut output = [None];
+                add.execute(&args, ResidentValueMut::Snapshot(&mut output))
+                    .unwrap();
+                assert_eq!(
+                    data(&output),
+                    vec![Some(ValueDataDraft::Matrix(
+                        [11., 22., 33., 44., 55., 66.].map(draft).into()
+                    ))]
+                );
+                let scalar = || {
+                    let mut y = [0.; 3];
+                    let inputs = Inputs(&[
+                        ResidentValueRef::F64(&[1., 2., 3.]),
+                        ResidentValueRef::F64(&[0.125]),
+                    ]);
+                    mul.execute(&inputs, ResidentValueMut::F64(&mut y)).unwrap();
+                    assert_eq!(y, [0.125, 0.25, 0.375]);
+                };
+                interpreted.with(scalar);
+                scalar();
+            });
+            let stats = graph.stats();
+            assert_eq!(stats.calls, [1, 0, 1, 0]);
+            assert_eq!(stats.dispatched_lanes, 9);
+            assert_eq!(stats.dispatched_kernels, if lanes { 2 } else { 9 });
+            assert_eq!(stats.hoisted_lanes, if lanes { 7 } else { 0 });
+            assert_eq!(interpreted.stats().host_lanes, 3);
+        }
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn graph_numeric_failed_division_preserves_prior_output_and_scope() {
+    use crate::resident::{GraphNumericBackend, ResidentBackend};
+    let div = BoundResidentKernel::new(
+        divide,
+        Box::new([1, 3, BINARY_BROADCAST_SCALAR, BINARY_BROADCAST_EXACT]),
+    );
+    let inputs = Inputs(&[
+        ResidentValueRef::F64(&[1.]),
+        ResidentValueRef::F64(&[1., -0., 2.]),
+    ]);
+    let mut y = [91., 92., 93.];
+    for lanes in [false, true] {
+        for backend in [
+            None,
+            Some(Box::new(ResidentBackend::default()) as Box<dyn crate::draft16::NumericBackend>),
+        ] {
+            let graph = GraphNumericBackend::new(backend, true, lanes);
+            assert_eq!(
+                graph.with(|| div.execute(&inputs, ResidentValueMut::F64(&mut y))),
+                Err(ResidentKernelError::Arithmetic)
+            );
+            assert_eq!(graph.take_error().as_deref(), Some("division by zero"));
+            assert_eq!(y, [91., 92., 93.]);
+            assert_eq!(graph.stats().calls, [0, 0, 0, 1]);
+        }
+    }
+    // Leaving the explicit scope restores ordinary IEEE behavior.
+    div.execute(&inputs, ResidentValueMut::F64(&mut y)).unwrap();
+    assert_eq!(y, [1., f64::NEG_INFINITY, 0.5]);
+}

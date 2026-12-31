@@ -13,6 +13,12 @@ use mech_core::{
     TransactionalExternalContract,
 };
 
+pub fn resource_consume_contract() -> &'static OperationContractDeclaration {
+    static CONTRACT: LazyLock<OperationContractDeclaration> =
+        LazyLock::new(OperationContractDeclaration::consuming_resource);
+    &CONTRACT
+}
+
 static RESOURCE_OBSERVATION: LazyLock<OperationContractDeclaration> =
     LazyLock::new(|| OperationContractDeclaration {
         inputs: InputPortLayout::Fixed(Box::new([])),

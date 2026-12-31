@@ -85,12 +85,8 @@ fn coordinate_indices(
         };
         let row = access_index(row, rows)?;
         let column = access_index(column, columns)?;
-        let index = column
-            .checked_mul(rows)
-            .and_then(|start| start.checked_add(row))
-            .and_then(|index| u64::try_from(index).ok()?.checked_add(1))
-            .filter(|index| *index <= mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX)
-            .ok_or(ResidentKernelError::InvalidShape)?;
+        let index = mech_core::selector::coordinate_ordinal(row, column, rows)
+            .map_err(|_| ResidentKernelError::InvalidShape)?;
         indices.push(ValueDataDraft::U64(index));
     }
     write_snapshot_data_for_shape_with_work_budget(

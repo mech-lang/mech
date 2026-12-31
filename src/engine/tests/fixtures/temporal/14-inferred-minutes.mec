@@ -1,0 +1,8 @@
+rate<u64> := 60
+~counter<u64> := 0
+~> tick {
+  counter += 1
+}
+seconds := counter / rate
+minutes := seconds / 60
+minutes

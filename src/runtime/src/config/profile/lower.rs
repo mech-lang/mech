@@ -19,6 +19,7 @@ use super::{ConfigValue, InvalidConfigField};
 #[derive(Clone, Debug, PartialEq)]
 pub struct MechConfigDocument {
     pub source_name: String,
+    pub compiler: CompilerConfigPatch,
     pub runtime: RuntimeConfigPatch,
     pub build: Option<BuildHostConfig>,
     pub serve: Option<ServeHostConfig>,
@@ -42,6 +43,13 @@ pub struct BuildHostConfig {
     /// Declared rectangular input extents for the explicit compact backend.
     pub matrix_shapes: std::collections::BTreeMap<String, [u64; 2]>,
     pub actor: Option<ActorBootstrapConfig>,
+}
+
+/// Project defaults for new source graphs. Decoded programs carry their own operations.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CompilerConfigPatch {
+    /// An absent setting preserves the source document's arithmetic policy.
+    pub ieee_intermediates: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -145,6 +153,7 @@ impl ConfigLowerer {
         let map = expect_map("config", &value)?;
         let mut doc = MechConfigDocument {
             source_name,
+            compiler: CompilerConfigPatch::default(),
             runtime: RuntimeConfigPatch::default(),
             build: None,
             serve: None,
@@ -156,6 +165,7 @@ impl ConfigLowerer {
         };
         for (key, value) in map {
             match key.as_str() {
+                "compiler" => doc.compiler = self.lower_compiler(value)?,
                 "runtime" => doc.runtime = self.lower_runtime(value)?,
                 "build" => doc.build = Some(self.lower_build(value)?),
                 "serve" => doc.serve = Some(self.lower_serve(value)?),
@@ -168,6 +178,28 @@ impl ConfigLowerer {
             }
         }
         Ok(doc)
+    }
+
+    fn lower_compiler(&self, value: &ConfigValue) -> MResult<CompilerConfigPatch> {
+        let mut compiler = CompilerConfigPatch::default();
+        for (key, value) in expect_map("compiler", value)? {
+            match key.as_str() {
+                "float-intermediates" => {
+                    let mode = expect_string("compiler.float-intermediates", value)?;
+                    compiler.ieee_intermediates = Some(match mode.as_str() {
+                        "checked" => false,
+                        "ieee" => true,
+                        _ => {
+                            return invalid(
+                                "compiler.float-intermediates must be \"checked\" or \"ieee\"",
+                            );
+                        }
+                    });
+                }
+                other => return invalid(format!("unknown compiler field `{other}`")),
+            }
+        }
+        Ok(compiler)
     }
 
     fn lower_build(&self, value: &ConfigValue) -> MResult<BuildHostConfig> {

@@ -569,6 +569,9 @@ fn compile_named_compute_document_region(
         }
     }
     let mut compiler = builder.build_compiler()?;
+    if let Some(enabled) = document.compiler.ieee_intermediates {
+        compiler = compiler.with_ieee_intermediates(enabled);
+    }
     let catalog_setup = milliseconds(compiler_started);
     prepare_compute_document_region(&mut compiler, source, parsing, catalog_setup)
 }

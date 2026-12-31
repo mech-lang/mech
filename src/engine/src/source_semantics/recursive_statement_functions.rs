@@ -7,29 +7,7 @@ use super::*;
 mod invariants;
 
 impl SemanticBuilder {
-    pub(super) fn inline_recursive_statement_function_body(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-        parameters: &[(String, SchemaDraft)],
-        arguments: &[PendingValue],
-        call: &SyntaxNode,
-        error: &impl Fn(&'static str, String) -> SourceSemanticError,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let expected = statement_function_result(self, body, call, error, name)?;
-        self.inline_function_body_frame(
-            name,
-            body,
-            parameters,
-            arguments,
-            call,
-            expected,
-            error,
-            |builder| builder.inline_statement_function_body(name, body, call, error),
-        )
-    }
-
-    pub(super) fn inline_function_body_frame(
+    pub(in crate::source_semantics) fn inline_function_body_frame(
         &mut self,
         name: &str,
         body: &SyntaxNode,
@@ -38,12 +16,14 @@ impl SemanticBuilder {
         call: &SyntaxNode,
         expected: SchemaDraft,
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
-        compile: impl FnOnce(&mut Self) -> Result<PendingValue, SourceSemanticError>,
+        frame_bindings: Option<RecursiveBindings>,
+        compile: impl FnOnce(&mut Self, &[PendingValue]) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let recursive = calls_function(body, name)?;
-        let open_carrier = recursive && parameters
-            .iter()
-            .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
+        let recursive = frame_bindings.is_some();
+        let open_carrier = recursive
+            && parameters
+                .iter()
+                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
         let argument_fields = parameters
             .iter()
             .zip(arguments)
@@ -108,12 +88,10 @@ impl SemanticBuilder {
 
         let saved_bindings = self.bindings.clone();
         let saved_definitions = self.scope_definitions.clone();
-        let saved_next = self.next_control_block;
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        let saved_next = self.begin_control_tree();
         let binding_start = self.nodes.len();
         let mut bindings = BTreeMap::new();
+        let mut frame_values = Vec::new();
         let mut fields: Vec<
             crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>>,
         > = Vec::new();
@@ -145,11 +123,10 @@ impl SemanticBuilder {
                         anchor: SourceSemanticAnchor::for_node(body),
                     },
                 });
-                self.bindings.insert(
-                    parameter.clone(),
-                    PendingBinding::Value(PendingValue::Node(index)),
-                );
+                self.bindings
+                    .insert(parameter.clone(), PendingValue::Node(index));
                 bindings.insert(index, local);
+                frame_values.push(PendingValue::Node(index));
                 fields.push(crate::CollectionPattern::Bind {
                     local,
                     schema,
@@ -194,13 +171,8 @@ impl SemanticBuilder {
             }
         }
 
+        self.enter_call_frame(name, expected, scrutinee, packed, frame_bindings)?;
         self.match_depth += 1;
-        self.active_recursive_outputs.push((
-            name.to_owned(),
-            expected,
-            self.match_depth,
-            self.comprehension_depth,
-        ));
         let result = self.control_block_with(
             body,
             &pattern,
@@ -208,7 +180,16 @@ impl SemanticBuilder {
             scrutinee,
             &mut inputs,
             &mut captures,
-            compile,
+            |builder| {
+                compile(
+                    builder,
+                    if capture_arguments {
+                        arguments
+                    } else {
+                        &frame_values
+                    },
+                )
+            },
         );
         self.active_recursive_outputs.pop();
         self.match_depth -= 1;

@@ -52,6 +52,38 @@ macro_rules! factory {
 }
 
 factory!(
+    NUMERIC_IEEE_ADD,
+    &["core"],
+    "ieee-add",
+    NoAdditionalScratch,
+    super::bind_ieee_add,
+    NativeCollectionPrimitive::MatrixAdd
+);
+factory!(
+    NUMERIC_IEEE_SUB,
+    &["core"],
+    "ieee-sub",
+    NoAdditionalScratch,
+    super::bind_ieee_sub,
+    NativeCollectionPrimitive::MatrixSubtract
+);
+factory!(
+    NUMERIC_IEEE_MUL,
+    &["core"],
+    "ieee-mul",
+    NoAdditionalScratch,
+    super::bind_ieee_mul,
+    NativeCollectionPrimitive::MatrixMultiply
+);
+factory!(
+    NUMERIC_IEEE_DIV,
+    &["core"],
+    "ieee-div",
+    NoAdditionalScratch,
+    super::bind_ieee_div,
+    NativeCollectionPrimitive::MatrixDivide
+);
+factory!(
     NUMERIC_MATH_ADD,
     &["math"],
     "add",
@@ -573,6 +605,20 @@ factory!(
     super::bind_semantic_greater_equal
 );
 factory!(
+    NUMERIC_COMPARE_MIN,
+    &["compare"],
+    "min",
+    NoAdditionalScratch,
+    super::bind_minimum
+);
+factory!(
+    NUMERIC_COMPARE_MAX,
+    &["compare"],
+    "max",
+    NoAdditionalScratch,
+    super::bind_maximum
+);
+factory!(
     NUMERIC_COMPARE_SEQ,
     &["compare"],
     "seq",
@@ -763,6 +809,98 @@ factory!(
     CanonicalFinalize,
     super::bind_semantic_transpose,
     NativeCollectionPrimitive::MatrixTranspose
+);
+factory!(
+    NUMERIC_REQUIRE_WHOLE,
+    &["core"],
+    "require-whole",
+    CanonicalFinalize,
+    super::checked_boundary::bind_whole,
+    NativeCollectionPrimitive::MatrixRequireWhole
+);
+factory!(
+    NUMERIC_REQUIRE_FINITE,
+    &["core"],
+    "require-finite",
+    CanonicalFinalize,
+    super::checked_boundary::bind_finite,
+    NativeCollectionPrimitive::MatrixRequireFinite
+);
+factory!(
+    NUMERIC_MATRIX_EXTENT,
+    &["core"],
+    "matrix-extent",
+    CanonicalFinalize,
+    super::checked_boundary::bind_matrix_extent
+);
+factory!(
+    NUMERIC_RESCALE_F64,
+    &["core"],
+    "rescale-f64",
+    CanonicalFinalize,
+    super::checked_boundary::bind_float_scale
+);
+#[cfg(feature = "quantity-arithmetic")]
+macro_rules! complex_factories {
+    ($($token:ident, $name:literal, $bind:ident;)+) => {
+        $(factory!($token, &["core"], $name, CanonicalFinalize, super::checked_boundary::complex::$bind);)+
+        pub(super) fn install_complex(builder: &mut mech_core::FunctionCatalogBuilder) -> mech_core::MResult<()> {
+            $($token.install(builder)?;)+
+            Ok(())
+        }
+    };
+}
+
+#[cfg(feature = "quantity-arithmetic")]
+complex_factories! {
+    NUMERIC_COMPLEX_ADD, "complex-add", add;
+    NUMERIC_COMPLEX_SUBTRACT, "complex-subtract", subtract;
+    NUMERIC_COMPLEX_PRODUCT, "complex-product", product;
+    NUMERIC_COMPLEX_RATIO, "complex-ratio", ratio;
+    NUMERIC_COMPLEX_CONVERT, "complex-convert", convert;
+    NUMERIC_QUANTITY_KEY, "quantity-key", key;
+    NUMERIC_QUANTITY_POWER, "quantity-power", power;
+    NUMERIC_COMPLEX_EQUAL, "complex-equal", equal;
+    NUMERIC_COMPLEX_NOT_EQUAL, "complex-not-equal", not_equal;
+    NUMERIC_COMPLEX_REAL, "complex-real", real;
+    NUMERIC_COMPLEX_IMAG, "complex-imag", imag;
+    NUMERIC_COMPLEX_CONJ, "complex-conj", conj;
+    NUMERIC_COMPLEX_ABS2, "complex-abs2", abs2;
+}
+factory!(
+    NUMERIC_QUANTITY_INTEGER,
+    &["core"],
+    "quantity-integer",
+    CanonicalFinalize,
+    super::checked_boundary::bind_integer
+);
+factory!(
+    NUMERIC_QUANTITY_COMPARE,
+    &["core"],
+    "quantity-compare",
+    CanonicalFinalize,
+    super::checked_boundary::bind_compare
+);
+factory!(
+    NUMERIC_QUANTITY_PRODUCT,
+    &["core"],
+    "quantity-product",
+    CanonicalFinalize,
+    super::checked_boundary::bind_quantity_product
+);
+factory!(
+    NUMERIC_QUANTITY_RATIO,
+    &["core"],
+    "quantity-ratio",
+    CanonicalFinalize,
+    super::checked_boundary::bind_quantity_ratio
+);
+factory!(
+    NUMERIC_RESCALE_U16,
+    &["core"],
+    "rescale-u16",
+    CanonicalFinalize,
+    super::checked_boundary::bind_scale
 );
 factory!(
     NUMERIC_CORE_ASSIGN,

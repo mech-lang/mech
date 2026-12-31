@@ -423,7 +423,7 @@ fn composition_shape_matches(
                 },
             ) if ak == bk
                 && a.len() == b.len()
-                && a.iter().zip(b).all(|(a, b)| a.name == b.name) =>
+                && a.iter().zip(b.iter()).all(|(a, b)| a.name == b.name) =>
             {
                 let Some(payloads) = a
                     .iter()
@@ -621,6 +621,25 @@ fn last_use(facts: &Facts<'_>, value: Value, frontier: u32) -> bool {
 }
 
 impl Facts<'_> {
+    /// Origin of one unguarded tuple item or constant record field. This
+    /// identifies data only. The caller must establish availability in the
+    /// current visit and prove storage ownership independently.
+    pub fn unique_data_projection(&self, value: Value) -> Option<(Value, usize)> {
+        let [definition] = self.definition_sites(value.get()).ok()? else {
+            return None;
+        };
+        if !matches!(definition.role(), Producer::Structural | Producer::Library) {
+            return None;
+        }
+        let action = self
+            .plan()
+            .blocks()
+            .get(definition.site()? as usize)?
+            .action();
+        let (source, ordinal, output) = projection(self.plan(), action)?;
+        (output == value).then_some((source, ordinal))
+    }
+
     /// Recomputed from the same validated plan on independent image loading.
     /// Existing retained-map transport has priority over canonical-owner lanes.
     pub fn buffer_frames(&self) -> NativeBufferFrames {
@@ -682,18 +701,22 @@ impl Facts<'_> {
                 {
                     ambiguous.insert(schema);
                 }
-                schemas[value.get() as usize] = Some(fields);
+                let slot = value.get() as usize;
+                if schemas[slot].as_ref().is_some_and(|old| old != &fields) {
+                    bad[slot] = true;
+                }
+                schemas[slot] = Some(fields);
             }
             if let Some((source, output)) = movement(plan, action) {
                 edges[source.get() as usize].push(output.get() as usize);
                 edges[output.get() as usize].push(source.get() as usize);
             }
         }
-        for (i, rejected) in bad.iter_mut().enumerate() {
-            if ambiguous.contains(&plan.values()[i].schema()) {
-                *rejected = true;
-            }
-        }
+        // Two independent packs can have the same open result schema
+        // and different input extents. Their components have independent
+        // owners. Only a projection or a nested layout needs to infer a
+        // recipe by schema alone. Never guess that recipe on a conflict.
+        by_schema.retain(|schema, _| !ambiguous.contains(schema));
         // Establish one exact leaf schema layout across the whole copy component.
         let mut pending = schemas
             .iter()
@@ -735,13 +758,14 @@ impl Facts<'_> {
             .collect::<std::collections::BTreeSet<_>>();
         for (i, composable) in composable.iter_mut().enumerate() {
             let ty = &plan.values()[i];
-            *composable &= composition_shape_matches(
-                ty.definition().body(),
-                ty.schema(),
-                &definitions,
-                &by_schema,
-                &candidates,
-            );
+            *composable &= !ambiguous.contains(&ty.schema())
+                && composition_shape_matches(
+                    ty.definition().body(),
+                    ty.schema(),
+                    &definitions,
+                    &by_schema,
+                    &candidates,
+                );
         }
         let mut composition = vec![Vec::new(); count];
         let mut link = |parent: Value, child: Value| {
@@ -1115,6 +1139,6 @@ impl Facts<'_> {
     }
 }
 
-#[cfg(all(test, feature = "source", feature = "record", feature = "tuple"))]
+#[cfg(all(test, feature = "semantic-compiler", feature = "record", feature = "tuple"))]
 #[path = "buffer_frames_tests.rs"]
 mod tests;

@@ -1,8 +1,8 @@
 #[cfg(all(feature = "no_std", not(feature = "std")))]
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Range;
 #[cfg(not(all(feature = "no_std", not(feature = "std"))))]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mech_core::{
     AccessMode, ApplicationRequirementId, BindingId, CanonicalNominalPath, CellSlotId,
@@ -17,6 +17,51 @@ use mech_core::{
 };
 
 use super::CompilerIrError;
+
+/// A semantic contract is independent of the slot's physical schema.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SemanticIdentity {
+    Public([u8; 32]),
+    Opaque([u8; 32]),
+}
+impl SemanticIdentity {
+    pub(crate) fn key(self) -> [u8; 32] {
+        match self {
+            Self::Public(key) | Self::Opaque(key) => key,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SampleRequirement {
+    pub producer: (String, String),
+    pub at_use: bool,
+    /// A provider activation contract can attest several producers.
+    /// None keeps the direct observation trigger's v20 representation.
+    pub activation: Option<(String, String)>,
+    /// Additional provider attestations required when the scheduler
+    /// implements a joint packet with its component activations.
+    pub compositions: BTreeSet<(String, String)>,
+}
+pub(crate) type SampleProducers = BTreeMap<CellSlotId, SampleRequirement>;
+pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
+pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
+
+#[cfg(any(feature = "resident-artifact", feature = "semantic-compiler"))]
+pub(crate) const HOST_CALLBACK_MODULE: &str = "host-callback";
+
+/// Closed alternatives compiled as ordinary match arms. The selected
+/// one-based index is resident state. Only exported alternatives may be
+/// requested by a host. No function body or provider handle is serialized.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CallbackSelector {
+    pub name: String,
+    pub contract: [u8; 32],
+    pub targets: Box<[Option<(String, String)>]>,
+}
+
+pub(crate) type CallbackSelectors = BTreeMap<CellSlotId, CallbackSelector>;
 
 fn append_block_contract_handles(
     block: &super::ControlBlock<OperationContractDeclaration>,
@@ -79,6 +124,7 @@ fn append_block_contract_handles(
             super::ControlOperationBody::Recur(_)
             | super::ControlOperationBody::Suspend
             | super::ControlOperationBody::Assert
+            | super::ControlOperationBody::RequireCurrent(_)
             | super::ControlOperationBody::Publish => {}
         }
     }
@@ -167,6 +213,7 @@ fn append_comprehension_contract_handles(
                     super::ControlOperationBody::Recur(_)
                     | super::ControlOperationBody::Suspend
                     | super::ControlOperationBody::Assert
+                    | super::ControlOperationBody::RequireCurrent(_)
                     | super::ControlOperationBody::Publish => {}
                 }
                 locals.push(operation.schema);
@@ -191,6 +238,38 @@ pub struct OperationReference {
 }
 
 impl OperationReference {
+    /// The second input gates staging. It is internal to the graph and is
+    /// never part of the resource payload or its provider schema.
+    pub fn is_guarded_write(&self) -> bool {
+        self.resource_write().is_some_and(|(_, guarded)| guarded)
+    }
+
+    pub(crate) fn is_finite_check(&self) -> bool {
+        self.module_is(&["core"]) && self.operation_name == "require-finite"
+    }
+
+    pub fn is_consuming_input(&self) -> bool {
+        self.module_is(&["resource"]) && self.operation_name == "consume"
+    }
+
+    pub fn is_guarded_send(&self) -> bool {
+        self.resource_write() == Some((mech_core::ResourceIntent::Send, true))
+    }
+
+    pub(crate) fn resource_write(&self) -> Option<(mech_core::ResourceIntent, bool)> {
+        use mech_core::ResourceIntent::{Assign, Send};
+        if !self.module_is(&["resource"]) {
+            return None;
+        }
+        match self.operation_name.as_str() {
+            "assign" => Some((Assign, false)),
+            "assign-if" => Some((Assign, true)),
+            "send" => Some((Send, false)),
+            "send-if" => Some((Send, true)),
+            _ => None,
+        }
+    }
+
     pub fn canonical_name(&self) -> String {
         if self.module_path.is_empty() {
             return self.operation_name.clone();
@@ -405,9 +484,27 @@ pub enum ExecutableNodeBody {
     /// Trigger-owned lexical control. Its first input is the sole reactive
     /// trigger; remaining inputs are sampled captures.
     Activation(super::MatchDeclaration),
+    /// One bounded occurrence reduction. The result is a lexical activation
+    /// payload, consumed only on turns when the root emits.
+    Trigger(Box<[TriggerOp]>),
     Comprehension(super::ComprehensionDeclaration),
     Fsm(super::FsmDeclaration),
     Iteration(super::IterationDeclaration),
+}
+
+/// Postorder. Inputs consume successive graph edges. The leaf name is a
+/// pattern label, independent of the resolved event identity.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum TriggerOp {
+    Input {
+        label: String,
+        producer: (String, String),
+    },
+    Tick,
+    And,
+    Or,
+    Rendezvous(u16),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -454,19 +551,34 @@ impl NodeDeclaration {
             ExecutableNodeBody::Match(_)
             | ExecutableNodeBody::Activation(_)
             | ExecutableNodeBody::Comprehension(_)
+            | ExecutableNodeBody::Trigger(_)
             | ExecutableNodeBody::Fsm(_)
             | ExecutableNodeBody::Iteration(_) => None,
         }
     }
 }
 
+// Both consumers walk exactly the lexical blocks admitted by the artifact.
+enum References<'a> {
+    Operations(&'a mut Vec<OperationReference>),
+    Samples(NodeId, &'a mut BTreeMap<(String, String), NodeId>),
+}
+
+impl References<'_> {
+    fn operation(&mut self, reference: &OperationReference) {
+        if let Self::Operations(entries) = self {
+            entries.push(reference.clone());
+        }
+    }
+}
+
 fn control_body_operation_references(
     body: &super::ControlOperationBody,
-    references: &mut Vec<OperationReference>,
+    references: &mut References<'_>,
 ) {
     match body {
         super::ControlOperationBody::Operation { operation, .. } => {
-            references.push(operation.clone());
+            references.operation(operation);
         }
         super::ControlOperationBody::Match(control) => {
             match_operation_references(control, references);
@@ -479,6 +591,11 @@ fn control_body_operation_references(
                 control_body_operation_references(&operation.body, references);
             }
         }
+        super::ControlOperationBody::RequireCurrent(id) => {
+            if let References::Samples(node, entries) = references {
+                entries.entry(id.as_ref().clone()).or_insert(*node);
+            }
+        }
         super::ControlOperationBody::Recur(_)
         | super::ControlOperationBody::Suspend
         | super::ControlOperationBody::Assert
@@ -486,10 +603,7 @@ fn control_body_operation_references(
     }
 }
 
-fn match_operation_references(
-    control: &super::MatchDeclaration,
-    references: &mut Vec<OperationReference>,
-) {
+fn match_operation_references(control: &super::MatchDeclaration, references: &mut References<'_>) {
     for block in control
         .arms
         .iter()
@@ -503,23 +617,23 @@ fn match_operation_references(
 
 fn comprehension_operation_references(
     control: &super::ComprehensionDeclaration,
-    references: &mut Vec<OperationReference>,
+    references: &mut References<'_>,
 ) {
     for operation in control.operations() {
         control_body_operation_references(&operation.body, references);
     }
 }
 
-fn node_operation_references(body: &ExecutableNodeBody, references: &mut Vec<OperationReference>) {
+fn node_operation_references(body: &ExecutableNodeBody, references: &mut References<'_>) {
     match body {
-        ExecutableNodeBody::Operation(operation) => references.push(operation.operation.clone()),
+        ExecutableNodeBody::Operation(operation) => references.operation(&operation.operation),
         ExecutableNodeBody::Comprehension(control) => {
             comprehension_operation_references(control, references);
         }
         ExecutableNodeBody::Match(control) | ExecutableNodeBody::Activation(control) => {
             match_operation_references(control, references);
         }
-        ExecutableNodeBody::Fsm(_) => {}
+        ExecutableNodeBody::Fsm(_) | ExecutableNodeBody::Trigger(_) => {}
         ExecutableNodeBody::Iteration(control) => {
             for operation in &control.body.operations {
                 control_body_operation_references(&operation.body, references);
@@ -597,6 +711,15 @@ pub struct ProgramArtifact {
     constraints: Box<[IntegrityConstraintDeclaration]>,
     compute_regions: Box<[ComputeRegionDeclaration]>,
     source_nominal_declarations: Box<[SourceNominalDeclaration]>,
+    // Kept out of physical storage. A runtime without the semantic compiler
+    // still has to distinguish mg from kg when installing an edited program.
+    slot_units: SlotUnitKeys,
+    // Only required live witnesses. Payload layout stays unchanged.
+    sample_producers: SampleProducers,
+    // Multiple publications can share a slot. A public projection must
+    // never change the contract of the backing state or its other views.
+    opaque_outputs: OpaqueOutputs,
+    callback_selectors: CallbackSelectors,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -683,7 +806,7 @@ impl ProgramArtifact {
     pub fn operation_references(&self) -> Vec<OperationReference> {
         let mut references = Vec::new();
         for node in &self.nodes {
-            node_operation_references(&node.body, &mut references);
+            node_operation_references(&node.body, &mut References::Operations(&mut references));
         }
         references.extend(
             self.constraints
@@ -707,7 +830,7 @@ impl ProgramArtifact {
             {
                 continue;
             }
-            node_operation_references(&node.body, &mut references);
+            node_operation_references(&node.body, &mut References::Operations(&mut references));
         }
         references.sort();
         references.dedup();
@@ -739,6 +862,293 @@ impl ProgramArtifact {
         Ok(self)
     }
 
+    /// Only the output slot of a resource read can carry observation units.
+    pub(crate) fn observation_request(
+        &self,
+        slot: CellSlotId,
+    ) -> Option<&mech_core::ExecutionResourceRequest> {
+        let declaration = self.slots.get(slot.get() as usize)?;
+        let ProducerReference::NodeOutput { node, .. } = declaration.producer else {
+            return None;
+        };
+        let requirement = self
+            .nodes
+            .get(node.get() as usize)?
+            .as_operation()?
+            .requirement?;
+        match self.requirements.get(requirement)? {
+            mech_core::ApplicationRequirement::Resource(request)
+                if declaration.role == SlotRole::Derived
+                    && request.intent == mech_core::ResourceIntent::Read =>
+            {
+                Some(request)
+            }
+            _ => None,
+        }
+    }
+
+    /// Defining module and event required of this observation's producer.
+    pub fn sample_producer(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.sample_producers
+            .get(&slot)
+            .map(|r| (r.producer.0.as_str(), r.producer.1.as_str()))
+    }
+
+    /// A guarded obligation must execute only on entry to its protected use.
+    pub fn sample_at_use(&self, slot: CellSlotId) -> bool {
+        self.sample_producers.get(&slot).is_some_and(|r| r.at_use)
+    }
+
+    pub fn sample_compositions(&self, slot: CellSlotId) -> impl Iterator<Item = (&str, &str)> {
+        self.sample_producers
+            .get(&slot)
+            .into_iter()
+            .flat_map(|r| &r.compositions)
+            .map(|(module, name)| (module.as_str(), name.as_str()))
+    }
+
+    pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.sample_producers
+            .get(&slot)?
+            .activation
+            .as_ref()
+            .map(|(module, event)| (module.as_str(), event.as_str()))
+    }
+
+    pub(crate) fn sample_producers(&self) -> &SampleProducers {
+        &self.sample_producers
+    }
+
+    // Transparent finite checks preserve the observation identity. Stop
+    // at any other operation, even if it happens to have just one input.
+    fn direct_observation(&self, mut source: ArtifactSource) -> Option<CellSlotId> {
+        for _ in 0..self.slots.len() {
+            let ArtifactSource::Slot(id) = source else {
+                return None;
+            };
+            if self.observation_request(id).is_some() {
+                return Some(id);
+            }
+            source = match self.slots.get(id.get() as usize)?.producer {
+                ProducerReference::Output { source, .. } => source,
+                ProducerReference::NodeOutput { node, .. } => {
+                    let check = self.nodes.get(node.get() as usize)?;
+                    if !check.as_operation()?.operation.is_finite_check() {
+                        return None;
+                    }
+                    let BindingDeclaration::Input { source, .. } =
+                        self.bindings.get(check.input_bindings.start as usize)?
+                    else {
+                        return None;
+                    };
+                    *source
+                }
+                _ => return None,
+            };
+        }
+        None
+    }
+
+    pub(crate) fn with_sample_producers(
+        mut self,
+        producers: SampleProducers,
+    ) -> Result<Self, ArtifactBuildError> {
+        // Check both directions, including a graph whose last observation
+        // requirement was removed. Each producer has exactly one slot.
+        let mut sites = BTreeMap::new();
+        for node in &self.nodes {
+            node_operation_references(&node.body, &mut References::Samples(node.node, &mut sites));
+        }
+        let mut events = BTreeSet::new();
+        for (&slot, requirement) in &producers {
+            let producer = &requirement.producer;
+            if requirement
+                .activation
+                .as_ref()
+                .is_some_and(|(module, event)| module.is_empty() || event.is_empty())
+                || requirement.compositions.iter().any(|id| {
+                    id.0.is_empty()
+                        || id.1.is_empty()
+                        || requirement
+                            .activation
+                            .as_ref()
+                            .is_none_or(|primary| primary == id)
+                })
+                || producer.0.is_empty()
+                || producer.1.is_empty()
+                || requirement.at_use != sites.remove(producer).is_some()
+                || !events.insert(producer)
+                || self.observation_request(slot).is_none()
+            {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        if let Some((_, node)) = sites.into_iter().next() {
+            return Err(ArtifactBuildError::InvalidControl {
+                node,
+                reason: "protected sample use without a linked observation",
+            });
+        }
+        if !producers.is_empty() {
+            for node in &self.nodes {
+                let ExecutableNodeBody::Trigger(tree) = &node.body else {
+                    continue;
+                };
+                let labels = tree.iter().filter_map(|op| match op {
+                    TriggerOp::Input { producer, .. } => Some(producer),
+                    _ => None,
+                });
+                for (input, name) in node.input_bindings.clone().zip(labels) {
+                    let BindingDeclaration::Input { source, .. } = self.bindings[input as usize]
+                    else {
+                        return Err(ArtifactBuildError::BindingRangeMismatch { node: node.node });
+                    };
+                    let linked = self
+                        .direct_observation(source)
+                        .and_then(|slot| producers.get(&slot));
+                    if linked.map(|sample| &sample.producer) != events.get(name).copied() {
+                        return Err(ArtifactBuildError::InvalidControl {
+                            node: node.node,
+                            reason: "trigger producer does not match its linked sample",
+                        });
+                    }
+                }
+            }
+        }
+        if self.sample_producers == producers {
+            return Ok(self);
+        }
+        self.sample_producers = producers;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
+    }
+
+    pub(crate) fn slot_units(&self) -> &SlotUnitKeys {
+        &self.slot_units
+    }
+
+    pub(crate) fn opaque_outputs(&self) -> &OpaqueOutputs {
+        &self.opaque_outputs
+    }
+
+    pub(crate) fn callback_selectors(&self) -> &CallbackSelectors {
+        &self.callback_selectors
+    }
+
+    /// Identity of the normalized dimension and scale for migration. Legacy
+    /// artifacts without this evidence never match an explicitly typed row.
+    pub fn state_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.slots
+            .get(slot.get() as usize)
+            .filter(|s| s.role == SlotRole::State)
+            .and_then(|_| self.slot_unit_key(slot))
+    }
+
+    /// State, observation and output slots carry normalized semantic identity.
+    /// This supplements their physical schema with units, refinements and nominal origin.
+    /// Held samples are reusable only under the original slot contract.
+    pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.slot_units
+            .get(&slot)
+            .copied()
+            .map(SemanticIdentity::key)
+    }
+
+    /// Identity of a private result. The owning module can still forward
+    /// its representation along checked graph edges.
+    pub fn opaque_output_key(&self, output: OutputId) -> Option<[u8; 32]> {
+        self.opaque_outputs.get(&output).copied()
+    }
+
+    pub(crate) fn with_semantic_identities(
+        mut self,
+        units: SlotUnitKeys,
+        opaque_outputs: OpaqueOutputs,
+    ) -> Result<Self, ArtifactBuildError> {
+        if units == self.slot_units && opaque_outputs == self.opaque_outputs {
+            return Ok(self);
+        }
+        for (&slot, identity) in &units {
+            let declaration = self
+                .slots
+                .get(slot.get() as usize)
+                .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
+            if (matches!(identity, SemanticIdentity::Opaque(_))
+                && declaration.role != SlotRole::State)
+                || (!matches!(declaration.role, SlotRole::State | SlotRole::Output)
+                    && self.observation_request(slot).is_none())
+            {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        for &id in opaque_outputs.keys() {
+            if self
+                .outputs
+                .get(id.get() as usize)
+                .is_none_or(|o| o.output != id)
+            {
+                return Err(ArtifactBuildError::InvalidOpaqueOutput { output: id });
+            }
+        }
+        self.opaque_outputs = opaque_outputs;
+        self.slot_units = units;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
+    }
+
+    /// Compare source-level state contracts before a migration planner
+    /// considers matching the physical storage or initializer.
+    pub fn same_state_contract(
+        &self,
+        slot: CellSlotId,
+        other: &Self,
+        other_slot: CellSlotId,
+    ) -> bool {
+        self.slot_units.get(&slot) == other.slot_units.get(&other_slot)
+            && self.callback_selectors.get(&slot) == other.callback_selectors.get(&other_slot)
+    }
+
+    pub(crate) fn with_callback_selectors(
+        mut self,
+        selectors: CallbackSelectors,
+    ) -> Result<Self, ArtifactBuildError> {
+        if self.callback_selectors == selectors {
+            return Ok(self);
+        }
+        let mut names = BTreeMap::new();
+        for (&slot, selector) in &selectors {
+            let declaration = self
+                .slots
+                .get(slot.get() as usize)
+                .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
+            let initialized = matches!(
+                declaration.initializer,
+                Some(InitializerReference::Constant(id))
+                    if matches!(self.constants.get(id).map(|v|v.data()), Some(mech_core::ValueData::Index(1)))
+            );
+            let mut visible = BTreeSet::new();
+            if declaration.role != SlotRole::State
+                || !initialized
+                || self.slot_units.contains_key(&slot)
+                || selector.name.is_empty()
+                || names.insert(&selector.name, slot).is_some()
+                || selector.targets.is_empty()
+                || selector.targets.len() > crate::MAX_CONTROL_BLOCKS
+                || selector.targets.iter().flatten().any(|(module, export)| {
+                    module.is_empty() || export.is_empty() || !visible.insert((module, export))
+                })
+            {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        self.callback_selectors = selectors;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
+    }
+
     /// Returns the compiler-proven current shape for a parameterized slot.
     ///
     /// These hints are non-wire planning sidecars. Durable artifacts recover
@@ -748,7 +1158,7 @@ impl ProgramArtifact {
         self.slot_shape_hints.get(&slot)
     }
 
-    #[cfg(any(feature = "semantic-compiler", feature = "source"))]
+    #[cfg(feature = "semantic-compiler")]
     pub(crate) fn with_slot_shape_hints(
         mut self,
         hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -771,7 +1181,7 @@ impl ProgramArtifact {
         Ok(self)
     }
 
-    #[cfg(any(feature = "semantic-compiler", feature = "source"))]
+    #[cfg(feature = "semantic-compiler")]
     pub(crate) fn with_compute_regions(
         self,
         compute_regions: Box<[ComputeRegionDeclaration]>,
@@ -793,6 +1203,9 @@ impl ProgramArtifact {
         }
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
+        .with_semantic_identities(self.slot_units, self.opaque_outputs)?
+        .with_sample_producers(self.sample_producers)?
+        .with_callback_selectors(self.callback_selectors)?
         .with_slot_shape_hints(shape_hints)
     }
 }
@@ -830,6 +1243,10 @@ impl ProgramArtifactDraft {
             constraints: self.constraints,
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
+            slot_units: BTreeMap::new(),
+            sample_producers: BTreeMap::new(),
+            opaque_outputs: BTreeMap::new(),
+            callback_selectors: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),
             #[cfg(all(
                 feature = "native-artifact",
@@ -1017,6 +1434,20 @@ impl ProgramArtifactDraft {
                 node_handles.push(None);
                 continue;
             }
+            if let super::SourceNodeBody::Trigger(tree) =
+                &graph.nodes[node.node.get() as usize].body
+            {
+                if declaration.is_some()
+                    || !matches!(&node.body, ExecutableNodeBody::Trigger(actual) if actual == tree)
+                {
+                    return Err(ArtifactBuildError::InvalidControl {
+                        node: node.node,
+                        reason: "mismatched activation trigger",
+                    });
+                }
+                node_handles.push(None);
+                continue;
+            }
             if let super::SourceNodeBody::Fsm(control) = &graph.nodes[node.node.get() as usize].body
             {
                 if declaration.is_some() {
@@ -1133,7 +1564,7 @@ impl ProgramArtifactDraft {
                             Ok::<_, ArtifactBuildError>(build.resolve(*contract)?)
                         })?;
                 }
-                (ExecutableNodeBody::Fsm(_), None) => {}
+                (ExecutableNodeBody::Fsm(_) | ExecutableNodeBody::Trigger(_), None) => {}
                 _ => {
                     return Err(ArtifactBuildError::InvalidControl {
                         node: node.node,
@@ -1226,6 +1657,12 @@ fn source_schema(
 
 #[derive(Debug)]
 pub enum ArtifactBuildError {
+    NonFiniteConstant {
+        constant: ConstantId,
+    },
+    InvalidOpaqueOutput {
+        output: OutputId,
+    },
     InvalidSourceNominalDeclaration {
         document_id: u64,
         relative_path: Box<[String]>,
@@ -1348,6 +1785,11 @@ pub enum ArtifactBuildError {
     IntegrityConstraintSchemaMismatch {
         constraint: u32,
         schema: SchemaId,
+    },
+    StaleOperationIdentity {
+        operation: OperationReference,
+        stale_id: u64,
+        replacement: &'static str,
     },
     InvalidOperationReference {
         operation: OperationReference,

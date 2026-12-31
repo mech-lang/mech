@@ -268,6 +268,7 @@ pub(super) fn copy_text(source: &str) -> Result<String, ResidentKernelError> {
 
 /// Shared geometry for the ordinary constructor and a compiler-private view.
 /// The caller must admit the delimiter scan and declared-shape solver first.
+#[cfg(feature = "native-artifact")]
 pub(in crate::resident) fn line_shape(
     kernel: &BoundResidentKernel,
     text: &str,
@@ -487,6 +488,7 @@ fn matrix_texts<'a>(
 }
 /// The Unicode fallback preserves grapheme clusters that can form across a
 /// removed line ending. A single line can still borrow its original bytes.
+#[cfg(feature = "convert")]
 pub(super) fn joined_unicode_text(
     text: &str,
 ) -> Result<std::borrow::Cow<'_, str>, ResidentKernelError> {

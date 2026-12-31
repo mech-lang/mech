@@ -4,6 +4,8 @@
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,12 +26,28 @@ class CanonicalCliEvidenceTests(unittest.TestCase):
         self.assertTrue(names)
         self.assertEqual({CI.UNIT_PREFIX + name for name in names}, CI.UNIT_NAMES)
 
+    def test_public_filters_select_each_declared_process_contract_once(self):
+        names = subprocess.check_output(
+            [sys.executable, str(SCRIPT), "public-filters"], text=True,
+        ).split()
+        self.assertEqual(names, sorted(CI.PUBLIC_NAMES))
+        source = (SCRIPT.parents[1] / "tests/canonical_native_build.rs").read_text()
+        ignored = re.findall(r'#\[ignore[^\n]*\]\s*fn\s+(\w+)\s*\(', source)
+        for name in names:
+            self.assertEqual(ignored.count(name), 1, name)
+        self.assertEqual(len(names), len(CI.CASE_CHILDREN))
+
     def test_selection_requires_exact_names_count_and_no_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "selection.log"
             log.write_text("\n".join(name + ": test" for name in CI.PUBLIC_NAMES))
             CI.selection(log, CI.PUBLIC_NAMES)
-            for names in ([], ["other"], list(CI.PUBLIC_NAMES) + [next(iter(CI.PUBLIC_NAMES))]):
+            for names in (
+                [],
+                ["other"],
+                [*CI.PUBLIC_NAMES, "another_ignored_test"],
+                [*CI.PUBLIC_NAMES, next(iter(CI.PUBLIC_NAMES))],
+            ):
                 log.write_text("\n".join(name + ": test" for name in names))
                 with self.assertRaises(ValueError):
                     CI.selection(log, CI.PUBLIC_NAMES)

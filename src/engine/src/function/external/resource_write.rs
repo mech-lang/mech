@@ -127,7 +127,9 @@ impl MechFunctionCompiler for ExternalResourceWriteFunction {
         match self.request.intent {
             ResourceIntent::Assign => context.emit_resource_write(requirement, output, input),
             ResourceIntent::Send => context.emit_resource_send(requirement, output, input),
-            ResourceIntent::Read => unreachable!("validated resource-write intent"),
+            ResourceIntent::Read | ResourceIntent::Consume => {
+                unreachable!("validated resource-write intent")
+            }
         }
         Ok(output)
     }

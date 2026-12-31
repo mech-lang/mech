@@ -213,6 +213,7 @@ impl Reduction {
     pub(in crate::native_artifact) fn from_region(plan: &Plan, region: Region) -> Option<Self> {
         candidate(plan, region)
     }
+    #[cfg(feature = "canonical-native-program")]
     pub fn is_unit_prefix(&self, plan: &Plan) -> bool {
         !self.inclusive && !self.constant_count && constant(plan, self.first) == Some(1)
     }

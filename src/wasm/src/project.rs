@@ -878,6 +878,7 @@ impl DocumentRuntimeLifecycle {
 #[derive(Clone)]
 pub(crate) struct ServedDocumentBootstrap {
     config_source: String,
+    compiler_defaults: mech_runtime::CompilerConfigPatch,
     authority: BrowserRuntimeInjectionConfig,
 }
 
@@ -906,6 +907,17 @@ impl WasmDocumentBootstrap {
     }
 
     fn preserve_document_provenance(&self, document: SourceDocument) -> SourceDocument {
+        // Fresh edits and console overlays have their own parse and revision.
+        // Carry the served source policy into both planning and activation.
+        #[cfg(feature = "served_project_authority")]
+        let document = match self
+            .served
+            .as_ref()
+            .and_then(|served| served.compiler_defaults.ieee_intermediates)
+        {
+            Some(enabled) => document.with_ieee_intermediates(enabled),
+            None => document,
+        };
         if let Some(provenance) = self.provenance.get(&self.root_specifier) {
             return document.with_nominal_provenance(
                 provenance.nominal_origin.clone(),
@@ -3377,6 +3389,7 @@ mod document {
                 lifecycle: DocumentRuntimeLifecycle::default(),
                 served: Some(ServedDocumentBootstrap {
                     config_source: config_source.to_string(),
+                    compiler_defaults: document.compiler,
                     authority,
                 }),
             })
@@ -4608,6 +4621,28 @@ fn build_runtime_from_authority(
     .map_err(to_js_error)
 }
 
+/// Project planning and live interactive loading resolve the same retained
+/// revisions. Apply the source choice to private copies, keeping the resolver's
+/// revision history and any bytecode untouched.
+#[derive(Debug)]
+struct ProjectSources {
+    resolver: InMemorySourceResolver,
+    defaults: mech_runtime::CompilerConfigPatch,
+}
+
+impl mech_runtime::SourceResolver for ProjectSources {
+    fn resolve(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
+        let mut resolved = mech_runtime::SourceResolver::resolve(&self.resolver, request)?;
+        if let (Some(source), Some(enabled)) = (&mut resolved, self.defaults.ieee_intermediates) {
+            source.source_document = source
+                .source_document
+                .take()
+                .map(|document| document.with_ieee_intermediates(enabled));
+        }
+        Ok(resolved)
+    }
+}
+
 /// Host settings, grants, and runtime limits stay under the same authority for
 /// planning and loading. Only planning omits the not-yet-prepared compute host.
 fn project_runtime_builder(
@@ -4638,7 +4673,10 @@ fn project_runtime_builder(
         pointer,
     )?
     .config(runtime_config)
-    .source_resolver(source_resolver);
+    .source_resolver(ProjectSources {
+        resolver: source_resolver,
+        defaults: document.compiler,
+    });
     #[cfg(feature = "browser_compute")]
     if let Some(factory) = compute_factory {
         builder = builder
@@ -6059,6 +6097,87 @@ mod tests {
                 runtime.program_output_id().is_some(),
             );
         }
+    }
+
+    #[cfg(all(
+        feature = "served_project_authority",
+        feature = "math_div",
+        feature = "f64"
+    ))]
+    #[test]
+    fn browser_compiler_defaults_apply_to_project_and_edited_document_sources() {
+        let source = "first := 42.0\n1.0 / (1.0 / 0.0)\n";
+        let sources = HashMap::from([("main.mec".to_owned(), source.to_owned())]);
+        let resolver = project_source_resolver(&sources).unwrap();
+        for mode in ["checked", "ieee"] {
+            let config_source = format!(
+                r#"config := {{
+  compiler: {{float-intermediates: "{mode}"}}
+  run: {{paths: ["main.mec"]}}
+}}"#
+            );
+            let config =
+                parse_config_document("mech.mcfg", &config_source, Default::default()).unwrap();
+            let builder = project_runtime_builder(
+                &config,
+                resolver.clone(),
+                None,
+                false,
+                #[cfg(feature = "browser_compute")]
+                None,
+                #[cfg(feature = "browser_host_scene")]
+                BrowserSceneRegistry::new(),
+                #[cfg(feature = "browser_compute")]
+                None,
+            )
+            .unwrap();
+            let mut runtime = builder.build().unwrap();
+            let load = run_project_sources(&mut runtime, &config);
+            if mode == "checked" {
+                let error = load.unwrap_err();
+                assert!(
+                    error.kind_message().contains("division by zero"),
+                    "{error:?}"
+                );
+            } else {
+                load.unwrap();
+                assert_f64(runtime.program_output_value().unwrap().unwrap(), 0.0);
+            }
+
+            let mut bootstrap = document_bootstrap("main.mec", source, HashMap::new(), vec![]);
+            bootstrap.served = Some(ServedDocumentBootstrap {
+                config_source,
+                compiler_defaults: config.compiler,
+                authority: authority_config(vec![], vec![]),
+            });
+            let edited = SourceDocument::parse_resolved(
+                "runtime:interactive",
+                mech_syntax::document::Revision(1),
+                source.replace("1.0", "2.0"),
+                Default::default(),
+            )
+            .unwrap();
+            let candidate = activate_document_repl_runtime_document(
+                &bootstrap,
+                MechEventBuffer::default(),
+                &edited,
+            );
+            if mode == "checked" {
+                let error = candidate.err().expect("checked division must fail");
+                assert!(
+                    error.kind_message().contains("division by zero"),
+                    "{error:?}"
+                );
+            } else {
+                let (runtime, _) = candidate.unwrap();
+                assert_f64(runtime.program_output_value().unwrap().unwrap(), 0.0);
+            }
+        }
+        let root =
+            mech_runtime::SourceResolver::resolve(&resolver, &SourceRequest::new("main.mec"))
+                .unwrap()
+                .unwrap();
+        assert!(!root.source_document().unwrap().ieee_intermediates());
     }
 
     #[test]
@@ -7904,6 +8023,7 @@ phase"#;
         bootstrap.console_instance = internal_repl_console_instance(&config.hosts);
         bootstrap.served = Some(ServedDocumentBootstrap {
             config_source: config_source.to_owned(),
+            compiler_defaults: config.compiler,
             authority: authority_config(
                 config.hosts.clone(),
                 config.run.as_ref().unwrap().grants.clone(),
@@ -7958,6 +8078,7 @@ phase"#;
         bootstrap.console_instance = internal_repl_console_instance(&config.hosts);
         bootstrap.served = Some(ServedDocumentBootstrap {
             config_source: config_source.to_owned(),
+            compiler_defaults: config.compiler,
             authority: authority_config(
                 config.hosts.clone(),
                 config.run.as_ref().unwrap().grants.clone(),
@@ -8518,6 +8639,7 @@ scene := {
         bootstrap.console_instance = internal_repl_console_instance(&config.hosts);
         bootstrap.served = Some(ServedDocumentBootstrap {
             config_source: config_source.to_owned(),
+            compiler_defaults: config.compiler,
             authority,
         });
         let mut document = WasmDocument::try_from_bootstrap(bootstrap).unwrap();

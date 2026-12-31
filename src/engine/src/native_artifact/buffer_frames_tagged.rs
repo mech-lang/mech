@@ -68,7 +68,7 @@ pub(super) fn schemas(plan: &Plan, value: Value) -> Option<Vec<SchemaId>> {
     }
     let mut managed = false;
     let mut result = Vec::with_capacity(variants.len());
-    for variant in variants {
+    for variant in variants.iter() {
         let body = variant.payload.as_ref()?;
         managed |= payload(body, 0)?;
         let schema = plan

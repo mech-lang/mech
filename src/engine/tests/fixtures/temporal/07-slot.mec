@@ -1,0 +1,4 @@
+<tick-reader> := <(x<u64 ~ :on(tick)>) => u64>
+observe(x<u64>) => <u64> := x.
+reader<tick-reader> := observe
+reader(3u64)

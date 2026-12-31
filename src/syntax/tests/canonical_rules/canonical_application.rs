@@ -296,3 +296,18 @@ fn integer_kind_suffixes_do_not_select_imaginary_unit_prefixes() {
         validate_lossless_range(&parsed.root, &parsed.source, parsed.consumed).unwrap();
     }
 }
+
+#[test]
+fn application_stages_retain_their_own_argument_list() {
+    let value = expression("seed |3> step(@out, _) |> finish");
+    let ExpressionBodySyntax::Application(body) = value.body().unwrap() else {
+        panic!("application");
+    };
+    let stages = body.stages();
+    assert_eq!(stages.len(), 2);
+    assert_eq!(stages[0].count(), Ok(Some(3)));
+    let inputs = stages[0].arguments().unwrap();
+    assert_eq!(inputs.syntax().text().unwrap(), "(@out, _)");
+    assert_eq!(inputs.arguments().len(), 2);
+    assert!(stages[1].arguments().is_none());
+}

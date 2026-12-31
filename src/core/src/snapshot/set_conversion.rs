@@ -23,7 +23,9 @@ pub(crate) fn normalize_set_conversion_drafts(
     )
 }
 
-pub(crate) fn normalize_set_conversion_drafts_with_context(
+/// Validate, sort and collapse language-level set elements before strict
+/// snapshot publication. Callers admit work and staging before entry.
+pub fn normalize_set_conversion_drafts_with_context(
     body: &SchemaBody,
     drafts: Box<[ValueDataDraft]>,
     shape: &ShapeInstance,

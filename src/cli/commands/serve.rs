@@ -636,6 +636,9 @@ pub(crate) async fn run(options: ServePlan) -> MResult<CliOutcome> {
         options.config_shim_at_root,
     );
 
+    if let Some(loaded) = &options.loaded_config {
+        server.set_compiler_defaults(loaded.document.compiler);
+    }
     if options.project_overlay.is_some()
         && let Some(loaded) = &options.loaded_config
         && let Some(run) = &loaded.document.run

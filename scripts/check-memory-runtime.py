@@ -42,7 +42,7 @@ REQUIRED = (
     "src/engine/src/memory_planner/resident.rs",
     "src/engine/src/resident/general/mod.rs",
     "src/engine/src/intrinsics/kind_conversion.rs",
-    "src/engine/src/resident/composite.rs",
+    "src/engine/src/resident/composite/mod.rs",
     "src/engine/src/intrinsics/define.rs",
     "src/engine/src/intrinsics/constructors.rs",
     "src/engine/src/intrinsics/table_ops.rs",
@@ -155,6 +155,12 @@ def function_bodies(source: str, name: str):
                 if depth == 0:
                     yield code[start + 1 : index]
                     break
+
+
+def unique_function_code(source: str, name: str) -> str:
+    """Fail closed for an absent or ambiguous helper in an ownership chain."""
+    bodies = list(function_bodies(source, name))
+    return re.sub(r"\s+", "", bodies[0]) if len(bodies) == 1 else ""
 
 
 def brace_depth_at(source: str, offset: int) -> int:
@@ -537,7 +543,12 @@ def failures(root: Path) -> list[str]:
     frozen_storage = balanced_body(snapshot, "FrozenSnapshotStorage")
     value_layout = balanced_body(snapshot, "Value")
     receipt_tokens = list(function_bodies(snapshot, "resident_token"))
-    plain_finalizers = list(function_bodies(snapshot, "finalized_value"))
+    plain = unique_function_code(snapshot, "finalized_value")
+    budgeted = unique_function_code(snapshot, "finalized_value_in_memory_budget")
+    fresh_storage = unique_function_code(snapshot, "new_frozen_value")
+    fresh_token = re.compile(
+        r"\bFrozenSnapshotData\s*\{[^{}]*\bresident_token\s*:\s*SharedOwnershipCell::new\(\)\s*,"
+    )
     receipt_lookup = re.sub(r"\s+", "", receipt_tokens[0]) if len(receipt_tokens) == 1 else ""
     # The receipt cache moved inside the shared data owner. Rebinds must keep
     # that owner, not copy or manufacture an independent token. Retain the
@@ -560,13 +571,13 @@ def failures(root: Path) -> list[str]:
         and receipt_lookup.endswith(
             "ifcached_prefix==prefix{cached_token}else{token_data(prefix,&self.root.data.data)}"
         )
-        and len(plain_finalizers) == 1
+        and plain == "new_frozen_value(schema,schema_key,shape.into(),data,schemas,None)"
+        and "letowner=SnapshotBudgetOwnership::prepare_fresh(&schemas,&shape,reservation,footprint)?;" in budgeted
+        and budgeted.endswith("Ok(new_frozen_value(schema,key,shape,data,Some(schemas),Some(owner),))")
         and len(finalized_values) == 1
         and len(prepared_storage) == 1
-        and all(
-            "resident_token:SharedOwnershipCell::new()" in re.sub(r"\s+", "", body)
-            for body in [plain_finalizers[0], prepared_storage[0]]
-        )
+        and fresh_token.search(fresh_storage)
+        and fresh_token.search(prepared_storage[0])
     )
     if (
         "FrozenSnapshotData" not in snapshot
@@ -1233,14 +1244,26 @@ def failures(root: Path) -> list[str]:
     if program_memory is None or not re.search(r"\bdomain\s*:\s*MemoryDomain\b", program_memory):
         found.append("ManagedProgramMemory does not own one ordinary program memory session")
     activation_source = rust_code(sources.get("src/engine/src/resident/general/mod.rs", ""))
-    activations = list(function_bodies(activation_source, "activate_internal"))
-    activation = re.sub(r"\s+", "", activations[0]) if activations else ""
+    # Both entry points must retain the caller's budget until the checked
+    # plan is realized. Constants, state and workspace share that one domain.
+    direct = unique_function_code(activation_source, "activate_internal")
+    prepare = unique_function_code(activation_source, "prepare_resident_activation")
+    prepared = unique_function_code(activation_source, "realize")
+    realize = unique_function_code(activation_source, "realize_resident_plan")
+    capture = "letmemory_budget=options.memory_budget.clone();"
     if (
-        "ManagedProgramMemory::realize_with_memory_budget(&plan.memory_plan,memory_budget.as_ref())" not in activation
-        or "TypedResidentArena::allocate_from_plan(&plan.memory_plan,ResidentStorageClass::Constant,&managed_memory,)" not in activation
-        or "StateArena::new(&plan.memory_plan,&plan.slots,&managed_memory)" not in activation
-        or "TurnWorkspace::new(&plan,&managed_memory)" not in activation
-        or "_managed_memory:managed_memory" not in activation
+        not direct.startswith(capture)
+        or "letplan=build_plan(" not in direct
+        or not direct.endswith("realize_resident_plan(id,artifact,plan,memory_budget)")
+        or capture not in prepare
+        or "letpreflight=preflight_resident_target(artifact,catalog,facts,options)?;" not in prepare
+        or "plan:preflight.plan,memory_budget," not in prepare
+        or not prepared.endswith("realize_resident_plan(id,self.artifact,self.plan,self.memory_budget)")
+        or "ManagedProgramMemory::realize_with_memory_budget(&plan.memory_plan,memory_budget.as_ref())" not in realize
+        or "TypedResidentArena::allocate_from_plan(&plan.memory_plan,ResidentStorageClass::Constant,&managed_memory,)" not in realize
+        or "StateArena::new(&plan.memory_plan,&plan.slots,&managed_memory)" not in realize
+        or "TurnWorkspace::new(&plan,&managed_memory)" not in realize
+        or "_managed_memory:managed_memory" not in realize
     ):
         found.append("source constants and state do not share the retained program memory session")
     conversion_execution = rust_code(sources.get("src/engine/src/intrinsics/kind_conversion.rs", ""))
@@ -1322,7 +1345,7 @@ def failures(root: Path) -> list[str]:
     ):
         found.append("conversion footprint ignores target payload expansion")
 
-    composite = rust_code(sources.get("src/engine/src/resident/composite.rs", ""))
+    composite = rust_code(sources.get("src/engine/src/resident/composite/mod.rs", ""))
     packs = list(function_bodies(composite, "composite_pack"))
     pack = packs[0] if packs else ""
     admission = pack.find(".admit()?")

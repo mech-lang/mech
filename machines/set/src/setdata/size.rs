@@ -1,6 +1,6 @@
 use crate::canonical::SetInput;
 #[cfg(feature = "source")]
-use crate::canonical::specialize_u64;
+use crate::canonical::specialize_set_operation;
 use crate::*;
 
 #[derive(Debug)]
@@ -77,6 +77,6 @@ impl CanonicalFunctionSpecializer for SetSize {
         invocation: &SpecializationInvocation,
         context: &mut SpecializationContext<'_>,
     ) -> MResult<SpecializedFunction> {
-        specialize_u64::<SetSizeFxn>(invocation, context)
+        specialize_set_operation(invocation, context)
     }
 }

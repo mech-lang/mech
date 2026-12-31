@@ -35,15 +35,18 @@ pub enum ResourceIntent {
     Read = 1,
     Assign = 2,
     Send = 3,
+    /// A value returned by an isolated prepare. The participant consumes
+    /// the item only under the coordinator's acceptance decision.
+    Consume = 4,
 }
 
 impl ResourceIntent {
-    #[cfg(feature = "program")]
-    pub(crate) fn from_u8(value: u8) -> Option<Self> {
+    pub const fn from_u8(value: u8) -> Option<Self> {
         match value {
             1 => Some(Self::Read),
             2 => Some(Self::Assign),
             3 => Some(Self::Send),
+            4 => Some(Self::Consume),
             _ => None,
         }
     }
@@ -58,8 +61,7 @@ pub enum ResourceDelivery {
 }
 
 impl ResourceDelivery {
-    #[cfg(feature = "program")]
-    pub(crate) fn from_u8(value: u8) -> Option<Self> {
+    pub const fn from_u8(value: u8) -> Option<Self> {
         match value {
             0 => Some(Self::Snapshot),
             1 => Some(Self::Live),

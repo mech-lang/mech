@@ -1,0 +1,34 @@
+-- Each coordinate has a named frame. An application supplies the actual origin.
+<local> ::= <m_f64>
+<world> ::= <m_f64>
+in-world(x<local>, origin<m_f64>) => (out<world>) :=
+  offset<m_f64> := x
+  out := world(origin + offset).
+in-local(x<world>, origin<m_f64>) => (out<local>) :=
+  position<m_f64> := x
+  out := local(position - origin).
+local-meters(x<local>) => (out<m>) :=
+  raw<m> := x
+  out := raw.
+world-meters(x<world>) => (out<m>) :=
+  raw<m> := x
+  out := raw.
+
+-- The two currencies have independent dimensions. The quote is a value.
+<us-currency> ::= <dimension>
+<eu-currency> ::= <dimension>
+<usd> ::= <unit(us-currency)>
+<eur> ::= <unit(eu-currency)>
+exchange(amount<usd_r64>, quote<(eur / usd)_r64>) => (out<eur_r64>) :=
+  positive-quote! := quote > 0
+  out := amount * quote.
+
+<+ local
+<+ world
+<+ in-world
+<+ in-local
+<+ local-meters
+<+ world-meters
+<+ <usd>
+<+ <eur>
+<+ exchange

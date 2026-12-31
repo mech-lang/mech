@@ -21,7 +21,6 @@ pub(crate) struct NativeScalarSemantics {
 }
 impl NativeScalarSemantics {
     // Only the checked scalar lowerer and proved resident reductions read this seal.
-    #[cfg(any(test, feature = "native-artifact", feature = "pure_text"))]
     pub(crate) fn op(self) -> NativeScalarOp {
         self.op
     }
@@ -103,9 +102,11 @@ fn scalar_request(
     let [output] = contract.outputs.as_ref() else {
         return false;
     };
-    // Casts retain their actual maintained KernelReported contract. This
-    // operation-specific exception does not relax arithmetic certification.
-    let cast = match semantics.op {
+    // Casts and checked numeric boundaries report changes themselves.
+    let kernel_reported = match semantics.op {
+        NativeScalarOp::F64RequireFinite
+        | NativeScalarOp::F64RequireWhole
+        | NativeScalarOp::F64Rescale => true,
         #[cfg(feature = "convert")]
         NativeScalarOp::U64ToI64
         | NativeScalarOp::I64ToU64
@@ -128,14 +129,14 @@ fn scalar_request(
         | NativeScalarOp::U64ToU32 => true,
         _ => false,
     };
-    let change = if cast {
+    let change = if kernel_reported {
         ChangeDetectionPolicy::KernelReported
     } else {
         ChangeDetectionPolicy::ExactScalar
     };
     // These exact unary implementations have the maintained SameAsInput
     // contract. Binary arithmetic, comparisons and BoolNot retain Declared.
-    let shape = if cast
+    let shape = if kernel_reported
         || matches!(
             semantics.op,
             NativeScalarOp::I64Neg | NativeScalarOp::F64Neg | NativeScalarOp::F64Sqrt
@@ -396,6 +397,8 @@ mod tests {
                             NativeScalarOp::I64Neg
                                 | NativeScalarOp::F64Neg
                                 | NativeScalarOp::F64Sqrt
+                                | NativeScalarOp::F64RequireFinite
+                                | NativeScalarOp::F64RequireWhole
                         ) {
                             ShapeRule::SameAsInput { input: 0 }
                         } else {
@@ -403,7 +406,14 @@ mod tests {
                         },
                     },
                     alias: AliasPolicy::NoAlias,
-                    change_detection: ChangeDetectionPolicy::ExactScalar,
+                    change_detection: if matches!(
+                        op,
+                        NativeScalarOp::F64RequireFinite | NativeScalarOp::F64RequireWhole
+                    ) {
+                        ChangeDetectionPolicy::KernelReported
+                    } else {
+                        ChangeDetectionPolicy::ExactScalar
+                    },
                 }]),
                 interaction: ExternalInteraction::Pure,
             });
@@ -702,6 +712,8 @@ mod tests {
             ("math", "div", F64Div),
             ("math", "neg", F64Neg),
             ("math", "sqrt", F64Sqrt),
+            ("core", "require-finite", F64RequireFinite),
+            ("core", "require-whole", F64RequireWhole),
             ("compare", "eq", F64Eq),
             ("compare", "neq", F64Ne),
             ("compare", "lt", F64Lt),
@@ -739,7 +751,7 @@ mod tests {
             ))
             .is_none()
         );
-        for op in [F64Neg, F64Sqrt] {
+        for op in [F64Neg, F64Sqrt, F64RequireFinite, F64RequireWhole] {
             let mut binding = Binding::scalar(op);
             let ResolvedOperationContract::Declared(contract) = &mut binding.contract else {
                 unreachable!()

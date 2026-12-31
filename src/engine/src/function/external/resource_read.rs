@@ -25,7 +25,7 @@ pub(crate) static RESOURCE_OBSERVATION_CONTRACT: LazyLock<OperationContractDecla
         }),
     });
 
-#[cfg(feature = "source")]
+#[cfg(feature = "semantic-compiler")]
 pub(crate) fn resource_observation_contract() -> OperationContractDeclaration {
     RESOURCE_OBSERVATION_CONTRACT.clone()
 }

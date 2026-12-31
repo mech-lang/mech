@@ -1,0 +1,488 @@
++> math
+
+-- The source ephemeris gives positions in AU and velocities in AU/day.
+-- A model year is 365.24 days, matching the resident N-body example.
+<au> ::= 149597870700<m>
+<yr> ::= 31556736<s>
+<day> ::= 86400<s>
+<velocity> := <au / yr>
+<per-day> := <au / day>
+<area> := <au * au>
+<volume> := <area * au>
+<gravity> := <volume / (yr * yr)>
+<step-factor> := <yr / volume>
+
+-- Share dt / r^3 between both bodies and all three axes.
+pair(dx<au>, dy<au>, dz<au>, dt<yr>) => (factor<step-factor>) :=
+  squared := dx * dx + dy * dy + dz * dz
+  distance := math/sqrt(squared / 1<area>) * 1<au>
+  factor := dt / (squared * distance).
+
+step<yr> := 0.01
+pi := 3.141592654
+solar-gm<gravity> := 4<gravity> * pi * pi
+
+-- GM is the gravitational parameter of each body.
+-- 0 Sun
+gm-sun<gravity> := solar-gm
+~x0<au> := 0
+~y0<au> := 0
+~z0<au> := 0
+~vx0<velocity> := 0<per-day_f64>
+~vy0<velocity> := 0<per-day_f64>
+~vz0<velocity> := 0<per-day_f64>
+
+-- 1 Mercury
+gm-mercury<gravity> := 1.660120e-07 * solar-gm
+~x1<au> := -0.38972469318558057
+~y1<au> := -0.15022403533011131
+~z1<au> := 0.023476059815063703
+~vx1<velocity> := 0.0042923857521344092<per-day_f64>
+~vy1<velocity> := -0.021425298453769862<per-day_f64>
+~vz1<velocity> := -0.0023708721826123731<per-day_f64>
+
+-- 2 Venus
+gm-venus<gravity> := 2.447838e-06 * solar-gm
+~x2<au> := -0.71803521454713496
+~y2<au> := 0.041947688018485076
+~z2<au> := 0.041304042456734767
+~vx2<velocity> := -0.0013897739822126357<per-day_f64>
+~vy2<velocity> := -0.020119890903497486<per-day_f64>
+~vz2<velocity> := -0.00030021717325320866<per-day_f64>
+
+-- 3 Earth
+gm-earth<gravity> := 3.003489e-06 * solar-gm
+~x3<au> := -0.17713546150023925
+~y3<au> := 0.96724162210078579
+~z3<au> := -0.0000039007362829064718
+~vx3<velocity> := -0.017201146327519165<per-day_f64>
+~vy3<velocity> := -0.0031864352617521142<per-day_f64>
+~vz3<velocity> := 0.00000018827814191274<per-day_f64>
+
+-- 4 Mars
+gm-mars<gravity> := 3.227151e-07 * solar-gm
+~x4<au> := 1.3907159267594730
+~y4<au> := -0.013415706106135855
+~z4<au> := -0.034467796700612273
+~vx4<velocity> := 0.00021345415375975118<per-day_f64>
+~vy4<velocity> := 0.015123072614264662<per-day_f64>
+~vz4<velocity> := 0.00030512951698556953<per-day_f64>
+
+-- 5 Jupiter
+gm-jupiter<gravity> := 0.000954791938424326609 * solar-gm
+~x5<au> := 4.84143144246472090
+~y5<au> := -1.16032004402742839
+~z5<au> := -0.103622044471123109
+~vx5<velocity> := 0.00166007664274403694<per-day_f64>
+~vy5<velocity> := 0.00769901118419740425<per-day_f64>
+~vz5<velocity> := -0.0000690460016972063023<per-day_f64>
+
+-- 6 Saturn
+gm-saturn<gravity> := 0.000285885980666130812 * solar-gm
+~x6<au> := 8.34336671824457987
+~y6<au> := 4.12479856412430479
+~z6<au> := -0.403523417114321381
+~vx6<velocity> := -0.00276742510726862411<per-day_f64>
+~vy6<velocity> := 0.00499852801234917238<per-day_f64>
+~vz6<velocity> := 0.0000230417297573763929<per-day_f64>
+
+-- 7 Uranus
+gm-uranus<gravity> := 0.0000436624404335156298 * solar-gm
+~x7<au> := 12.8943695621391310
+~y7<au> := -15.1111514016986312
+~z7<au> := -0.223307578892655734
+~vx7<velocity> := 0.00296460137564761618<per-day_f64>
+~vy7<velocity> := 0.00237847173959480950<per-day_f64>
+~vz7<velocity> := -0.0000296589568540237556<per-day_f64>
+
+-- 8 Neptune
+gm-neptune<gravity> := 0.0000515138902046611451 * solar-gm
+~x8<au> := 15.3796971148509165
+~y8<au> := -25.9193146099879641
+~z8<au> := 0.179258772950371181
+~vx8<velocity> := 0.00268067772490389322<per-day_f64>
+~vy8<velocity> := 0.00162824170038242295<per-day_f64>
+~vz8<velocity> := -0.000095159225451971587<per-day_f64>
+
+-- 9 Pluto
+gm-pluto<gravity> := 6.547e-09 * solar-gm
+~x9<au> := -9.87512510193949936
+~y9<au> := -27.9392880241831424
+~z9<au> := 5.06873275440839440
+~vx9<velocity> := 0.00344178030872987300<per-day_f64>
+~vy9<velocity> := -0.00152819214839188910<per-day_f64>
+~vz9<velocity> := -0.00129137458409475460<per-day_f64>
+
+~> tick {
+  -- Evaluate all distances at the start of this step.
+  w01 := pair(x0 - x1, y0 - y1, z0 - z1, step)
+  w02 := pair(x0 - x2, y0 - y2, z0 - z2, step)
+  w03 := pair(x0 - x3, y0 - y3, z0 - z3, step)
+  w04 := pair(x0 - x4, y0 - y4, z0 - z4, step)
+  w05 := pair(x0 - x5, y0 - y5, z0 - z5, step)
+  w06 := pair(x0 - x6, y0 - y6, z0 - z6, step)
+  w07 := pair(x0 - x7, y0 - y7, z0 - z7, step)
+  w08 := pair(x0 - x8, y0 - y8, z0 - z8, step)
+  w09 := pair(x0 - x9, y0 - y9, z0 - z9, step)
+  w12 := pair(x1 - x2, y1 - y2, z1 - z2, step)
+  w13 := pair(x1 - x3, y1 - y3, z1 - z3, step)
+  w14 := pair(x1 - x4, y1 - y4, z1 - z4, step)
+  w15 := pair(x1 - x5, y1 - y5, z1 - z5, step)
+  w16 := pair(x1 - x6, y1 - y6, z1 - z6, step)
+  w17 := pair(x1 - x7, y1 - y7, z1 - z7, step)
+  w18 := pair(x1 - x8, y1 - y8, z1 - z8, step)
+  w19 := pair(x1 - x9, y1 - y9, z1 - z9, step)
+  w23 := pair(x2 - x3, y2 - y3, z2 - z3, step)
+  w24 := pair(x2 - x4, y2 - y4, z2 - z4, step)
+  w25 := pair(x2 - x5, y2 - y5, z2 - z5, step)
+  w26 := pair(x2 - x6, y2 - y6, z2 - z6, step)
+  w27 := pair(x2 - x7, y2 - y7, z2 - z7, step)
+  w28 := pair(x2 - x8, y2 - y8, z2 - z8, step)
+  w29 := pair(x2 - x9, y2 - y9, z2 - z9, step)
+  w34 := pair(x3 - x4, y3 - y4, z3 - z4, step)
+  w35 := pair(x3 - x5, y3 - y5, z3 - z5, step)
+  w36 := pair(x3 - x6, y3 - y6, z3 - z6, step)
+  w37 := pair(x3 - x7, y3 - y7, z3 - z7, step)
+  w38 := pair(x3 - x8, y3 - y8, z3 - z8, step)
+  w39 := pair(x3 - x9, y3 - y9, z3 - z9, step)
+  w45 := pair(x4 - x5, y4 - y5, z4 - z5, step)
+  w46 := pair(x4 - x6, y4 - y6, z4 - z6, step)
+  w47 := pair(x4 - x7, y4 - y7, z4 - z7, step)
+  w48 := pair(x4 - x8, y4 - y8, z4 - z8, step)
+  w49 := pair(x4 - x9, y4 - y9, z4 - z9, step)
+  w56 := pair(x5 - x6, y5 - y6, z5 - z6, step)
+  w57 := pair(x5 - x7, y5 - y7, z5 - z7, step)
+  w58 := pair(x5 - x8, y5 - y8, z5 - z8, step)
+  w59 := pair(x5 - x9, y5 - y9, z5 - z9, step)
+  w67 := pair(x6 - x7, y6 - y7, z6 - z7, step)
+  w68 := pair(x6 - x8, y6 - y8, z6 - z8, step)
+  w69 := pair(x6 - x9, y6 - y9, z6 - z9, step)
+  w78 := pair(x7 - x8, y7 - y8, z7 - z8, step)
+  w79 := pair(x7 - x9, y7 - y9, z7 - z9, step)
+  w89 := pair(x8 - x9, y8 - y9, z8 - z9, step)
+
+  -- Kick Sun
+  vx0 -= (x0 - x1) * gm-mercury * w01
+  vy0 -= (y0 - y1) * gm-mercury * w01
+  vz0 -= (z0 - z1) * gm-mercury * w01
+  vx0 -= (x0 - x2) * gm-venus * w02
+  vy0 -= (y0 - y2) * gm-venus * w02
+  vz0 -= (z0 - z2) * gm-venus * w02
+  vx0 -= (x0 - x3) * gm-earth * w03
+  vy0 -= (y0 - y3) * gm-earth * w03
+  vz0 -= (z0 - z3) * gm-earth * w03
+  vx0 -= (x0 - x4) * gm-mars * w04
+  vy0 -= (y0 - y4) * gm-mars * w04
+  vz0 -= (z0 - z4) * gm-mars * w04
+  vx0 -= (x0 - x5) * gm-jupiter * w05
+  vy0 -= (y0 - y5) * gm-jupiter * w05
+  vz0 -= (z0 - z5) * gm-jupiter * w05
+  vx0 -= (x0 - x6) * gm-saturn * w06
+  vy0 -= (y0 - y6) * gm-saturn * w06
+  vz0 -= (z0 - z6) * gm-saturn * w06
+  vx0 -= (x0 - x7) * gm-uranus * w07
+  vy0 -= (y0 - y7) * gm-uranus * w07
+  vz0 -= (z0 - z7) * gm-uranus * w07
+  vx0 -= (x0 - x8) * gm-neptune * w08
+  vy0 -= (y0 - y8) * gm-neptune * w08
+  vz0 -= (z0 - z8) * gm-neptune * w08
+  vx0 -= (x0 - x9) * gm-pluto * w09
+  vy0 -= (y0 - y9) * gm-pluto * w09
+  vz0 -= (z0 - z9) * gm-pluto * w09
+
+  -- Kick Mercury
+  vx1 += (x0 - x1) * gm-sun * w01
+  vy1 += (y0 - y1) * gm-sun * w01
+  vz1 += (z0 - z1) * gm-sun * w01
+  vx1 -= (x1 - x2) * gm-venus * w12
+  vy1 -= (y1 - y2) * gm-venus * w12
+  vz1 -= (z1 - z2) * gm-venus * w12
+  vx1 -= (x1 - x3) * gm-earth * w13
+  vy1 -= (y1 - y3) * gm-earth * w13
+  vz1 -= (z1 - z3) * gm-earth * w13
+  vx1 -= (x1 - x4) * gm-mars * w14
+  vy1 -= (y1 - y4) * gm-mars * w14
+  vz1 -= (z1 - z4) * gm-mars * w14
+  vx1 -= (x1 - x5) * gm-jupiter * w15
+  vy1 -= (y1 - y5) * gm-jupiter * w15
+  vz1 -= (z1 - z5) * gm-jupiter * w15
+  vx1 -= (x1 - x6) * gm-saturn * w16
+  vy1 -= (y1 - y6) * gm-saturn * w16
+  vz1 -= (z1 - z6) * gm-saturn * w16
+  vx1 -= (x1 - x7) * gm-uranus * w17
+  vy1 -= (y1 - y7) * gm-uranus * w17
+  vz1 -= (z1 - z7) * gm-uranus * w17
+  vx1 -= (x1 - x8) * gm-neptune * w18
+  vy1 -= (y1 - y8) * gm-neptune * w18
+  vz1 -= (z1 - z8) * gm-neptune * w18
+  vx1 -= (x1 - x9) * gm-pluto * w19
+  vy1 -= (y1 - y9) * gm-pluto * w19
+  vz1 -= (z1 - z9) * gm-pluto * w19
+
+  -- Kick Venus
+  vx2 += (x0 - x2) * gm-sun * w02
+  vy2 += (y0 - y2) * gm-sun * w02
+  vz2 += (z0 - z2) * gm-sun * w02
+  vx2 += (x1 - x2) * gm-mercury * w12
+  vy2 += (y1 - y2) * gm-mercury * w12
+  vz2 += (z1 - z2) * gm-mercury * w12
+  vx2 -= (x2 - x3) * gm-earth * w23
+  vy2 -= (y2 - y3) * gm-earth * w23
+  vz2 -= (z2 - z3) * gm-earth * w23
+  vx2 -= (x2 - x4) * gm-mars * w24
+  vy2 -= (y2 - y4) * gm-mars * w24
+  vz2 -= (z2 - z4) * gm-mars * w24
+  vx2 -= (x2 - x5) * gm-jupiter * w25
+  vy2 -= (y2 - y5) * gm-jupiter * w25
+  vz2 -= (z2 - z5) * gm-jupiter * w25
+  vx2 -= (x2 - x6) * gm-saturn * w26
+  vy2 -= (y2 - y6) * gm-saturn * w26
+  vz2 -= (z2 - z6) * gm-saturn * w26
+  vx2 -= (x2 - x7) * gm-uranus * w27
+  vy2 -= (y2 - y7) * gm-uranus * w27
+  vz2 -= (z2 - z7) * gm-uranus * w27
+  vx2 -= (x2 - x8) * gm-neptune * w28
+  vy2 -= (y2 - y8) * gm-neptune * w28
+  vz2 -= (z2 - z8) * gm-neptune * w28
+  vx2 -= (x2 - x9) * gm-pluto * w29
+  vy2 -= (y2 - y9) * gm-pluto * w29
+  vz2 -= (z2 - z9) * gm-pluto * w29
+
+  -- Kick Earth
+  vx3 += (x0 - x3) * gm-sun * w03
+  vy3 += (y0 - y3) * gm-sun * w03
+  vz3 += (z0 - z3) * gm-sun * w03
+  vx3 += (x1 - x3) * gm-mercury * w13
+  vy3 += (y1 - y3) * gm-mercury * w13
+  vz3 += (z1 - z3) * gm-mercury * w13
+  vx3 += (x2 - x3) * gm-venus * w23
+  vy3 += (y2 - y3) * gm-venus * w23
+  vz3 += (z2 - z3) * gm-venus * w23
+  vx3 -= (x3 - x4) * gm-mars * w34
+  vy3 -= (y3 - y4) * gm-mars * w34
+  vz3 -= (z3 - z4) * gm-mars * w34
+  vx3 -= (x3 - x5) * gm-jupiter * w35
+  vy3 -= (y3 - y5) * gm-jupiter * w35
+  vz3 -= (z3 - z5) * gm-jupiter * w35
+  vx3 -= (x3 - x6) * gm-saturn * w36
+  vy3 -= (y3 - y6) * gm-saturn * w36
+  vz3 -= (z3 - z6) * gm-saturn * w36
+  vx3 -= (x3 - x7) * gm-uranus * w37
+  vy3 -= (y3 - y7) * gm-uranus * w37
+  vz3 -= (z3 - z7) * gm-uranus * w37
+  vx3 -= (x3 - x8) * gm-neptune * w38
+  vy3 -= (y3 - y8) * gm-neptune * w38
+  vz3 -= (z3 - z8) * gm-neptune * w38
+  vx3 -= (x3 - x9) * gm-pluto * w39
+  vy3 -= (y3 - y9) * gm-pluto * w39
+  vz3 -= (z3 - z9) * gm-pluto * w39
+
+  -- Kick Mars
+  vx4 += (x0 - x4) * gm-sun * w04
+  vy4 += (y0 - y4) * gm-sun * w04
+  vz4 += (z0 - z4) * gm-sun * w04
+  vx4 += (x1 - x4) * gm-mercury * w14
+  vy4 += (y1 - y4) * gm-mercury * w14
+  vz4 += (z1 - z4) * gm-mercury * w14
+  vx4 += (x2 - x4) * gm-venus * w24
+  vy4 += (y2 - y4) * gm-venus * w24
+  vz4 += (z2 - z4) * gm-venus * w24
+  vx4 += (x3 - x4) * gm-earth * w34
+  vy4 += (y3 - y4) * gm-earth * w34
+  vz4 += (z3 - z4) * gm-earth * w34
+  vx4 -= (x4 - x5) * gm-jupiter * w45
+  vy4 -= (y4 - y5) * gm-jupiter * w45
+  vz4 -= (z4 - z5) * gm-jupiter * w45
+  vx4 -= (x4 - x6) * gm-saturn * w46
+  vy4 -= (y4 - y6) * gm-saturn * w46
+  vz4 -= (z4 - z6) * gm-saturn * w46
+  vx4 -= (x4 - x7) * gm-uranus * w47
+  vy4 -= (y4 - y7) * gm-uranus * w47
+  vz4 -= (z4 - z7) * gm-uranus * w47
+  vx4 -= (x4 - x8) * gm-neptune * w48
+  vy4 -= (y4 - y8) * gm-neptune * w48
+  vz4 -= (z4 - z8) * gm-neptune * w48
+  vx4 -= (x4 - x9) * gm-pluto * w49
+  vy4 -= (y4 - y9) * gm-pluto * w49
+  vz4 -= (z4 - z9) * gm-pluto * w49
+
+  -- Kick Jupiter
+  vx5 += (x0 - x5) * gm-sun * w05
+  vy5 += (y0 - y5) * gm-sun * w05
+  vz5 += (z0 - z5) * gm-sun * w05
+  vx5 += (x1 - x5) * gm-mercury * w15
+  vy5 += (y1 - y5) * gm-mercury * w15
+  vz5 += (z1 - z5) * gm-mercury * w15
+  vx5 += (x2 - x5) * gm-venus * w25
+  vy5 += (y2 - y5) * gm-venus * w25
+  vz5 += (z2 - z5) * gm-venus * w25
+  vx5 += (x3 - x5) * gm-earth * w35
+  vy5 += (y3 - y5) * gm-earth * w35
+  vz5 += (z3 - z5) * gm-earth * w35
+  vx5 += (x4 - x5) * gm-mars * w45
+  vy5 += (y4 - y5) * gm-mars * w45
+  vz5 += (z4 - z5) * gm-mars * w45
+  vx5 -= (x5 - x6) * gm-saturn * w56
+  vy5 -= (y5 - y6) * gm-saturn * w56
+  vz5 -= (z5 - z6) * gm-saturn * w56
+  vx5 -= (x5 - x7) * gm-uranus * w57
+  vy5 -= (y5 - y7) * gm-uranus * w57
+  vz5 -= (z5 - z7) * gm-uranus * w57
+  vx5 -= (x5 - x8) * gm-neptune * w58
+  vy5 -= (y5 - y8) * gm-neptune * w58
+  vz5 -= (z5 - z8) * gm-neptune * w58
+  vx5 -= (x5 - x9) * gm-pluto * w59
+  vy5 -= (y5 - y9) * gm-pluto * w59
+  vz5 -= (z5 - z9) * gm-pluto * w59
+
+  -- Kick Saturn
+  vx6 += (x0 - x6) * gm-sun * w06
+  vy6 += (y0 - y6) * gm-sun * w06
+  vz6 += (z0 - z6) * gm-sun * w06
+  vx6 += (x1 - x6) * gm-mercury * w16
+  vy6 += (y1 - y6) * gm-mercury * w16
+  vz6 += (z1 - z6) * gm-mercury * w16
+  vx6 += (x2 - x6) * gm-venus * w26
+  vy6 += (y2 - y6) * gm-venus * w26
+  vz6 += (z2 - z6) * gm-venus * w26
+  vx6 += (x3 - x6) * gm-earth * w36
+  vy6 += (y3 - y6) * gm-earth * w36
+  vz6 += (z3 - z6) * gm-earth * w36
+  vx6 += (x4 - x6) * gm-mars * w46
+  vy6 += (y4 - y6) * gm-mars * w46
+  vz6 += (z4 - z6) * gm-mars * w46
+  vx6 += (x5 - x6) * gm-jupiter * w56
+  vy6 += (y5 - y6) * gm-jupiter * w56
+  vz6 += (z5 - z6) * gm-jupiter * w56
+  vx6 -= (x6 - x7) * gm-uranus * w67
+  vy6 -= (y6 - y7) * gm-uranus * w67
+  vz6 -= (z6 - z7) * gm-uranus * w67
+  vx6 -= (x6 - x8) * gm-neptune * w68
+  vy6 -= (y6 - y8) * gm-neptune * w68
+  vz6 -= (z6 - z8) * gm-neptune * w68
+  vx6 -= (x6 - x9) * gm-pluto * w69
+  vy6 -= (y6 - y9) * gm-pluto * w69
+  vz6 -= (z6 - z9) * gm-pluto * w69
+
+  -- Kick Uranus
+  vx7 += (x0 - x7) * gm-sun * w07
+  vy7 += (y0 - y7) * gm-sun * w07
+  vz7 += (z0 - z7) * gm-sun * w07
+  vx7 += (x1 - x7) * gm-mercury * w17
+  vy7 += (y1 - y7) * gm-mercury * w17
+  vz7 += (z1 - z7) * gm-mercury * w17
+  vx7 += (x2 - x7) * gm-venus * w27
+  vy7 += (y2 - y7) * gm-venus * w27
+  vz7 += (z2 - z7) * gm-venus * w27
+  vx7 += (x3 - x7) * gm-earth * w37
+  vy7 += (y3 - y7) * gm-earth * w37
+  vz7 += (z3 - z7) * gm-earth * w37
+  vx7 += (x4 - x7) * gm-mars * w47
+  vy7 += (y4 - y7) * gm-mars * w47
+  vz7 += (z4 - z7) * gm-mars * w47
+  vx7 += (x5 - x7) * gm-jupiter * w57
+  vy7 += (y5 - y7) * gm-jupiter * w57
+  vz7 += (z5 - z7) * gm-jupiter * w57
+  vx7 += (x6 - x7) * gm-saturn * w67
+  vy7 += (y6 - y7) * gm-saturn * w67
+  vz7 += (z6 - z7) * gm-saturn * w67
+  vx7 -= (x7 - x8) * gm-neptune * w78
+  vy7 -= (y7 - y8) * gm-neptune * w78
+  vz7 -= (z7 - z8) * gm-neptune * w78
+  vx7 -= (x7 - x9) * gm-pluto * w79
+  vy7 -= (y7 - y9) * gm-pluto * w79
+  vz7 -= (z7 - z9) * gm-pluto * w79
+
+  -- Kick Neptune
+  vx8 += (x0 - x8) * gm-sun * w08
+  vy8 += (y0 - y8) * gm-sun * w08
+  vz8 += (z0 - z8) * gm-sun * w08
+  vx8 += (x1 - x8) * gm-mercury * w18
+  vy8 += (y1 - y8) * gm-mercury * w18
+  vz8 += (z1 - z8) * gm-mercury * w18
+  vx8 += (x2 - x8) * gm-venus * w28
+  vy8 += (y2 - y8) * gm-venus * w28
+  vz8 += (z2 - z8) * gm-venus * w28
+  vx8 += (x3 - x8) * gm-earth * w38
+  vy8 += (y3 - y8) * gm-earth * w38
+  vz8 += (z3 - z8) * gm-earth * w38
+  vx8 += (x4 - x8) * gm-mars * w48
+  vy8 += (y4 - y8) * gm-mars * w48
+  vz8 += (z4 - z8) * gm-mars * w48
+  vx8 += (x5 - x8) * gm-jupiter * w58
+  vy8 += (y5 - y8) * gm-jupiter * w58
+  vz8 += (z5 - z8) * gm-jupiter * w58
+  vx8 += (x6 - x8) * gm-saturn * w68
+  vy8 += (y6 - y8) * gm-saturn * w68
+  vz8 += (z6 - z8) * gm-saturn * w68
+  vx8 += (x7 - x8) * gm-uranus * w78
+  vy8 += (y7 - y8) * gm-uranus * w78
+  vz8 += (z7 - z8) * gm-uranus * w78
+  vx8 -= (x8 - x9) * gm-pluto * w89
+  vy8 -= (y8 - y9) * gm-pluto * w89
+  vz8 -= (z8 - z9) * gm-pluto * w89
+
+  -- Kick Pluto
+  vx9 += (x0 - x9) * gm-sun * w09
+  vy9 += (y0 - y9) * gm-sun * w09
+  vz9 += (z0 - z9) * gm-sun * w09
+  vx9 += (x1 - x9) * gm-mercury * w19
+  vy9 += (y1 - y9) * gm-mercury * w19
+  vz9 += (z1 - z9) * gm-mercury * w19
+  vx9 += (x2 - x9) * gm-venus * w29
+  vy9 += (y2 - y9) * gm-venus * w29
+  vz9 += (z2 - z9) * gm-venus * w29
+  vx9 += (x3 - x9) * gm-earth * w39
+  vy9 += (y3 - y9) * gm-earth * w39
+  vz9 += (z3 - z9) * gm-earth * w39
+  vx9 += (x4 - x9) * gm-mars * w49
+  vy9 += (y4 - y9) * gm-mars * w49
+  vz9 += (z4 - z9) * gm-mars * w49
+  vx9 += (x5 - x9) * gm-jupiter * w59
+  vy9 += (y5 - y9) * gm-jupiter * w59
+  vz9 += (z5 - z9) * gm-jupiter * w59
+  vx9 += (x6 - x9) * gm-saturn * w69
+  vy9 += (y6 - y9) * gm-saturn * w69
+  vz9 += (z6 - z9) * gm-saturn * w69
+  vx9 += (x7 - x9) * gm-uranus * w79
+  vy9 += (y7 - y9) * gm-uranus * w79
+  vz9 += (z7 - z9) * gm-uranus * w79
+  vx9 += (x8 - x9) * gm-neptune * w89
+  vy9 += (y8 - y9) * gm-neptune * w89
+  vz9 += (z8 - z9) * gm-neptune * w89
+
+  -- Drift with the updated velocities.
+  x0 += vx0 * step
+  y0 += vy0 * step
+  z0 += vz0 * step
+  x1 += vx1 * step
+  y1 += vy1 * step
+  z1 += vz1 * step
+  x2 += vx2 * step
+  y2 += vy2 * step
+  z2 += vz2 * step
+  x3 += vx3 * step
+  y3 += vy3 * step
+  z3 += vz3 * step
+  x4 += vx4 * step
+  y4 += vy4 * step
+  z4 += vz4 * step
+  x5 += vx5 * step
+  y5 += vy5 * step
+  z5 += vz5 * step
+  x6 += vx6 * step
+  y6 += vy6 * step
+  z6 += vz6 * step
+  x7 += vx7 * step
+  y7 += vy7 * step
+  z7 += vz7 * step
+  x8 += vx8 * step
+  y8 += vy8 * step
+  z8 += vz8 * step
+  x9 += vx9 * step
+  y9 += vy9 * step
+  z9 += vz9 * step
+}
+
+positions<[au]:10,3> := [x0 y0 z0; x1 y1 z1; x2 y2 z2; x3 y3 z3; x4 y4 z4; x5 y5 z5; x6 y6 z6; x7 y7 z7; x8 y8 z8; x9 y9 z9]
+positions

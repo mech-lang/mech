@@ -5,6 +5,19 @@ Context access is capability-checked.
 
 A program may bind a context, but each read, write, or send still has to be permitted by runtime grants and provider rules.
 
+Check a binding's restrictions before combining requests for the same
+provider. A child view may narrow its parent. For example, a binding with
+`:read(1)` cannot supply `:read(*)` or a write to path 1. Preserve the path
+verbatim, including an underscore in a browser resource name.
+
+The view `<@{:write(line<string>)}>` requires a string payload at `line`.
+A callback bound limits how many writes the body may stage per call. The
+provider also checks the operation protocol, and the runtime checks the
+current grant. A limit of one allows no new paths. Revocation before
+acceptance aborts the turn. Revocation before a deferred dispatch can
+block delivery after state has committed. Compiled finite-use grants
+(`max_uses`) are unsupported and must fail before provider access.
+
 1. Grants
 -------------------------------------------------------------------------------
 

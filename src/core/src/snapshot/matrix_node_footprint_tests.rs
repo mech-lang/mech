@@ -7,6 +7,18 @@ fn prospective_packed_matrix_nodes_equal_actual_canonical_footprints() {
         (SchemaBody::Bool, ValueDataDraft::Bool(true)),
         (SchemaBody::Index, ValueDataDraft::Index(7)),
         (
+            SchemaBody::UnsignedInteger(IntegerWidth::W8),
+            ValueDataDraft::U8(7),
+        ),
+        (
+            SchemaBody::UnsignedInteger(IntegerWidth::W16),
+            ValueDataDraft::U16(7),
+        ),
+        (
+            SchemaBody::UnsignedInteger(IntegerWidth::W32),
+            ValueDataDraft::U32(7),
+        ),
+        (
             SchemaBody::UnsignedInteger(IntegerWidth::W64),
             ValueDataDraft::U64(7),
         ),
@@ -54,6 +66,12 @@ fn prospective_packed_matrix_nodes_equal_actual_canonical_footprints() {
                 prospective_packed_matrix_node_count(&element, count as u64),
                 Some(actual.node_count)
             );
+            if let SchemaBody::UnsignedInteger(width) = element {
+                assert_eq!(
+                    prospective_unsigned_matrix_footprint(count as u64, 0, width).unwrap(),
+                    actual
+                );
+            }
             if matches!(
                 element,
                 SchemaBody::Index | SchemaBody::UnsignedInteger(IntegerWidth::W64)

@@ -1532,7 +1532,7 @@ impl Flow<'_, '_, '_> {
                     )) || matches!(
                     template.primitive(),
                     P::SequenceValueSortIndices
-                ) || (template.primitive() == P::MatrixRangeAccess
+                ) || (matches!(template.primitive(), P::MatrixRangeAccess | P::MatrixColumns)
                     && !matrix::is_float_matrix(template.output().body()))
                     || (self.string_ranges[output.get() as usize].is_none()
                     && library::materializes_word_range(template))

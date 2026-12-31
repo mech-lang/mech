@@ -11,6 +11,7 @@ pub(super) enum Phase {
     StageOperator(Marker),
     StageNameSpace(Marker, bool),
     StageName(Marker, bool),
+    StageArguments(Marker, bool),
     StageRecovered(Marker),
     OperatorBar(Marker),
     OperatorDigits(Marker, bool),
@@ -41,6 +42,7 @@ impl Continuation {
                 | Phase::StageOperator(node)
                 | Phase::StageNameSpace(node, _)
                 | Phase::StageName(node, _)
+                | Phase::StageArguments(node, _)
                 | Phase::StageRecovered(node) => (node, SyntaxKind::ApplicationStage),
                 Phase::OperatorBar(node)
                 | Phase::OperatorDigits(node, _)
@@ -100,11 +102,21 @@ impl Continuation {
                         &[],
                         None,
                     ))));
+                } else if !final_input && parser.is_eof() {
+                    // The opening parenthesis may arrive in the next chunk.
+                    self.application(Phase::StageName(node, committed));
+                    return Some(Progress::NeedInput);
                 } else {
-                    node.complete(parser, SyntaxKind::ApplicationStage);
-                    if committed {
-                        self.result = Attempt::Committed;
+                    self.application(Phase::StageArguments(node, committed));
+                    if parser.cursor().starts_with("(") {
+                        self.push(Frame::Call(rules::ARGUMENT_LIST));
                     }
+                }
+            }
+            Phase::StageArguments(node, committed) => {
+                node.complete(parser, SyntaxKind::ApplicationStage);
+                if committed {
+                    self.result = Attempt::Committed;
                 }
             }
             Phase::StageRecovered(node) => {

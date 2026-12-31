@@ -379,6 +379,18 @@ impl<'a> NativeValueArena<'a> {
         Ok(())
     }
 
+    /// Validate the entire external value, including unselected cells.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn put_input(
+        &mut self,
+        input: usize,
+        slot: u32,
+        value: &Value,
+        work: &mut NativeWorkMeter,
+    ) -> Result<NativeValueHandle, NativeValueError> {
+        self.put_root(slot, value, work, Some(input))
+    }
+
     /// All fallible checks precede replacing an existing slot. No payload
     /// clone, equality traversal or post-allocation accounting is performed.
     pub fn put(
@@ -386,6 +398,16 @@ impl<'a> NativeValueArena<'a> {
         slot: u32,
         value: &Value,
         work: &mut NativeWorkMeter,
+    ) -> Result<NativeValueHandle, NativeValueError> {
+        self.put_root(slot, value, work, None)
+    }
+
+    fn put_root(
+        &mut self,
+        slot: u32,
+        value: &Value,
+        work: &mut NativeWorkMeter,
+        input: Option<usize>,
     ) -> Result<NativeValueHandle, NativeValueError> {
         self.check_work(work)?;
         work.charge(NativeExecutionPhase::Setup, 32)?;
@@ -411,6 +433,14 @@ impl<'a> NativeValueArena<'a> {
                 reason: "native value retirement work overflows",
             })?;
         work.charge(NativeExecutionPhase::Setup, retirement)?;
+        if let Some(input) = input {
+            // Admission has bounded the entire payload. Prepay the borrowed
+            // traversal separately from retirement, before changing any slot.
+            work.charge(NativeExecutionPhase::Setup, retained)?;
+            if !value.data().has_finite_components() {
+                return Err(NativeExecutionError::NonFiniteInput { input }.into());
+            }
+        }
         let index = self.writable_index(slot)?;
         self.values.values_mut()[index] = Some(value.clone());
         self.generations.values_mut()[index] = generation;

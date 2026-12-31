@@ -1,136 +1,31 @@
 //! An ordered fold expands to a lexical loop with one statically bound step.
-use super::document_lowering::document_functions::{SourceCallable, callable_kind_accepts};
 use super::*;
 
-const FOLD: &str = "sequence/fold";
-const PARAMETERS: [&str; 3] = ["values", "seed", "step"];
+pub(crate) const PARAMETERS: [&str; 3] = ["values", "seed", "step"];
 
 impl SemanticBuilder {
-    pub(super) fn is_sequence_fold(&self, name: &str) -> bool {
-        name == FOLD
-            || (name == "fold"
-                && self
-                    .function_environment
-                    .as_ref()
-                    .and_then(|env| env.resolve_name(name))
-                    .is_none())
-    }
-
-    pub(super) fn sequence_fold_call(
-        &mut self,
-        receiver: Option<PendingValue>,
-        values: &[ExpressionSyntax],
-        names: &[String],
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let error = |code, message: &str| SourceSemanticError {
-            code,
-            message: message.to_owned(),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        let mut bound = [None; 3];
-        for (argument, name) in names.iter().enumerate() {
-            let ordinal = if name.is_empty() {
-                bound.iter().position(Option::is_none)
-            } else {
-                PARAMETERS.iter().position(|parameter| parameter == name)
-            }
-            .ok_or_else(|| {
-                error(
-                    "source-semantics/invalid-call-argument",
-                    "sequence/fold takes values, seed, and step",
-                )
-            })?;
-            if bound[ordinal].replace(argument).is_some() {
-                return Err(error(
-                    "source-semantics/duplicate-call-argument",
-                    "fold argument is supplied twice",
-                ));
-            }
-        }
-        let [Some(sequence_at), Some(seed_at), Some(step_at)] = bound else {
-            return Err(error(
-                "source-semantics/missing-call-argument",
-                "sequence/fold requires values, a seed, and a named step function",
-            ));
-        };
-        let receiver_count = usize::from(receiver.is_some());
-        let step = self.source_callable_expression(&values[step_at - receiver_count])?;
-        let [accumulator, item] = step.kind.parameters.as_ref() else {
-            return Err(error(
-                "source-semantics/incompatible-fold-step",
-                "fold step must take an accumulator and one item",
-            ));
-        };
-        if !callable_kind_accepts(&step.kind.result, accumulator) {
-            return Err(error(
-                "source-semantics/incompatible-fold-step",
-                "fold step must return the accumulator kind",
-            ));
-        }
-
-        let mut sequence = receiver;
-        let mut seed = None;
-        for (offset, value) in values.iter().enumerate() {
-            let argument = offset + receiver_count;
-            if argument == sequence_at {
-                sequence = Some(
-                    self.expression_with_expected(
-                        value,
-                        Some(ExpectedSchema::MatrixElement(item)),
-                    )?
-                    .0,
-                );
-            } else if argument == seed_at {
-                seed = Some(
-                    self.expression_with_expected(
-                        value,
-                        Some(ExpectedSchema::CallArgument(accumulator)),
-                    )?
-                    .0,
-                );
-            }
-        }
-        let sequence = sequence.expect("all fold arguments were bound");
-        let sequence_kind = self.schema_draft_of(sequence)?;
-        let SchemaBody::Matrix { element, .. } = &sequence_kind.body else {
-            return Err(error(
-                "source-semantics/incompatible-fold-items",
-                "fold values must be a sequence",
-            ));
-        };
-        let element =
-            comprehension::canonical_component_schema_draft(&sequence_kind, element, syntax)?;
-        if !callable_kind_accepts(&element, item) {
-            return Err(error(
-                "source-semantics/incompatible-fold-items",
-                "sequence elements do not satisfy the fold step's item kind",
-            ));
-        }
-        let seed = self.conform_schema_draft(
-            seed.expect("all fold arguments were bound"),
-            accumulator,
-            syntax,
-            "source-semantics/incompatible-fold-seed",
-            "fold seed does not satisfy the accumulator kind",
-        )?;
-        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
-            return Err(error(
-                "source-semantics/control-depth-limit",
-                "fold exceeds the lexical control depth",
-            ));
-        }
-        self.lower_sequence_fold(sequence, seed, &step, accumulator, syntax)
-    }
-
-    fn lower_sequence_fold(
+    /// Carry the previous result and a one-based ordinal through the same
+    /// lexical loop for sequence/fold and checked addressed updates. The
+    /// sequence and all captures have been evaluated before loop entry.
+    pub(super) fn ordered_fold(
         &mut self,
         sequence: PendingValue,
         seed: PendingValue,
-        step: &SourceCallable,
         accumulator: &SchemaDraft,
         syntax: &SyntaxNode,
+        advance: impl FnOnce(
+            &mut Self,
+            PendingValue,
+            PendingValue,
+        ) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
+            return Err(SourceSemanticError {
+                code: "source-semantics/control-depth-limit",
+                message: "fold exceeds the lexical control depth".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
         let anchor = SourceSemanticAnchor::for_node(syntax);
         let index_kind = builtin_schema_draft(BuiltinSchema::U64);
         let carrier =
@@ -175,10 +70,7 @@ impl SemanticBuilder {
         ));
         let mut inputs = vec![initial];
         let mut captures = Vec::new();
-        let saved_next = self.next_control_block;
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        let saved_next = self.begin_control_tree();
         self.match_depth += 1;
         let arms = (|| {
             let (guard, _) = self.control_block_with(
@@ -198,13 +90,7 @@ impl SemanticBuilder {
                 &mut inputs,
                 &mut captures,
                 |builder| {
-                    let element = builder.select_values(sequence, vec![Some(index)], syntax)?;
-                    let next = builder.invoke_callback(
-                        step,
-                        vec![state, element],
-                        &[String::new(), String::new()],
-                        syntax,
-                    )?;
+                    let next = advance(builder, state, index)?;
                     let next = builder.conform_schema_draft(
                         next,
                         accumulator,

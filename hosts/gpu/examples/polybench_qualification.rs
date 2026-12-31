@@ -5,16 +5,13 @@ use mech_core::{
     snapshot::{F64Bits, SnapshotValidationContext, ValueDraft},
 };
 use mech_engine::{
-    CanonicalSourceFrontend, ProgramArtifact,
+    ProgramArtifact,
     resident::{ActivationFacts, CapturedValueInput, activate},
 };
 use mech_gpu::native_artifact::{
     JitProgramArtifact, NativeExecutionLimits, NativeProgramExecutionLimits,
 };
-use mech_syntax::document::{
-    AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
-    parse_canonical_document,
-};
+use mech_runtime::RuntimeBuilder;
 use serde_json::{Value as Json, json};
 use std::{hint::black_box, time::Instant};
 fn err(e: impl std::fmt::Debug) -> String {
@@ -100,24 +97,35 @@ fn inputs(
         .collect()
 }
 fn run() -> Result<Json, String> {
-    let args: Vec<_> = std::env::args().collect();
+    let mut args: Vec<_> = std::env::args().collect();
+    let ieee = if args
+        .get(1)
+        .is_some_and(|flag| flag == "--float-intermediates")
+    {
+        let enabled = match args.get(2).map(String::as_str) {
+            Some("ieee") => true,
+            Some("checked") => false,
+            _ => return Err("expected --float-intermediates checked or ieee".into()),
+        };
+        args.drain(1..3);
+        enabled
+    } else {
+        false
+    };
     if !(3..=5).contains(&args.len()) {
         return Err(
-            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH|emit-compact-work=PATH|emit-compact-work-decoded=PATH]"
+            "usage: polybench_qualification [--float-intermediates checked|ieee] SOURCE.mec INPUTS.json [SAMPLES] [resident-reference|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH|emit-compact-work=PATH|emit-compact-work-decoded=PATH]"
                 .into(),
         );
     }
-    if args
-        .get(4)
-        .is_some_and(|mode| {
-            !matches!(mode.as_str(), "resident-reference" | "compact-layout")
-                && !mode.starts_with("emit-object=")
-                && !mode.starts_with("emit-compact=")
-                && !mode.starts_with("emit-compact-decoded=")
-                && !mode.starts_with("emit-compact-work=")
-                && !mode.starts_with("emit-compact-work-decoded=")
-        })
-    {
+    if args.get(4).is_some_and(|mode| {
+        !matches!(mode.as_str(), "resident-reference" | "compact-layout")
+            && !mode.starts_with("emit-object=")
+            && !mode.starts_with("emit-compact=")
+            && !mode.starts_with("emit-compact-decoded=")
+            && !mode.starts_with("emit-compact-work=")
+            && !mode.starts_with("emit-compact-work-decoded=")
+    }) {
         return Err("unknown PolyBench qualification mode".into());
     }
     let source = std::fs::read_to_string(&args[1]).map_err(err)?;
@@ -133,33 +141,38 @@ fn run() -> Result<Json, String> {
     let catalog = mech_stdlib::source_catalog();
     let catalog_seconds = catalog_start.elapsed().as_secs_f64();
     let start = Instant::now();
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0x504f4c59), Revision(1), source.as_str()).map_err(err)?,
-        ParseConfig::default(),
-    );
-    if !parsed.is_strictly_clean() {
-        return Err(format!("parse: {:?}", parsed.diagnostics));
-    }
-    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let product = CanonicalSourceFrontend
-        .compile_document_with_catalog(&syntax, catalog.clone())
-        .map_err(|e| format!("frontend: {e:?}"))?;
-    let artifact = product
-        .compile_artifact()
-        .map_err(|e| format!("artifact: {e:?}"))?;
+    let artifact = RuntimeBuilder::new()
+        .function_catalog(catalog.clone())
+        .build_compiler()
+        .map_err(err)?
+        .with_ieee_intermediates(ieee)
+        .compile_source_artifact(&source)
+        .map_err(|e| format!("source: {e:?}"))?
+        .into_artifact();
     let frontend_seconds = start.elapsed().as_secs_f64();
     if args.get(4).map(String::as_str) == Some("compact-layout") {
         let inventory =
             mech_gpu::native_artifact::compact_native_layout_for_diagnostic(&artifact, &catalog)
                 .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":"compact-layout","inventory":inventory}));
+        return Ok(
+            json!({"status":"ok","ieee_intermediates":ieee,"mode":"compact-layout","inventory":inventory}),
+        );
     }
     let compact = args.get(4).and_then(|mode| {
         mode.strip_prefix("emit-compact=")
             .map(|path| (path, false, false))
-            .or_else(|| mode.strip_prefix("emit-compact-decoded=").map(|path| (path, true, false)))
-            .or_else(|| mode.strip_prefix("emit-compact-work=").map(|path| (path, false, true)))
-            .or_else(|| mode.strip_prefix("emit-compact-work-decoded=").map(|path| (path, true, true)))
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-decoded=")
+                    .map(|path| (path, true, false))
+            })
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-work=")
+                    .map(|path| (path, false, true))
+            })
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-work-decoded=")
+                    .map(|path| (path, true, true))
+            })
     });
     if let Some((path, decoded, work)) = compact {
         if path.is_empty() {
@@ -169,6 +182,9 @@ fn run() -> Result<Json, String> {
         let artifact = if decoded {
             let image = mech_engine::encode_program_artifact_bytecode_v1(&artifact).map_err(err)?;
             restored = mech_engine::decode_program_artifact_bytecode_v1(&image).map_err(err)?;
+            if restored.revision() != artifact.revision() {
+                return Err("bytecode changed the program revision".into());
+            }
             &restored
         } else {
             &artifact
@@ -178,7 +194,8 @@ fn run() -> Result<Json, String> {
         let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
         let _validated = inputs(artifact, &config, &memory)?;
         let (bytes, mut metadata) = if work {
-            let environment = std::env::vars_os().filter(|(name,_)| name != "MECH_COMPACT_SOURCE_WORK");
+            let environment =
+                std::env::vars_os().filter(|(name, _)| name != "MECH_COMPACT_SOURCE_WORK");
             let config = mech_gpu::native_artifact::NativeCompilerConfiguration::capture(
                 environment.chain([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]),
             );
@@ -188,26 +205,37 @@ fn run() -> Result<Json, String> {
         } else {
             let shapes = artifact.inputs().iter().filter_map(|input| {
                 let label = mech_engine::decode_source_input_name(&input.name)?;
-                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice() else {
+                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice()
+                else {
                     return None;
                 };
                 Some((input.name.to_string(), [rows.as_u64()?, columns.as_u64()?]))
             });
-            let native = mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
-                .with_matrix_input_shapes(shapes);
+            let native =
+                mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
+                    .with_matrix_input_shapes(shapes);
             mech_gpu::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic(
                 artifact, &catalog, &native, false, None,
             )
-        }.map_err(err)?;
+        }
+        .map_err(err)?;
         use sha2::{Digest, Sha256};
-        let fingerprint = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let fingerprint = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         metadata["object_sha256"] = fingerprint.into();
         let path = std::path::Path::new(path);
         std::fs::write(path, bytes).map_err(err)?;
         let metadata_path = path.with_extension("metadata.json");
-        std::fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata).map_err(err)?)
-            .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":if work {"emit-compact-work"} else {"emit-compact"},"path":path,"metadata":metadata_path}));
+        std::fs::write(
+            &metadata_path,
+            serde_json::to_vec_pretty(&metadata).map_err(err)?,
+        )
+        .map_err(err)?;
+        return Ok(
+            json!({"status":"ok","ieee_intermediates":ieee,"mode":if work {"emit-compact-work"} else {"emit-compact"},"path":path,"metadata":metadata_path}),
+        );
     }
     if let Some(path) = args
         .get(4)
@@ -226,7 +254,7 @@ fn run() -> Result<Json, String> {
         )
         .map_err(err)?;
         return Ok(
-            json!({"status":"ok","mode":"emit-object","path":path,"metadata":path.with_extension("metadata.json")}),
+            json!({"status":"ok","ieee_intermediates":ieee,"mode":"emit-object","path":path,"metadata":path.with_extension("metadata.json")}),
         );
     }
     let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
@@ -267,7 +295,7 @@ fn run() -> Result<Json, String> {
             &mut values,
         )?;
         return Ok(
-            json!({"status":"ok","mode":"resident-reference-only","frontend_seconds":frontend_seconds,"values":values}),
+            json!({"status":"ok","ieee_intermediates":ieee,"mode":"resident-reference-only","frontend_seconds":frontend_seconds,"values":values}),
         );
     }
     let start = Instant::now();
@@ -332,7 +360,7 @@ fn run() -> Result<Json, String> {
         times.push(start.elapsed().as_secs_f64());
     }
     Ok(
-        json!({"status":"ok","catalog_seconds":catalog_seconds,"frontend_seconds":frontend_seconds,"native_seconds":native_seconds,"values":values,"samples_seconds":times,"report":format!("{report:?}"),"inputs":artifact.inputs().iter().map(|i|&i.name).collect::<Vec<_>>() }),
+        json!({"status":"ok","ieee_intermediates":ieee,"catalog_seconds":catalog_seconds,"frontend_seconds":frontend_seconds,"native_seconds":native_seconds,"values":values,"samples_seconds":times,"report":format!("{report:?}"),"inputs":artifact.inputs().iter().map(|i|&i.name).collect::<Vec<_>>() }),
     )
 }
 fn main() {
