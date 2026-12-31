@@ -108,7 +108,7 @@ use mech_core::{
     DimensionExpr, DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
     DimensionParameterOrigin, FloatWidth, InputKindScheme, IntegerInterval, IntegerWidth, KindExpr,
     KindField, KindId, NamedKindPathResolver, NodeId, NominalKey, NominalKind,
-    OperationContractDeclaration, ResolvedOutputSchemaRule, ResolvedType, Schema, SchemaBody,
+    OperationContractDeclaration, ResolvedOutputSchemaRule, ResolvedType, SchemaBody,
     SchemaDraft, SchemaField, SchemaId, SchemaTable, SchemaTableBuilder, TypeConstraintOrigin,
     Value, ValueDataDraft, ValueDraft, execute_conversion_draft, plan_explicit_cast,
     plan_numeric_promotion,
@@ -2321,61 +2321,9 @@ fn retain_schema_tree<S: FinalizeSourceSchema + ?Sized>(
     let schema = draft
         .finalize_source_schema()
         .map_err(|error| internal(anchor, format!("invalid source schema: {error:?}")))?;
-    retain_finalized_schema_tree(anchor, builder, schema)
-}
-
-fn retain_finalized_schema_tree(
-    anchor: SourceSemanticAnchor,
-    builder: &mut SchemaTableBuilder,
-    schema: Schema,
-) -> Result<mech_core::SchemaHandle, SourceSemanticError> {
-    let handle = builder
-        .insert(schema.clone())
-        .map_err(|error| internal(anchor, format!("unable to retain source schema: {error:?}")))?;
-    let mut retain = |body: &SchemaBody| {
-        let component = schema.canonical_component_schema(body).map_err(|error| {
-            internal(
-                anchor,
-                format!("unable to derive retained component schema: {error:?}"),
-            )
-        })?;
-        retain_finalized_schema_tree(anchor, builder, component).map(drop)
-    };
-    match schema.body() {
-        SchemaBody::Enum { variants, .. } => {
-            for payload in variants
-                .iter()
-                .filter_map(|variant| variant.payload.as_ref())
-            {
-                retain(payload)?;
-            }
-        }
-        SchemaBody::Option(element) => {
-            // A match can test presence even if neither arm mentions a Boolean.
-            retain(&SchemaBody::Bool)?;
-            retain(element)?;
-        }
-        SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => retain(element)?,
-        SchemaBody::Tuple(elements) => {
-            for element in elements {
-                retain(element)?;
-            }
-        }
-        SchemaBody::Record(fields)
-        | SchemaBody::Table {
-            columns: fields, ..
-        } => {
-            for field in fields {
-                retain(&field.schema)?;
-            }
-        }
-        SchemaBody::Map { key, value, .. } => {
-            retain(key)?;
-            retain(value)?;
-        }
-        _ => {}
-    }
-    Ok(handle)
+    builder
+        .insert_with_projections(schema)
+        .map_err(|error| internal(anchor, format!("unable to retain source schema: {error:?}")))
 }
 
 impl SourceSchemas {
