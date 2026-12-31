@@ -18,7 +18,7 @@ pub(super) struct Entry {
 enum EntryKind {
     Worker { sites: Vec<u32> },
     Query { sites: Vec<u32>, decision: u32 },
-    Recursive,
+    Recursive { depth: u64 },
 }
 impl Entry {
     pub fn derive(plan: &Plan, region: &Region) -> Result<Self, NativeCompileError> {
@@ -74,11 +74,20 @@ impl Entry {
             push: frame.exit() as usize,
             output: frame.result().get(),
             inputs: frame.parameters().iter().map(|v| v.get()).collect(),
-            kind: EntryKind::Recursive,
+            kind: EntryKind::Recursive { depth: frame.recursion_limit() as u64 },
         }
     }
     pub fn is_recursive(&self) -> bool {
-        matches!(self.kind, EntryKind::Recursive)
+        matches!(self.kind, EntryKind::Recursive { .. })
+    }
+
+    pub(super) fn activation(&self) -> super::super::footprint::Activation {
+        use super::super::footprint::Activation;
+        match self.kind {
+            EntryKind::Recursive { depth } => Activation::Recursive(depth),
+            EntryKind::Worker { .. } => Activation::Worker,
+            EntryKind::Query { .. } => Activation::Ordinary,
+        }
     }
 
     pub fn flow(&self, plan: &Plan) -> Result<Flow, NativeCompileError> {

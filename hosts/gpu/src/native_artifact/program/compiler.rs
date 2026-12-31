@@ -156,6 +156,7 @@ impl JitProgramArtifact {
         strategy: NativeJitStrategy,
     ) -> Result<Self, NativeCompileError> {
         host_supported()?;
+        preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
         let options = options.with_inputs(inputs)?;
         let lowered = LoweredProgramCompilation::lower(
             artifact,
@@ -481,6 +482,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
     inputs: &CompilationInputs,
 ) -> Result<NativeProgramObject, NativeCompileError> {
     host_supported()?;
+    preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
     let options = options.with_inputs(inputs)?;
     let lowered = LoweredProgramCompilation::lower(
         artifact,
@@ -606,6 +608,19 @@ fn finish_program_object(
     })
 }
 
+/// Bound the public product before allocating lowered tables. Checked
+/// libraries distinguish source and expanded-plan failures in diagnostics.
+pub(super) fn preflight_source(
+    artifact: &ProgramArtifact,
+    limits: NativeCompileLimits,
+    [nodes, inputs, outputs]: [&'static str; 3],
+) -> Result<(), NativeCompileError> {
+    use crate::native_artifact::compiler::limit;
+    limit(nodes, artifact.nodes().len() as u64, limits.max_nodes)?;
+    limit(inputs, artifact.inputs().len() as u64, limits.max_inputs)?;
+    limit(outputs, artifact.outputs().len() as u64, limits.max_outputs)
+}
+
 pub(super) fn preflight<M: Module>(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     module: &M,
@@ -614,6 +629,13 @@ pub(super) fn preflight<M: Module>(
     if module.target_config().pointer_type() != cranelift_codegen::ir::types::I64 {
         return Err(NativeCompileError::UnsupportedHost);
     }
+    preflight_plan(plan, limits)
+}
+
+fn preflight_plan(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    limits: NativeCompileLimits,
+) -> Result<(), NativeCompileError> {
     crate::native_artifact::codegen::control::preflight_counts(
         plan.blocks().len(),
         plan.transport_input_count(),
@@ -740,10 +762,7 @@ pub fn emit_compact_numeric_object_with_limits(
     shapes: impl IntoIterator<Item = (String, [u64; 2])>,
     limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
-    use crate::native_artifact::compiler::limit;
-    limit("nodes", artifact.nodes().len() as u64, limits.max_nodes)?;
-    limit("inputs", artifact.inputs().len() as u64, limits.max_inputs)?;
-    limit("outputs", artifact.outputs().len() as u64, limits.max_outputs)?;
+    preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
     let configuration = NativeCompilerConfiguration::capture(std::iter::empty())
         .with_matrix_input_shapes(shapes);
     emit_compact_with_inputs(artifact, catalog, false, &configuration.0, None, limits)
@@ -844,19 +863,11 @@ fn emit_checked(
     capacity_aware: bool,
 ) -> Result<CheckedCompactObject, NativeCompileError> {
     let symbol = checked_entry::symbol(module_name, capacity_aware)?;
-    // Check public source sizes before lowering allocates native tables. The expanded plan
-    // is checked again before compact preparation and argument-packet construction.
-    for (dimension, count, bound) in [
-        ("source nodes", artifact.nodes().len(), limits.max_nodes),
-        ("source inputs", artifact.inputs().len(), limits.max_inputs),
-        (
-            "source outputs",
-            artifact.outputs().len(),
-            limits.max_outputs,
-        ),
-    ] {
-        crate::native_artifact::compiler::limit(dimension, count as u64, bound)?;
-    }
+    preflight_source(
+        artifact,
+        limits,
+        ["source nodes", "source inputs", "source outputs"],
+    )?;
     // An external requirement can make canonical lowering refuse before it has a plan.
     // Report the originating operation while its semantic declaration is available.
     if !artifact.requirements().is_empty()
@@ -921,13 +932,7 @@ fn compile_compact(
         lowered.plan().values().len()
     );
     let plan = lowered.plan();
-    crate::native_artifact::codegen::control::preflight_counts(
-        plan.blocks().len(),
-        plan.transport_input_count(),
-        plan.transport_output_count(),
-        plan.values().len(),
-        limits,
-    )?;
+    preflight_plan(plan, limits)?;
     let mut checked = if let Some((symbol, capacity_aware)) = symbol {
         let mut nested_tables = None;
         let facts = plan.facts();
@@ -1103,7 +1108,7 @@ fn emit_prepared_compact_object(
     });
     measurements.record_route_work(route_work.as_ref());
     let mut metadata = metadata?;
-    let stack = checked.is_none().then(|| module.retained_stack()).transpose()?;
+    let measured = checked.is_none().then(|| module.retained_footprint()).transpose()?;
     let checked = checked
         .map(|definition| {
             definition.finish(
@@ -1130,12 +1135,11 @@ fn emit_prepared_compact_object(
     let product = measurements
         .stage("object_finalization", || module.finish())
         .map_err(backend)?;
-    let code_bytes = measurements.object(&product);
-    if let Some((stack_bytes, entries)) = stack {
-        use crate::native_artifact::compiler::limit;
-        let usage = NativeCodeFootprint { stack_bytes, code_bytes };
-        limit("stack_bytes", usage.stack_bytes, limits.max_stack_bytes)?;
-        limit("code_bytes", usage.code_bytes, limits.max_code_bytes)?;
+    let text = super::footprint::ObjectText::read(&product)?;
+    measurements.object(&product, text);
+    if let Some((bodies, entries)) = measured {
+        let usage = text.finalize(bodies)?;
+        usage.admit(limits, "stack_bytes", "code_bytes")?;
         metadata["stack_bytes"] = usage.stack_bytes.into();
         metadata["code_bytes"] = usage.code_bytes.into();
         metadata["entry_stack_bytes"] = serde_json::json!(entries);

@@ -244,6 +244,73 @@ fn compact_preparation_honors_the_definition_table_budget() {
 }
 
 #[test]
+fn compact_reporting_and_disabled_feedback_cannot_move_a_physical_limit() {
+    use crate::native_artifact::{
+        NativeCompileError, NativeCompileLimits,
+        program::{
+            compact::profile_inputs::SelectedProfiles, compiler::emit_compact_with_selected_profiles,
+        },
+    };
+    let (artifact, catalog) = compile_source("A<[f64]> ** B<[f64]>\n", DocumentId(178));
+    let configurations = [
+        NativeCompilerConfiguration::capture([]),
+        NativeCompilerConfiguration::capture([("MECH_COMPACT_HISTORY_FEEDBACK".into(), "0".into())]),
+    ];
+    for artifact in original_and_decoded(artifact) {
+        let run = |config: &NativeCompilerConfiguration,
+                   report: Option<&mut NativeCompilationReport>,
+                   limits: NativeCompileLimits| {
+            emit_compact_with_selected_profiles(
+                &artifact,
+                &catalog,
+                false,
+                &config.0,
+                &SelectedProfiles::new(),
+                report,
+                limits,
+            )
+        };
+        let limits = NativeCompileLimits::default();
+        let expected = run(&configurations[0], None, limits).unwrap();
+        let stack = expected.1["stack_bytes"].as_u64().unwrap();
+        let code = expected.1["code_bytes"].as_u64().unwrap();
+        for (raw, config) in configurations.iter().enumerate() {
+            for observed in [false, true] {
+                for cap in [stack, stack - 1] {
+                    let mut report = NativeCompilationReport::default();
+                    let result = run(
+                        config,
+                        observed.then_some(&mut report),
+                        NativeCompileLimits {
+                            max_stack_bytes: cap,
+                            max_code_bytes: code,
+                            ..limits
+                        },
+                    );
+                    if cap == stack {
+                        assert_eq!(result.unwrap(), expected);
+                    } else {
+                        assert!(matches!(
+                            result,
+                            Err(NativeCompileError::Limit {
+                                dimension: "stack_bytes",
+                                required,
+                                limit,
+                            }) if required == stack && limit == cap
+                        ));
+                    }
+                    if observed {
+                        let json = report.json(&expected.1);
+                        assert_eq!(json["configuration"]["raw_setting_count"], raw);
+                        assert_eq!(json["object_sizes"]["text_bytes"], code);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn report_and_compile_workers_preserve_object_and_descriptor() {
     let (artifact, catalog) = input();
     for observe in [false, true] {

@@ -41,6 +41,11 @@ pub(in crate::native_artifact) trait ResourceModule: Module {
     fn published_summary(&mut self, _id: FuncId, _summary: Result<FunctionFacts, Error>) {}
     /// A precompiled definition must carry its own verified frame through replay.
     fn published_frame(&mut self, _id: FuncId, _frame: Result<u64, Error>) {}
+    fn published_activation(
+        &mut self,
+        _id: FuncId,
+        _activation: crate::native_artifact::program::footprint::Activation,
+    ) -> Result<(), Error> { Ok(()) }
     fn prepare_production_scopes(&mut self) {}
     fn bind_production_sites(&mut self, _sites: &super::provenance::LoopSites) {}
     fn production_sites(&self) -> Option<&std::sync::Arc<super::provenance::LoopSites>> {

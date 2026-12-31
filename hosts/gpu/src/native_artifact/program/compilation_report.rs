@@ -213,13 +213,7 @@ impl Measurements<'_> {
         }
     }
 
-    pub(super) fn object(&mut self, product: &ObjectProduct) -> u64 {
-        // ObjectProduct has one symbol per retained definition and excludes
-        // discarded candidates. Include final layout padding and inline data.
-        let code: u64 = product.functions.values().flatten()
-            .filter(|(_, defined)| *defined)
-            .map(|(id, _)| product.object.symbol(*id).size)
-            .sum();
+    pub(super) fn object(&mut self, product: &ObjectProduct, text: super::footprint::ObjectText) {
         if let Some(report) = &mut self.0 {
             let constants: u64 = product
                 .data_objects
@@ -229,12 +223,12 @@ impl Measurements<'_> {
                 .map(|(id, _)| product.object.symbol(*id).size)
                 .sum();
             report.sizes = Some(serde_json::json!({
-                "function_body_bytes": code,
+                "function_body_bytes": text.symbols,
+                "text_bytes": text.bytes,
                 "constant_data_definition_bytes": constants,
-                "scope": "emitted function symbols including inline literals; compact module constant data symbols",
+                "scope": "function bodies include inline literals, text includes inter-function padding, constants are separate data symbols",
             }));
         }
-        code
     }
 
     pub(super) fn object_bytes(&mut self, bytes: usize) {

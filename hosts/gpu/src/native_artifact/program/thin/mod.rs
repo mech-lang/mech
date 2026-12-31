@@ -52,6 +52,7 @@ pub fn emit_thin_program_object_with_limits(
     limits: NativeCompileLimits,
 ) -> Result<ThinProgramObject, NativeCompileError> {
     host_supported()?;
+    super::compiler::preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
     let plan = lower_native_program_artifact_with_definition_table_limit(
         artifact,
         catalog,

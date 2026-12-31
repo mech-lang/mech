@@ -498,6 +498,7 @@ enum Event {
     DefineFunction(FuncId, u64, Vec<u8>, Vec<ModuleReloc>),
     DefineData(DataId, DataDescription),
     Frame(FuncId, Result<u64, NativeCompileError>),
+    Activation(FuncId, super::super::footprint::Activation),
     Summary(FuncId, Result<FunctionFacts, NativeCompileError>),
 }
 
@@ -592,6 +593,7 @@ impl RecordedModule {
                         .map_err(backend)?;
                 }
                 Event::Frame(id, frame) => module.published_frame(id, frame),
+                Event::Activation(id, activation) => module.published_activation(id, activation)?,
                 Event::Summary(id, facts) => module.published_summary(id, facts),
                 Event::DefineData(id, description) => {
                     module.define_data(id, &description).map_err(backend)?;
@@ -614,6 +616,14 @@ impl ResourceModule for RecordedModule {
     }
     fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
         self.events.push(Event::Frame(id, frame));
+    }
+    fn published_activation(
+        &mut self,
+        id: FuncId,
+        activation: super::super::footprint::Activation,
+    ) -> Result<(), NativeCompileError> {
+        self.events.push(Event::Activation(id, activation));
+        Ok(())
     }
     fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
         self.events.push(Event::Summary(id, s));

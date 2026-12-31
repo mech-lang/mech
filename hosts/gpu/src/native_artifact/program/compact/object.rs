@@ -11,6 +11,7 @@ use cranelift_object::{ObjectModule, ObjectProduct};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::phase_layout;
+use super::super::footprint::Activation;
 use crate::native_artifact::NativeCompileError;
 #[path = "object_stack.rs"]
 mod stack;
@@ -18,6 +19,7 @@ mod stack;
 struct Text {
     alignment: u64,
     frame: Option<Result<u64, NativeCompileError>>,
+    activation: Activation,
     bytes: Box<[u8]>,
     relocs: Vec<ModuleReloc>,
 }
@@ -134,7 +136,27 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
 }
 
+#[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+type RawFrames = BTreeMap<String, (u64, u64, u64)>;
+
+#[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+thread_local! {
+    static FRAMES: std::cell::RefCell<Option<RawFrames>> = const { std::cell::RefCell::new(None) };
+}
+
 impl PreparedObject {
+    /// Capture the original Cranelift frame offset, required alignment and
+    /// instruction extent before any resource summary is published.
+    #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+    pub(in crate::native_artifact::program) fn with_raw_frames<T>(
+        compile: impl FnOnce() -> T,
+    ) -> (T, RawFrames) {
+        FRAMES.with(|frames| {
+            assert!(frames.replace(Some(BTreeMap::new())).is_none());
+            (compile(), frames.take().unwrap())
+        })
+    }
+
     pub(in crate::native_artifact::program) fn new(
         object: ObjectModule,
         compiler_inputs: &CompilationInputs,
@@ -202,16 +224,20 @@ impl PreparedObject {
     }
 
     fn resource_sizes(&mut self, entry: FuncId) -> Result<BTreeMap<FuncId, u64>, crate::native_artifact::NativeCompileError> {
+        let retained = self
+            .reachable_from(vec![FuncOrDataId::Func(entry)])
+            .map_err(crate::native_artifact::compiler::backend)?;
+        self.retained_sizes(&retained)
+    }
+
+    fn retained_sizes(&mut self, retained: &BTreeSet<FuncOrDataId>) -> Result<BTreeMap<FuncId, u64>, NativeCompileError> {
         let mut sizes = BTreeMap::new();
         let profiles = (self.isa().name() == "aarch64"
             && self.isa().flags().enable_regalloc_spill_pairs())
         .then(|| phase_layout::profiles(&self.compiler_inputs))
         .flatten();
-        let retained = self
-            .reachable_from(vec![FuncOrDataId::Func(entry)])
-            .map_err(crate::native_artifact::compiler::backend)?;
-        for id in retained {
-            if let FuncOrDataId::Data(data) = id {
+        for &id in retained {
+            if self.summaries.is_some() && let FuncOrDataId::Data(data) = id {
                 let decl = self.declarations.get_data_decl(data);
                 if decl.linkage != Linkage::Local || decl.writable || decl.tls {
                     return Err(super::checked_entry::invalid(
@@ -630,11 +656,6 @@ impl PreparedObject {
             };
             symbols.insert(id, emitted);
         }
-        let tail_layout = (self.summaries.is_none()
-            && self.isa().name() == "aarch64"
-            && self.isa().flags().enable_regalloc_spill_pairs())
-        .then(|| phase_layout::profiles(&self.compiler_inputs))
-        .flatten();
         for id in self.definition_order {
             let body = self.bodies.remove(&id).unwrap();
             let Some(&emitted) = symbols.get(&id) else {
@@ -644,20 +665,6 @@ impl PreparedObject {
                 (FuncOrDataId::Func(emitted), Body::Text(mut text)) => {
                     for reloc in &mut text.relocs {
                         relocate(&symbols, &mut reloc.name)?;
-                    }
-                    if let (Some(profiles), FuncOrDataId::Func(id)) = (&tail_layout, id) {
-                        let decl = self.declarations.get_function_decl(id);
-                        if decl.linkage == Linkage::Local
-                            && let Some(name) = &decl.name
-                        {
-                            phase_layout::pad_object_tail(
-                                &self.selected_profiles,
-                                profiles,
-                                name,
-                                &mut text.bytes,
-                            )
-                            .map_err(|error| ModuleError::Backend(error.into()))?;
-                        }
                     }
                     self.object.define_function_bytes(
                         emitted,
@@ -717,6 +724,13 @@ impl super::checked_entry::resources::ResourceModule for PreparedObject {
         if let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) {
             text.frame = Some(frame);
         }
+    }
+    fn published_activation(&mut self, id: FuncId, activation: Activation) -> Result<(), NativeCompileError> {
+        let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) else {
+            return Err(NativeCompileError::StackMetadata { reason: "missing generated entry body" });
+        };
+        text.activation = activation;
+        Ok(())
     }
     fn checked_resources(&self) -> bool {
         self.summaries.is_some()
@@ -865,6 +879,16 @@ impl Module for PreparedObject {
             bodies.insert(id, context.func.clone());
         }
         let buffer = &context.compiled_code().unwrap().buffer;
+        #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+        FRAMES.with(|frames| {
+            if let Some(records) = &mut *frames.borrow_mut() {
+                let name = self.declarations.get_function_decl(id).name.clone().unwrap();
+                let offset = u64::from(buffer.frame_layout().unwrap().frame_to_fp_offset);
+                let align = u64::from(buffer.alignment).max(self.isa().symbol_alignment());
+                let len = buffer.data().len() as u64;
+                assert!(records.insert(name, (offset, align, len)).is_none());
+            }
+        });
         let mut bytes = buffer.data().into();
         if checked_root
             && context.func.aarch64_branch_on_zero
@@ -897,6 +921,7 @@ impl Module for PreparedObject {
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {
+                activation: Activation::Ordinary,
                 alignment: u64::from(buffer.alignment),
                 frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
                 bytes,
@@ -915,6 +940,7 @@ impl Module for PreparedObject {
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {
+                activation: Activation::Ordinary,
                 alignment,
                 frame: None,
                 bytes: bytes.into(),
@@ -969,6 +995,50 @@ mod tests {
         builder.seal_all_blocks();
         builder.finalize();
         module.define_function(function, &mut context).unwrap();
+    }
+
+    #[test]
+    fn a_reachable_retry_requires_its_own_frame_evidence() {
+        use settings::Configurable;
+        for missing in [false, true] {
+            let mut flags = settings::builder();
+            flags.set("preserve_frame_pointers", "true").unwrap();
+            flags.set("unwind_info", "true").unwrap();
+            let isa = cranelift_native::builder()
+                .unwrap()
+                .finish(settings::Flags::new(flags))
+                .unwrap();
+            let builder = ObjectBuilder::new(isa, "retry", default_libcall_names()).unwrap();
+            let mut module = PreparedObject::new(
+                ObjectModule::new(builder),
+                &CompilationInputs::capture([]),
+                &SelectedProfiles::new(),
+            );
+            let entry = function(&mut module, "entry", Linkage::Export);
+            let retry = function(&mut module, "retry", Linkage::Local);
+            define(&mut module, retry, &[]);
+            define(&mut module, entry, &[retry, retry]);
+            if missing {
+                let Some(Body::Text(body)) = module.bodies.get_mut(&FuncOrDataId::Func(retry)) else {
+                    unreachable!()
+                };
+                body.frame = None;
+                assert!(matches!(
+                    module.retained_footprint(),
+                    Err(NativeCompileError::StackMetadata {
+                        reason: "missing retained function frame",
+                    })
+                ));
+            } else {
+                let (usage, entries) = module.retained_footprint().unwrap();
+                assert_eq!(entries.len(), 1);
+                assert_eq!(entries["entry"], usage.stack_bytes);
+                assert!(usage.stack_bytes >= 32);
+                let product = module.finish().unwrap();
+                let text = super::super::super::footprint::ObjectText::read(&product).unwrap();
+                assert_eq!(text.symbols, usage.code_bytes);
+            }
+        }
     }
 
     #[test]

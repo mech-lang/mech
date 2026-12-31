@@ -350,14 +350,9 @@ fn define_with_pool<M: ResourceModule>(
         shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries, feedback)?);
     }
     let mut frame_reports = Vec::new();
-    let mut frame_stack = 0u64;
     for (_, frame) in super::recursion::frames(plan) {
         let entry = super::parallel::Entry::recursive(frame);
         let report = define_entry(module, prepared, observe, &shared, Some(&entry), &[], false, None)?;
-        let stack = report["stack_bytes"].as_u64()
-            .and_then(|bytes| bytes.checked_mul(frame.recursion_limit() as u64))
-            .ok_or_else(|| backend("missing or oversized recursive stack"))?;
-        frame_stack = frame_stack.max(stack);
         frame_reports.push(serde_json::json!({
             "entry":frame.entry(), "exit":frame.exit(), "depth":frame.recursion_limit(),
             "code_bytes":report["code_bytes"], "stack_bytes":report["stack_bytes"],
@@ -398,15 +393,7 @@ fn define_with_pool<M: ResourceModule>(
         checked,
     )?;
     if !frame_reports.is_empty() {
-        let stack = report["stack_bytes"].as_u64()
-            .and_then(|n| n.checked_add(frame_stack))
-            .ok_or_else(|| backend("recursive frame stack overflow"))?;
-        let limit = crate::native_artifact::compiler::NativeCompileLimits::default().max_stack_bytes;
-        if stack > limit {
-            return Err(backend(format!("compact recursion needs {stack} stack bytes, limit {limit}")));
-        }
         report["recursive_frames"] = frame_reports.into();
-        report["stack_bytes"] = stack.into();
     }
     if !prepared.metadata().numeric_generators.declined.is_empty() {
         report["managed_generator_declines"] = serde_json::json!(&prepared.metadata().numeric_generators.declined);
@@ -4698,6 +4685,9 @@ fn define_entry<M: ResourceModule>(
             .with_folded_adoptions(folded_adoptions)
             .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
+        if let Some(entry) = worker {
+            module.published_activation(function, entry.activation())?;
+        }
         let compiled = defined
             .code()
             .ok_or_else(|| backend("compact function lacks native code"))?;

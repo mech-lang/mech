@@ -76,6 +76,8 @@ mod numeric_product_views;
 mod compact_phase_product_views;
 mod compact_ordered_phases;
 mod compact_automatic_products;
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+mod numeric_object_oracle;
 mod numeric_reduction_broadcasts;
 mod numeric_reduction_producers;
 mod numeric_summary_branches;
