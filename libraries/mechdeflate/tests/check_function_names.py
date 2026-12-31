@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from check_default_config import run_consumer
+
 LIBRARY = Path(__file__).resolve().parents[1]
 
 
@@ -57,6 +59,10 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as path:
         root = Path(path)
+        # The control package requests the short append projection at both levels.
+        leased = run_consumer(args.control, root)
+        if leased != {6, 12}:
+            raise ValueError(f"expected terminal leases at both levels, got {sorted(leased)}")
         target = root / "library"
         for name, source in [
             ("alpha", (LIBRARY / "mechdeflate.mec").read_text()),

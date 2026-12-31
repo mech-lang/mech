@@ -1,5 +1,6 @@
 """Build both checked entries with schema defaults and run the public C tests."""
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -7,6 +8,22 @@ import tempfile
 
 
 LIB = Path(__file__).resolve().parents[1]
+
+
+def run_consumer(package, root):
+    """Run the C checks and identify which entries supplied an independent terminal lease."""
+    caller = root / "consumer"
+    subprocess.run([
+        "cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+        "-I" + str(package / "include"), LIB / "tests/production-consumer.c",
+        package / "lib/libmechdeflate.a", "-liconv", "-lresolv", "-lz", "-pthread",
+        "-o", caller,
+    ], check=True)
+    levels = json.loads((package / "manifest.json").read_text())["levels"]
+    stacks = [levels[level]["module"]["native_stack_bytes"] for level in ("6", "12")]
+    output = subprocess.check_output([caller, *map(str, stacks)], text=True)
+    print(output, end="")
+    return {level for level in (6, 12) if f"level {level} terminal lease verified" in output.splitlines()}
 
 
 def main():
@@ -31,14 +48,8 @@ def main():
             "--library-default", "12", "--library-entry", "6", assembled,
             config, LIB / "level6-native-compile-limits.json", "--out", package,
         ], check=True)
-        caller = root / "consumer"
-        subprocess.run([
-            "cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I" + str(package / "include"), LIB / "tests/production-consumer.c",
-            package / "lib/libmechdeflate.a", "-liconv", "-lresolv", "-lz", "-pthread",
-            "-o", caller,
-        ], check=True)
-        subprocess.run([caller], check=True)
+        if run_consumer(package, root):
+            raise ValueError("schema defaults unexpectedly enabled a terminal projection")
 
 
 if __name__ == "__main__":

@@ -21,12 +21,13 @@ static void ok(mechdeflate_status_v1 status) {
     }
 }
 
-static mechdeflate_context_v1 *create(uint32_t level, uint64_t budget, uint64_t memory) {
+static mechdeflate_context_v1 *create(uint32_t level, uint64_t budget, uint64_t memory,
+                                     uint64_t native_stack) {
     mechdeflate_context_v1 *ctx = NULL;
     if (level) {
-        ok(mechdeflate_context_create_level_v1(level, budget, memory, stack, &ctx));
+        ok(mechdeflate_context_create_level_v1(level, budget, memory, native_stack, &ctx));
     } else {
-        ok(mechdeflate_context_create_v1(budget, memory, stack, &ctx));
+        ok(mechdeflate_context_create_v1(budget, memory, native_stack, &ctx));
     }
     assert(ctx);
     return ctx;
@@ -67,8 +68,15 @@ static void same(const mechdeflate_result_v1 *slot, mechdeflate_loan_v1 prior) {
     assert(actual.data == prior.data && actual.len == prior.len && actual.capacity == prior.capacity);
 }
 
+static int refused(mechdeflate_status_v1 status, uint64_t expected) {
+    return status.class_code == expected && status.native_status == 0 && status.native_origin == 0;
+}
+
 static int backing_denial(mechdeflate_status_v1 status) {
-    return status.class_code == MECHDEFLATE_ALLOCATION || status.class_code == MECHDEFLATE_NATIVE;
+    /* Native faults retain the original compact runtime status and source site. */
+    const uint64_t native_allocation = UINT64_C(0x19402);
+    return refused(status, MECHDEFLATE_ALLOCATION) ||
+           (status.class_code == MECHDEFLATE_NATIVE && status.native_status == native_allocation);
 }
 
 /* Search the actual contract and heap boundaries outside the timed workers. */
@@ -79,13 +87,13 @@ static uint64_t threshold(uint32_t level, mechdeflate_loan_v1 input, int work_li
     while (high - low > 1) {
         const uint64_t middle = low + (high - low) / 2;
         mechdeflate_context_v1 *ctx = create(level, work_limit ? middle : work,
-                                            work_limit ? backing : middle);
+                                            work_limit ? backing : middle, stack);
         const mechdeflate_status_v1 status = mechdeflate_invoke_v1(ctx, input, empty, &result);
         if (status.class_code == MECHDEFLATE_OK) {
             verify(mechdeflate_result_view_v1(&result), input, empty);
             high = middle;
         } else {
-            assert(work_limit ? status.class_code == MECHDEFLATE_WORK_LIMIT : backing_denial(status));
+            assert(work_limit ? refused(status, MECHDEFLATE_WORK_LIMIT) : backing_denial(status));
             assert(mechdeflate_result_view_v1(&result).len == 0);
             low = middle;
         }
@@ -97,29 +105,99 @@ static uint64_t threshold(uint32_t level, mechdeflate_loan_v1 input, int work_li
     return high;
 }
 
-static void check_limits(uint32_t level, mechdeflate_loan_v1 input) {
+/* A six-byte input takes the short stored-block arm at both levels. Use
+   the live result itself as the next output prefix, even on refusal. */
+static void check_short_prefix(uint32_t level, uint64_t required_stack) {
+    const uint8_t small[] = {0, 3, 0, 10, 255, 3};
+    const uint8_t seed[64] = {24, 0, 7, 14};
+    const mechdeflate_loan_v1 input = {small, sizeof small, sizeof small};
+    const mechdeflate_loan_v1 prefix = {seed, 4, sizeof seed};
+    mechdeflate_result_v1 result;
+    ok(mechdeflate_result_init_v1(&result));
+    mechdeflate_context_v1 *ctx = create(level, UINT64_MAX, backing, required_stack);
+    check(ctx, &result, input, prefix);
+    const mechdeflate_loan_v1 prior = mechdeflate_result_view_v1(&result);
+    uint8_t saved[sizeof seed];
+    assert(prior.len <= sizeof saved);
+    memcpy(saved, prior.data, prior.len);
+
+    mechdeflate_context_v1 *short_stack = create(level, UINT64_MAX, backing, required_stack - 1);
+    assert(refused(mechdeflate_invoke_v1(short_stack, input, prior, &result),
+                   MECHDEFLATE_STACK_LIMIT));
+    mechdeflate_context_destroy_v1(short_stack);
+    same(&result, prior);
+    assert(memcmp(prior.data, saved, prior.len) == 0);
+    ok(mechdeflate_invoke_v1(ctx, input, prior, &result));
+    verify(mechdeflate_result_view_v1(&result), input,
+           (mechdeflate_loan_v1){saved, prior.len, sizeof saved});
+    ok(mechdeflate_result_release_v1(&result));
+    mechdeflate_context_destroy_v1(ctx);
+
+    /* This covers the terminal lease but cannot fund the ordinary registry.
+       A leased slot must stay busy while its prior view is borrowed. */
+    ctx = create(level, UINT64_MAX, 512, required_stack);
+    const mechdeflate_status_v1 status = mechdeflate_invoke_v1(ctx, input, prefix, &result);
+    if (status.class_code == MECHDEFLATE_OK) {
+        const mechdeflate_loan_v1 lease = mechdeflate_result_view_v1(&result);
+        verify(lease, input, prefix);
+        assert(lease.capacity == sizeof seed);
+        assert(refused(mechdeflate_invoke_v1(ctx, input, lease, &result),
+                       MECHDEFLATE_ALLOCATION));
+        same(&result, lease);
+        verify(lease, input, prefix);
+        ok(mechdeflate_result_release_v1(&result));
+        check(ctx, &result, input, prefix);
+        printf("level %u terminal lease verified\n", level);
+    } else {
+        assert(refused(status, MECHDEFLATE_ALLOCATION));
+        assert(mechdeflate_result_view_v1(&result).len == 0);
+    }
+    mechdeflate_context_destroy_v1(ctx);
+    ok(mechdeflate_result_release_v1(&result));
+}
+
+static void check_limits(uint32_t level, mechdeflate_loan_v1 input, uint64_t required_stack) {
+    assert(required_stack > 1 && required_stack <= stack);
+    check_short_prefix(level, required_stack);
     mechdeflate_result_v1 result;
     ok(mechdeflate_result_init_v1(&result));
     const uint64_t budget = threshold(level, input, 1);
     assert(budget > 1);
-    mechdeflate_context_v1 *ctx = create(level, budget - 1, backing);
+    mechdeflate_context_v1 *ctx = create(level, budget - 1, backing, stack);
     check(ctx, &result, empty, empty);
     mechdeflate_loan_v1 prior = mechdeflate_result_view_v1(&result);
     const mechdeflate_status_v1 denied = mechdeflate_invoke_v1(ctx, input, empty, &result);
-    assert(denied.class_code == MECHDEFLATE_WORK_LIMIT &&
-           denied.native_status == 0 && denied.native_origin == 0);
+    assert(refused(denied, MECHDEFLATE_WORK_LIMIT));
     same(&result, prior);
     verify(prior, empty, empty);
     check(ctx, &result, empty, empty);
     mechdeflate_context_destroy_v1(ctx);
     ok(mechdeflate_result_release_v1(&result));
 
-    ctx = create(level, budget, backing);
+    /* Read the stack requirement from this entry's published contract. The
+       same initialized result must survive both refusals and an exact retry. */
+    ctx = create(level, budget, backing, required_stack);
     check(ctx, &result, input, empty);
+    prior = mechdeflate_result_view_v1(&result);
+    mechdeflate_context_v1 *short_stack = create(level, budget, backing, required_stack - 1);
+    assert(refused(mechdeflate_invoke_v1(short_stack, input, empty, &result),
+                   MECHDEFLATE_STACK_LIMIT));
+    mechdeflate_context_destroy_v1(short_stack);
+    same(&result, prior);
+    verify(prior, input, empty);
+
+    mechdeflate_context_v1 *short_memory = create(level, budget, 1, required_stack);
+    assert(refused(mechdeflate_invoke_v1(short_memory, input, empty, &result),
+                   MECHDEFLATE_ALLOCATION));
+    mechdeflate_context_destroy_v1(short_memory);
+    same(&result, prior);
+    verify(prior, input, empty);
+    check(ctx, &result, input, empty);
+    printf("level %u stack boundary %" PRIu64 "\n", level, required_stack);
     mechdeflate_context_destroy_v1(ctx);
     ok(mechdeflate_result_release_v1(&result));
 
-    ctx = create(level, work, threshold(level, input, 0));
+    ctx = create(level, work, threshold(level, input, 0), stack);
     check(ctx, &result, input, empty);
     prior = mechdeflate_result_view_v1(&result);
     const mechdeflate_status_v1 failed = mechdeflate_invoke_v1(ctx, input, empty, &result);
@@ -134,7 +212,11 @@ static void check_limits(uint32_t level, mechdeflate_loan_v1 input) {
     ok(mechdeflate_result_release_v1(&result));
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        fprintf(stderr, "usage: %s LEVEL6_STACK_BYTES LEVEL12_STACK_BYTES\n", argv[0]);
+        return 2;
+    }
     uint8_t prefix_data[64] = {24, 0, 7, 14};
     uint8_t small[80] = {0, 3, 0, 10, 255, 3};
     uint8_t literals[256], repeated[4096], bytes[200003];
@@ -159,9 +241,9 @@ int main(void) {
     memcpy(saved_small, small, sizeof small);
     memcpy(saved_bytes, bytes, sizeof bytes);
 
-    mechdeflate_context_v1 *def = create(0, work, backing);
-    mechdeflate_context_v1 *l6 = create(6, work, backing);
-    mechdeflate_context_v1 *l12 = create(12, work, backing);
+    mechdeflate_context_v1 *def = create(0, work, backing, stack);
+    mechdeflate_context_v1 *l6 = create(6, work, backing, stack);
+    mechdeflate_context_v1 *l12 = create(12, work, backing, stack);
     mechdeflate_context_v1 *invalid = def;
     assert(mechdeflate_context_create_level_v1(7, work, backing, stack, &invalid).class_code ==
            MECHDEFLATE_ARGUMENT && invalid == NULL);
@@ -208,8 +290,8 @@ int main(void) {
     ok(mechdeflate_result_release_v1(&a));
     ok(mechdeflate_result_release_v1(&b));
     ok(mechdeflate_result_release_v1(&c));
-    check_limits(6, cases[4]);
-    check_limits(12, cases[4]);
+    check_limits(6, cases[4], strtoull(argv[1], NULL, 10));
+    check_limits(12, cases[4], strtoull(argv[2], NULL, 10));
     assert(memcmp(saved_prefix, prefix_data, sizeof prefix_data) == 0);
     assert(memcmp(saved_small, small, sizeof small) == 0);
     assert(memcmp(saved_bytes, bytes, sizeof bytes) == 0);
