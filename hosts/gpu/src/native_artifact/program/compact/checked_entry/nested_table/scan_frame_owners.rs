@@ -352,46 +352,10 @@ impl Ledger {
         actions: &[Recipe],
     ) -> Result<(), NativeCompileError> {
         for transfer in &self.transfers {
-            let source = transfer.requested_source.as_ref()
-                .ok_or_else(|| invalid("checked row transfer has no source"))?;
-            let destination = &transfer.destination;
-            let offsets = descriptor_offsets(layout, source, destination)
-                .ok_or_else(|| invalid("selected row transfer has no typed descriptor"))?;
-            if Some(offsets) != transfer.descriptor_offsets || transfer.from.is_none() {
-                return Err(invalid("selected row descriptor differs from the checked field"));
+            if transfer.from.is_none() || transfer.unresolved.is_some() {
+                return Err(invalid("checked row transfer has no current extent"));
             }
-            let [from, to] = offsets;
-            let (input, result) = (source.current.value, destination.current.value);
-            let recipe = actions.get(transfer.site as usize)
-                .ok_or_else(|| invalid("checked row transfer has no selected operation"))?;
-            let matches = match (transfer.role, recipe) {
-                (Transfer::Pack, Recipe::Aggregate(Aggregate::Pack { output, words })) => {
-                    *output == result && (0..ARRAY_WORDS).all(|i| {
-                        matches!(words.get(to + i), Some(Word::Field(v, offset))
-                            if *v == input && *offset == from + i)
-                    })
-                }
-                (Transfer::Projection, Recipe::Aggregate(Aggregate::Project {
-                    source, offset, output, guards,
-                })) => {
-                    (*source, *output) == (input, result) && guards.is_empty()
-                        && offset.checked_add(to) == Some(from)
-                }
-                (Transfer::Copy, Recipe::Aggregate(Aggregate::Copy { source, output })) => {
-                    (*source, *output) == (input, result) && from == to
-                }
-                (Transfer::RowView, Recipe::Buffer {
-                    operation: Primitive::MatrixConversion, operands, output,
-                }) => operands.as_ref() == [input] && *output == result && from == to,
-                // Tail geometry fixes the seed, backedge and return. The
-                // separate exit copy is checked above like any other copy.
-                (Transfer::Seed | Transfer::Backedge | Transfer::Return, Recipe::None) => from == to,
-                (Transfer::Publish, _) => input == result && from == to,
-                _ => false,
-            };
-            if !matches {
-                return Err(invalid("selected operation changes a checked row transfer"));
-            }
+            transfer.verify_descriptor(layout, actions)?;
         }
         Ok(())
     }
@@ -400,6 +364,74 @@ impl Ledger {
         self.transfers
             .iter()
             .filter_map(|entry| entry.unresolved.as_ref().map(|_| entry.site))
+    }
+}
+
+impl At {
+    fn verify_descriptor(
+        &self,
+        layout: &Layout,
+        actions: &[Recipe],
+    ) -> Result<(), NativeCompileError> {
+        let source = self
+            .requested_source
+            .as_ref()
+            .ok_or_else(|| invalid("checked row transfer has no source"))?;
+        let destination = &self.destination;
+        let offsets = descriptor_offsets(layout, source, destination)
+            .ok_or_else(|| invalid("selected row transfer has no typed descriptor"))?;
+        if Some(offsets) != self.descriptor_offsets {
+            return Err(invalid(
+                "selected row descriptor differs from the checked field",
+            ));
+        }
+        let [from, to] = offsets;
+        let (input, result) = (source.current.value, destination.current.value);
+        let recipe = actions
+            .get(self.site as usize)
+            .ok_or_else(|| invalid("checked row transfer has no selected operation"))?;
+        let matches = match (self.role, recipe) {
+            (Transfer::Pack, Recipe::Aggregate(Aggregate::Pack { output, words })) => {
+                *output == result
+                    && (0..ARRAY_WORDS).all(|i| {
+                        matches!(words.get(to + i), Some(Word::Field(v, offset))
+                        if *v == input && *offset == from + i)
+                    })
+            }
+            (
+                Transfer::Projection,
+                Recipe::Aggregate(Aggregate::Project {
+                    source,
+                    offset,
+                    output,
+                    guards,
+                }),
+            ) => {
+                (*source, *output) == (input, result)
+                    && guards.is_empty()
+                    && offset.checked_add(to) == Some(from)
+            }
+            (Transfer::Copy, Recipe::Aggregate(Aggregate::Copy { source, output })) => {
+                (*source, *output) == (input, result) && from == to
+            }
+            (
+                Transfer::RowView,
+                Recipe::Buffer {
+                    operation: Primitive::MatrixConversion,
+                    operands,
+                    output,
+                },
+            ) => operands.as_ref() == [input] && *output == result && from == to,
+            // Tail geometry fixes the seed, backedge and return. The
+            // separate exit copy is checked above like any other copy.
+            (Transfer::Seed | Transfer::Backedge | Transfer::Return, Recipe::None) => from == to,
+            (Transfer::Publish, _) => input == result && from == to,
+            _ => false,
+        };
+        if !matches {
+            return Err(invalid("selected operation changes a checked row transfer"));
+        }
+        Ok(())
     }
 }
 
@@ -602,3 +634,7 @@ fn fields(shape: &Shape<'_, '_>, value: Value) -> Vec<(Vec<usize>, CompactPortKi
     );
     result
 }
+
+#[cfg(test)]
+#[path = "scan_frame_owners_tests.rs"]
+mod tests;

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
+    codegen::common::unsigned_guard_facts::intrinsic_range_at,
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
@@ -635,7 +636,7 @@ fn verify(
     // A compile-time initialized length is the current row's length operand
     // captured alongside the data pointer, rather than a capacity or the
     // extent of another allocation. Both arithmetic operands remain checked.
-    if let Some((_, high)) = unsigned_ordinal_range(f, &zero_based) {
+    if let Some((_, high)) = unsigned_ordinal_range(f, control, load_block, &zero_based) {
         let initialized = match length {
             Operand::Constant(length) => Some(length as u64),
             _ if selected.is_some() => access.source.fixed_initialized,
@@ -843,30 +844,30 @@ pub(super) fn same_indexed_address(
     Some(())
 }
 
-fn unsigned_ordinal_range(f: &ir::Function, ordinal: &Operand) -> Option<(u64, u64)> {
+fn unsigned_ordinal_range(
+    f: &ir::Function,
+    control: &ReadControl,
+    load_block: ir::Block,
+    ordinal: &Operand,
+) -> Option<(u64, u64)> {
     let (constant, terms) = linear_address(ordinal.clone());
     let mut low = i128::from(constant);
     let mut high = low;
     for (term, factor) in terms {
-        let upper = match term {
-            Operand::Mask(_, mask) => mask as u64,
-            Operand::ShiftRight(_, amount) => u64::MAX >> amount,
+        let (min, max) = match term {
+            Operand::Mask(_, mask) => (0, mask as u64),
+            Operand::ShiftRight(_, amount) => (0, u64::MAX >> amount),
+            // Guard elimination can leave a select or a joined block
+            // parameter. Include every reachable incoming alternative.
             Operand::CurrentWord(value) => {
-                match producer(f, value).map(|inst| f.dfg.insts[inst].opcode()) {
-                    Some(Opcode::Uload8) => u64::from(u8::MAX),
-                    Some(Opcode::Uload16) => u64::from(u16::MAX),
-                    Some(Opcode::Uload32) => u64::from(u32::MAX),
-                    _ => u64::MAX,
-                }
+                intrinsic_range_at(f, &control.cfg, &control.dom, load_block, value)
             }
-            _ => u64::MAX,
+            _ => (0, u64::MAX),
         };
-        let change = i128::from(upper) * i128::from(factor);
-        if change < 0 {
-            low = low.checked_add(change)?;
-        } else {
-            high = high.checked_add(change)?;
-        }
+        let a = i128::from(min) * i128::from(factor);
+        let b = i128::from(max) * i128::from(factor);
+        low = low.checked_add(a.min(b))?;
+        high = high.checked_add(a.max(b))?;
     }
     Some((u64::try_from(low).ok()?, u64::try_from(high).ok()?))
 }
@@ -1214,6 +1215,7 @@ mod tests {
         AffineLength,
         Masked(bool),
         LoadedByte,
+        JoinedIndex(i64, i64, i64),
         ShiftedLength,
         TightBound(u64),
         InclusiveBound(u64),
@@ -1297,6 +1299,20 @@ mod tests {
             }
             Change::Nonempty(ordinal) => (b.ins().iconst(types::I64, ordinal as i64), length),
             Change::AffineLength => (selector, b.ins().iadd_imm(length, 2)),
+            Change::JoinedIndex(direct, first, second) => {
+                let other = b.create_block();
+                let joined = b.create_block();
+                let ordinal = b.append_block_param(joined, types::I64);
+                let direct = b.ins().iconst(types::I64, direct);
+                b.ins().brif(selector, joined, &[direct.into()], other, &[]);
+                b.switch_to_block(other);
+                let first = b.ins().iconst(types::I64, first);
+                let second = b.ins().iconst(types::I64, second);
+                let selected = b.ins().select(other_selector, first, second);
+                b.ins().jump(joined, &[selected.into()]);
+                b.switch_to_block(joined);
+                (b.ins().iadd_imm(ordinal, 1), b.ins().iconst(types::I64, 3))
+            }
             Change::LoadedByte => {
                 let byte = b.ins().uload8(types::I64, MemFlags::new(), other_data, 0);
                 (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
@@ -1707,6 +1723,37 @@ mod tests {
             let length = cursor.ins().ishl(one, amount);
             body.func.dfg.inst_args_mut(compare)[1] = length;
             assert_eq!(witness.bind(&body, &ReadControl::new(&body.func), witness.access.load).is_some(), matches);
+        }
+    }
+
+    #[test]
+    fn guard_elision_checks_every_incoming_index_and_select_arm() {
+        for (indices, safe) in [
+            ((2, 1, 0), true),
+            ((3, 1, 0), false),
+            ((2, 3, 0), false),
+            ((2, 1, 3), false),
+            ((2, -1, 0), false),
+        ] {
+            let (a, b, c) = indices;
+            let (context, anchor, _) = fixture(
+                true,
+                1,
+                Change::JoinedIndex(a, b, c),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            let (mut context, witness) = observe(context, anchor).unwrap();
+            let guard = witness.access.guard;
+            let (_, [good, _]) = branch(&context.func, guard).unwrap();
+            context.func.dfg.replace(guard).jump(good, &[]);
+            let selected = ReadControl::new(&context.func);
+            assert_eq!(
+                witness
+                    .bind(&context, &selected, witness.access.load)
+                    .is_some(),
+                safe,
+                "incoming indexes {indices:?}"
+            );
         }
     }
 

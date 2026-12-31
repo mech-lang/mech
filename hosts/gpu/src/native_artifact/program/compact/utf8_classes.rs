@@ -292,31 +292,9 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_engine::{CanonicalSourceFrontend, ProgramArtifact};
-    use mech_syntax::document::{
-        AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
-        parse_canonical_document,
-    };
-    fn artifacts(source: &str) -> [ProgramArtifact; 2] {
-        let parsed = parse_canonical_document(
-            TextSnapshot::new(DocumentId(0x434c415353), Revision(1), source).unwrap(),
-            ParseConfig::default(),
-        );
-        assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
-        let original = CanonicalSourceFrontend
-            .compile_document_with_catalog(
-                &DocumentSyntax::cast(parsed.syntax()).unwrap(),
-                mech_stdlib::source_catalog(),
-            )
-            .unwrap()
-            .compile_artifact()
-            .unwrap();
-        let decoded = mech_engine::decode_program_artifact_bytecode_v1(
-            &mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap(),
-        )
-        .unwrap();
-        [original, decoded]
-    }
+    use crate::native_artifact::program::compact::test_artifacts::artifacts;
+    use mech_engine::ProgramArtifact;
+
     fn proofs(artifact: &ProgramArtifact) -> Vec<Proof> {
         let catalog = mech_stdlib::source_catalog();
         let plan = mech_engine::native_artifact::lower_native_program_artifact(artifact, &catalog)

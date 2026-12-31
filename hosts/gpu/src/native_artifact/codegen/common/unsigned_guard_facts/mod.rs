@@ -12,6 +12,31 @@ mod intervals;
 
 const MAX_FACTS: usize = 4096;
 
+/// Recheck an emitted operand on the current CFG. No pre-selection facts
+/// or caller-provided bounds survive into this query.
+pub(in crate::native_artifact) fn intrinsic_range_at(
+    function: &Function,
+    cfg: &cranelift_codegen::flowgraph::ControlFlowGraph,
+    domtree: &cranelift_codegen::dominator_tree::DominatorTree,
+    at: Block,
+    value: Value,
+) -> (u64, u64) {
+    let facts = BTreeMap::new();
+    let range = intervals::Query {
+        function,
+        cfg,
+        domtree,
+        known: &BTreeMap::new(),
+        upper: &facts,
+        lower: &facts,
+        at,
+        modular_addition: true,
+        extrema: true,
+    }
+    .operand(Operand::Value(value));
+    (range.low, range.high)
+}
+
 fn definition(function: &Function, value: Value) -> Option<&D> {
     let value = function.dfg.resolve_aliases(value);
     let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
