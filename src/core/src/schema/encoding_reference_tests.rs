@@ -513,10 +513,12 @@ fn canonical_identity_survives_clones_and_is_rederived_from_schema_wire() {
         let bytes = original_bytes(&schema);
         let key = original_key(&bytes);
         assert_eq!(schema.clone().key(), key);
-        assert!(serde_json::to_value(&schema)
-            .unwrap()
-            .get("canonical_key")
-            .is_none());
+        assert!(
+            serde_json::to_value(&schema)
+                .unwrap()
+                .get("canonical_key")
+                .is_none()
+        );
         // Only drafts can be deserialized; finalization validates and seals
         // every dimension/body before deriving the durable schema identity.
         let draft = SchemaDraft {

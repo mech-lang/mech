@@ -124,8 +124,11 @@ impl CompositeSnapshotRecipe {
         }
         let mut lengths = [0; MAX_F64_MATRIX_PACK_FIELDS];
         let mut parameters = [None; MAX_F64_MATRIX_PACK_FIELDS * 2];
-        for (index, (&(id, _, dynamic), axes)) in
-            self.inputs.iter().zip(self.axes.chunks_exact(2)).enumerate()
+        for (index, (&(id, _, dynamic), axes)) in self
+            .inputs
+            .iter()
+            .zip(self.axes.chunks_exact(2))
+            .enumerate()
         {
             let (actual, extents) = current(index)?;
             if dynamic
@@ -169,7 +172,6 @@ impl CompositeSnapshotRecipe {
             schemas: Arc::clone(&self.schemas),
         })
     }
-
 
     /// Bind current canonical child headers without closing and cloning their
     /// schemas. The private recipe proves the unchanged structural relation;
@@ -245,7 +247,11 @@ impl CompositeSnapshotRecipe {
 }
 
 fn f64_matrix_extents_admitted(schema: &crate::Schema, extents: [u64; 2]) -> bool {
-    let SchemaBody::Matrix { element, dimensions } = schema.body() else {
+    let SchemaBody::Matrix {
+        element,
+        dimensions,
+    } = schema.body()
+    else {
         return false;
     };
     if element.as_ref() != &SchemaBody::FloatingPoint(crate::FloatWidth::W64)
@@ -278,7 +284,9 @@ fn f64_matrix_extents_admitted(schema: &crate::Schema, extents: [u64; 2]) -> boo
             for (out, value) in values.iter_mut().zip(parameters.iter()) {
                 *out = value.unwrap_or_default();
             }
-            return schema.validate_shape_parameters(&values[..parameter_count]).is_ok();
+            return schema
+                .validate_shape_parameters(&values[..parameter_count])
+                .is_ok();
         }
     }
     crate::shape_for_resolved_extents(schema, &extents).is_ok()

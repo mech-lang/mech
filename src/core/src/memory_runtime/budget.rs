@@ -177,7 +177,8 @@ impl ManagedMemoryBudget {
     pub(crate) fn snapshot_import_failure_armed(&self) -> bool {
         self.account
             .snapshot_import_failure_countdown
-            .load(Ordering::Acquire) != 0
+            .load(Ordering::Acquire)
+            != 0
     }
 
     pub(crate) fn check_snapshot_import_allocation(

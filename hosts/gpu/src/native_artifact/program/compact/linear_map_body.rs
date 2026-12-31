@@ -20,7 +20,9 @@ fn define<M: Module>(
     // Range start or borrowed stream, cell count, bindings, private result.
     signature.params = vec![AbiParam::new(types::I64); 4];
     signature.returns.push(AbiParam::new(types::I64));
-    let function = module.declare_anonymous_function(&signature).map_err(backend)?;
+    let function = module
+        .declare_anonymous_function(&signature)
+        .map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
     let mut frontend = FunctionBuilderContext::new();
@@ -42,16 +44,30 @@ fn define<M: Module>(
     let matrices = (0..region.matrices.len())
         .map(|_| Ok([load(&mut b)?, load(&mut b)?, load(&mut b)?, load(&mut b)?]))
         .collect::<Result<Vec<_>, NativeCompileError>>()?;
-    let captures = region.captures.iter().map(|&id| Ok((id, load(&mut b)?)))
+    let captures = region
+        .captures
+        .iter()
+        .map(|&id| Ok((id, load(&mut b)?)))
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
     let input = if region.range {
-        CompactMapInput::Range { first: source, count }
+        CompactMapInput::Range {
+            first: source,
+            count,
+        }
     } else {
-        CompactMapInput::Values { data: source, count }
+        CompactMapInput::Values {
+            data: source,
+            count,
+        }
     };
     let bytes = b.ins().imul_imm(count, 8);
     emit_compact_map(
-        &mut b, region, plan, input, &matrices, &captures,
+        &mut b,
+        region,
+        plan,
+        input,
+        &matrices,
+        &captures,
         Some(CompactMapOutput {
             data: output,
             bytes,
@@ -59,7 +75,8 @@ fn define<M: Module>(
             deferred: false,
             current_rectangle: None,
         }),
-        None, miss,
+        None,
+        miss,
     )?;
     let complete = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[complete]);
@@ -68,7 +85,9 @@ fn define<M: Module>(
     b.ins().return_(&[declined]);
     b.seal_all_blocks();
     b.finalize();
-    module.define_function(function, &mut context).map_err(backend)?;
+    module
+        .define_function(function, &mut context)
+        .map_err(backend)?;
     Ok(function)
 }
 
@@ -87,7 +106,13 @@ pub(super) fn call<M: Module>(
     let body = define(module, plan, region)?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
-    for (word, value) in matrices.iter().flatten().copied().chain(capture_words).enumerate() {
+    for (word, value) in matrices
+        .iter()
+        .flatten()
+        .copied()
+        .chain(capture_words)
+        .enumerate()
+    {
         b.ins().stack_store(value, slot, offset(word)?);
     }
     let packet = b.ins().stack_addr(types::I64, slot, 0);

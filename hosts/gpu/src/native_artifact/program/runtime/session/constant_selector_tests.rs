@@ -313,8 +313,18 @@ fn constant_selector_claims_keep_captured_literal_owners_in_all_source_and_image
                     continue;
                 }
                 saw_literal_capture |= original[index].is_some() || words[index].is_some();
-                assert!(m.constant_scalar_claims.get(index).and_then(Option::as_ref).is_none());
-                assert!(m.constant_index_claims.get(index).and_then(Option::as_ref).is_none());
+                assert!(
+                    m.constant_scalar_claims
+                        .get(index)
+                        .and_then(Option::as_ref)
+                        .is_none()
+                );
+                assert!(
+                    m.constant_index_claims
+                        .get(index)
+                        .and_then(Option::as_ref)
+                        .is_none()
+                );
                 assert!(
                     state
                         .arena

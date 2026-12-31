@@ -4,7 +4,10 @@ use super::{
     Source, View, Words, arrays,
 };
 use crate::native_artifact::{
-    NativeCompileError, codegen::compilation_inputs::CompilationInputs, compact_runtime::INVALID, compiler::guard,
+    NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
+    compact_runtime::INVALID,
+    compiler::guard,
     program::codegen::numeric_product::outer_updates::{self, Update},
 };
 use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, Value, condcodes::IntCC, types};
@@ -44,12 +47,15 @@ impl TermUpdate {
         let facts = plan.facts();
         let next = |site: usize| {
             let block = plan.blocks().get(site)?;
-            if !available(site) || block.iteration().is_some()
+            if !available(site)
+                || block.iteration().is_some()
                 || plan.activation_boundary() == Some(site as u32)
             {
                 return None;
             }
-            let Terminator::Scalar(Term::Jump(next)) = block.terminator() else { return None };
+            let Terminator::Scalar(Term::Jump(next)) = block.terminator() else {
+                return None;
+            };
             Some(next as usize)
         };
         let consumes = |value, before, after| {
@@ -57,10 +63,14 @@ impl TermUpdate {
                 && facts.read_roles(value).ok() == Some(&[Read::Action(after as u32)])
         };
         let transpose = match &actions[entry] {
-            Recipe::Numeric { operation, operands, output }
-                if operation.kernel == Kernel::Transpose =>
-            {
-                let [input] = *operands.as_ref() else { return None };
+            Recipe::Numeric {
+                operation,
+                operands,
+                output,
+            } if operation.kernel == Kernel::Transpose => {
+                let [input] = *operands.as_ref() else {
+                    return None;
+                };
                 let producer = next(entry)?;
                 if !consumes(*output, entry, producer) {
                     return None;
@@ -71,9 +81,17 @@ impl TermUpdate {
         };
         let producer = transpose.map_or(entry, |(_, _, _, site)| site);
         let consumer = next(producer)?;
-        let Recipe::Numeric { operation: product, operands, output: value } = &actions[producer]
-        else { return None };
-        let [left, rhs] = *operands.as_ref() else { return None };
+        let Recipe::Numeric {
+            operation: product,
+            operands,
+            output: value,
+        } = &actions[producer]
+        else {
+            return None;
+        };
+        let [left, rhs] = *operands.as_ref() else {
+            return None;
+        };
         if product.kernel != Kernel::Product || !consumes(*value, producer, consumer) {
             return None;
         }
@@ -83,8 +101,14 @@ impl TermUpdate {
             None => rhs,
         };
         let exit = next(consumer)?;
-        let Recipe::Numeric { operation, operands, output } = &actions[consumer]
-        else { return None };
+        let Recipe::Numeric {
+            operation,
+            operands,
+            output,
+        } = &actions[consumer]
+        else {
+            return None;
+        };
         let Kernel::Elementwise(op @ (Op::F64Add | Op::F64Sub)) = operation.kernel else {
             return None;
         };
@@ -97,8 +121,18 @@ impl TermUpdate {
             return None;
         }
         Some(Self {
-            entry, producer, consumer, exit, transpose: transpose.map(|(op, ..)| op),
-            product: *product, operation: *operation, op, left, right, peer, output: *output,
+            entry,
+            producer,
+            consumer,
+            exit,
+            transpose: transpose.map(|(op, ..)| op),
+            product: *product,
+            operation: *operation,
+            op,
+            left,
+            right,
+            peer,
+            output: *output,
             product_first,
         })
     }
@@ -126,13 +160,20 @@ impl OuterUpdates {
     }
 
     pub(super) fn sites(&self) -> impl Iterator<Item = usize> + '_ {
-        self.terms.iter().flat_map(|term| [term.entry, term.producer, term.consumer])
+        self.terms
+            .iter()
+            .flat_map(|term| [term.entry, term.producer, term.consumer])
     }
 
-    pub(super) fn exact_inputs(&self, [rows, columns]: [u64; 2]) -> Option<Vec<(Source, [u64; 2])>> {
+    pub(super) fn exact_inputs(
+        &self,
+        [rows, columns]: [u64; 2],
+    ) -> Option<Vec<(Source, [u64; 2])>> {
         let mut inputs = vec![(self.base(), [rows, columns])];
         for term in &self.terms {
-            if !term.product.admits_shape([rows, columns]) || !term.operation.admits_shape([rows, columns]) {
+            if !term.product.admits_shape([rows, columns])
+                || !term.operation.admits_shape([rows, columns])
+            {
                 return None;
             }
             let right = if let Some(transpose) = term.transpose {
@@ -149,9 +190,15 @@ impl OuterUpdates {
     }
 
     pub(super) fn lowered_updates(&self, read: impl Fn(Source) -> Value) -> Vec<Update> {
-        self.terms.iter().map(|term| Update {
-            left: read(term.left), right: read(term.right), operation: term.op, product_first: term.product_first,
-        }).collect()
+        self.terms
+            .iter()
+            .map(|term| Update {
+                left: read(term.left),
+                right: read(term.right),
+                operation: term.op,
+                product_first: term.product_first,
+            })
+            .collect()
     }
 
     pub(in crate::native_artifact::program::compact) fn derive_all(
@@ -168,60 +215,91 @@ impl OuterUpdates {
             .filter_map(|site| TermUpdate::derive(prepared, actions, layout, site, available))
             .map(|update| (update.entry, update))
             .collect();
-        let viewed: BTreeSet<_> = updates.values().filter(|update| update.transpose.is_some())
-            .map(|update| update.producer).collect();
+        let viewed: BTreeSet<_> = updates
+            .values()
+            .filter(|update| update.transpose.is_some())
+            .map(|update| update.producer)
+            .collect();
         // Prefer the route starting before a consumed transpose. Its backing
         // is already contiguous when the single-term shape is admitted.
         updates.retain(|entry, _| !viewed.contains(entry));
         let facts = prepared.plan().facts();
-        let links: BTreeMap<_, _> = updates.values().filter_map(|update| {
-            let next = updates.get(&update.exit)?;
-            (next.peer == update.output
-                && facts.predecessors(next.entry as u32).ok()? == [update.consumer as u32]
-                && facts.read_roles(update.output).ok()? == [Read::Action(next.consumer as u32)])
+        let links: BTreeMap<_, _> = updates
+            .values()
+            .filter_map(|update| {
+                let next = updates.get(&update.exit)?;
+                (next.peer == update.output
+                    && facts.predecessors(next.entry as u32).ok()? == [update.consumer as u32]
+                    && facts.read_roles(update.output).ok()?
+                        == [Read::Action(next.consumer as u32)])
                 .then_some((update.entry, next.entry))
-        }).collect();
-        let interior: BTreeSet<_> = links.values().copied().collect();
-        updates.keys().filter(|entry| !interior.contains(entry)).filter_map(|&entry| {
-            // Bound the number of row factors kept live by the emitted loop.
-            let terms: Vec<_> = std::iter::successors(Some(entry), |site| links.get(site).copied())
-                .take(4).map(|site| updates[&site]).collect();
-            let last = terms.last()?;
-            let exit = last.exit;
-            let result_owner = layout.slot(last.output.get()) + super::ARRAY_OWNER;
-            // One update also saves a matrix pass if a contraction consumes
-            // it directly. The connected planner still checks every use and
-            // the full region before it can bypass either operator.
-            let feeds_column = columns.iter().any(|column| {
-                column.entry() == exit && column.product == 1
-                    && column.source.external[column.roots[0]] == last.output
-            });
-            if (terms.len() < 2 && !feeds_column) || !can_resume(exit) || owners.live_at_entry(entry, result_owner)
-                || terms[..terms.len()-1].iter().any(|update| {
-                    owners.live_at_entry(exit, layout.slot(update.output.get()) + super::ARRAY_OWNER)
-                })
-            {
-                return None;
-            }
-            let base = terms[0].peer;
-            let fixed_columns = prepared.plan().inputs().iter()
-                .find(|input| input.value() == base)
-                .and_then(|input| compiler.matrix_shape(input.name()))
-                .and_then(|[_, columns]| usize::try_from(columns).ok())
-                .filter(|&columns| outer_updates::fits_unrolled_row(columns, terms.len()));
-            Some(Self {
-                entry, exit, terms, fixed_columns,
-                retire: owners.retire_bypass(entry, exit, &[result_owner]),
             })
-        }).collect()
+            .collect();
+        let interior: BTreeSet<_> = links.values().copied().collect();
+        updates
+            .keys()
+            .filter(|entry| !interior.contains(entry))
+            .filter_map(|&entry| {
+                // Bound the number of row factors kept live by the emitted loop.
+                let terms: Vec<_> =
+                    std::iter::successors(Some(entry), |site| links.get(site).copied())
+                        .take(4)
+                        .map(|site| updates[&site])
+                        .collect();
+                let last = terms.last()?;
+                let exit = last.exit;
+                let result_owner = layout.slot(last.output.get()) + super::ARRAY_OWNER;
+                // One update also saves a matrix pass if a contraction consumes
+                // it directly. The connected planner still checks every use and
+                // the full region before it can bypass either operator.
+                let feeds_column = columns.iter().any(|column| {
+                    column.entry() == exit
+                        && column.product == 1
+                        && column.source.external[column.roots[0]] == last.output
+                });
+                if (terms.len() < 2 && !feeds_column)
+                    || !can_resume(exit)
+                    || owners.live_at_entry(entry, result_owner)
+                    || terms[..terms.len() - 1].iter().any(|update| {
+                        owners.live_at_entry(
+                            exit,
+                            layout.slot(update.output.get()) + super::ARRAY_OWNER,
+                        )
+                    })
+                {
+                    return None;
+                }
+                let base = terms[0].peer;
+                let fixed_columns = prepared
+                    .plan()
+                    .inputs()
+                    .iter()
+                    .find(|input| input.value() == base)
+                    .and_then(|input| compiler.matrix_shape(input.name()))
+                    .and_then(|[_, columns]| usize::try_from(columns).ok())
+                    .filter(|&columns| outer_updates::fits_unrolled_row(columns, terms.len()));
+                Some(Self {
+                    entry,
+                    exit,
+                    terms,
+                    fixed_columns,
+                    retire: owners.retire_bypass(entry, exit, &[result_owner]),
+                })
+            })
+            .collect()
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
-        let sites: Vec<_> = self.terms.iter().map(|term| {
-            serde_json::json!({"product": term.producer, "consumer": term.consumer,
+        let sites: Vec<_> = self
+            .terms
+            .iter()
+            .map(|term| {
+                serde_json::json!({"product": term.producer, "consumer": term.consumer,
                 "right_transposed": term.transpose.is_some()})
-        }).collect();
-        let mut summary = serde_json::json!({"entry": self.entry, "exit": self.exit, "updates": sites});
+            })
+            .collect();
+        let mut summary =
+            serde_json::json!({"entry": self.entry, "exit": self.exit, "updates": sites});
         if let Some(columns) = self.fixed_columns {
             summary["guarded_columns"] = columns.into();
         }
@@ -275,13 +353,22 @@ impl OuterUpdates {
             term.product.check_shape(b, axes, rejected);
             term.operation.check_shape(b, axes, rejected);
             updates.push(Update {
-                left: left.data, right: right.data, operation: term.op, product_first: term.product_first,
+                left: left.data,
+                right: right.data,
+                operation: term.op,
+                product_first: term.product_first,
             });
         }
 
         let last = self.terms.last().expect("connected updates");
         arrays.source(last.consumer);
-        let mut result = arrays.allocate(b, base.len, layout.ty(last.output.get()).element()?, false, rejected)?;
+        let mut result = arrays.allocate(
+            b,
+            base.len,
+            layout.ty(last.output.get()).element()?,
+            false,
+            rejected,
+        )?;
         let done = b.create_block();
         if let Some(columns) = self.fixed_columns {
             let fixed = b.create_block();
@@ -289,7 +376,9 @@ impl OuterUpdates {
             let matches = b.ins().icmp_imm(IntCC::Equal, base.columns, columns as i64);
             b.ins().brif(matches, fixed, &[], dynamic, &[]);
             b.switch_to_block(fixed);
-            outer_updates::emit_fixed_rows(b, base.data, &updates, result[0], base.rows, columns, done);
+            outer_updates::emit_fixed_rows(
+                b, base.data, &updates, result[0], base.rows, columns, done,
+            );
             b.switch_to_block(dynamic);
         }
         outer_updates::emit(b, base.data, &updates, result[0], axes, done);

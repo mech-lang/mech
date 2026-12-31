@@ -76,8 +76,9 @@ impl Compiled {
         module.finalize_definitions().unwrap();
         // SAFETY: define emits precisely this five-word/read-only signature;
         // this owner retains the generated code through every call.
-        let entry =
-            unsafe { std::mem::transmute::<*const u8, Entry>(module.get_finalized_function(body.id)) };
+        let entry = unsafe {
+            std::mem::transmute::<*const u8, Entry>(module.get_finalized_function(body.id))
+        };
         Self {
             entry,
             _module: module,

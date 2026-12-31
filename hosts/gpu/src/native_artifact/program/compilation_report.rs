@@ -21,7 +21,8 @@ impl NativeCompilerConfiguration {
     /// Request a guarded specialization for logical shapes known by the caller.
     /// This supplies no input values and does not remove the ordinary entry.
     pub fn with_matrix_input_shapes(
-        self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+        self,
+        shapes: impl IntoIterator<Item = (String, [u64; 2])>,
     ) -> Self {
         Self(self.0.with_matrix_shapes(shapes))
     }

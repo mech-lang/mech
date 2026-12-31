@@ -1,8 +1,8 @@
 //! Compact adapter for source-closed ordered sums and their pointwise consumers.
 //! The same expression and sum emitter serves the resident compiler.
 use super::{
-    Arrays, Kernel, Layout, Operation, OwnerFlow, PreparedNativeProgram, ProductView, Recipe, View, Words,
-    arrays, cell_count,
+    Arrays, Kernel, Layout, Operation, OwnerFlow, PreparedNativeProgram, ProductView, Recipe, View,
+    Words, arrays, cell_count,
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -23,10 +23,10 @@ use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
 use std::collections::{BTreeMap, BTreeSet};
-#[path = "ordered_reduction_tail.rs"]
-mod tail;
 #[path = "ordered_reduction_normalization.rs"]
 mod normalization;
+#[path = "ordered_reduction_tail.rs"]
+mod tail;
 
 pub(in crate::native_artifact::program::compact) struct Reduction<'a> {
     recipe: &'a Candidate,
@@ -86,8 +86,15 @@ impl<'a> Reduction<'a> {
                 continue;
             };
             first.normalization = normalization::Normalization::derive(
-                prepared, first, second, actions, layout, owners, pointwise_reuses,
-                &site_available, &continuation_available,
+                prepared,
+                first,
+                second,
+                actions,
+                layout,
+                owners,
+                pointwise_reuses,
+                &site_available,
+                &continuation_available,
             );
         }
         selected
@@ -101,9 +108,12 @@ impl<'a> Reduction<'a> {
         actions: &[Recipe],
         site_available: impl Fn(usize) -> bool,
     ) -> Option<Self> {
-        let broadcast = recipe.reduction_broadcast()
+        let broadcast = recipe
+            .reduction_broadcast()
             .filter(|route| route.input == route.broadcast.external);
-        let (sum, axis) = broadcast.map(|route| (0, route.axis)).or_else(|| recipe.reduction())?;
+        let (sum, axis) = broadcast
+            .map(|route| (0, route.axis))
+            .or_else(|| recipe.reduction())?;
         if recipe.nodes.len() < 2
             || recipe
                 .steps
@@ -160,7 +170,8 @@ impl<'a> Reduction<'a> {
                 let ty = layout.ty(value);
                 matches!(ty.kind, LayoutKind::Array { .. })
                     && ty.owners == [ARRAY_OWNER]
-                    && !owners.live_at_entry(recipe.entry as usize, layout.slot(value) + ARRAY_OWNER)
+                    && !owners
+                        .live_at_entry(recipe.entry as usize, layout.slot(value) + ARRAY_OWNER)
                     && !owners.live_at_entry(tail.exit, owner)
                     && site_available(tail.exit)
                     && tail.sites.iter().all(|&site| site_available(site as usize))
@@ -168,9 +179,11 @@ impl<'a> Reduction<'a> {
         } else {
             None
         };
-        let (exit, owner) = tail.as_ref().map_or((recipe.resume as usize, owner), |tail| {
-            (tail.exit, layout.slot(tail.output.get()) + ARRAY_OWNER)
-        });
+        let (exit, owner) = tail
+            .as_ref()
+            .map_or((recipe.resume as usize, owner), |tail| {
+                (tail.exit, layout.slot(tail.output.get()) + ARRAY_OWNER)
+            });
         let retire = owners.retire_bypass(recipe.entry as usize, exit, &[owner]);
         Some(Self {
             recipe,
@@ -192,7 +205,9 @@ impl<'a> Reduction<'a> {
         if let Some(normalization) = &self.normalization {
             normalization.exit
         } else {
-            self.tail.as_ref().map_or(self.recipe.resume as usize, |tail| tail.exit)
+            self.tail
+                .as_ref()
+                .map_or(self.recipe.resume as usize, |tail| tail.exit)
         }
     }
 
@@ -265,19 +280,36 @@ impl<'a> Reduction<'a> {
         let one = b.ins().iconst(types::I64, 1);
         let mut reduced = matrix;
         reduced[self.axis] = one;
-        check_shapes(b, &self.operators, self.sum, self.broadcast.is_some(), matrix, reduced, rejected);
+        check_shapes(
+            b,
+            &self.operators,
+            self.sum,
+            self.broadcast.is_some(),
+            matrix,
+            reduced,
+            rejected,
+        );
         let variance = self.normalization.as_ref().map(|normalization| {
             normalization.check_and_bind(b, words, layout, matrix, reduced, rejected)
         });
         let result = if let Some(normalization) = &self.normalization {
             normalization.output
         } else {
-            self.tail.as_ref().map_or(self.recipe.output, |tail| tail.output)
-        }.get();
-        let mut axes = if self.broadcast.is_some() { matrix } else { reduced };
+            self.tail
+                .as_ref()
+                .map_or(self.recipe.output, |tail| tail.output)
+        }
+        .get();
+        let mut axes = if self.broadcast.is_some() {
+            matrix
+        } else {
+            reduced
+        };
         let count = cell_count(b, axes[0], axes[1], rejected);
         let store = if let Some(tail) = &self.tail {
-            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, u32::MAX as i64);
+            let fits = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, count, u32::MAX as i64);
             guard(b, fits, rejected, INVALID);
             axes = [one, count];
             tail.operation.check_shape(b, axes, rejected);
@@ -290,19 +322,42 @@ impl<'a> Reduction<'a> {
             arrays.allocate(b, count, layout.ty(result).element()?, false, rejected)?;
         let done = b.create_block();
         if let Some(broadcast) = self.broadcast {
-            let scalar = broadcast.normalize.map(|operand| inputs[operand.external].0);
-            let variance = variance.as_ref().map(|(inputs, tail)| CompactReductionVariance {
-                recipe: self.normalization.as_ref().expect("proved normalization").recipe,
-                inputs,
-                tail: *tail,
-            });
+            let scalar = broadcast
+                .normalize
+                .map(|operand| inputs[operand.external].0);
+            let variance = variance
+                .as_ref()
+                .map(|(inputs, tail)| CompactReductionVariance {
+                    recipe: self
+                        .normalization
+                        .as_ref()
+                        .expect("proved normalization")
+                        .recipe,
+                    inputs,
+                    tail: *tail,
+                });
             emit_compact_reduction_broadcast(
-                b, broadcast, inputs[broadcast.input].0, scalar, matrix, result_view[0], variance, done,
+                b,
+                broadcast,
+                inputs[broadcast.input].0,
+                scalar,
+                matrix,
+                result_view[0],
+                variance,
+                done,
             );
         } else {
             let tail = self.tail.as_ref().map(|tail| tail.bind(b, words, layout));
             emit_compact_sum(
-                b, self.recipe, &inputs, result_view[0], count, matrix[self.axis], self.axis, tail, done,
+                b,
+                self.recipe,
+                &inputs,
+                result_view[0],
+                count,
+                matrix[self.axis],
+                self.axis,
+                tail,
+                done,
             );
         }
         b.switch_to_block(done);
@@ -342,7 +397,9 @@ fn check_shapes(
         let axes = if full { matrix } else { reduced };
         if matches!(operation.kernel, Kernel::Elementwise(_)) {
             for axis in axes {
-                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, axis, u32::MAX as i64);
+                let fits = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, axis, u32::MAX as i64);
                 guard(b, fits, rejected, INVALID);
             }
         }

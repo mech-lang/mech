@@ -1,7 +1,10 @@
 //! Exact column spans of a source-proved, runtime-selected row.
 use super::*;
 use crate::native_artifact::program::{
-    codegen::{numeric_map::fixed_geometry, numeric_view_admission::{shape_difference, span_fits}},
+    codegen::{
+        numeric_map::fixed_geometry,
+        numeric_view_admission::{shape_difference, span_fits},
+    },
     prepare::numeric_phase::masks::{Axis, Comparison, Mask},
 };
 use NativeScalarOp::{U64Add, U64Eq, U64Ge, U64Gt, U64Le, U64Lt, U64Ne, U64Sub};
@@ -39,7 +42,9 @@ impl RelativeRow {
         let delta = match &index.expr {
             Expr::Coordinate(1) => 0,
             Expr::Binary { op, left, right } if matches!(left.expr, Expr::Coordinate(1)) => {
-                let Expr::Constant(amount) = right.expr else { return None };
+                let Expr::Constant(amount) = right.expr else {
+                    return None;
+                };
                 let amount = i64::try_from(amount).ok()?;
                 match op {
                     U64Add => amount,
@@ -52,7 +57,11 @@ impl RelativeRow {
         let minimum = (-delta.min(0)) as u64;
         let maximum = u64::try_from(i128::from(limit.checked_sub(1)?) - i128::from(delta)).ok()?;
         let byte_offset = delta.checked_mul(i64::try_from(pitch).ok()?)?;
-        Some(Self { minimum, maximum, byte_offset })
+        Some(Self {
+            minimum,
+            maximum,
+            byte_offset,
+        })
     }
 }
 
@@ -223,7 +232,11 @@ impl Recipe {
             let unit = path.values.len() as u64 + 4;
             let expansion = span.count.div_ceil(2).checked_mul(unit)?;
             span.counted = expansion > budget && span.count >= 2;
-            let cost = if span.counted { (1 + span.count % 2) * unit } else { expansion };
+            let cost = if span.counted {
+                (1 + span.count % 2) * unit
+            } else {
+                expansion
+            };
             budget = budget.checked_sub(cost)?;
             span.reads = path
                 .reads
@@ -260,7 +273,9 @@ impl Recipe {
         &self,
         matrix: usize,
     ) -> bool {
-        let Some(&geometry) = self.geometry.get(matrix) else { return false };
+        let Some(&geometry) = self.geometry.get(matrix) else {
+            return false;
+        };
         if geometry != [self.rows * self.columns, self.rows, self.columns] {
             return false;
         }
@@ -268,14 +283,22 @@ impl Recipe {
         self.spans.iter().all(|span| {
             let path = &self.paths[span.path];
             let identity = matches!(path.values.as_slice(), [CellValue::Read(0)])
-                && path.result == 0 && span.reads.len() == 1;
-            span.reads.iter().filter(|read| read.matrix == matrix).all(|read| {
-                let Some(axis) = &read.row else { return false };
-                let Some(relative) = &axis.relative else { return false };
-                axis.pitch == pitch && (relative.byte_offset != 0
-                    || identity && read.column[0] as u64 == (span.start - 1) * 8
-                        && (span.count == 1 || read.column[1] == 8))
-            })
+                && path.result == 0
+                && span.reads.len() == 1;
+            span.reads
+                .iter()
+                .filter(|read| read.matrix == matrix)
+                .all(|read| {
+                    let Some(axis) = &read.row else { return false };
+                    let Some(relative) = &axis.relative else {
+                        return false;
+                    };
+                    axis.pitch == pitch
+                        && (relative.byte_offset != 0
+                            || identity
+                                && read.column[0] as u64 == (span.start - 1) * 8
+                                && (span.count == 1 || read.column[1] == 8))
+                })
         })
     }
 
@@ -298,10 +321,13 @@ impl Recipe {
         let [minimum, maximum] = self.row_interval;
         let in_interval = b.ins().iadd_imm(ordinal, -(minimum as i64));
         let row_valid = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual, in_interval, (maximum - minimum) as i64,
+            IntCC::UnsignedLessThanOrEqual,
+            in_interval,
+            (maximum - minimum) as i64,
         );
         let output_bytes = self.rows * self.columns * 8;
-        let mismatched = shape_difference(b, [first, count, bytes], [1, self.columns, output_bytes]);
+        let mismatched =
+            shape_difference(b, [first, count, bytes], [1, self.columns, output_bytes]);
         let exact = b.ins().icmp_imm(IntCC::Equal, mismatched, 0);
         let geometry = b.ins().band(row_valid, exact);
         let span_valid = span_fits(b, output, output_bytes);
@@ -310,8 +336,8 @@ impl Recipe {
 
         // A proved replay or a separately staged row can use its own exact
         // bank. Other inputs must still be disjoint from that destination.
-        for (matrix, (&[pointer, cells, rows, columns], expected))
-            in views.iter().zip(&self.geometry).enumerate()
+        for (matrix, (&[pointer, cells, rows, columns], expected)) in
+            views.iter().zip(&self.geometry).enumerate()
         {
             let input_bytes = expected[0] * 8;
             let mismatched = shape_difference(b, [cells, rows, columns], *expected);
@@ -322,7 +348,9 @@ impl Recipe {
             // output's size in one direction and the input's in the other.
             let outside = b.ins().iadd_imm(distance, -(output_bytes as i64));
             let limit = (output_bytes + input_bytes).wrapping_neg();
-            let mut disjoint = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, outside, limit as i64);
+            let mut disjoint =
+                b.ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, outside, limit as i64);
             if let Some((_, reuse)) = in_place.filter(|(base, _)| *base == matrix) {
                 let same = b.ins().icmp_imm(IntCC::Equal, distance, 0);
                 let replayable = b.ins().band(same, reuse);
@@ -360,7 +388,8 @@ impl Recipe {
                 let mut base = views[read.matrix][0];
                 if let Some(axis) = &read.row {
                     let displacement = if let Some(relative) = &axis.relative {
-                        let current = *row_offsets.entry(axis.pitch)
+                        let current = *row_offsets
+                            .entry(axis.pitch)
                             .or_insert_with(|| b.ins().imul_imm(ordinal, axis.pitch as i64));
                         // Combine the word offsets before forming the address.
                         // The admitted interval puts the sum in the input span.
@@ -368,9 +397,9 @@ impl Recipe {
                     } else {
                         let y = streams::expression(b, &context, &axis.index, [zero, row])?;
                         let physical = b.ins().iadd_imm(y, -1);
-                        let valid = b.ins().icmp_imm(
-                            IntCC::UnsignedLessThan, physical, axis.limit as i64,
-                        );
+                        let valid =
+                            b.ins()
+                                .icmp_imm(IntCC::UnsignedLessThan, physical, axis.limit as i64);
                         require(b, valid, decline);
                         b.ins().imul_imm(physical, axis.pitch as i64)
                     };
@@ -383,7 +412,9 @@ impl Recipe {
         }
 
         let output_pitch = self.columns * 8;
-        let displacement = row_offsets.get(&output_pitch).copied()
+        let displacement = row_offsets
+            .get(&output_pitch)
+            .copied()
             .unwrap_or_else(|| b.ins().imul_imm(ordinal, output_pitch as i64));
         let destination = b.ins().iadd(output, displacement);
         let target = row_scratch.unwrap_or(destination);
@@ -414,9 +445,16 @@ impl Recipe {
                 })?;
                 masks.push(b, value, true);
                 let address = b.ins().iadd(target, offset);
-                b.ins().store(MemFlags::new(), value, address, ((span.start - 1) * 8) as i32);
+                b.ins().store(
+                    MemFlags::new(),
+                    value,
+                    address,
+                    ((span.start - 1) * 8) as i32,
+                );
                 let next = b.ins().iadd_imm(offset, 16);
-                let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);
+                let more = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);
                 b.ins().brif(more, body, &[next.into()], done, &[]);
                 b.switch_to_block(done);
                 start = pairs * 2;

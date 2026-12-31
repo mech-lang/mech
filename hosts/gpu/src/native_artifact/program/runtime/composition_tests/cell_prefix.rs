@@ -382,21 +382,34 @@ fn compact_cell_windows_require_bounded_offsets_for_each_integer_subexpression()
     let catalog = mech_stdlib::source_catalog();
     let config = NativeCompilerConfiguration::capture([]);
     for (expression, expected_reads) in [
-        ("(a[r - 1u64,c] + a[r,c - 1u64] - a[r + 1u64,c + 1u64]) / gain", Some(3)),
+        (
+            "(a[r - 1u64,c] + a[r,c - 1u64] - a[r + 1u64,c + 1u64]) / gain",
+            Some(3),
+        ),
         ("(a[r,c - 1u64] + a[r,c + 1u64]) / gain", Some(2)),
         ("(a[r,c] + a[r + offset,c + 1u64]) / gain", None),
         // The final coordinate lies in the footprint, but the intermediate
         // addition can fail. Its ordinary source check must stay reachable.
         ("(a[r + 4u64 - 4u64,c] + a[r - 1u64,c + 1u64]) / gain", None),
     ] {
-        for artifact in artifacts(&source(expression, [5,7])) {
+        for artifact in artifacts(&source(expression, [5, 7])) {
             let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
                 &artifact, &catalog, &config, false, None,
-            ).unwrap();
-            let windows: Vec<_> = metadata["numeric_phases"].as_array().unwrap().iter()
+            )
+            .unwrap();
+            let windows: Vec<_> = metadata["numeric_phases"]
+                .as_array()
+                .unwrap()
+                .iter()
                 .filter_map(|phase| phase["cell_windows"].as_array())
-                .flatten().map(|row| row[1].as_u64().unwrap()).collect();
-            assert_eq!(windows, expected_reads.into_iter().collect::<Vec<_>>(), "{expression}");
+                .flatten()
+                .map(|row| row[1].as_u64().unwrap())
+                .collect();
+            assert_eq!(
+                windows,
+                expected_reads.into_iter().collect::<Vec<_>>(),
+                "{expression}"
+            );
         }
     }
 }
@@ -408,25 +421,62 @@ fn compact_row_runs_require_a_stable_full_carrier_and_exclusive_column_guard() {
     };
     let catalog = mech_stdlib::source_catalog();
     let config = NativeCompilerConfiguration::capture([]);
-    let base = source("(a[r,c - 1u64] + a[r,c] + a[r,c + 1u64]) / gain", [5,7]);
+    let base = source("(a[r,c - 1u64] + a[r,c] + a[r,c + 1u64]) / gain", [5, 7]);
     for (label, text, expect) in [
         ("matching tagged carry", base.clone(), true),
-        ("other live scalar changes", base.replace("1u64,end,offset,gain)", "1u64,end,offset + 1u64,gain)"), false),
+        (
+            "other live scalar changes",
+            base.replace("1u64,end,offset,gain)", "1u64,end,offset + 1u64,gain)"),
+            false,
+        ),
         // No extra scalar operation: reusing an already available column
         // as a different payload field still changes the visible source state.
-        ("other carried scalar replaced", base.replace("1u64,end,offset,gain)", "1u64,end,c,gain)"), false),
-        ("second column-dependent guard", base.replace("    | c >= end", "    | c == 4u64 -> :Done(a)\n    | c >= end"), false),
-        ("changes row", base.replace(":Sweep(next,r,c +", ":Sweep(next,r + 1u64,c +"), false),
-        ("column skips a point", base.replace("c + 1u64,end,offset", "c + 2u64,end,offset"), false),
-        ("inclusive final point", base.replace("c >= end", "c > end"), false),
-        ("wrong result carried", base.replace(":Sweep(next,r,c +", ":Sweep(a,r,c +"), false),
+        (
+            "other carried scalar replaced",
+            base.replace("1u64,end,offset,gain)", "1u64,end,c,gain)"),
+            false,
+        ),
+        (
+            "second column-dependent guard",
+            base.replace(
+                "    | c >= end",
+                "    | c == 4u64 -> :Done(a)\n    | c >= end",
+            ),
+            false,
+        ),
+        (
+            "changes row",
+            base.replace(":Sweep(next,r,c +", ":Sweep(next,r + 1u64,c +"),
+            false,
+        ),
+        (
+            "column skips a point",
+            base.replace("c + 1u64,end,offset", "c + 2u64,end,offset"),
+            false,
+        ),
+        (
+            "inclusive final point",
+            base.replace("c >= end", "c > end"),
+            false,
+        ),
+        (
+            "wrong result carried",
+            base.replace(":Sweep(next,r,c +", ":Sweep(a,r,c +"),
+            false,
+        ),
     ] {
         for artifact in artifacts(&text) {
             let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
                 &artifact, &catalog, &config, false, None,
-            ).unwrap();
-            let runs: Vec<_> = metadata["numeric_phases"].as_array().unwrap().iter()
-                .filter_map(|p| p["row_runs"].as_array()).flatten().collect();
+            )
+            .unwrap();
+            let runs: Vec<_> = metadata["numeric_phases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|p| p["row_runs"].as_array())
+                .flatten()
+                .collect();
             assert_eq!(runs.len(), usize::from(expect), "{label}");
             if expect {
                 assert_eq!(runs[0][2], 3);
@@ -446,19 +496,47 @@ fn compact_ordered_conditional_fold_requires_an_exact_update_and_one_stable_limi
     let config = NativeCompilerConfiguration::capture([]);
     for (label, text, expected) in [
         ("mixed horizontal and vertical reads", base.to_owned(), 1),
-        ("both inputs run along columns", base.replace("table[k + 1u64,j]", "table[j,k + 1u64]"), 1),
-        ("strict tie changes source select", base.replace("a >= b?", "a > b?"), 0),
-        ("inclusive final coordinate", base.replace("| k < j ->", "| k <= j ->"), 0),
-        ("induction skips a source point", base.replace("j, k + 1u64, most", "j, k + 2u64, most"), 0),
-        ("other fields change", base.replace(":Split(table, i, j, k + 1u64", ":Split(table, j, i, k + 1u64"), 0),
+        (
+            "both inputs run along columns",
+            base.replace("table[k + 1u64,j]", "table[j,k + 1u64]"),
+            1,
+        ),
+        (
+            "strict tie changes source select",
+            base.replace("a >= b?", "a > b?"),
+            0,
+        ),
+        (
+            "inclusive final coordinate",
+            base.replace("| k < j ->", "| k <= j ->"),
+            0,
+        ),
+        (
+            "induction skips a source point",
+            base.replace("j, k + 1u64, most", "j, k + 2u64, most"),
+            0,
+        ),
+        (
+            "other fields change",
+            base.replace(
+                ":Split(table, i, j, k + 1u64",
+                ":Split(table, j, i, k + 1u64",
+            ),
+            0,
+        ),
     ] {
         for artifact in artifacts(&text) {
             let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
                 &artifact, &catalog, &config, false, None,
-            ).unwrap();
-            let runs: usize = metadata["numeric_phases"].as_array().unwrap().iter()
+            )
+            .unwrap();
+            let runs: usize = metadata["numeric_phases"]
+                .as_array()
+                .unwrap()
+                .iter()
                 .filter_map(|phase| phase["ordered_conditional_folds"].as_array())
-                .map(Vec::len).sum();
+                .map(Vec::len)
+                .sum();
             assert_eq!(runs, expected, "{label}");
         }
     }

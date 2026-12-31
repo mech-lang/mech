@@ -1,8 +1,8 @@
 //! One scalar/SIMD mapping algebra for ordinary and joined mapping leaves.
 //! A small dispatch chooses the prepared representation once per invocation.
-use crate::native_artifact::program::footprint::{Activation, CompiledBody, MachineBodies};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::{Activation, CompiledBody, MachineBodies};
 use crate::native_artifact::program::runtime::maps::ascii as plan;
 use crate::native_artifact::program::runtime::maps::ascii::MappingKind;
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -162,7 +162,8 @@ pub(in crate::native_artifact::program) fn dispatch<M: Module>(
     let mut symbols = 0u64;
     for body in [full, projected, dispatch] {
         let usage = bodies.retain(body, Activation::Ordinary)?;
-        symbols = symbols.checked_add(usage.code_bytes)
+        symbols = symbols
+            .checked_add(usage.code_bytes)
             .ok_or_else(|| backend("map symbol sizes overflow"))?;
     }
     Ok((function, symbols))

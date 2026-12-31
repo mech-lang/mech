@@ -5,7 +5,8 @@ use crate::native_artifact::{JitProgramArtifact, NativeProgramLimitMode};
 fn prepared_setup_geometry_keeps_transport_and_collection_admission() {
     for source in ["seed<u64> + 1u64\n", "[i | i <- 0u64..count<u64>]\n"] {
         for artifact in artifacts(source) {
-            let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            let jit =
+                JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
             let restored = super::super::tests::restore_admitted_helper_descriptor(&jit);
             for descriptor in [jit.descriptor(), &restored] {
                 let metadata = descriptor.metadata();

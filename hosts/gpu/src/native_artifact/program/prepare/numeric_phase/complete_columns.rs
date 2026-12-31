@@ -1,7 +1,8 @@
 //! Write coverage for private projection banks on a complete column traversal.
 use super::{Forest, fixed_state::Source, flow::Flow, projection_consumers::ProjectionConsumers};
 use crate::native_artifact::program::prepare::{
-    numeric_plan::Operation, readonly_numeric::{ArrayStorage, Proof},
+    numeric_plan::Operation,
+    readonly_numeric::{ArrayStorage, Proof},
 };
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
@@ -46,7 +47,10 @@ impl CompleteColumns {
         };
         let field = carrier_field(bank)?;
         let residual_field = carrier_field(group.data)?;
-        let Operation::Map { replacement: residual } = proof.action(group.column_update)? else {
+        let Operation::Map {
+            replacement: residual,
+        } = proof.action(group.column_update)?
+        else {
             return None;
         };
         if residual.target != group.data {
@@ -58,26 +62,52 @@ impl CompleteColumns {
         // The selected store replaces one column. The identity paths in its
         // source map are never read by that emitter. A different reader of
         // this bank could observe a column whose store is still pending.
-        if replacement.target != bank || proof.actions.iter().any(|(site, action)| match action {
-            Operation::Map { replacement } => *site != copy
-                && (replacement.target == bank || replacement.arrays.contains(&bank)),
-            Operation::Reduce { fold } => fold.arrays.contains(&bank),
-            Operation::Read { array, .. } | Operation::CellRead { array, .. } => *array == bank,
-            _ => false,
-        }) {
+        if replacement.target != bank
+            || proof.actions.iter().any(|(site, action)| match action {
+                Operation::Map { replacement } => {
+                    *site != copy
+                        && (replacement.target == bank || replacement.arrays.contains(&bank))
+                }
+                Operation::Reduce { fold } => fold.arrays.contains(&bank),
+                Operation::Read { array, .. } | Operation::CellRead { array, .. } => *array == bank,
+                _ => false,
+            })
+        {
             return None;
         }
 
         let forest = Forest::derive(plan, tail).ok()?;
-        let [loop_] = forest.loops.as_slice() else { return None };
-        let source = Source { facts, frames, tail, iteration: loop_.iteration };
-        let flow = Flow { plan, facts, frames, aggregates, forest: &forest, loop_ };
+        let [loop_] = forest.loops.as_slice() else {
+            return None;
+        };
+        let source = Source {
+            facts,
+            frames,
+            tail,
+            iteration: loop_.iteration,
+        };
+        let flow = Flow {
+            plan,
+            facts,
+            frames,
+            aggregates,
+            forest: &forest,
+            loop_,
+        };
         let seeds = source.constructors(tail.seed())?;
-        let [seed] = seeds.as_slice() else { return None };
+        let [seed] = seeds.as_slice() else {
+            return None;
+        };
         let tag = seed.tag?;
         let states = source.constructors(tail.next())?;
-        let [first, second] = states.as_slice() else { return None };
-        let (next, finished) = if first.tag == Some(tag) { (first, second) } else { (second, first) };
+        let [first, second] = states.as_slice() else {
+            return None;
+        };
+        let (next, finished) = if first.tag == Some(tag) {
+            (first, second)
+        } else {
+            (second, first)
+        };
         let finished_tag = finished.tag?;
         if next.tag != Some(tag) || finished_tag == tag {
             return None;
@@ -85,14 +115,26 @@ impl CompleteColumns {
 
         let mut guards = proof.sites.iter().filter_map(|&site| {
             let block = plan.blocks().get(site)?;
-            let Action::Scalar(Scalar::Primitive { op: Op::U64Le, operands, output }) = block.action()
-            else { return None };
-            let [pivot, limit] = operands.as_ref() else { return None };
+            let Action::Scalar(Scalar::Primitive {
+                op: Op::U64Le,
+                operands,
+                output,
+            }) = block.action()
+            else {
+                return None;
+            };
+            let [pivot, limit] = operands.as_ref() else {
+                return None;
+            };
             let Term::Scalar(Branch::Branch { condition, yes, no }) = block.terminator() else {
                 return None;
             };
-            (pivot.get() == group.pivot && *output == condition && yes != no)
-                .then_some((site, *pivot, *limit, condition.get()))
+            (pivot.get() == group.pivot && *output == condition && yes != no).then_some((
+                site,
+                *pivot,
+                *limit,
+                condition.get(),
+            ))
         });
         let (guard, pivot, limit, predicate) = guards.next()?;
         if guards.next().is_some() || !plan.inputs().iter().any(|input| input.value() == limit) {
@@ -100,21 +142,29 @@ impl CompleteColumns {
         }
 
         let counter_field = source.carrier_field(aggregates, pivot, Some(tag))?;
-        let (Op::U64Add, increment) = source.primitive(source.field(next.payload, counter_field)?)? else {
+        let (Op::U64Add, increment) =
+            source.primitive(source.field(next.payload, counter_field)?)?
+        else {
             return None;
         };
-        let [previous, one] = increment.as_slice() else { return None };
+        let [previous, one] = increment.as_slice() else {
+            return None;
+        };
         if *previous != pivot
             || source.constant(*one) != Some(1)
             || source.constant(source.field(seed.payload, counter_field)?) != Some(1)
-            || [(field, replacement.source.output), (residual_field, residual.source.output)]
-                .into_iter()
-                .any(|(field, output)| {
-                    source.field(next.payload, field).map(|value| value.get()) != Some(output)
-                        || source.field(finished.payload, field).and_then(|value| {
-                            source.carrier_field(aggregates, value, Some(tag))
-                        }) != Some(field)
-                })
+            || [
+                (field, replacement.source.output),
+                (residual_field, residual.source.output),
+            ]
+            .into_iter()
+            .any(|(field, output)| {
+                source.field(next.payload, field).map(|value| value.get()) != Some(output)
+                    || source
+                        .field(finished.payload, field)
+                        .and_then(|value| source.carrier_field(aggregates, value, Some(tag)))
+                        != Some(field)
+            })
         {
             return None;
         }
@@ -166,14 +216,25 @@ impl CompleteColumns {
         });
         let norm = (|| {
             let fold_site = residual_fold?;
-            let Operation::Reduce { fold } = proof.action(fold_site)? else { return None };
+            let Operation::Reduce { fold } = proof.action(fold_site)? else {
+                return None;
+            };
             let sum = fold.source.region.reduction.as_ref()?.scalar;
-            let [definition] = facts.definition_sites(group.norm).ok()? else { return None };
+            let [definition] = facts.definition_sites(group.norm).ok()? else {
+                return None;
+            };
             let sqrt_site = definition.site()? as usize;
             let Action::Scalar(Scalar::Primitive {
-                op: Op::F64Sqrt, operands, output,
-            }) = plan.blocks().get(sqrt_site)?.action() else { return None };
-            let [input] = operands.as_ref() else { return None };
+                op: Op::F64Sqrt,
+                operands,
+                output,
+            }) = plan.blocks().get(sqrt_site)?.action()
+            else {
+                return None;
+            };
+            let [input] = operands.as_ref() else {
+                return None;
+            };
             (output.get() == group.norm && input.get() == sum).then_some((fold_site, sqrt_site))
         })();
         let normalization_fold = norm
@@ -195,14 +256,19 @@ impl CompleteColumns {
             };
             if replacement.target != upper
                 || source.field(next.payload, field)?.get() != replacement.source.output
-                || source.carrier_field(aggregates, source.field(finished.payload, field)?, Some(tag))
-                    != Some(field)
+                || source.carrier_field(
+                    aggregates,
+                    source.field(finished.payload, field)?,
+                    Some(tag),
+                ) != Some(field)
                 || !reaches(group.row_store, None, true)
                 || reaches(group.row_store, None, false)
                 || reaches(loop_.latch, Some((group.row_store, usize::MAX)), true)
                 || proof.actions.iter().any(|(site, action)| match action {
-                    Operation::Map { replacement } => *site != group.row_store
-                        && (replacement.target == upper || replacement.arrays.contains(&upper)),
+                    Operation::Map { replacement } => {
+                        *site != group.row_store
+                            && (replacement.target == upper || replacement.arrays.contains(&upper))
+                    }
                     Operation::Reduce { fold } => fold.arrays.contains(&upper),
                     Operation::Read { array, .. }
                     | Operation::CellRead { array, .. }

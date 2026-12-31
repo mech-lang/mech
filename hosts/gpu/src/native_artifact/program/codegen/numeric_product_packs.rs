@@ -47,7 +47,9 @@ pub(in crate::native_artifact) fn emit_entry(
     b.switch_to_block(native);
     let finished = b.create_block();
     if let Some(pair) = recipe.shared_product_pair() {
-        super::numeric_product_epilogues::shared_matvec::emit(b, frame, recipe, pair, &is_scalar, cancelled, finished);
+        super::numeric_product_epilogues::shared_matvec::emit(
+            b, frame, recipe, pair, &is_scalar, cancelled, finished,
+        );
     }
     for (at, field) in recipe.fields.iter().enumerate() {
         let pointer = b.ins().iadd_imm(

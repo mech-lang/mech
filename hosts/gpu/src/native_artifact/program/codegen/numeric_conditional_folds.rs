@@ -7,11 +7,7 @@ use crate::native_artifact::{
     compiler::{f64_arithmetic, f64_comparison},
     program::prepare::readonly_numeric::{Operation, Proof},
 };
-use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags,
-    condcodes::IntCC,
-    types,
-};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeCollectionPrimitive, NativeIterationAction as Action,
@@ -207,13 +203,9 @@ fn trace(
                 }
                 Some(*output)
             }
-            Action::Scalar(Scalar::Copy { source, output })
-                if branched && selected.is_none() =>
-            {
+            Action::Scalar(Scalar::Copy { source, output }) if branched && selected.is_none() => {
                 let keeps = *source == previous?;
-                if (!keeps && *source != term?)
-                    || kind(*output) != Some(Kind::F64)
-                {
+                if (!keeps && *source != term?) || kind(*output) != Some(Kind::F64) {
                     return None;
                 }
                 let (comparison, previous_left) = predicate?;
@@ -368,7 +360,9 @@ impl Fold {
         else {
             return None;
         };
-        let mut increments = operands.iter().filter(|v| positive.advances.contains(&v.get()));
+        let mut increments = operands
+            .iter()
+            .filter(|v| positive.advances.contains(&v.get()));
         let next_k = *increments.next()?;
         if increments.next().is_some() || !operands.contains(&positive.selected) {
             return None;
@@ -451,7 +445,9 @@ impl Fold {
             None,
             false,
             None,
-        )?.columns.stop;
+        )?
+        .columns
+        .stop;
         if stop != bound.get() {
             return None;
         }
@@ -585,9 +581,17 @@ impl Fold {
         let c = b.ins().load(types::F64, MemFlags::new(), right, 0);
         let selection = self.selection;
         let term = f64_arithmetic(b, selection.term, a, c);
-        let (left_arg, right_arg) = if selection.previous_left { (prev, term) } else { (term, prev) };
+        let (left_arg, right_arg) = if selection.previous_left {
+            (prev, term)
+        } else {
+            (term, prev)
+        };
         let condition = f64_comparison(b, selection.comparison, left_arg, right_arg);
-        let (yes, no) = if selection.keep_on_true { (prev, term) } else { (term, prev) };
+        let (yes, no) = if selection.keep_on_true {
+            (prev, term)
+        } else {
+            (term, prev)
+        };
         let acc = b.ins().select(condition, yes, no);
         let l = b.ins().iadd(left, strides[0]);
         let r = b.ins().iadd(right, strides[1]);

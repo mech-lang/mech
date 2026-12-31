@@ -125,7 +125,11 @@ impl Recipe {
         }
         let mut regions = [None; 3];
         for path in &program.paths {
-            if path.predicates.iter().any(|p| p.axis != 0 || p.bound != cutoff) {
+            if path
+                .predicates
+                .iter()
+                .any(|p| p.axis != 0 || p.bound != cutoff)
+            {
                 return None;
             }
             let index = match domain(path.predicates.iter().map(|p| p.op))? {
@@ -138,7 +142,9 @@ impl Recipe {
                 return None;
             }
         }
-        let [Some(active), Some(endpoint), Some(identity)] = regions else { return None };
+        let [Some(active), Some(endpoint), Some(identity)] = regions else {
+            return None;
+        };
         if !endpoint.reads.is_empty()
             || !scalar_expression(plan, endpoint)
             || !scalar_expression(plan, active)

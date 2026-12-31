@@ -1,9 +1,9 @@
 //! Generated hash/count work over pinned UTF8 cells and a private slot bank.
 //! This kernel grants no selected-call, publication or source-visit authority.
 //! Entry/finalization must admit and retain both owners for the entire call.
-use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::program::runtime::maps::utf8_read::{Cell, HASH_OFFSET};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};

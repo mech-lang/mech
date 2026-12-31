@@ -81,9 +81,15 @@ const EXPRESSION: &str = "alpha<f64> * (a<[f64]> ** b<[f64]>) + beta<f64> * c<[f
 fn numeric_product_epilogues_decline_escaping_products_extra_products_and_unavailable_sources() {
     for (source, has_broadcast) in [
         ("p := a<[f64]> ** b<[f64]>\n(p, p * scale<f64>)\n", false),
-        ("p := a<[f64]> ** b<[f64]>\n(p * scale<f64>, p * other<f64>)\n", false),
+        (
+            "p := a<[f64]> ** b<[f64]>\n(p * scale<f64>, p * other<f64>)\n",
+            false,
+        ),
         ("(a<[f64]> ** b<[f64]>) ** c<[f64]>\n", false),
-        ("+> stats\np := a<[f64]> ** b<[f64]>\np + stats/sum/row(c<[f64]>)\n", true),
+        (
+            "+> stats\np := a<[f64]> ** b<[f64]>\np + stats/sum/row(c<[f64]>)\n",
+            true,
+        ),
     ] {
         for artifact in artifacts(source) {
             let jit =
@@ -311,7 +317,11 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
     for (source, rows, columns) in [
         (EXPRESSION, 2, 5),
         (EXPRESSION, 5, 9),
-        ("alpha<f64> * (a<[f64]:2,3> ** b<[f64]:3,5>) + beta<f64> * c<[f64]:2,5>\n", 2, 5),
+        (
+            "alpha<f64> * (a<[f64]:2,3> ** b<[f64]:3,5>) + beta<f64> * c<[f64]:2,5>\n",
+            2,
+            5,
+        ),
     ] {
         for artifact in artifacts(source) {
             let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
@@ -329,7 +339,14 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
                 let mode = NativeProgramLimitMode::NoLimits;
                 let memory = mode.memory_budget();
                 let args = gemm_args(
-                    &artifact, &memory, [rows, 3], [3, columns], [rows, columns], &words, 0.0, 0.0,
+                    &artifact,
+                    &memory,
+                    [rows, 3],
+                    [3, columns],
+                    [rows, columns],
+                    &words,
+                    0.0,
+                    0.0,
                 );
                 let aliases = args.clone();
                 let before = contents(&args);
@@ -1319,7 +1336,10 @@ fn numeric_product_epilogues_observed_geometry_uses_exact_axes_and_current_fees(
             assert_eq!(recipe.external.len(), 3);
             let observed = || m.product_geometries.observed_axes(site, None);
             assert_eq!(observed(), None);
-            assert!(m.product_geometry(site, None, recipe, invalid, [0; MAX_INPUTS]).is_none());
+            assert!(
+                m.product_geometry(site, None, recipe, invalid, [0; MAX_INPUTS])
+                    .is_none()
+            );
             assert_eq!(observed(), None);
             for present in [first, first, other, first, invalid] {
                 for bytes in [[0; MAX_INPUTS], [37; MAX_INPUTS], [u64::MAX; MAX_INPUTS]] {
@@ -1335,7 +1355,6 @@ fn numeric_product_epilogues_observed_geometry_uses_exact_axes_and_current_fees(
         }
     }
 }
-
 
 #[test]
 fn numeric_product_epilogues_private_scalar_operand_replays_and_restores() {

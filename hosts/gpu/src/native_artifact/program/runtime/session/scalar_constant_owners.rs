@@ -13,7 +13,10 @@ fn scalar_constant_owners_prove_words_and_additional_fixed_index_owners() {
             let metadata = descriptor.metadata();
             let constants = metadata.plan.constants();
             assert!(
-                metadata.constant_scalar_runs.iter().any(|run| run.end - run.start >= 2),
+                metadata
+                    .constant_scalar_runs
+                    .iter()
+                    .any(|run| run.end - run.start >= 2),
                 "the descriptor must prove a consecutive scalar run",
             );
             assert_eq!(constants.len(), 10);
@@ -40,10 +43,27 @@ fn scalar_constant_owners_prove_words_and_additional_fixed_index_owners() {
                 "the new candidate must remove additional Index owners"
             );
             assert_eq!(
-                native.state.as_ref().unwrap().constant_claims.as_ref().unwrap().index_len(),
+                native
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .constant_claims
+                    .as_ref()
+                    .unwrap()
+                    .index_len(),
                 indices
             );
-            assert_eq!(native.state.as_ref().unwrap().constant_claims.as_ref().unwrap().len(), 7 + indices);
+            assert_eq!(
+                native
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .constant_claims
+                    .as_ref()
+                    .unwrap()
+                    .len(),
+                7 + indices
+            );
             assert!(canonical.state.as_ref().unwrap().constant_claims.is_none());
             let old = canonical.state.as_mut().unwrap();
             let new = native.state.as_mut().unwrap();
@@ -275,9 +295,18 @@ fn scalar_constant_owners_many_live_literals_keep_exact_setup_bills_in_fixed_wor
             let b = mode.memory_budget();
             let canonical = Prepared::new(jit.descriptor(), mode.execution(), &a).unwrap();
             let native = Prepared::new_complete(jit.descriptor(), mode.execution(), &b).unwrap();
-            let bank = native.state.as_ref().unwrap().constant_claims.as_ref().unwrap();
+            let bank = native
+                .state
+                .as_ref()
+                .unwrap()
+                .constant_claims
+                .as_ref()
+                .unwrap();
             assert_eq!(bank.len(), count);
-            assert_eq!(bank.physical_bytes(), core::mem::size_of::<constant_claims::ConstantClaims>());
+            assert_eq!(
+                bank.physical_bytes(),
+                core::mem::size_of::<constant_claims::ConstantClaims>()
+            );
             assert!(
                 bank.physical_bytes() as u64
                     <= count as u64 * Value::memory_budget_claim_metadata_bytes()

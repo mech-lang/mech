@@ -76,10 +76,12 @@ mod tests {
         let mut caller = Context::new();
         caller.func.signature = signature.clone();
         let id = FuncId::from_u32(7);
-        let name = caller.func.declare_imported_user_function(UserExternalName {
-            namespace: 0,
-            index: 7,
-        });
+        let name = caller
+            .func
+            .declare_imported_user_function(UserExternalName {
+                namespace: 0,
+                index: 7,
+            });
         let sig = caller.func.import_signature(signature);
         let function = caller.func.import_function(ExtFuncData {
             name: ExternalName::User(name),
@@ -100,7 +102,11 @@ mod tests {
             builder.finalize();
         }
 
-        assert!(caller.inline(OnceCalled(&BTreeMap::from([(id, &callee)]))).unwrap());
+        assert!(
+            caller
+                .inline(OnceCalled(&BTreeMap::from([(id, &callee)])))
+                .unwrap()
+        );
         let placed: Vec<_> = caller.func.source_placed_insts.iter().copied().collect();
         assert_eq!(placed.len(), 1);
         assert_eq!(caller.func.dfg.insts[placed[0]].opcode(), Opcode::Fadd);

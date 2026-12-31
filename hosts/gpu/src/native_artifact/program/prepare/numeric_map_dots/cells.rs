@@ -8,8 +8,8 @@ use super::*;
 
 #[path = "domains.rs"]
 mod domains;
-use domains::{Rank, Span};
 pub(in crate::native_artifact) use domains::uniform_comparison;
+use domains::{Rank, Span};
 
 #[path = "row_prefix.rs"]
 mod row_prefix;
@@ -92,10 +92,19 @@ impl PredicateChain {
         if let (Tag::Bool(value), other) | (other, Tag::Bool(value)) = (left, right)
             && matches!(other, Tag::Bool(_) | Tag::Predicate(_) | Tag::Chain(_))
         {
-            return Some(if value == conjunction { other } else { Tag::Bool(value) });
+            return Some(if value == conjunction {
+                other
+            } else {
+                Tag::Bool(value)
+            });
         }
         let mut tests = [None; 4];
-        for (index, term) in terms(left)?.into_iter().chain(terms(right)?).flatten().enumerate() {
+        for (index, term) in terms(left)?
+            .into_iter()
+            .chain(terms(right)?)
+            .flatten()
+            .enumerate()
+        {
             *tests.get_mut(index)? = Some(term);
         }
         Some(Tag::Chain(Self { tests, conjunction }))
@@ -114,7 +123,11 @@ impl PredicateChain {
         // On disagreement, select the first failing conjunction term or
         // the first successful disjunction term. The windows are disjoint.
         for test in self.tests.into_iter().flatten() {
-            let agree = if self.conjunction { test } else { test.inverted() };
+            let agree = if self.conjunction {
+                test
+            } else {
+                test.inverted()
+            };
             let mut disagreement = prefix.clone();
             disagreement.push(agree.inverted());
             paths.push((!self.conjunction, disagreement));
@@ -132,7 +145,10 @@ struct FloatComparison {
 }
 impl FloatComparison {
     fn inverted(self) -> Self {
-        Self { inverted: !self.inverted, ..self }
+        Self {
+            inverted: !self.inverted,
+            ..self
+        }
     }
 }
 #[derive(Clone, Copy)]
@@ -204,9 +220,9 @@ impl Path {
             }
         }
         if let Tag::Float(test) = tag
-            && let Some(choice) = self.choice.filter(|choice| {
-                choice.test.op == test.op && choice.test.operands == test.operands
-            })
+            && let Some(choice) = self
+                .choice
+                .filter(|choice| choice.test.op == test.op && choice.test.operands == test.operands)
         {
             return Tag::Bool(choice.truth != test.inverted);
         }
@@ -238,58 +254,74 @@ impl Path {
                 let float = match (*op, operands.as_ref()) {
                     (F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge, [a, b]) => {
                         Some(Tag::Float(FloatComparison {
-                            op: *op, operands: [a.get(), b.get()], inverted: false,
+                            op: *op,
+                            operands: [a.get(), b.get()],
+                            inverted: false,
                         }))
                     }
                     _ => None,
                 };
-                let tag = float.or_else(|| tags.as_deref().and_then(|tags| {
-                    Some(match (*op, tags) {
-                        (BoolNot, [Tag::Bool(v)]) => Tag::Bool(!v),
-                        (BoolNot, [Tag::Predicate(p)]) => Tag::Predicate(p.inverted()),
-                        (BoolNot, [Tag::Chain(chain)]) => Tag::Chain(chain.inverted()),
-                        (BoolAnd | BoolOr, [left, right]) => {
-                            PredicateChain::derive(*left, *right, *op == BoolAnd)?
-                        }
-                        (BoolNot, [Tag::Float(p)]) => Tag::Float(p.inverted()),
-                        (BoolEq | BoolNe, [Tag::Bool(a), Tag::Bool(b)]) => {
-                            Tag::Bool((a == b) == (*op == BoolEq))
-                        }
-                        (
-                            BoolEq | BoolNe,
-                            [Tag::Predicate(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Predicate(p)],
-                        ) => Tag::Predicate(if *v == (*op == BoolEq) {
-                            *p
-                        } else {
-                            p.inverted()
-                        }),
-                        (
-                            BoolEq | BoolNe,
-                            [Tag::Chain(chain), Tag::Bool(v)] | [Tag::Bool(v), Tag::Chain(chain)],
-                        ) => Tag::Chain(if *v == (*op == BoolEq) { *chain } else { chain.inverted() }),
-                        (
-                            BoolEq | BoolNe,
-                            [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
-                        ) => Tag::Float(if *v == (*op == BoolEq) { *p } else { p.inverted() }),
-                        (op, [a @ Tag::Span(_), b] | [a, b @ Tag::Span(_)]) => Span::binary(op, *a, *b)?,
-                        (op, [Tag::Known(a), Tag::Known(b)]) => known_binary(op, *a, *b)?,
-                        (op, [Tag::Axis(axis), Tag::Bound(bound)]) => {
-                            Tag::Predicate(CellPredicate {
-                                axis: *axis,
-                                bound: *bound,
-                                op: comparison(op, false)?,
-                            })
-                        }
-                        (op, [Tag::Bound(bound), Tag::Axis(axis)]) => {
-                            Tag::Predicate(CellPredicate {
-                                axis: *axis,
-                                bound: *bound,
-                                op: comparison(op, true)?,
-                            })
-                        }
-                        _ => return None,
+                let tag = float.or_else(|| {
+                    tags.as_deref().and_then(|tags| {
+                        Some(match (*op, tags) {
+                            (BoolNot, [Tag::Bool(v)]) => Tag::Bool(!v),
+                            (BoolNot, [Tag::Predicate(p)]) => Tag::Predicate(p.inverted()),
+                            (BoolNot, [Tag::Chain(chain)]) => Tag::Chain(chain.inverted()),
+                            (BoolAnd | BoolOr, [left, right]) => {
+                                PredicateChain::derive(*left, *right, *op == BoolAnd)?
+                            }
+                            (BoolNot, [Tag::Float(p)]) => Tag::Float(p.inverted()),
+                            (BoolEq | BoolNe, [Tag::Bool(a), Tag::Bool(b)]) => {
+                                Tag::Bool((a == b) == (*op == BoolEq))
+                            }
+                            (
+                                BoolEq | BoolNe,
+                                [Tag::Predicate(p), Tag::Bool(v)]
+                                | [Tag::Bool(v), Tag::Predicate(p)],
+                            ) => Tag::Predicate(if *v == (*op == BoolEq) {
+                                *p
+                            } else {
+                                p.inverted()
+                            }),
+                            (
+                                BoolEq | BoolNe,
+                                [Tag::Chain(chain), Tag::Bool(v)]
+                                | [Tag::Bool(v), Tag::Chain(chain)],
+                            ) => Tag::Chain(if *v == (*op == BoolEq) {
+                                *chain
+                            } else {
+                                chain.inverted()
+                            }),
+                            (
+                                BoolEq | BoolNe,
+                                [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
+                            ) => Tag::Float(if *v == (*op == BoolEq) {
+                                *p
+                            } else {
+                                p.inverted()
+                            }),
+                            (op, [a @ Tag::Span(_), b] | [a, b @ Tag::Span(_)]) => {
+                                Span::binary(op, *a, *b)?
+                            }
+                            (op, [Tag::Known(a), Tag::Known(b)]) => known_binary(op, *a, *b)?,
+                            (op, [Tag::Axis(axis), Tag::Bound(bound)]) => {
+                                Tag::Predicate(CellPredicate {
+                                    axis: *axis,
+                                    bound: *bound,
+                                    op: comparison(op, false)?,
+                                })
+                            }
+                            (op, [Tag::Bound(bound), Tag::Axis(axis)]) => {
+                                Tag::Predicate(CellPredicate {
+                                    axis: *axis,
+                                    bound: *bound,
+                                    op: comparison(op, true)?,
+                                })
+                            }
+                            _ => return None,
+                        })
                     })
-                }));
+                });
                 self.tags.remove(&output.get());
                 if let Some(tag) = tag {
                     self.tags.insert(output.get(), self.normalize(tag));
@@ -314,7 +346,9 @@ impl Path {
                 let tag = match (self.tag(left.get())?, self.tag(right.get())?) {
                     (Tag::Bool(a), Tag::Bool(b)) => Tag::Bool(a == b),
                     (Tag::Known(a), Tag::Known(b)) => Tag::Bool(a == b),
-                    (a @ Tag::Span(_), b) | (a, b @ Tag::Span(_)) => Span::binary(NativeScalarOp::U64Eq, a, b)?,
+                    (a @ Tag::Span(_), b) | (a, b @ Tag::Span(_)) => {
+                        Span::binary(NativeScalarOp::U64Eq, a, b)?
+                    }
                     (Tag::Predicate(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Predicate(p)) => {
                         Tag::Predicate(if v { p } else { p.inverted() })
                     }
@@ -425,11 +459,18 @@ fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
         if let Some(choice) = path.choice.filter(|choice| choice.prefix_sites == ordinal) {
             let [a, b] = choice.test.operands;
             let compared = [e.value(a, 0)?, e.value(b, 0)?];
-            if e.source.used.iter().any(|used| !path.sites[..ordinal].contains(used)) {
+            if e.source
+                .used
+                .iter()
+                .any(|used| !path.sites[..ordinal].contains(used))
+            {
                 return None;
             }
             prefix = Some(SelectedPrefix {
-                choice, compared, values: e.values.len(), reads: e.reads.len(),
+                choice,
+                compared,
+                values: e.values.len(),
+                reads: e.reads.len(),
             });
         }
         match plan.blocks().get(site as usize)?.action() {
@@ -484,7 +525,9 @@ fn use_prefix_value(cell: &CellPath, choice: SelectedPrefix) -> Option<usize> {
     for value in cell.values.get(prefix.len()..)? {
         let normalized = match *value {
             CellValue::Read(index) => CellValue::Read(
-                reads.iter().position(|read| Some(read) == cell.reads.get(index))?,
+                reads
+                    .iter()
+                    .position(|read| Some(read) == cell.reads.get(index))?,
             ),
             CellValue::Unary(op, a) => CellValue::Unary(op, *equivalents.get(a)?),
             CellValue::Binary(op, [a, b]) => {
@@ -512,18 +555,28 @@ fn combine_float_choice(paths: Vec<ClosedPath>) -> Option<CellPath> {
     {
         return None;
     }
-    let mut arms = [use_prefix_value(&first.cell, a)?, use_prefix_value(&second.cell, b)?];
+    let mut arms = [
+        use_prefix_value(&first.cell, a)?,
+        use_prefix_value(&second.cell, b)?,
+    ];
     if !a.choice.truth {
         arms.swap(0, 1);
     }
     let mut cell = first.cell;
     cell.values.truncate(a.values);
     cell.reads.truncate(a.reads);
-    cell.edges.truncate(cell.edges.iter().zip(second.cell.edges)
-        .take_while(|(first, second)| **first == *second).count());
+    cell.edges.truncate(
+        cell.edges
+            .iter()
+            .zip(second.cell.edges)
+            .take_while(|(first, second)| **first == *second)
+            .count(),
+    );
     cell.result = cell.values.len();
     cell.values.push(CellValue::CompareSelect {
-        op: a.choice.test.op, compared: a.compared, arms,
+        op: a.choice.test.op,
+        compared: a.compared,
+        arms,
     });
     Some(cell)
 }
@@ -544,12 +597,19 @@ impl RowSelection {
         let row = region.rectangle.as_ref()?.inner_element;
         let [a, b] = <[CellPath; 2]>::try_from(
             CellProgram::derive_with_row_bound(plan, region, true)?.paths,
-        ).ok()?;
+        )
+        .ok()?;
         let arm = |path: &CellPath| {
             let ([predicate], [read], [CellValue::Read(0)]) = (
-                path.predicates.as_slice(), path.reads.as_slice(), path.values.as_slice(),
-            ) else { return None; };
-            let [r, c] = read.indices.as_slice() else { return None; };
+                path.predicates.as_slice(),
+                path.reads.as_slice(),
+                path.values.as_slice(),
+            ) else {
+                return None;
+            };
+            let [r, c] = read.indices.as_slice() else {
+                return None;
+            };
             (path.result == 0
                 && predicate.axis == 0
                 && predicate.bound == row
@@ -568,7 +628,11 @@ impl RowSelection {
             (U64Ge, U64Lt) => (b_matrix, a_matrix, false),
             _ => return None,
         };
-        Some(Self { prefix, suffix, includes_diagonal })
+        Some(Self {
+            prefix,
+            suffix,
+            includes_diagonal,
+        })
     }
 }
 
@@ -618,8 +682,12 @@ impl TriangleMap {
             (path.result == 0 && paths.next().is_none()).then_some(path)
         };
         let read = |path: &CellPath| {
-            let [read] = path.reads.as_slice() else { return None; };
-            let [r, c] = read.indices.as_slice() else { return None; };
+            let [read] = path.reads.as_slice() else {
+                return None;
+            };
+            let [r, c] = read.indices.as_slice() else {
+                return None;
+            };
             if path.values != [CellValue::Read(0)] || region.matrices.get(read.matrix)?.width != 8 {
                 return None;
             }
@@ -681,18 +749,22 @@ pub(in crate::native_artifact) struct FixedCellWindows {
 }
 
 impl FixedCellWindows {
-    pub fn derive(
-        plan: &Plan, region: &Region, extents: [u64; 2], target: usize,
-    ) -> Option<Self> {
+    pub fn derive(plan: &Plan, region: &Region, extents: [u64; 2], target: usize) -> Option<Self> {
         // The proof budget applies to selector regions, independent of volume.
-        if !region.range || region.reduction.is_some() || !region.nested.is_empty()
-            || region.output_width != 8 || region.matrices.get(target)?.width != 8
-            || extents.contains(&0) || extents[0].checked_mul(extents[1])?.checked_mul(8)? > isize::MAX as u64
+        if !region.range
+            || region.reduction.is_some()
+            || !region.nested.is_empty()
+            || region.output_width != 8
+            || region.matrices.get(target)?.width != 8
+            || extents.contains(&0)
+            || extents[0].checked_mul(extents[1])?.checked_mul(8)? > isize::MAX as u64
         {
             return None;
         }
         let (rows, columns, bindings, iteration) = if let Some(rectangle) = &region.rectangle {
-            let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
+            let [1, _, inner_rows] = rectangle.fixed()? else {
+                return None;
+            };
             let [rows, columns] = extents;
             if region.transpose.is_some() || inner_rows != rows {
                 return None;
@@ -706,25 +778,39 @@ impl FixedCellWindows {
                 }
             }
             periodic_extents(plan, region, rectangle.inner_element, rows, &mut bindings)?;
-            (rows, columns, bindings.into_iter().collect::<Vec<_>>(), rectangle.inner_iteration)
+            (
+                rows,
+                columns,
+                bindings.into_iter().collect::<Vec<_>>(),
+                rectangle.inner_iteration,
+            )
         } else {
             // A vector transpose keeps its complete physical element order.
             let columns = match (extents, region.transpose.is_some()) {
                 ([1, count], false) | ([count, 1], true) => count,
                 _ => return None,
             };
-            (1, columns, vec![(boundary_binding(plan, region, region.element)?, columns)], region.iteration)
-        };
-        if bindings.is_empty() && !region.body.iter().any(|&site| {
-            matches!(
-                plan.blocks()[site as usize].terminator(),
-                Terminator::Scalar(Term::Branch { .. } | Term::LiteralBranch { .. })
+            (
+                1,
+                columns,
+                vec![(boundary_binding(plan, region, region.element)?, columns)],
+                region.iteration,
             )
-        }) {
+        };
+        if bindings.is_empty()
+            && !region.body.iter().any(|&site| {
+                matches!(
+                    plan.blocks()[site as usize].terminator(),
+                    Terminator::Scalar(Term::Branch { .. } | Term::LiteralBranch { .. })
+                )
+            })
+        {
             return None;
         }
         let latch = plan.iterations().get(iteration as usize)?.as_ref().latch();
-        let mut tags = bindings.iter().map(|&(value, extent)| (value, Tag::Known(extent)))
+        let mut tags = bindings
+            .iter()
+            .map(|&(value, extent)| (value, Tag::Known(extent)))
             .collect::<BTreeMap<_, _>>();
         for c in plan.constants() {
             let tag = match c.constant().data() {
@@ -746,11 +832,25 @@ impl FixedCellWindows {
                 _ => false,
             }
         };
-        let merged = partition::partition(plan, region, latch, &tags, [rows, columns], target, target_cell)?;
-        if bindings.is_empty() && matches!(merged.as_slice(), [window] if window.count == [columns, rows]) {
+        let merged = partition::partition(
+            plan,
+            region,
+            latch,
+            &tags,
+            [rows, columns],
+            target,
+            target_cell,
+        )?;
+        if bindings.is_empty()
+            && matches!(merged.as_slice(), [window] if window.count == [columns, rows])
+        {
             return None;
         }
-        (merged.len() <= 16).then_some(Self { bindings, columns, windows: merged })
+        (merged.len() <= 16).then_some(Self {
+            bindings,
+            columns,
+            windows: merged,
+        })
     }
 }
 
@@ -761,35 +861,72 @@ impl FixedCellWindows {
 /// the physical span and the actual capture is guarded before any store.
 /// Every reached index is subsequently checked against its own view.
 fn periodic_extents(
-    plan: &Plan, region: &Region, coordinate: u32, rows: u64, bindings: &mut BTreeMap<u32, u64>,
+    plan: &Plan,
+    region: &Region,
+    coordinate: u32,
+    rows: u64,
+    bindings: &mut BTreeMap<u32, u64>,
 ) -> Option<()> {
     for &site in &region.body {
-        let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Rem, operands, .. }) =
-            plan.blocks().get(site as usize)?.action() else { continue };
-        let [axis, modulus] = operands.as_ref() else { return None };
-        if axis.get() != coordinate { continue; }
+        let Action::Scalar(Scalar::Primitive {
+            op: NativeScalarOp::U64Rem,
+            operands,
+            ..
+        }) = plan.blocks().get(site as usize)?.action()
+        else {
+            continue;
+        };
+        let [axis, modulus] = operands.as_ref() else {
+            return None;
+        };
+        if axis.get() != coordinate {
+            continue;
+        }
         let id = modulus.get();
         let extent = if let Some(n) = constant(plan, id).or_else(|| bindings.get(&id).copied()) {
             n
         } else {
-            if !region.captures.contains(&id) { return None; }
+            if !region.captures.contains(&id) {
+                return None;
+            }
             let mut pitches = BTreeSet::new();
             for &at in &region.body {
-                let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Mul, operands, .. }) =
-                    plan.blocks().get(at as usize)?.action() else { continue };
-                let [left, right] = operands.as_ref() else { return None };
-                let other = if left.get() == id { right } else if right.get() == id { left }
-                    else { continue };
-                let Some(last) = constant(plan, other.get()) else { continue };
+                let Action::Scalar(Scalar::Primitive {
+                    op: NativeScalarOp::U64Mul,
+                    operands,
+                    ..
+                }) = plan.blocks().get(at as usize)?.action()
+                else {
+                    continue;
+                };
+                let [left, right] = operands.as_ref() else {
+                    return None;
+                };
+                let other = if left.get() == id {
+                    right
+                } else if right.get() == id {
+                    left
+                } else {
+                    continue;
+                };
+                let Some(last) = constant(plan, other.get()) else {
+                    continue;
+                };
                 let planes = last.checked_add(1)?;
-                if planes > 1 && rows % planes == 0 { pitches.insert(rows / planes); }
+                if planes > 1 && rows % planes == 0 {
+                    pitches.insert(rows / planes);
+                }
             }
-            if pitches.len() != 1 { return None; }
+            if pitches.len() != 1 {
+                return None;
+            }
             let pitch = pitches.pop_first()?;
             bindings.insert(id, pitch);
             pitch
         };
-        if extent == 0 || rows % extent != 0 { return None; }
+        if extent == 0 || rows % extent != 0 {
+            return None;
+        }
     }
     Some(())
 }
@@ -797,10 +934,17 @@ fn periodic_extents(
 /// Compare one coordinate against its first cell and one captured end.
 fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32> {
     let bounds = region.body.iter().filter_map(|&site| {
-        let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Eq, operands, .. }) =
-            plan.blocks().get(site as usize)?.action()
-        else { return None; };
-        let [left, right] = operands.as_ref() else { return None; };
+        let Action::Scalar(Scalar::Primitive {
+            op: NativeScalarOp::U64Eq,
+            operands,
+            ..
+        }) = plan.blocks().get(site as usize)?.action()
+        else {
+            return None;
+        };
+        let [left, right] = operands.as_ref() else {
+            return None;
+        };
         if left.get() == coordinate {
             Some(right.get())
         } else if right.get() == coordinate {
@@ -812,16 +956,20 @@ fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32
     if !bounds.clone().any(|bound| constant(plan, bound) == Some(1)) {
         return None;
     }
-    let mut captures = bounds.filter(|&bound| {
-        region.captures.contains(&bound) && constant(plan, bound).is_none()
-    });
+    let mut captures =
+        bounds.filter(|&bound| region.captures.contains(&bound) && constant(plan, bound).is_none());
     let binding = captures.next()?;
     captures.all(|other| other == binding).then_some(binding)
 }
 
 /// Every reached operation must close over the same rules as an ordinary
 /// cell path. Every decision must be uniform throughout the guarded box.
-fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>) -> Option<CellPath> {
+fn fixed_path(
+    plan: &Plan,
+    region: &Region,
+    latch: u32,
+    tags: BTreeMap<u32, Tag>,
+) -> Option<CellPath> {
     let (path, _) = trace_fixed(plan, region, latch, tags, None)?;
     Some(expression(plan, region, &path)?.cell)
 }
@@ -835,8 +983,13 @@ fn trace_fixed(
 ) -> Option<(Path, bool)> {
     let mut summarized = false;
     let mut path = Path {
-        at: *region.body.first()?, sites: Vec::new(), tags, predicates: Vec::new(),
-        edges: Vec::new(), total: BTreeSet::new(), choice: None,
+        at: *region.body.first()?,
+        sites: Vec::new(),
+        tags,
+        predicates: Vec::new(),
+        edges: Vec::new(),
+        total: BTreeSet::new(),
+        choice: None,
     };
     while path.at != latch {
         let site = path.at;
@@ -857,7 +1010,9 @@ fn trace_fixed(
         path.at = match block.terminator() {
             Terminator::Scalar(Term::Jump(to)) => to,
             Terminator::Scalar(term) => {
-                let (Tag::Bool(value), yes, no) = path.condition(term)? else { return None; };
+                let (Tag::Bool(value), yes, no) = path.condition(term)? else {
+                    return None;
+                };
                 if value { yes } else { no }
             }
             _ => return None,
@@ -895,7 +1050,11 @@ impl CellProgram {
             .latch();
         let mut tags = BTreeMap::from([(region.element, Tag::Axis(0))]);
         if let Some(r) = &region.rectangle {
-            let tag = if row_bound { Tag::Bound(r.inner_element) } else { Tag::Axis(1) };
+            let tag = if row_bound {
+                Tag::Bound(r.inner_element)
+            } else {
+                Tag::Axis(1)
+            };
             tags.insert(r.inner_element, tag);
         }
         for &id in &region.captures {
@@ -950,19 +1109,27 @@ impl CellProgram {
                                 path.edges.push((site, path.at));
                             }
                             Tag::Float(test) => {
-                                if path.choice.is_some() || !path.predicates.is_empty()
-                                    || !pending.is_empty() || !paths.is_empty()
+                                if path.choice.is_some()
+                                    || !path.predicates.is_empty()
+                                    || !pending.is_empty()
+                                    || !paths.is_empty()
                                 {
                                     return None;
                                 }
                                 let mut other = path.clone();
                                 let yes_truth = !test.inverted;
-                                let test = FloatComparison { inverted: false, ..test };
+                                let test = FloatComparison {
+                                    inverted: false,
+                                    ..test
+                                };
                                 path.choice = Some(FloatChoice {
-                                    test, truth: yes_truth, prefix_sites: path.sites.len(),
+                                    test,
+                                    truth: yes_truth,
+                                    prefix_sites: path.sites.len(),
                                 });
                                 other.choice = Some(FloatChoice {
-                                    truth: !yes_truth, ..path.choice.unwrap()
+                                    truth: !yes_truth,
+                                    ..path.choice.unwrap()
                                 });
                                 other.at = no;
                                 other.edges.push((site, no));
@@ -988,7 +1155,9 @@ impl CellProgram {
                                         }
                                     }
                                     if reachable {
-                                        if branch.predicates.len() > 4 || pending.len() + paths.len() >= 8 {
+                                        if branch.predicates.len() > 4
+                                            || pending.len() + paths.len() >= 8
+                                        {
                                             return None;
                                         }
                                         branch.at = if truth { yes } else { no };
@@ -1000,7 +1169,8 @@ impl CellProgram {
                             }
                             Tag::Predicate(p) => {
                                 if path.choice.is_some()
-                                    || path.predicates.len() >= 4 || pending.len() + paths.len() >= 7
+                                    || path.predicates.len() >= 4
+                                    || pending.len() + paths.len() >= 7
                                 {
                                     return None;
                                 }

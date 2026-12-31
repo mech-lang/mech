@@ -2,9 +2,9 @@
 //! Source iteration is generated code; every window updates a library hash table.
 //! The canonical caller retains genuine source/query and accumulator owners, checks representation and
 //! admits finite region memory/work within the containing round before entry.
-use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::CompiledBody;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};

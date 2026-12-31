@@ -141,7 +141,6 @@ impl NativePreparedLibraryCall {
             .bind_f64_matrices(count, current)
     }
 
-
     /// Logical cardinality of a validated private-frame leaf at its selected
     /// output boundary. A canonical matrix stores exactly its current elements;
     /// backing capacity and the number of managed handles are not its shape.

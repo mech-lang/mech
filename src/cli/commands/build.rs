@@ -258,7 +258,9 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
-            compact: matches.get_one::<String>("build_backend").is_some_and(|b| b == "compact"),
+            compact: matches
+                .get_one::<String>("build_backend")
+                .is_some_and(|b| b == "compact"),
             cranelift: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "cranelift"),
@@ -760,7 +762,10 @@ fn validate_production_build_config(
     config: Option<&crate::LoadedMechConfig>,
     binary_name: &str,
 ) -> MResult<()> {
-    if config.and_then(|c| c.document.build.as_ref()).is_some_and(|b| !b.matrix_shapes.is_empty()) {
+    if config
+        .and_then(|c| c.document.build.as_ref())
+        .is_some_and(|b| !b.matrix_shapes.is_empty())
+    {
         return build_error("build.matrix-shapes requires --backend compact");
     }
     let runtime = match config {

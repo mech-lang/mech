@@ -1,8 +1,8 @@
 //! Retry near-identical packed refusals with their repeated bound in one lane.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use super::{Prepared, RegionKind, matching_relocations, prepare_bodies, region_literals};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use cranelift_codegen::{dominator_tree::DominatorTree, ir::Function};
 
 fn eligible(body: &Prepared) -> bool {

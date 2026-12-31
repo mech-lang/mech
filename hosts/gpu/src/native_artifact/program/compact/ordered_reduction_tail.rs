@@ -4,12 +4,12 @@ use super::{Kernel, Operation, PreparedNativeProgram, Recipe};
 use crate::native_artifact::program::{
     codegen::numeric_product_epilogues::{CompactReducedOperand, CompactReductionTail},
     compact::layout::Layout,
-    prepare::{numeric_maps::{Region, immutable_before}, numeric_product_epilogues::Candidate},
+    prepare::{
+        numeric_maps::{Region, immutable_before},
+        numeric_product_epilogues::Candidate,
+    },
 };
-use crate::native_artifact::{
-    codegen::common::ssa_words::Words,
-    compiler::f64_unary,
-};
+use crate::native_artifact::{codegen::common::ssa_words::Words, compiler::f64_unary};
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_core::ValueData;
@@ -31,7 +31,12 @@ enum Cell {
     Word(Source),
 }
 impl Cell {
-    fn value(self, b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout) -> CompactReducedOperand {
+    fn value(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+    ) -> CompactReducedOperand {
         match self {
             Self::Reduced => CompactReducedOperand::Cell,
             Self::Word(value) => CompactReducedOperand::Scalar(read_f64(b, words, layout, value)),
@@ -52,12 +57,15 @@ struct Comparison {
 }
 
 fn kind(facts: &Facts<'_>, value: Source) -> Option<Kind> {
-    facts.plan().values().get(value.get() as usize)?.scalar_kind()
+    facts
+        .plan()
+        .values()
+        .get(value.get() as usize)?
+        .scalar_kind()
 }
 
 fn root_float(facts: &Facts<'_>, entry: u32, value: Source) -> bool {
-    kind(facts, value) == Some(Kind::F64)
-        && immutable_before(facts, value, entry, None) == Ok(true)
+    kind(facts, value) == Some(Kind::F64) && immutable_before(facts, value, entry, None) == Ok(true)
 }
 
 /// Traverse the two outcomes of the sole typed comparison. The only
@@ -79,9 +87,10 @@ fn outcome(
         }
     }
     let read = |values: &BTreeMap<_, _>, source: Source| {
-        values.get(&source.get()).copied().or_else(|| {
-            root_float(facts, entry, source).then_some(Known::Cell(Cell::Word(source)))
-        })
+        values
+            .get(&source.get())
+            .copied()
+            .or_else(|| root_float(facts, entry, source).then_some(Known::Cell(Cell::Word(source))))
     };
     let flag = |values: &BTreeMap<_, _>, source| match read(values, source)? {
         Known::Flag(value) => Some(value),
@@ -107,11 +116,19 @@ fn outcome(
             Action::Scalar(Scalar::Copy { source, output }) => {
                 values.insert(output.get(), read(&values, *source)?);
             }
-            Action::Scalar(Scalar::Primitive { op, operands, output })
-                if comparison.is_none()
-                    && matches!(op, Op::F64Eq | Op::F64Ne | Op::F64Lt | Op::F64Le | Op::F64Gt | Op::F64Ge) =>
+            Action::Scalar(Scalar::Primitive {
+                op,
+                operands,
+                output,
+            }) if comparison.is_none()
+                && matches!(
+                    op,
+                    Op::F64Eq | Op::F64Ne | Op::F64Lt | Op::F64Le | Op::F64Gt | Op::F64Ge
+                ) =>
             {
-                let [left, right] = operands.as_ref() else { return None };
+                let [left, right] = operands.as_ref() else {
+                    return None;
+                };
                 comparison = Some(Comparison {
                     op: *op,
                     operands: [cell(&values, *left)?, cell(&values, *right)?],
@@ -119,7 +136,9 @@ fn outcome(
                 values.insert(output.get(), Known::Flag(comparison_holds));
             }
             Action::CollectionPush { collection, value }
-                if *collection == region.collection && value.get() == region.result && result.is_none() =>
+                if *collection == region.collection
+                    && value.get() == region.result
+                    && result.is_none() =>
             {
                 result = Some(cell(&values, *value)?);
             }
@@ -130,8 +149,17 @@ fn outcome(
             Terminator::Scalar(Term::Branch { condition, yes, no }) => {
                 if flag(&values, condition)? { yes } else { no }
             }
-            Terminator::Scalar(Term::LiteralBranch { left, right, yes, no }) => {
-                if flag(&values, left)? == flag(&values, right)? { yes } else { no }
+            Terminator::Scalar(Term::LiteralBranch {
+                left,
+                right,
+                yes,
+                no,
+            }) => {
+                if flag(&values, left)? == flag(&values, right)? {
+                    yes
+                } else {
+                    no
+                }
             }
             _ => return None,
         };
@@ -140,14 +168,19 @@ fn outcome(
 }
 
 fn jump(facts: &Facts<'_>, site: u32) -> Option<u32> {
-    let Terminator::Scalar(Term::Jump(next)) = facts.plan().blocks().get(site as usize)?.terminator() else {
+    let Terminator::Scalar(Term::Jump(next)) =
+        facts.plan().blocks().get(site as usize)?.terminator()
+    else {
         return None;
     };
     Some(next)
 }
 
 fn skip_empty(facts: &Facts<'_>, mut site: u32, sites: &mut BTreeSet<u32>) -> Option<u32> {
-    while matches!(facts.plan().blocks().get(site as usize)?.action(), Action::Scalar(Scalar::None)) {
+    while matches!(
+        facts.plan().blocks().get(site as usize)?.action(),
+        Action::Scalar(Scalar::None)
+    ) {
         if !sites.insert(site) || facts.plan().blocks()[site as usize].iteration().is_some() {
             return None;
         }
@@ -187,15 +220,21 @@ impl Tail {
         }
         let facts = plan.facts();
         let begin = recipe.resume;
-        let Action::CollectionBegin { collection } = plan.blocks().get(begin as usize)?.action() else {
+        let Action::CollectionBegin { collection } = plan.blocks().get(begin as usize)?.action()
+        else {
             return None;
         };
         let definition = plan.collections().get(*collection as usize)?;
-        let [iteration] = definition.generators() else { return None };
+        let [iteration] = definition.generators() else {
+            return None;
+        };
         let Loop::Collection(generator) = plan.iterations().get(*iteration as usize)? else {
             return None;
         };
-        let region = prepared.metadata().numeric_maps.at_header(generator.header() as usize)?;
+        let region = prepared
+            .metadata()
+            .numeric_maps
+            .at_header(generator.header() as usize)?;
         if definition.kind() != ComprehensionKind::Matrix
             || definition.parent().is_some()
             || definition.parent_collection().is_some()
@@ -203,23 +242,46 @@ impl Tail {
             || region.collection != *collection
             || region.iteration != *iteration
             || region.output != definition.output().get()
-            || region.input_width != 8 || region.output_width != 8
+            || region.input_width != 8
+            || region.output_width != 8
             || region.range
-            || region.rectangle.is_some() || region.reduction.is_some() || !region.nested.is_empty()
-            || !region.matrices.is_empty() || !region.reads.is_empty()
+            || region.rectangle.is_some()
+            || region.reduction.is_some()
+            || !region.nested.is_empty()
+            || !region.matrices.is_empty()
+            || !region.reads.is_empty()
             || !matches!(generator.source(), CollectionSource::Value(source) if *source == recipe.output)
             || facts.read_roles(recipe.output).ok()? != [Read::CollectionSource(*iteration)]
         {
             return None;
         }
-        let (comparison, yes) = outcome(&facts, region, generator.body(), generator.latch(), recipe.entry, true)?;
-        let (other, no) = outcome(&facts, region, generator.body(), generator.latch(), recipe.entry, false)?;
+        let (comparison, yes) = outcome(
+            &facts,
+            region,
+            generator.body(),
+            generator.latch(),
+            recipe.entry,
+            true,
+        )?;
+        let (other, no) = outcome(
+            &facts,
+            region,
+            generator.body(),
+            generator.latch(),
+            recipe.entry,
+            false,
+        )?;
         if comparison != other {
             return None;
         }
 
         let mut sites: BTreeSet<_> = region.sites.iter().copied().collect();
-        sites.extend([begin, generator.initialize(), generator.exit(), definition.finish()]);
+        sites.extend([
+            begin,
+            generator.initialize(),
+            generator.exit(),
+            definition.finish(),
+        ]);
         if skip_empty(&facts, jump(&facts, begin)?, &mut sites)? != generator.initialize()
             || jump(&facts, generator.initialize())? != generator.header()
         {
@@ -229,17 +291,24 @@ impl Tail {
         // path without requiring it to be new in the region inventory.
         let mut site = generator.exit();
         if site != definition.finish() {
-            if !matches!(plan.blocks()[site as usize].action(), Action::Scalar(Scalar::None))
-                || skip_empty(&facts, jump(&facts, site)?, &mut sites)? != definition.finish()
+            if !matches!(
+                plan.blocks()[site as usize].action(),
+                Action::Scalar(Scalar::None)
+            ) || skip_empty(&facts, jump(&facts, site)?, &mut sites)? != definition.finish()
             {
                 return None;
             }
         }
         site = skip_empty(&facts, jump(&facts, definition.finish())?, &mut sites)?;
-        let scalar_seed = if let Action::Scalar(Scalar::Primitive { op, operands, output }) =
-            plan.blocks().get(site as usize)?.action()
+        let scalar_seed = if let Action::Scalar(Scalar::Primitive {
+            op,
+            operands,
+            output,
+        }) = plan.blocks().get(site as usize)?.action()
         {
-            let [source] = operands.as_ref() else { return None };
+            let [source] = operands.as_ref() else {
+                return None;
+            };
             if !matches!(op, Op::F64Sqrt | Op::F64Neg) || kind(&facts, *output) != Some(Kind::F64) {
                 return None;
             }
@@ -249,11 +318,20 @@ impl Tail {
         } else {
             None
         };
-        let Recipe::Numeric { operation, operands, output } = actions.get(site as usize)? else {
+        let Recipe::Numeric {
+            operation,
+            operands,
+            output,
+        } = actions.get(site as usize)?
+        else {
             return None;
         };
-        let Kernel::Elementwise(_) = operation.kernel else { return None };
-        let [left, right] = operands.as_ref() else { return None };
+        let Kernel::Elementwise(_) = operation.kernel else {
+            return None;
+        };
+        let [left, right] = operands.as_ref() else {
+            return None;
+        };
         let mapped = definition.output();
         let (coefficient, scalar_first) = match (*left == mapped, *right == mapped) {
             (true, false) => (*right, false),
@@ -264,8 +342,12 @@ impl Tail {
             return None;
         }
         let (scalar, unary) = match scalar_seed {
-            Some((source, op, result)) if result == coefficient
-                && facts.read_roles(result).ok()? == [Read::Action(site)] => (source, Some(op)),
+            Some((source, op, result))
+                if result == coefficient
+                    && facts.read_roles(result).ok()? == [Read::Action(site)] =>
+            {
+                (source, Some(op))
+            }
             Some(_) => return None,
             None => (coefficient, None),
         };
@@ -302,18 +384,28 @@ impl Tail {
 
     pub(super) fn available_before(&self, facts: &Facts<'_>, entry: u32) -> bool {
         let available = |value: Source| {
-            facts.definition_sites(value.get()).is_ok_and(|sites| sites.len() == 1)
+            facts
+                .definition_sites(value.get())
+                .is_ok_and(|sites| sites.len() == 1)
                 && root_float(facts, entry, value)
         };
         available(self.scalar)
-            && self.comparison.operands.into_iter().chain(self.arms).all(|cell| match cell {
-                Cell::Reduced => true,
-                Cell::Word(value) => available(value),
-            })
+            && self
+                .comparison
+                .operands
+                .into_iter()
+                .chain(self.arms)
+                .all(|cell| match cell {
+                    Cell::Reduced => true,
+                    Cell::Word(value) => available(value),
+                })
     }
 
     pub(super) fn bind(
-        &self, b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
     ) -> CompactReductionTail {
         let scalar = read_f64(b, words, layout, self.scalar);
         let scalar = self.unary.map_or(scalar, |op| {
@@ -328,7 +420,10 @@ impl Tail {
         };
         CompactReductionTail {
             comparison: self.comparison.op,
-            compared: self.comparison.operands.map(|cell| cell.value(b, words, layout)),
+            compared: self
+                .comparison
+                .operands
+                .map(|cell| cell.value(b, words, layout)),
             arms: self.arms.map(|cell| cell.value(b, words, layout)),
             operation,
             scalar,

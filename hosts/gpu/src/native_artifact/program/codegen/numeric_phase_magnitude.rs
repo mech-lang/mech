@@ -100,12 +100,17 @@ fn rectangular_growth(nodes: &[CellValue]) -> Option<u32> {
                 let exponent = if absolute <= 1.0 {
                     0
                 } else {
-                    ((bits >> 52) as u32 - 1023)
-                        + u32::from(bits & ((1u64 << 52) - 1) != 0)
+                    ((bits >> 52) as u32 - 1023) + u32::from(bits & ((1u64 << 52) - 1) != 0)
                 };
-                CellBound { reads_bank: false, exponent }
+                CellBound {
+                    reads_bank: false,
+                    exponent,
+                }
             }
-            CellValue::Read(_) => CellBound { reads_bank: true, exponent: 0 },
+            CellValue::Read(_) => CellBound {
+                reads_bank: true,
+                exponent: 0,
+            },
             CellValue::Unary(F64Neg, from) => bounds[from],
             CellValue::Binary(F64Add | F64Sub, [a, b]) => CellBound {
                 reads_bank: bounds[a].reads_bank || bounds[b].reads_bank,
@@ -147,9 +152,10 @@ pub(super) fn rectangular_budget(
         match action {
             Operation::Map { replacement } => {
                 if !staged.contains(&replacement.target)
-                    || !replacement.arrays.iter().all(|array| {
-                        staged.contains(array) || captures.contains(array)
-                    })
+                    || !replacement
+                        .arrays
+                        .iter()
+                        .all(|array| staged.contains(array) || captures.contains(array))
                     || replacement.source.region.rectangle.is_none()
                 {
                     return None;
@@ -173,7 +179,10 @@ pub(super) fn rectangular_budget(
                     return None;
                 }
             }
-            Operation::Frame | Operation::Aggregate | Operation::ArrayCopy | Operation::Fallback => {}
+            Operation::Frame
+            | Operation::Aggregate
+            | Operation::ArrayCopy
+            | Operation::Fallback => {}
             _ => return None,
         }
     }
@@ -230,7 +239,11 @@ impl FiniteMaps {
         let initial = b.ins().select(admitted, amount, zero);
         let remaining = b.declare_var(types::I64);
         b.def_var(remaining, initial);
-        Self { remaining, steps, admitted }
+        Self {
+            remaining,
+            steps,
+            admitted,
+        }
     }
 
     pub(super) fn needs_final_check(self, b: &mut FunctionBuilder<'_>) -> Value {
@@ -274,14 +287,21 @@ fn admit_rectangles(
     if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
         || !banks.iter().any(|&(_, cells)| cells >= 4 * CELLS_PER_GROUP)
     {
-        assert!(seed_destinations.is_none(), "seed copies require the packed scan");
+        assert!(
+            seed_destinations.is_none(),
+            "seed copies require the packed scan"
+        );
         return admit_through(b, banks, limit_bits);
     }
 
     let flags = MemFlags::new();
     let lanes = flags.with_endianness(Endianness::Little);
     let high_words: [u8; 16] = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
-    let shuffle = b.func.dfg.immediates.push(ConstantData::from(high_words.as_slice()));
+    let shuffle = b
+        .func
+        .dfg
+        .immediates
+        .push(ConstantData::from(high_words.as_slice()));
     let sign_mask = b.ins().iconst(types::I32, i32::MAX as i64);
     let mask = b.ins().splat(types::I32X4, sign_mask);
     let pack = |b: &mut FunctionBuilder<'_>, low, high| {
@@ -315,10 +335,13 @@ fn admit_rectangles(
             b.ins().jump(head, &enter);
             b.switch_to_block(head);
             let (first_low, first_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 0);
-            let (second_low, second_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 32);
+            let (second_low, second_high) =
+                b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 32);
             if let Some(output) = output {
-                b.ins().store_f64x2_pair(flags, first_low, first_high, output, 0);
-                b.ins().store_f64x2_pair(flags, second_low, second_high, output, 32);
+                b.ins()
+                    .store_f64x2_pair(flags, first_low, first_high, output, 0);
+                b.ins()
+                    .store_f64x2_pair(flags, second_low, second_high, output, 32);
             }
             let first = pack(b, first_low, first_high);
             let second = pack(b, second_low, second_high);
@@ -380,7 +403,9 @@ fn admit_rectangles(
         let any = b.ins().vany_true(exceeded);
         return b.ins().icmp_imm(IntCC::Equal, any, 0);
     }
-    let at_limit = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, maximum, limit);
+    let at_limit = b
+        .ins()
+        .icmp(IntCC::UnsignedGreaterThanOrEqual, maximum, limit);
     let needs_check = b.ins().vany_true(at_limit);
     let check = b.create_block();
     let ready = b.create_block();

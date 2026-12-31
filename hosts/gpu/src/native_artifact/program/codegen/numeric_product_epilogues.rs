@@ -1,6 +1,10 @@
 //! Fuse original pointwise expressions into product epilogues or sum terms.
 //! All operation selection is compile time. No native operation dispatch/table.
-use super::{hooks::Hooks, numeric_binary::address, numeric_sum::{Input, Terms}};
+use super::{
+    hooks::Hooks,
+    numeric_binary::address,
+    numeric_sum::{Input, Terms},
+};
 use crate::native_artifact::program::{
     prepare::{
         numeric_binary::Kind,
@@ -53,11 +57,25 @@ pub(in crate::native_artifact::program) fn emit_compact_panel(
     debug_assert!(!cell.transposed_left);
     let wide = b.create_block();
     let narrow = b.create_block();
-    let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, PANEL_COLUMNS as i64);
+    let fits = b.ins().icmp_imm(
+        IntCC::UnsignedGreaterThanOrEqual,
+        columns,
+        PANEL_COLUMNS as i64,
+    );
     b.ins().brif(fits, wide, &[], narrow, &[]);
     b.switch_to_block(wide);
     epilogue_tiles::emit(
-        b, left, right, output, count, columns, inner, cell, PANEL_COLUMNS / 2, true, term_band,
+        b,
+        left,
+        right,
+        output,
+        count,
+        columns,
+        inner,
+        cell,
+        PANEL_COLUMNS / 2,
+        true,
+        term_band,
     );
     b.ins().jump(done, &[]);
     b.switch_to_block(narrow);
@@ -98,7 +116,11 @@ impl CompactReductionTail {
     pub(super) fn apply(self, b: &mut FunctionBuilder<'_>, cell: Value, vector: bool) -> Value {
         let kind = b.func.dfg.value_type(cell);
         let scalar = |b: &mut FunctionBuilder<'_>, value| {
-            if vector { b.ins().splat(kind, value) } else { value }
+            if vector {
+                b.ins().splat(kind, value)
+            } else {
+                value
+            }
         };
         let resolve = |b: &mut FunctionBuilder<'_>, source| match source {
             CompactReducedOperand::Cell => cell,
@@ -116,7 +138,11 @@ impl CompactReductionTail {
             b.ins().select(select, yes, no)
         };
         let scalar = scalar(b, self.scalar);
-        let (left, right) = if self.scalar_first { (scalar, guarded) } else { (guarded, scalar) };
+        let (left, right) = if self.scalar_first {
+            (scalar, guarded)
+        } else {
+            (guarded, scalar)
+        };
         f64_arithmetic(b, self.operation, left, right)
     }
 }
@@ -226,22 +252,24 @@ impl CompactProductCell<'_> {
         offset: i32,
     ) -> [Value; 2] {
         let mut leaves = vec![None; self.inputs.len()];
-        [0, 1].map(|lane| self.evaluate(b, &[products[lane]], |b, at| {
-            let values = leaves[at].get_or_insert_with(|| {
-                let (word, scalar) = self.inputs[at];
-                if scalar {
-                    let word = b.ins().bitcast(types::F64, MemFlags::new(), word);
-                    let pack = b.ins().splat(types::F64X2, word);
-                    [pack; 2]
-                } else {
-                    let (low, high) = b.ins().load_f64x2_pair(
-                        types::F64X2, MemFlags::new(), word, offset,
-                    );
-                    [low, high]
-                }
-            });
-            values[lane]
-        }))
+        [0, 1].map(|lane| {
+            self.evaluate(b, &[products[lane]], |b, at| {
+                let values = leaves[at].get_or_insert_with(|| {
+                    let (word, scalar) = self.inputs[at];
+                    if scalar {
+                        let word = b.ins().bitcast(types::F64, MemFlags::new(), word);
+                        let pack = b.ins().splat(types::F64X2, word);
+                        [pack; 2]
+                    } else {
+                        let (low, high) =
+                            b.ins()
+                                .load_f64x2_pair(types::F64X2, MemFlags::new(), word, offset);
+                        [low, high]
+                    }
+                });
+                values[lane]
+            })
+        })
     }
 }
 
@@ -350,18 +378,29 @@ impl<'a> Epilogue<'a> {
         inputs: &[(Value, bool)],
         compact_tail: Option<CompactReductionTail>,
     ) -> Self {
-        let leaves = inputs.iter().map(|&(word, inline)| Leaf {
-            pointer: word,
-            scalar: word,
-            mode: None,
-            inline,
-        }).collect();
-        Self { recipe, leaves, cancelled: None, compact_tail }
+        let leaves = inputs
+            .iter()
+            .map(|&(word, inline)| Leaf {
+                pointer: word,
+                scalar: word,
+                mode: None,
+                inline,
+            })
+            .collect();
+        Self {
+            recipe,
+            leaves,
+            cancelled: None,
+            compact_tail,
+        }
     }
 
     pub(super) fn new(
-        b: &mut FunctionBuilder<'_>, frame: Value, recipe: &'a Candidate,
-        is_scalar: &impl Fn(NativeMatchValue) -> bool, cancelled: Block,
+        b: &mut FunctionBuilder<'_>,
+        frame: Value,
+        recipe: &'a Candidate,
+        is_scalar: &impl Fn(NativeMatchValue) -> bool,
+        cancelled: Block,
     ) -> Self {
         let leaves = recipe
             .external
@@ -378,7 +417,12 @@ impl<'a> Epilogue<'a> {
                 }
             })
             .collect();
-        Self { recipe, leaves, cancelled: Some(cancelled), compact_tail: None }
+        Self {
+            recipe,
+            leaves,
+            cancelled: Some(cancelled),
+            compact_tail: None,
+        }
     }
 
     pub(super) fn transposed_left(&self) -> bool {
@@ -422,7 +466,8 @@ impl<'a> Epilogue<'a> {
             if let Some(cancelled) = self.cancelled {
                 if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
                     finite(b, value, vector, cancelled);
-                } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
+                } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard
+                {
                     // The accepted final operation permits infinity. Reject only
                     // NaN from a newly consumed input, preserving that same route.
                     not_nan(b, value, vector, cancelled);
@@ -466,7 +511,10 @@ impl<'a> Epilogue<'a> {
         index: Value,
         vector: bool,
     ) -> Value {
-        let end = self.recipe.reduction().map_or(self.recipe.nodes.len(), |(sum, _)| sum);
+        let end = self
+            .recipe
+            .reduction()
+            .map_or(self.recipe.nodes.len(), |(sum, _)| sum);
         if end == 0 {
             let Source::External(at) = self.recipe.nodes[0].inputs[0] else {
                 unreachable!("a leading sum reads an external matrix");
@@ -494,9 +542,19 @@ impl<'a> Epilogue<'a> {
         let mut values = vec![None; node];
         values.push(Some(sum));
         let zero = b.ins().iconst(types::I64, 0);
-        let (row, column) = if axis == 0 { (zero, index) } else { (index, zero) };
+        let (row, column) = if axis == 0 {
+            (zero, index)
+        } else {
+            (index, zero)
+        };
         let result = self.expression(
-            b, values, self.recipe.nodes.len(), row, column, index, vector,
+            b,
+            values,
+            self.recipe.nodes.len(),
+            row,
+            column,
+            index,
+            vector,
         );
         if let Some(cancelled) = self.cancelled
             && matches!(self.recipe.nodes.last().unwrap().kind, Kind::Elementwise(_))
@@ -541,7 +599,15 @@ pub(super) fn emit_at(
     complete: Block,
 ) -> Value {
     if let Some(roots) = recipe.product_tree_roots() {
-        return tiles::emit(b, frame, roots, row_pairs, row_quartets, cancelled, complete);
+        return tiles::emit(
+            b,
+            frame,
+            roots,
+            row_pairs,
+            row_quartets,
+            cancelled,
+            complete,
+        );
     }
     let left = get(b, frame, offset_of!(NumericBinaryFrame, left));
     let right = get(b, frame, offset_of!(NumericBinaryFrame, right));
@@ -550,7 +616,9 @@ pub(super) fn emit_at(
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
     if let Some(route) = recipe.reduction_broadcast() {
-        broadcasts::emit(b, frame, route, left, right, output, count, columns, inner, cancelled, complete);
+        broadcasts::emit(
+            b, frame, route, left, right, output, count, columns, inner, cancelled, complete,
+        );
     } else if let Some(roots) = recipe.chain_roots() {
         chains::emit(
             b, frame, roots, output, count, columns, inner, cancelled, complete,
@@ -567,10 +635,14 @@ pub(super) fn emit_at(
             if !epilogue.transposed_left() {
                 let wide = b.create_block();
                 let narrow = b.create_block();
-                let four_pairs = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, 8);
+                let four_pairs = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, 8);
                 b.ins().brif(four_pairs, wide, &[], narrow, &[]);
                 b.switch_to_block(wide);
-                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue, 2, false, None);
+                epilogue_tiles::emit(
+                    b, left, right, output, count, columns, inner, &epilogue, 2, false, None,
+                );
                 b.ins().jump(complete, &[]);
                 b.switch_to_block(narrow);
             }

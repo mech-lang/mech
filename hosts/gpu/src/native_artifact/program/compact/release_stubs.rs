@@ -1,6 +1,6 @@
 //! Share the checked entry's repeated argument setup for checked heap calls.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     binemit::Reloc,

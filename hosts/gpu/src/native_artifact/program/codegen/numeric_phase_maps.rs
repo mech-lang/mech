@@ -4,7 +4,8 @@
 //! Source-proved identity masks keep the entire checked scratch boundary.
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::prepare::{
-    numeric_phase::matrix_maps::{MatrixMap, Replacement}, readonly_numeric::Proof,
+    numeric_phase::matrix_maps::{MatrixMap, Replacement},
+    readonly_numeric::Proof,
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
@@ -102,7 +103,9 @@ fn same_cell<'p>(
     replacement: &'p Replacement,
 ) -> Option<super::numeric_map_dots::SameCell<'p>> {
     super::numeric_map_dots::SameCell::derive(
-        plan, &replacement.source.region, unique_target(replacement)?,
+        plan,
+        &replacement.source.region,
+        unique_target(replacement)?,
     )
 }
 
@@ -111,7 +114,9 @@ fn private_rows<'p>(
     replacement: &'p Replacement,
 ) -> Option<super::numeric_map_dots::cells::CellWrite<'p>> {
     super::numeric_map_dots::cells::CellWrite::private_rows(
-        plan, &replacement.source.region, unique_target(replacement)?,
+        plan,
+        &replacement.source.region,
+        unique_target(replacement)?,
     )
 }
 
@@ -165,12 +170,17 @@ fn emit_private_column_copy(
         return false;
     }
     let Some(input) = cell.column_copy_source(mask.bound()).and_then(|index| {
-        views.admitted.iter().find(|view| view.index == index && view.geometry == [rows, rows, 1])
+        views
+            .admitted
+            .iter()
+            .find(|view| view.index == index && view.geometry == [rows, rows, 1])
     }) else {
         return false;
     };
     let selected = b.ins().iadd_imm(captures[&mask.bound()], -1);
-    let reached = b.ins().icmp_imm(IntCC::UnsignedLessThan, selected, columns as i64);
+    let reached = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThan, selected, columns as i64);
     let copy = b.create_block();
     let done = b.create_block();
     b.ins().brif(reached, copy, &[], done, &[]);
@@ -181,7 +191,8 @@ fn emit_private_column_copy(
     let flags = MemFlags::new();
     for row in 0..rows {
         let bits = b.ins().load(types::I64, flags, input, (row * 8) as i32);
-        b.ins().store(flags, bits, output, (row * columns * 8) as i32);
+        b.ins()
+            .store(flags, bits, output, (row * columns * 8) as i32);
     }
     b.ins().jump(done, &[]);
     b.switch_to_block(done);
@@ -198,7 +209,8 @@ pub(super) fn retains_current_bank(
     affine_cells: bool,
 ) -> bool {
     use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
-    if affine_cells && literal_start(plan, &replacement.source) == Some(1)
+    if affine_cells
+        && literal_start(plan, &replacement.source) == Some(1)
         && (same_cell(plan, replacement).is_some() || private_rows(plan, replacement).is_some())
     {
         return true;
@@ -206,8 +218,11 @@ pub(super) fn retains_current_bank(
     let bank = replacement.target;
     match Mask::derive(plan, proof, replacement) {
         Some(mask) => mask.base() == bank,
-        None => compound && Domain::derive(plan, proof, replacement)
-            .is_some_and(|domain| domain.base() == bank),
+        None => {
+            compound
+                && Domain::derive(plan, proof, replacement)
+                    .is_some_and(|domain| domain.base() == bank)
+        }
     }
 }
 
@@ -242,14 +257,22 @@ fn staged_captures(
     words: &Words,
     source: &MatrixMap,
 ) -> BTreeMap<u32, Value> {
-    source.region.captures.iter().map(|&value| {
-        let expected = source.shape_guards.iter().find(|(guarded, _)| *guarded == value);
-        let current = match expected {
-            Some(&(_, expected)) => b.ins().iconst(types::I64, expected as i64),
-            None => words.read(b, value as usize),
-        };
-        (value, current)
-    }).collect()
+    source
+        .region
+        .captures
+        .iter()
+        .map(|&value| {
+            let expected = source
+                .shape_guards
+                .iter()
+                .find(|(guarded, _)| *guarded == value);
+            let current = match expected {
+                Some(&(_, expected)) => b.ins().iconst(types::I64, expected as i64),
+                None => words.read(b, value as usize),
+            };
+            (value, current)
+        })
+        .collect()
 }
 
 /// The same dependency proof is used for a bounded-stack plan and at emission.
@@ -278,9 +301,9 @@ pub(super) fn private_write<'p>(
     let source = &replacement.source;
     let target = replacement.target;
     let bank = proof.map_banks.iter().find(|bank| bank.array == target);
-    let Some(home) = proof.map_bank(target).filter(|_| bank.is_some_and(|bank| {
-        bank.elements == source.elements && bank.extents == source.extents
-    })) else {
+    let Some(home) = proof.map_bank(target).filter(|_| {
+        bank.is_some_and(|bank| bank.elements == source.elements && bank.extents == source.extents)
+    }) else {
         return None;
     };
     if proof.arrays[target].width != 8 || source.region.output_width != 8 {
@@ -299,14 +322,24 @@ pub(super) fn private_write<'p>(
     };
     let rows = if cell.is_none() && masked_maps && affine_cells && first == 1 {
         private_rows(plan, replacement)
-    } else { None };
-    if cell.is_none() && rows.is_none() && (replacement.arrays.contains(&target)
-        || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
-            || (compound_domains && Domain::derive(plan, proof, replacement).is_some()))))
+    } else {
+        None
+    };
+    if cell.is_none()
+        && rows.is_none()
+        && (replacement.arrays.contains(&target)
+            || (masked_maps
+                && (Mask::derive(plan, proof, replacement).is_some()
+                    || (compound_domains && Domain::derive(plan, proof, replacement).is_some()))))
     {
         return None;
     }
-    Some(PrivateWrite { home, first, same_cell: cell, rows })
+    Some(PrivateWrite {
+        home,
+        first,
+        same_cell: cell,
+        rows,
+    })
 }
 
 pub(super) fn emit_private_bank(
@@ -328,13 +361,37 @@ pub(super) fn emit_private_bank(
 
     let source = &replacement.source;
     let target = replacement.target;
-    let Some(PrivateWrite { home, first, same_cell, rows }) = private_write(
-        plan, proof, replacement, masked_maps, compound_domains, affine_cells,
-    ) else { return Ok(None) };
+    let Some(PrivateWrite {
+        home,
+        first,
+        same_cell,
+        rows,
+    }) = private_write(
+        plan,
+        proof,
+        replacement,
+        masked_maps,
+        compound_domains,
+        affine_cells,
+    )
+    else {
+        return Ok(None);
+    };
     let (matrices, admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &replacement.arrays,
+        &source.region.matrices,
+        None,
+        Some(banks),
     )?;
-    let matrices = FoldViews { words: &matrices, admitted: &admitted };
+    let matrices = FoldViews {
+        words: &matrices,
+        admitted: &admitted,
+    };
     let captures = staged_captures(b, words, source);
     let one_based = first == 1;
     let first = b.ins().iconst(types::I64, first as i64);
@@ -344,10 +401,23 @@ pub(super) fn emit_private_bank(
     // Both routes write unpublished storage. A checked miss can leave partial
     // writes here because the entire staged phase is abandoned before replay.
     let placement = if let Some(rows) = rows {
-        let operands = matrices.words.iter().map(|&[p, n, r, c]| (p, n, r, c)).collect::<Vec<_>>();
+        let operands = matrices
+            .words
+            .iter()
+            .map(|&[p, n, r, c]| (p, n, r, c))
+            .collect::<Vec<_>>();
         super::numeric_map_dots::cells::emit_staged(
-            b, &source.region, plan, &captures, &operands,
-            source.count, source.elements, destination, None, &rows, miss,
+            b,
+            &source.region,
+            plan,
+            &captures,
+            &operands,
+            source.count,
+            source.elements,
+            destination,
+            None,
+            &rows,
+            miss,
         )?;
         DirectMap::RowBroadcast
     } else if let Some((mask, cell)) = same_cell {
@@ -356,30 +426,56 @@ pub(super) fn emit_private_bank(
         }) {
             DirectMap::ColumnCopy
         } else {
-            let domain = compound_domains.then(|| Domain::derive(plan, proof, replacement))
+            let domain = compound_domains
+                .then(|| Domain::derive(plan, proof, replacement))
                 .flatten()
                 .filter(|domain| domain.base() == target && domain.strictly_refines(mask.as_ref()));
             let selection = if let Some(domain) = &domain {
                 Some(super::numeric_map::selection::Selection::compound(
-                    b, domain, mask.as_ref(), &captures,
+                    b,
+                    domain,
+                    mask.as_ref(),
+                    &captures,
                 )?)
             } else {
-                mask.as_ref().map(|mask| {
-                    super::numeric_map::selection::Selection::new(b, mask, &captures)
-                }).transpose()?
+                mask.as_ref()
+                    .map(|mask| super::numeric_map::selection::Selection::new(b, mask, &captures))
+                    .transpose()?
             };
             if admitted.len() == source.region.matrices.len() {
                 let operands = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
                 super::numeric_map_dots::cells::emit_staged(
-                    b, &source.region, plan, &captures, &operands,
-                    source.count, source.elements, destination, selection.as_ref(), cell.write(), miss,
+                    b,
+                    &source.region,
+                    plan,
+                    &captures,
+                    &operands,
+                    source.count,
+                    source.elements,
+                    destination,
+                    selection.as_ref(),
+                    cell.write(),
+                    miss,
                 )?;
             } else {
                 let initialized = selection.as_ref().map(|_| b.ins().iconst(types::I64, 1));
                 super::numeric_phase_reductions::emit_region_transactional(
-                    b, &source.region, plan, first, count, matrices, &captures,
-                    typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-                    selection.as_ref(), initialized, &cell, miss, None,
+                    b,
+                    &source.region,
+                    plan,
+                    first,
+                    count,
+                    matrices,
+                    &captures,
+                    typed_folds,
+                    ordered_dots,
+                    affine_cells,
+                    Some((destination, capacity)),
+                    selection.as_ref(),
+                    initialized,
+                    &cell,
+                    miss,
+                    None,
                 )?;
             }
             DirectMap::SameCell
@@ -391,9 +487,20 @@ pub(super) fn emit_private_bank(
         DirectMap::ColumnDivision
     } else {
         super::numeric_phase_reductions::emit_region_with_selection(
-            b, &source.region, plan, first, count, matrices, &captures,
-            typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-            None, None, miss,
+            b,
+            &source.region,
+            plan,
+            first,
+            count,
+            matrices,
+            &captures,
+            typed_folds,
+            ordered_dots,
+            affine_cells,
+            Some((destination, capacity)),
+            None,
+            None,
+            miss,
         )?;
         DirectMap::Complete
     };
@@ -406,13 +513,23 @@ pub(super) fn emit_private_bank(
 use super::numeric_map_dots::cells::{RegisterBank, StencilPair};
 use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
 
-pub(in crate::native_artifact::program) fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
+pub(in crate::native_artifact::program) fn fixed_grid(
+    plan: &Plan,
+    replacement: &Replacement,
+) -> Option<(usize, FixedCellWindows)> {
     let source = &replacement.source;
-    let width = if source.region.rectangle.is_some() { source.extents[1] } else { source.elements };
+    let width = if source.region.rectangle.is_some() {
+        source.extents[1]
+    } else {
+        source.elements
+    };
     if literal_start(plan, source) != Some(1) || source.count != width {
         return None;
     }
-    let mut targets = replacement.arrays.iter().enumerate()
+    let mut targets = replacement
+        .arrays
+        .iter()
+        .enumerate()
         .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
     let target = targets.next()?;
     if targets.next().is_some() {
@@ -461,51 +578,93 @@ impl StencilPlan {
         for ((_, map), other) in [(producer, returned), (consumer, temporary)] {
             let source = &map.source;
             let [rows, columns] = source.extents;
-            if source.region.rectangle.is_none() || source.elements <= 128
+            if source.region.rectangle.is_none()
+                || source.elements <= 128
                 || map.arrays.len() != source.region.matrices.len()
             {
                 return None;
             }
             let (_, grid) = fixed_grid(plan, map)?;
-            let [interior] = grid.windows.as_slice() else { return None };
-            let current = (source.extents, interior.start, interior.count, interior.pitch, interior.repetitions);
-            if domain.replace(current).is_some_and(|previous| previous != current)
-                || interior.path.reads.iter().any(|read| map.arrays.get(read.matrix) != Some(&other))
+            let [interior] = grid.windows.as_slice() else {
+                return None;
+            };
+            let current = (
+                source.extents,
+                interior.start,
+                interior.count,
+                interior.pitch,
+                interior.repetitions,
+            );
+            if domain
+                .replace(current)
+                .is_some_and(|previous| previous != current)
+                || interior
+                    .path
+                    .reads
+                    .iter()
+                    .any(|read| map.arrays.get(read.matrix) != Some(&other))
             {
                 return None;
             }
-            border &= interior.repetitions == 1 && interior.start == [2, 2]
+            border &= interior.repetitions == 1
+                && interior.start == [2, 2]
                 && interior.count == [columns.checked_sub(2)?, rows.checked_sub(2)?];
-            let geometries = map.arrays.iter().zip(&source.region.matrices).map(|(&root, child)| {
-                banks.proved_geometry(plan, proof, root, child)
-                    .filter(|geometry| *geometry == [source.elements, rows, columns])
-            }).collect::<Option<Vec<_>>>()?;
+            let geometries = map
+                .arrays
+                .iter()
+                .zip(&source.region.matrices)
+                .map(|(&root, child)| {
+                    banks
+                        .proved_geometry(plan, proof, root, child)
+                        .filter(|geometry| *geometry == [source.elements, rows, columns])
+                })
+                .collect::<Option<Vec<_>>>()?;
             validate_at_exit &= keeps_nonfinite_center(&interior.path)
                 && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries);
         }
         super::numeric_map_dots::cells::prove_alternating(
-            plan, frames, tail, proof, terminal, [producer, consumer],
+            plan,
+            frames,
+            tail,
+            proof,
+            terminal,
+            [producer, consumer],
         )?;
         if !border {
             return validate_at_exit.then_some(Self::Initialized {
-                returned, elements: consumer.1.source.elements,
+                returned,
+                elements: consumer.1.source.elements,
             });
         }
         Some(Self::Border(StencilSeeds {
-            returned, temporary, consumer: consumer.0, validate_at_exit, borrowed_vector: false,
+            returned,
+            temporary,
+            consumer: consumer.0,
+            validate_at_exit,
+            borrowed_vector: false,
         }))
     }
 }
 
 fn stencil_maps(proof: &Proof, returned: usize) -> Option<[(usize, &Replacement); 2]> {
     use crate::native_artifact::program::prepare::readonly_numeric::Operation;
-    if proof.arrays.len() != 2 || proof.actions.iter().any(|(_, action)| !matches!(action,
-        Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
+    if proof.arrays.len() != 2
+        || proof.actions.iter().any(|(_, action)| {
+            !matches!(
+                action,
+                Operation::Map { .. }
+                    | Operation::Frame
+                    | Operation::Aggregate
+                    | Operation::ArrayCopy
+            )
+        })
     {
         return None;
     }
     let mut maps = proof.actions.iter().filter_map(|&(site, ref action)| {
-        let Operation::Map { replacement } = action else { return None };
+        let Operation::Map { replacement } = action else {
+            return None;
+        };
         Some((site, replacement.as_ref()))
     });
     let pair = [maps.next()?, maps.next()?];
@@ -517,8 +676,7 @@ fn stencil_maps(proof: &Proof, returned: usize) -> Option<[(usize, &Replacement)
     } else {
         pair
     };
-    (consumer.1.target == returned && producer.1.target != returned)
-        .then_some([producer, consumer])
+    (consumer.1.target == returned && producer.1.target != returned).then_some([producer, consumer])
 }
 
 /// An alternating vector phase uses only the returned seed and the
@@ -529,7 +687,11 @@ pub(super) struct BorrowedVectorStencil {
 }
 
 pub(super) enum VectorState {
-    Registers(RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>, Option<[Value; 2]>),
+    Registers(
+        RegisterBank,
+        Option<super::numeric_map_dots::cells::SplitLiteral>,
+        Option<[Value; 2]>,
+    ),
     Tiles(cranelift_frontend::Variable),
 }
 
@@ -556,22 +718,30 @@ impl BorrowedVectorStencil {
         let mut windows = Vec::new();
         for (_, replacement) in maps {
             let source = &replacement.source;
-            if source.region.rectangle.is_some() || !source.shape_guards.is_empty()
+            if source.region.rectangle.is_some()
+                || !source.shape_guards.is_empty()
                 || replacement.arrays.len() != source.region.matrices.len()
-                || !staged.iter().all(|array| replacement.arrays.contains(array))
+                || !staged
+                    .iter()
+                    .all(|array| replacement.arrays.contains(array))
             {
                 return None;
             }
             let (_, grid) = fixed_grid(plan, replacement)?;
             for &(binding, extent) in &grid.bindings {
                 immutable_source_id(plan, tail, binding).ok()?;
-                if selectors.insert(binding, extent).is_some_and(|old| old != extent) {
+                if selectors
+                    .insert(binding, extent)
+                    .is_some_and(|old| old != extent)
+                {
                     return None;
                 }
             }
             let [rows, columns] = source.extents;
             for (&root, child) in replacement.arrays.iter().zip(&source.region.matrices) {
-                if banks.proved_geometry(plan, proof, root, child)? != [source.elements, rows, columns] {
+                if banks.proved_geometry(plan, proof, root, child)?
+                    != [source.elements, rows, columns]
+                {
                     return None;
                 }
             }
@@ -616,7 +786,10 @@ impl BorrowedVectorStencil {
             // No interior read can reach the temporary seed. Validate the
             // immutable endpoints and source before writing the private bank.
             let last = b.ins().iadd_imm(temporary, ((cells + 1) * 8) as i64);
-            let bounded = admit(b, &[(returned, cells as u64 + 2), (temporary, 1), (last, 1)]);
+            let bounded = admit(
+                b,
+                &[(returned, cells as u64 + 2), (temporary, 1), (last, 1)],
+            );
             require(b, bounded, miss);
             self.publish_boundaries(b, returned, destination);
             let current = b.declare_var(types::I64);
@@ -630,17 +803,34 @@ impl BorrowedVectorStencil {
             let bounded = admit_fixed_packs(b, values.iter().copied().chain(ends));
             require(b, bounded, miss);
             RegisterBank::bind_pairs(
-                b, self.pair.returned, admitted, destination, 8, values, true,
+                b,
+                self.pair.returned,
+                admitted,
+                destination,
+                8,
+                values,
+                true,
             )
         } else {
             let last = ((cells + 1) * 8) as i64;
             let temporary_end = b.ins().iadd_imm(temporary, last);
-            let bounded = admit(b, &[
-                (returned, cells as u64 + 2), (temporary, 1), (temporary_end, 1),
-            ]);
+            let bounded = admit(
+                b,
+                &[
+                    (returned, cells as u64 + 2),
+                    (temporary, 1),
+                    (temporary_end, 1),
+                ],
+            );
             require(b, bounded, miss);
             RegisterBank::bind_from(
-                b, self.pair.returned, admitted, [returned, destination], 8, cells, false,
+                b,
+                self.pair.returned,
+                admitted,
+                [returned, destination],
+                8,
+                cells,
+                false,
             )
         };
         let literal = self.pair.stage_split_literal(b);
@@ -648,11 +838,17 @@ impl BorrowedVectorStencil {
     }
 
     pub(super) fn update(
-        &self, b: &mut FunctionBuilder<'_>, seeds: [Value; 2], destination: Value, state: &VectorState,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        seeds: [Value; 2],
+        destination: Value,
+        state: &VectorState,
     ) -> Result<(), NativeCompileError> {
         match state {
-            VectorState::Registers(bank, literal, boundaries) =>
-                self.pair.emit(b, seeds, bank, literal.as_ref(), *boundaries),
+            VectorState::Registers(bank, literal, boundaries) => {
+                self.pair
+                    .emit(b, seeds, bank, literal.as_ref(), *boundaries)
+            }
             VectorState::Tiles(current) => {
                 let source = b.use_var(*current);
                 self.pair.emit_tiles(b, source, destination, seeds[1])?;
@@ -663,7 +859,11 @@ impl BorrowedVectorStencil {
     }
 
     pub(super) fn publish(
-        &self, b: &mut FunctionBuilder<'_>, seed: Value, destination: Value, state: &VectorState,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        seed: Value,
+        destination: Value,
+        state: &VectorState,
     ) -> Result<(), NativeCompileError> {
         match state {
             VectorState::Registers(bank, ..) => {
@@ -681,7 +881,10 @@ impl BorrowedVectorStencil {
     }
 
     pub(super) fn publish_boundaries(
-        &self, b: &mut FunctionBuilder<'_>, seed: Value, destination: Value,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        seed: Value,
+        destination: Value,
     ) {
         let last = ((self.pair.returned_cells() + 1) * 8) as i32;
         for offset in [0, last] {
@@ -695,7 +898,9 @@ impl BorrowedVectorStencil {
 /// coordinate depends on them through operations that preserve a
 /// nonfinite operand. Every reached producer precedes a consumer, so
 /// the final bank witnesses every nonfinite intermediate map result.
-fn keeps_nonfinite_center(path: &crate::native_artifact::program::prepare::numeric_maps::dots::CellPath) -> bool {
+fn keeps_nonfinite_center(
+    path: &crate::native_artifact::program::prepare::numeric_maps::dots::CellPath,
+) -> bool {
     propagates_center(path, None)
 }
 
@@ -709,9 +914,11 @@ fn propagates_center(
     for node in &path.values {
         let follows = match *node {
             CellValue::Constant(_) | CellValue::Capture(_) => false,
-            CellValue::Read(at) => required.is_none_or(|source| source == path.reads[at].matrix)
-                && matches!(path.reads[at].indices.as_slice(), [row, column]
-                    if row.expr == Expr::Coordinate(1) && column.expr == Expr::Coordinate(0)),
+            CellValue::Read(at) => {
+                required.is_none_or(|source| source == path.reads[at].matrix)
+                    && matches!(path.reads[at].indices.as_slice(), [row, column]
+                    if row.expr == Expr::Coordinate(1) && column.expr == Expr::Coordinate(0))
+            }
             CellValue::Unary(F64Neg, input) => follows_center[input],
             CellValue::Binary(F64Add | F64Sub | F64Mul, [left, right]) => {
                 follows_center[left] || follows_center[right]
@@ -745,26 +952,31 @@ impl FiniteRowPlan {
         let mut writers = BTreeSet::new();
         let mut persistent_results = direct_only;
         for (_, action) in &proof.actions {
-            let Operation::Map { replacement } = action else { continue };
+            let Operation::Map { replacement } = action else {
+                continue;
+            };
             let source = &replacement.source;
             if source.region.rectangle.is_none()
                 || replacement.arrays.len() != source.region.matrices.len()
             {
                 return None;
             }
-            let geometries = replacement.arrays.iter().zip(&source.region.matrices)
+            let geometries = replacement
+                .arrays
+                .iter()
+                .zip(&source.region.matrices)
                 .map(|(&root, child)| {
                     if staged.contains(&root) {
                         return banks.proved_geometry(plan, proof, root, child);
                     }
-                    let geometry = AdmittedView::capture_geometry(
-                        plan, proof.arrays.get(root)?, child, true,
-                    )?;
+                    let geometry =
+                        AdmittedView::capture_geometry(plan, proof.arrays.get(root)?, child, true)?;
                     match captures.insert(root, geometry) {
                         Some(old) if old != geometry => None,
                         _ => Some(geometry),
                     }
-                }).collect::<Option<Vec<_>>>()?;
+                })
+                .collect::<Option<Vec<_>>>()?;
             if let Some((target, grid)) = fixed_grid(plan, replacement) {
                 let [rows, columns] = source.extents;
                 let exact = geometries[target] == [source.elements, rows, columns];
@@ -777,14 +989,16 @@ impl FiniteRowPlan {
                 // an admitted immutable capture can never introduce one.
                 // Direct-only selector misses discard the entire phase.
                 use crate::native_artifact::program::prepare::numeric_maps::dots::CellValue;
-                persistent_results &= exact && writers.insert(replacement.target)
+                persistent_results &= exact
+                    && writers.insert(replacement.target)
                     && grid.windows.iter().all(|w| {
                         let path = &w.path;
                         match path.values.as_slice() {
                             [CellValue::Constant(bits)] => f64::from_bits(*bits).is_finite(),
                             [CellValue::Read(index)] => {
                                 let root = replacement.arrays[path.reads[*index].matrix];
-                                captures.contains_key(&root) || propagates_center(path, Some(target))
+                                captures.contains_key(&root)
+                                    || propagates_center(path, Some(target))
                             }
                             _ => propagates_center(path, Some(target)),
                         }
@@ -797,12 +1011,20 @@ impl FiniteRowPlan {
             return None;
         }
         let steps = super::numeric_phase_magnitude::rectangular_budget(
-            plan, proof, staged, &captures.keys().copied().collect(), direct_only,
+            plan,
+            proof,
+            staged,
+            &captures.keys().copied().collect(),
+            direct_only,
         )?;
         // rectangular_budget also excludes array reads outside the maps,
         // alternate writes and reductions that could observe a deferred error.
         persistent_results &= &writers == staged;
-        Some(Self { steps, captures, persistent_results })
+        Some(Self {
+            steps,
+            captures,
+            persistent_results,
+        })
     }
 
     /// A malformed or overlapping capture declines magnitude admission
@@ -818,10 +1040,15 @@ impl FiniteRowPlan {
         seed_copies: Option<([Value; 3], Block)>,
     ) -> FiniteMaps {
         let capture_guard = (!self.captures.is_empty()).then(|| {
-            let writable = banks.iter().copied().chain(alternate).map(|(base, count)| {
-                let end = b.ins().iadd_imm(base, (count * 8) as i64);
-                (base, end)
-            }).collect::<Vec<_>>();
+            let writable = banks
+                .iter()
+                .copied()
+                .chain(alternate)
+                .map(|(base, count)| {
+                    let end = b.ins().iadd_imm(base, (count * 8) as i64);
+                    (base, end)
+                })
+                .collect::<Vec<_>>();
             let mut valid = b.ins().iconst(types::I8, 1);
             for (&array, &geometry) in &self.captures {
                 let home = shadow + proof.view(array);
@@ -852,9 +1079,8 @@ impl FiniteRowPlan {
                 b.ins().brif(valid, scan, &[], replay, &[]);
                 b.switch_to_block(scan);
             }
-            let destinations = std::array::from_fn(|at| {
-                std::mem::replace(&mut banks[at].0, sources[at])
-            });
+            let destinations =
+                std::array::from_fn(|at| std::mem::replace(&mut banks[at].0, sources[at]));
             FiniteMaps::with_copied_seeds(b, &banks, destinations, self.steps)
         } else {
             FiniteMaps::at_entry(b, &banks, self.steps, capture_guard)
@@ -906,16 +1132,36 @@ pub(super) fn vector_windows(
     if !cfg!(target_arch = "aarch64") || proof.arrays.len() != 2 {
         return Ok(None);
     }
-    let maps = proof.actions.iter().filter_map(|&(site, ref action)| {
-        if let Operation::Map { replacement } = action { Some((site, replacement.as_ref())) } else { None }
-    }).collect::<Vec<_>>();
-    let &[first, second] = maps.as_slice() else { return Ok(None) };
-    let [(producer_site, producer), (consumer_site, consumer)] =
-        if first.1.target == returned { [second, first] } else { [first, second] };
+    let maps = proof
+        .actions
+        .iter()
+        .filter_map(|&(site, ref action)| {
+            if let Operation::Map { replacement } = action {
+                Some((site, replacement.as_ref()))
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let &[first, second] = maps.as_slice() else {
+        return Ok(None);
+    };
+    let [(producer_site, producer), (consumer_site, consumer)] = if first.1.target == returned {
+        [second, first]
+    } else {
+        [first, second]
+    };
     if consumer.target != returned
         || producer.target == returned
-        || proof.actions.iter().any(|(_, action)| !matches!(action,
-            Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
+        || proof.actions.iter().any(|(_, action)| {
+            !matches!(
+                action,
+                Operation::Map { .. }
+                    | Operation::Frame
+                    | Operation::Aggregate
+                    | Operation::ArrayCopy
+            )
+        })
     {
         return Ok(None);
     }
@@ -924,22 +1170,35 @@ pub(super) fn vector_windows(
     let mut range = None;
     for replacement in [producer, consumer] {
         let source = &replacement.source;
-        if source.region.rectangle.is_some() || !source.shape_guards.is_empty()
+        if source.region.rectangle.is_some()
+            || !source.shape_guards.is_empty()
             || !replacement.arrays.contains(&producer.target)
             || !replacement.arrays.contains(&consumer.target)
         {
             return Ok(None);
         }
-        let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
+        let Some((target, grid)) = fixed_grid(plan, replacement) else {
+            return Ok(None);
+        };
         for &(binding, extent) in &grid.bindings {
             if immutable_source_id(plan, tail, binding).is_err()
-                || required.insert(binding, extent).is_some_and(|before| before != extent)
+                || required
+                    .insert(binding, extent)
+                    .is_some_and(|before| before != extent)
             {
                 return Ok(None);
             }
         }
         let (_, admitted) = child_views(
-            b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+            b,
+            words,
+            shadow,
+            plan,
+            proof,
+            &replacement.arrays,
+            &source.region.matrices,
+            None,
+            Some(banks),
         )?;
         let [rows, columns] = source.extents;
         if admitted.len() != source.region.matrices.len()
@@ -948,7 +1207,9 @@ pub(super) fn vector_windows(
             return Ok(None);
         }
         let Some(span) = super::numeric_map_dots::cells::register_window(&grid, &admitted, target)
-        else { return Ok(None) };
+        else {
+            return Ok(None);
+        };
         if replacement.target == producer.target {
             range = Some(span);
         }
@@ -963,20 +1224,41 @@ pub(super) fn vector_windows(
     }
     if let Some((frames, terminal)) = pair_scope
         && let Some(pair) = StencilPair::derive(
-            plan, frames, tail, proof, terminal,
-            [(producer_site, producer), (consumer_site, consumer)], &windows,
+            plan,
+            frames,
+            tail,
+            proof,
+            terminal,
+            [(producer_site, producer), (consumer_site, consumer)],
+            &windows,
         )
     {
         let base = words.read(b, shadow + proof.view(pair.returned));
         let returned = RegisterBank::bind(
-            b, pair.returned, admit, base, 8, pair.returned_cells(), pair.split_lanes(),
+            b,
+            pair.returned,
+            admit,
+            base,
+            8,
+            pair.returned_cells(),
+            pair.split_lanes(),
         );
         let split = pair.stage_split_literal(b);
-        return Ok(Some(VectorWindows::Stream { pair, returned, split }));
+        return Ok(Some(VectorWindows::Stream {
+            pair,
+            returned,
+            split,
+        }));
     }
     let base = words.read(b, shadow + proof.view(producer.target));
     Ok(Some(VectorWindows::Register(RegisterBank::bind(
-        b, producer.target, admit, base, first, count, false,
+        b,
+        producer.target,
+        admit,
+        base,
+        first,
+        count,
+        false,
     ))))
 }
 
@@ -1005,16 +1287,30 @@ pub(super) fn emit_fixed_windows(
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
     let source = &replacement.source;
-    let Some((target, mut grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
+    let Some((target, mut grid)) = fixed_grid(plan, replacement) else {
+        return Ok(None);
+    };
     // A read-only capture can be used by one boundary path while the
     // interior reads only staged banks. Admit the capture's current span
     // once so the numerical rows can use the exact fixed-window schedule.
-    let stable_captures = replacement.arrays.iter().copied().filter(|&array| {
-        source.region.rectangle.is_some() && proof.arrays[array].immutable_capture()
-    }).collect::<BTreeSet<_>>();
+    let stable_captures = replacement
+        .arrays
+        .iter()
+        .copied()
+        .filter(|&array| {
+            source.region.rectangle.is_some() && proof.arrays[array].immutable_capture()
+        })
+        .collect::<BTreeSet<_>>();
     let (_, mut admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices,
-        Some(&stable_captures), Some(banks),
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &replacement.arrays,
+        &source.region.matrices,
+        Some(&stable_captures),
+        Some(banks),
     )?;
     if let Some((array, pointer)) = stencil_source {
         for view in &mut admitted {
@@ -1041,8 +1337,12 @@ pub(super) fn emit_fixed_windows(
             let pointer = words.read(b, home);
             let size = b.ins().iconst(types::I64, (view.geometry[0] * 8) as i64);
             let (end, overflow) = b.ins().uadd_overflow(pointer, size);
-            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
-            let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
+            let before = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
+            let after = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
             let disjoint = b.ins().bor(before, after);
             let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             let address = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
@@ -1053,28 +1353,36 @@ pub(super) fn emit_fixed_windows(
         }
     }
     let captures = staged_captures(b, words, source);
-    let ordinary = grid.bindings.split_first().and_then(|(&(binding, extent), rest)| {
-        let mut exact = b.ins().icmp_imm(IntCC::Equal, captures[&binding], extent as i64);
-        for &(id, n) in rest {
-            let matches = b.ins().icmp_imm(IntCC::Equal, captures[&id], n as i64);
-            exact = b.ins().band(exact, matches);
-        }
-        if direct_only || stencil_source.is_some() {
-            // The unrestricted map could read a cell whose first writer
-            // has not run. A shape miss restarts from the intact source.
-            require(b, exact, miss);
-            return None;
-        }
-        let selected = b.create_block();
-        let ordinary = b.create_block();
-        b.ins().brif(exact, selected, &[], ordinary, &[]);
-        b.switch_to_block(selected);
-        Some(ordinary)
-    });
+    let ordinary = grid
+        .bindings
+        .split_first()
+        .and_then(|(&(binding, extent), rest)| {
+            let mut exact = b
+                .ins()
+                .icmp_imm(IntCC::Equal, captures[&binding], extent as i64);
+            for &(id, n) in rest {
+                let matches = b.ins().icmp_imm(IntCC::Equal, captures[&id], n as i64);
+                exact = b.ins().band(exact, matches);
+            }
+            if direct_only || stencil_source.is_some() {
+                // The unrestricted map could read a cell whose first writer
+                // has not run. A shape miss restarts from the intact source.
+                require(b, exact, miss);
+                return None;
+            }
+            let selected = b.create_block();
+            let ordinary = b.create_block();
+            b.ins().brif(exact, selected, &[], ordinary, &[]);
+            b.switch_to_block(selected);
+            Some(ordinary)
+        });
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.
     let register_view = registers.and_then(|bank| {
-        let index = replacement.arrays.iter().position(|&array| array == bank.array)?;
+        let index = replacement
+            .arrays
+            .iter()
+            .position(|&array| array == bank.array)?;
         Some((bank, index))
     });
     let bounded = if let Some((bands, site)) = row_bands {
@@ -1088,8 +1396,18 @@ pub(super) fn emit_fixed_windows(
         let delayed = grid.windows.remove(index);
         if !grid.windows.is_empty() {
             super::numeric_map_dots::cells::emit_fixed_windows(
-                b, plan, &source.region, &captures, &admitted, target, &grid, destination,
-                None, None, None, miss,
+                b,
+                plan,
+                &source.region,
+                &captures,
+                &admitted,
+                target,
+                &grid,
+                destination,
+                None,
+                None,
+                None,
+                miss,
             )?;
         }
         grid.windows.insert(index, delayed);
@@ -1105,7 +1423,18 @@ pub(super) fn emit_fixed_windows(
         bounded
     };
     super::numeric_map_dots::cells::emit_fixed_windows(
-        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, exact, register_view, miss,
+        b,
+        plan,
+        &source.region,
+        &captures,
+        &admitted,
+        target,
+        &grid,
+        destination,
+        bounded,
+        exact,
+        register_view,
+        miss,
     )?;
     b.ins().jump(done, &[]);
     let result = if let Some(ordinary) = ordinary {
@@ -1132,22 +1461,47 @@ pub(super) fn emit_alternating(
     let source = &replacement.source;
     let target = replacement.target;
     let view = shadow + proof.view(target);
-    let spare = shadow + proof.map_bank(target).ok_or_else(|| backend("alternating map has no bank"))?;
+    let spare = shadow
+        + proof
+            .map_bank(target)
+            .ok_or_else(|| backend("alternating map has no bank"))?;
     let old = words.read(b, view);
     let new = words.read(b, spare);
     let (matrices, admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays,
-        &source.region.matrices, None, banks,
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &replacement.arrays,
+        &source.region.matrices,
+        None,
+        banks,
     )?;
-    let matrices = FoldViews { words: &matrices, admitted: &admitted };
+    let matrices = FoldViews {
+        words: &matrices,
+        admitted: &admitted,
+    };
     let captures = staged_captures(b, words, source);
     let first = words.read(b, source.first as usize);
     let count = b.ins().iconst(types::I64, source.count as i64);
     let bytes = b.ins().iconst(types::I64, (source.elements * 8) as i64);
     let [typed_folds, ordered_dots, affine_cells] = controls;
     super::numeric_phase_reductions::emit_region_with_selection(
-        b, &source.region, plan, first, count, matrices, &captures,
-        typed_folds, ordered_dots, affine_cells, Some((new, bytes)), None, None, miss,
+        b,
+        &source.region,
+        plan,
+        first,
+        count,
+        matrices,
+        &captures,
+        typed_folds,
+        ordered_dots,
+        affine_cells,
+        Some((new, bytes)),
+        None,
+        None,
+        miss,
     )?;
     words.write(b, view, new);
     words.write(b, spare, old);
@@ -1250,9 +1604,20 @@ pub(super) fn emit(
     };
     let capacity = b.ins().iconst(types::I64, i64::from(bytes));
     let (matrices, admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, banks,
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &replacement.arrays,
+        &source.region.matrices,
+        None,
+        banks,
     )?;
-    let matrices = FoldViews { words: &matrices, admitted: &admitted };
+    let matrices = FoldViews {
+        words: &matrices,
+        admitted: &admitted,
+    };
     let captures = source
         .region
         .captures
@@ -1616,7 +1981,15 @@ pub(super) fn emit_transactional(
         initialized,
     } = inputs;
     let (matrices, admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, banks,
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &replacement.arrays,
+        &source.region.matrices,
+        None,
+        banks,
     )?;
     // No distinct current source view may alias a bank that is about to change.
     for (index, &array) in replacement.arrays.iter().enumerate() {
@@ -1670,7 +2043,10 @@ pub(super) fn emit_transactional(
         plan,
         first,
         count,
-        FoldViews { words: &matrices, admitted: &admitted },
+        FoldViews {
+            words: &matrices,
+            admitted: &admitted,
+        },
         &captures,
         typed_folds,
         ordered_dots,
@@ -1925,13 +2301,15 @@ pub(super) fn copy_rectangles(
         let any_rows = b.ins().icmp_imm(IntCC::NotEqual, row_count, 0);
         let any_columns = b.ins().icmp_imm(IntCC::NotEqual, column_count, 0);
         let nonempty = b.ins().band(any_rows, any_columns);
-        b.ins().brif(nonempty, rows, &[first.into(), row_count.into()], done, &[]);
+        b.ins()
+            .brif(nonempty, rows, &[first.into(), row_count.into()], done, &[]);
         b.switch_to_block(rows);
         let row_offset = b.block_params(rows)[0];
         let remaining = b.block_params(rows)[1];
         let source = b.ins().iadd(scratch, row_offset);
         let target = b.ins().iadd(base, row_offset);
-        b.ins().brif(has_vectors, vectors, &[zero.into()], tail, &[]);
+        b.ins()
+            .brif(has_vectors, vectors, &[zero.into()], tail, &[]);
         b.switch_to_block(vectors);
         let offset = b.block_params(vectors)[0];
         let input = b.ins().iadd(source, offset);
@@ -1952,7 +2330,8 @@ pub(super) fn copy_rectangles(
         b.switch_to_block(advance);
         let next = b.ins().iadd_imm(row_offset, row_stride);
         let remaining = b.ins().iadd_imm(remaining, -1);
-        b.ins().brif(remaining, rows, &[next.into(), remaining.into()], done, &[]);
+        b.ins()
+            .brif(remaining, rows, &[next.into(), remaining.into()], done, &[]);
         b.switch_to_block(done);
     }
 }
@@ -2009,11 +2388,11 @@ pub(super) fn emit_projection_consumers(
     defer_residual: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
+    use super::projection_schedule::{AdmittedProjection, RowDestination};
     use crate::native_artifact::program::prepare::{
         numeric_phase::projection_consumers::Columns,
         readonly_numeric::{ArrayStorage, Operation},
     };
-    use super::projection_schedule::{AdmittedProjection, RowDestination};
     use cranelift_codegen::ir::types::I64;
 
     let reduction = &group.reduction;
@@ -2024,7 +2403,9 @@ pub(super) fn emit_projection_consumers(
     let checked_index = |b: &mut FunctionBuilder<'_>, word, height: u64| {
         let index = words.read(b, word as usize);
         let offset = b.ins().iadd_imm(index, -1);
-        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, offset, height as i64);
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, offset, height as i64);
         require(b, fits, miss);
         index
     };
@@ -2057,7 +2438,15 @@ pub(super) fn emit_projection_consumers(
     let mut immutable = vec![factor];
     let mut outputs = Vec::new();
     let data = if let Some(update) = &group.mutation {
-        let a = checked_transaction_inputs(b, words, shadow, proof, source(update.site)?, dirty.is_none(), miss)?;
+        let a = checked_transaction_inputs(
+            b,
+            words,
+            shadow,
+            proof,
+            source(update.site)?,
+            dirty.is_none(),
+            miss,
+        )?;
         let base = a.destination;
         outputs.push((reduction.data, a));
         base
@@ -2068,13 +2457,25 @@ pub(super) fn emit_projection_consumers(
     };
     let mut stores = Vec::new();
     for store in &group.stores {
-        let picked = checked_transaction_inputs(b, words, shadow, proof, source(store.site)?, dirty.is_none(), miss)?;
+        let picked = checked_transaction_inputs(
+            b,
+            words,
+            shadow,
+            proof,
+            source(store.site)?,
+            dirty.is_none(),
+            miss,
+        )?;
         let row = checked_index(b, store.row, store.height);
         let diagonal = store.diagonal.map(|word| {
             let bits = words.read(b, word as usize);
             b.ins().bitcast(types::F64, MemFlags::new(), bits)
         });
-        stores.push(RowDestination { base: picked.destination, row, diagonal });
+        stores.push(RowDestination {
+            base: picked.destination,
+            row,
+            diagonal,
+        });
         outputs.push((store.target, picked));
     }
     // A destination must not overwrite another destination's inherited
@@ -2087,9 +2488,13 @@ pub(super) fn emit_projection_consumers(
     };
     for (i, (_, dest)) in outputs.iter().enumerate() {
         let span = [dest.destination, dest.destination_end];
-        for &input in &immutable { disjoint(b, span, input); }
+        for &input in &immutable {
+            disjoint(b, span, input);
+        }
         for (j, (_, other)) in outputs.iter().enumerate() {
-            if i < j { disjoint(b, span, [other.destination, other.destination_end]); }
+            if i < j {
+                disjoint(b, span, [other.destination, other.destination_end]);
+            }
             if i != j {
                 let end = b.ins().iadd_imm(other.old, i64::from(other.bytes));
                 disjoint(b, span, [other.old, end]);
@@ -2099,7 +2504,9 @@ pub(super) fn emit_projection_consumers(
     let mut loops = Vec::new();
     let one = b.ins().iconst(I64, 1);
     for (root, picked) in &outputs {
-        if let Some(dirty) = dirty { b.def_var(dirty[root], one); }
+        if let Some(dirty) = dirty {
+            b.def_var(dirty[root], one);
+        }
         // Large destinations must already be the current staged bank.
         // They never use an unbudgeted scratch copy, even on a guard miss.
         if (defer_residual && *root == reduction.data)
@@ -2110,15 +2517,28 @@ pub(super) fn emit_projection_consumers(
         }
         let copy = b.create_block();
         let initialized = b.create_block();
-        b.ins().brif(picked.initialized, initialized, &[], copy, &[]);
+        b.ins()
+            .brif(picked.initialized, initialized, &[], copy, &[]);
         b.switch_to_block(copy);
-        initialize_scratch(b, picked.old, picked.destination, picked.bytes, 8, &mut loops)?;
+        initialize_scratch(
+            b,
+            picked.old,
+            picked.destination,
+            picked.bytes,
+            8,
+            &mut loops,
+        )?;
         b.ins().jump(initialized, &[]);
         b.switch_to_block(initialized);
     }
     let schedule = AdmittedProjection {
-        q: factor[0], a: data, a_output: None, stores, pivot,
-        rows: reduction.rows, columns: reduction.columns,
+        q: factor[0],
+        a: data,
+        a_output: None,
+        stores,
+        pivot,
+        rows: reduction.rows,
+        columns: reduction.columns,
         q_is_left_operand: reduction.factor_first,
         update: group.mutation.as_ref().map(|m| &m.expression),
     };
@@ -2156,7 +2576,11 @@ fn admitted_projection(
         q,
         a,
         a_output,
-        stores: vec![super::projection_schedule::RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
+        stores: vec![super::projection_schedule::RowDestination {
+            base: r,
+            row: pivot,
+            diagonal: Some(norm),
+        }],
         pivot,
         rows: group.rows,
         columns: group.columns,
@@ -2177,8 +2601,7 @@ pub(in crate::native_artifact::program) fn emit_compact_projection_consumers(
     miss: Block,
     record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
 ) -> bool {
-    admitted_projection(group, q, a, Some(a_output), r, pivot, norm)
-        .emit_exclusive(b, miss, record)
+    admitted_projection(group, q, a, Some(a_output), r, pivot, norm).emit_exclusive(b, miss, record)
 }
 
 /// Publish only source-proved identity-mask changes from a completed compact

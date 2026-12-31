@@ -1,7 +1,7 @@
 //! Share repeated checked regions with explicit continuation boundaries.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use super::{body_relocations::matching_relocations, checked_byte_append::ShortAppend};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, compiled_stack_bytes},

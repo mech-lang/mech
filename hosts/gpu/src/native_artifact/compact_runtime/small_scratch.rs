@@ -71,9 +71,8 @@ impl SmallScratch {
 
     pub(super) fn contains(&self, owner: *mut Owner) -> bool {
         self.storage.iter().zip(BANK_BYTES).any(|(storage, bytes)| {
-            storage.is_some_and(|storage| {
-                owner.addr().wrapping_sub(storage.as_ptr().addr()) < bytes
-            })
+            storage
+                .is_some_and(|storage| owner.addr().wrapping_sub(storage.as_ptr().addr()) < bytes)
         })
     }
 

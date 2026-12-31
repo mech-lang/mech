@@ -487,10 +487,8 @@ impl Invocation<'_, '_, '_> {
         let ty = &metadata.types[pending.output as usize];
         let cells = pending.cells.into_boxed_slice();
         let value = match pending.shape {
-            ResultShape::Operand(constructor) => constructor.finish_in_memory_budget(
-                NumericMatrixBuffer::F64(cells),
-                &mut pending.reservation,
-            ),
+            ResultShape::Operand(constructor) => constructor
+                .finish_in_memory_budget(NumericMatrixBuffer::F64(cells), &mut pending.reservation),
             ResultShape::Resolved(shape) => Value::from_f64_matrix_in_memory_budget(
                 ty.schema,
                 shape,

@@ -126,7 +126,10 @@ impl Layout {
         for recipe in super::numeric_product_packs::derive(plan, &result) {
             result.packs.insert(
                 recipe.entry as usize,
-                PreparedPack { source: recipe, observed: Box::default() },
+                PreparedPack {
+                    source: recipe,
+                    observed: Box::default(),
+                },
             );
         }
         Ok(result)
@@ -134,7 +137,10 @@ impl Layout {
     pub fn pack(&self, site: usize) -> Option<&ProductPack> {
         Some(&self.packs.get(&site)?.source)
     }
-    pub(in crate::native_artifact::program) fn prepared_pack(&self, site: usize) -> Option<(&ProductPack, &ObservedGeometry)> {
+    pub(in crate::native_artifact::program) fn prepared_pack(
+        &self,
+        site: usize,
+    ) -> Option<(&ProductPack, &ObservedGeometry)> {
         let pack = self.packs.get(&site)?;
         Some((&pack.source, &pack.observed))
     }

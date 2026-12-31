@@ -41,7 +41,11 @@ impl Schema {
         &self,
         shape: &ShapeInstance,
     ) -> Result<Option<u64>, SemanticModelError> {
-        let SchemaBody::Matrix { element, dimensions } = &self.body else {
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = &self.body
+        else {
             return Ok(None);
         };
         let parameters = shape.parameter_values();
@@ -50,7 +54,10 @@ impl Schema {
         matrix_cardinality(dimensions, parameters).map(Some)
     }
 
-    fn validate_parameter_bounds(&self, parameter_values: &[u64]) -> Result<(), SemanticModelError> {
+    fn validate_parameter_bounds(
+        &self,
+        parameter_values: &[u64],
+    ) -> Result<(), SemanticModelError> {
         if parameter_values.len() != self.dimension_parameters.len() {
             return Err(SemanticModelError::ShapeParameterCountMismatchV1 {
                 expected: self.dimension_parameters.len() as u32,
@@ -217,7 +224,10 @@ fn evaluate_min_max(
     Ok(result)
 }
 
-fn matrix_cardinality(dimensions: &[DimensionExpr], values: &[u64]) -> Result<u64, SemanticModelError> {
+fn matrix_cardinality(
+    dimensions: &[DimensionExpr],
+    values: &[u64],
+) -> Result<u64, SemanticModelError> {
     dimensions.iter().try_fold(1, |count: u64, dimension| {
         count
             .checked_mul(evaluate_dimension(dimension, values)?)

@@ -83,7 +83,12 @@ impl Flow<'_, '_> {
             Term::Scalar(Branch::Branch { condition, yes, no }) => self
                 .boolean(condition, tag, predicate)
                 .map(|b| if b { yes } else { no }),
-            Term::Scalar(Branch::LiteralBranch { left, right, yes, no }) => self
+            Term::Scalar(Branch::LiteralBranch {
+                left,
+                right,
+                yes,
+                no,
+            }) => self
                 .boolean(left, tag, predicate)
                 .zip(self.boolean(right, tag, predicate))
                 .map(|(a, b)| if a == b { yes } else { no }),

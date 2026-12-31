@@ -1,6 +1,6 @@
 //! Function-local machine compilation, with coordinator-owned Object publication.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use super::object::DirectRuntimeCalls;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     Context,
@@ -462,7 +462,10 @@ pub(super) fn publish<M: ResourceModule>(
             &relocs,
         )
         .map_err(backend)?;
-    module.published_frame(function, crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer));
+    module.published_frame(
+        function,
+        crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer),
+    );
     Ok(())
 }
 
@@ -526,7 +529,10 @@ impl RecordedModule {
         })
     }
 
-    pub(super) fn replay<M: ResourceModule>(self, module: &mut M) -> Result<(), NativeCompileError> {
+    pub(super) fn replay<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<(), NativeCompileError> {
         for event in self.events {
             match event {
                 Event::Function(expected, name, linkage, signature) => {

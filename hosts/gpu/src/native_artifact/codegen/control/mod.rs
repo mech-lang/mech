@@ -1,8 +1,7 @@
 //! One phased canonical CFG definition for JIT and Object emission.
 use crate::native_artifact::abi::{NO_NODE, NativeEntryFrame as Frame, STATUS_ABI};
 use crate::native_artifact::compiler::{
-    admit, backend, frame_load, guard, host_supported, limit, offset,
-    set_origin_with_flags,
+    admit, backend, frame_load, guard, host_supported, limit, offset, set_origin_with_flags,
 };
 use crate::native_artifact::control_compiler::{emit_scalar_action, emit_scalar_terminator};
 #[cfg(feature = "canonical-native-program")]
@@ -329,13 +328,16 @@ impl<'plan> CfgDefinition<'plan> {
                         .any(|region| region.classification_site == Some(site as u32))
                 });
                 let symbol = format!("{entry_symbol}_utf8_histogram");
-                let body =
-                    crate::native_artifact::program::codegen::utf8_histogram::define(
-                        module, &symbol, true,
-                        crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
-                        controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks),
-                        shared_classified,
-                    )?;
+                let body = crate::native_artifact::program::codegen::utf8_histogram::define(
+                    module,
+                    &symbol,
+                    true,
+                    crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks,
+                    ),
+                    shared_classified,
+                )?;
                 let id = body.id;
                 let usage = bodies.retain(body, Activation::Ordinary)?;
                 let stack = usage.stack_bytes;
@@ -388,9 +390,14 @@ impl<'plan> CfgDefinition<'plan> {
             } else {
                 let symbol = format!("{entry_symbol}_utf8_classified_histogram");
                 let body = crate::native_artifact::program::codegen::utf8_histogram::define(
-                    module, &symbol, true,
+                    module,
+                    &symbol,
+                    true,
                     crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
-                    controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks), true,
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks,
+                    ),
+                    true,
                 )?;
                 let id = body.id;
                 let usage = bodies.retain(body, Activation::Ordinary)?;
@@ -419,10 +426,9 @@ impl<'plan> CfgDefinition<'plan> {
                     .window_regions
                     .iter()
                     .map(|region| {
-                        let (body, _) =
-                            crate::native_artifact::program::codegen::window::define(
-                                module, &region,
-                            )?;
+                        let (body, _) = crate::native_artifact::program::codegen::window::define(
+                            module, &region,
+                        )?;
                         let function = body.id;
                         bodies.retain(body, Activation::Ordinary)?;
                         Ok((region, function))
@@ -719,7 +725,9 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let hooks = {
             use crate::native_artifact::codegen::options::OptimizationPass;
-            if self.controls.enabled(OptimizationPass::NumericMatrixArithmetic)
+            if self
+                .controls
+                .enabled(OptimizationPass::NumericMatrixArithmetic)
                 && self.controls.enabled(OptimizationPass::ProductEpilogues)
                 && let plan::CodePlan::Program(program) = plan
                 && program.metadata().numeric_binary.has_product_tree()
@@ -1604,10 +1612,8 @@ impl<'plan> CfgDefinition<'plan> {
                     #[cfg(not(feature = "canonical-native-program"))]
                     let operation = 0;
                     #[cfg(feature = "canonical-native-program")]
-                    let histogram_done = if let (
-                        Some(function),
-                        plan::CodePlan::Program(program),
-                    ) = (declarations.histogram_function, plan)
+                    let histogram_done = if let (Some(function), plan::CodePlan::Program(program)) =
+                        (declarations.histogram_function, plan)
                     {
                         if crate::native_artifact::program::codegen::utf8_histogram::selected(
                             program.metadata(),
@@ -2249,7 +2255,11 @@ impl<'plan> CfgDefinition<'plan> {
             "Iteration code",
         )?;
         #[cfg(feature = "canonical-native-program")]
-        for (row, (_, id)) in report.join_map_copies.iter_mut().zip(declarations.joined_functions) {
+        for (row, (_, id)) in report
+            .join_map_copies
+            .iter_mut()
+            .zip(declarations.joined_functions)
+        {
             row.stack_bytes = measured.peaks[&id];
         }
         Ok((function, measured, report))

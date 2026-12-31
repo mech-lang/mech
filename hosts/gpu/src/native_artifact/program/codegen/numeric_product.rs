@@ -16,19 +16,19 @@ mod rows;
 
 #[path = "numeric_product_outer_updates.rs"]
 pub(in crate::native_artifact::program) mod outer_updates;
-#[path = "numeric_product_updated_column.rs"]
-pub(in crate::native_artifact::program) mod updated_column;
-#[cfg(feature = "canonical-native-program")]
-#[path = "numeric_product_unit_upper.rs"]
-pub(in crate::native_artifact::program) mod unit_upper;
 #[cfg(feature = "canonical-native-program")]
 #[path = "numeric_product_reflected.rs"]
 pub(in crate::native_artifact::program) mod reflected;
-
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_product_unit_upper.rs"]
+pub(in crate::native_artifact::program) mod unit_upper;
+#[path = "numeric_product_updated_column.rs"]
+pub(in crate::native_artifact::program) mod updated_column;
 
 pub(in crate::native_artifact::program) use rows::{
-    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_column_epilogue, emit_paired_full_width,
-    emit_fixed_dense_rows, emit_interleaved_row_pair, emit_peeled_full_width_pair, row_bands,
+    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_column_epilogue,
+    emit_fixed_dense_rows, emit_interleaved_row_pair, emit_paired_full_width,
+    emit_peeled_full_width_pair, row_bands,
 };
 
 /// Both the inputs and destination start at the first row of this band.
@@ -44,8 +44,20 @@ pub(in crate::native_artifact::program) fn emit_epilogue_row_band(
     epilogue: &dyn ProductCell,
 ) -> Block {
     rows::emit_band(
-        b, left, right, output, zero, columns, inner, width, zero,
-        Some(epilogue), false, zero, false, None,
+        b,
+        left,
+        right,
+        output,
+        zero,
+        columns,
+        inner,
+        width,
+        zero,
+        Some(epilogue),
+        false,
+        zero,
+        false,
+        None,
     )
 }
 
@@ -67,7 +79,10 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
         b.append_block_param(head, types::I64);
     }
     let pitch = b.ins().imul_imm(inner, 8);
-    b.ins().jump(head, &[matrices[0], matrices[1], output, rows].map(Into::into));
+    b.ins().jump(
+        head,
+        &[matrices[0], matrices[1], output, rows].map(Into::into),
+    );
     b.switch_to_block(head);
     let [left, right, destination, remaining] =
         <[Value; 4]>::try_from(b.block_params(head)).unwrap();
@@ -78,7 +93,9 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     let pair_test = b.create_block();
     if cfg!(target_arch = "aarch64") {
         let wide = b.create_block();
-        let four = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+        let four = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
         b.ins().brif(four, wide, &[], pair_test, &[]);
         b.switch_to_block(wide);
         let mut moving = [left, right];
@@ -92,23 +109,32 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
         let sums = paired_terms::emit_contiguous_streams(b, streams, column, inner);
         for row in 0..4 {
             let value = finish(b, [sums[row], sums[row + 4]]);
-            b.ins().store(MemFlags::new(), value, destination, row as i32 * 8);
+            b.ins()
+                .store(MemFlags::new(), value, destination, row as i32 * 8);
         }
         let destination = b.ins().iadd_imm(destination, 32);
         let remaining = b.ins().iadd_imm(remaining, -4);
-        b.ins().jump(head, &[moving[0], moving[1], destination, remaining].map(Into::into));
+        b.ins().jump(
+            head,
+            &[moving[0], moving[1], destination, remaining].map(Into::into),
+        );
     } else {
         b.ins().jump(pair_test, &[]);
     }
     b.switch_to_block(pair_test);
     let pair = b.create_block();
-    let two = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let two = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
     b.ins().brif(two, pair, &[], remainder, &[]);
     b.switch_to_block(pair);
     let next_left = b.ins().iadd(left, pitch);
     let next_right = b.ins().iadd(right, pitch);
     let [left0, left1, right0, right1] = paired_terms::emit_contiguous_streams(
-        b, [left, next_left, right, next_right], column, inner,
+        b,
+        [left, next_left, right, next_right],
+        column,
+        inner,
     );
     let first = finish(b, [left0, right0]);
     let second = finish(b, [left1, right1]);
@@ -118,7 +144,8 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     let right = b.ins().iadd(next_right, pitch);
     let destination = b.ins().iadd_imm(destination, 16);
     let remaining = b.ins().iadd_imm(remaining, -2);
-    b.ins().jump(head, &[left, right, destination, remaining].map(Into::into));
+    b.ins()
+        .jump(head, &[left, right, destination, remaining].map(Into::into));
 
     b.switch_to_block(remainder);
     let [left, right, destination, remaining] =
@@ -240,7 +267,9 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
     b.ins().brif(canonical, dense, &[], tiled, &[]);
     b.switch_to_block(dense);
     let count = b.ins().imul(rows, columns);
-    emit(b, left, right, output, count, columns, inner, true, true, false, done);
+    emit(
+        b, left, right, output, count, columns, inner, true, true, false, done,
+    );
 
     b.switch_to_block(tiled);
     let pitch = b.ins().imul_imm(inner, 8);
@@ -248,7 +277,13 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
     for _ in 0..3 {
         b.append_block_param(row_loop, types::I64);
     }
-    b.ins().brif(rows, row_loop, &[left.into(), output.into(), rows.into()], done, &[]);
+    b.ins().brif(
+        rows,
+        row_loop,
+        &[left.into(), output.into(), rows.into()],
+        done,
+        &[],
+    );
     b.switch_to_block(row_loop);
     let [left, output, rows] = <[Value; 3]>::try_from(b.block_params(row_loop)).unwrap();
     let column_loop = b.create_block();
@@ -258,9 +293,11 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
         b.append_block_param(column_loop, types::I64);
         b.append_block_param(tail, types::I64);
     }
-    b.ins().jump(column_loop, &[right.into(), output.into(), columns.into()]);
+    b.ins()
+        .jump(column_loop, &[right.into(), output.into(), columns.into()]);
     b.switch_to_block(column_loop);
-    let [column, destination, remaining] = <[Value; 3]>::try_from(b.block_params(column_loop)).unwrap();
+    let [column, destination, remaining] =
+        <[Value; 3]>::try_from(b.block_params(column_loop)).unwrap();
     let next_column = b.ins().iadd(column, pitch);
     let [first, second] =
         paired_terms::emit_contiguous_rows(b, [column, next_column], left, inner, true);
@@ -269,7 +306,9 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
     let column = b.ins().iadd(next_column, pitch);
     let destination = b.ins().iadd_imm(destination, 16);
     let remaining = b.ins().iadd_imm(remaining, -2);
-    let paired = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let paired = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
     let next = [column.into(), destination.into(), remaining.into()];
     b.ins().brif(paired, column_loop, &next, tail, &next);
     b.switch_to_block(tail);
@@ -285,7 +324,13 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
     let left = b.ins().iadd(left, pitch);
     let output = b.ins().iadd(output, width);
     let rows = b.ins().iadd_imm(rows, -1);
-    b.ins().brif(rows, row_loop, &[left.into(), output.into(), rows.into()], done, &[]);
+    b.ins().brif(
+        rows,
+        row_loop,
+        &[left.into(), output.into(), rows.into()],
+        done,
+        &[],
+    );
 }
 
 /// In a dense automatic chain, each admitted left term can serve four
@@ -526,7 +571,9 @@ fn emit_column_tiles(
     for width in [8, 4, 2] {
         let tile = b.create_block();
         let tail = b.create_block();
-        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, width);
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, width);
         b.ins().brif(fits, tile, &[], tail, &[]);
         b.switch_to_block(tile);
         emit(b, col, (width / 2) as usize, true);

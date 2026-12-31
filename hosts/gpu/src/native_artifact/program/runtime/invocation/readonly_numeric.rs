@@ -68,7 +68,9 @@ impl Invocation<'_, '_, '_> {
                 )
             }
             ArrayStorage::Carrier { physical, .. }
-            | ArrayStorage::FrameCapture { physical, .. } => self.state.buffer_frames
+            | ArrayStorage::FrameCapture { physical, .. } => self
+                .state
+                .buffer_frames
                 .borrow_numeric_owner(physical, array.schema, &mut self.state.control.work),
             ArrayStorage::Capture { value } => Ok(self
                 .state
@@ -89,8 +91,13 @@ impl Invocation<'_, '_, '_> {
             .numeric
             .as_ref()
             .ok_or_else(|| invalid("missing numeric leaf proof"))?;
-        if proof.tagged.as_ref().and_then(|variant| variant.prefix.as_ref())
-            .is_some_and(|prefix| prefix.retired_managed_tags != 0 || proof.staged_map_requirements())
+        if proof
+            .tagged
+            .as_ref()
+            .and_then(|variant| variant.prefix.as_ref())
+            .is_some_and(|prefix| {
+                prefix.retired_managed_tags != 0 || proof.staged_map_requirements()
+            })
         {
             return Ok(false);
         }
@@ -349,9 +356,7 @@ impl Invocation<'_, '_, '_> {
                 let Some(capacity) = matrix.unsigned_buffer_capacity() else {
                     return Ok(false);
                 };
-                if view[2] != 1
-                    || output_elements.is_some_and(|limit| capacity as u64 > limit)
-                {
+                if view[2] != 1 || output_elements.is_some_and(|limit| capacity as u64 > limit) {
                     return Ok(false);
                 }
                 self.write_borrowed_word(2 + slot, capacity as u64)?;

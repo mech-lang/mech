@@ -25,10 +25,9 @@ impl Op {
     fn output_shape(self, left: [u64; 2], right: [u64; 2]) -> Option<[u64; 2]> {
         match self {
             Self::Product => (left[1] == right[0]).then_some([left[0], right[1]]),
-            Self::Broadcast(_) => Some([
-                broadcast(left[0], right[0])?,
-                broadcast(left[1], right[1])?,
-            ]),
+            Self::Broadcast(_) => {
+                Some([broadcast(left[0], right[0])?, broadcast(left[1], right[1])?])
+            }
         }
     }
 
@@ -106,7 +105,9 @@ impl CombinedVector {
             return None;
         }
         let matrix_port = |value| ports.iter().any(|p| p.value == value && p.matrix);
-        let mut nodes: BTreeMap<_, _> = ports.iter().enumerate()
+        let mut nodes: BTreeMap<_, _> = ports
+            .iter()
+            .enumerate()
             .filter(|(_, p)| !p.matrix)
             .map(|(at, p)| (p.value, Source::External(at)))
             .collect();
@@ -115,17 +116,27 @@ impl CombinedVector {
         for step in steps {
             let [left, right] = step.operands;
             let output = match step.op {
-                Op::Product if !step.transposed_left && step.transpose_checks.is_empty()
-                    && matrix_port(left) && matrix_port(right) && products.len() < 2
-                    && step.fixed_shape.is_none_or(|[_, columns]| columns == 1) => {
+                Op::Product
+                    if !step.transposed_left
+                        && step.transpose_checks.is_empty()
+                        && matrix_port(left)
+                        && matrix_port(right)
+                        && products.len() < 2
+                        && step.fixed_shape.is_none_or(|[_, columns]| columns == 1) =>
+                {
                     let slot = products.len();
                     products.push([left, right]);
                     Source::Node(slot)
                 }
-                Op::Broadcast(primitive) if matches!(
-                    primitive, NativeScalarOp::F64Add | NativeScalarOp::F64Sub
-                        | NativeScalarOp::F64Mul | NativeScalarOp::F64Div
-                ) => {
+                Op::Broadcast(primitive)
+                    if matches!(
+                        primitive,
+                        NativeScalarOp::F64Add
+                            | NativeScalarOp::F64Sub
+                            | NativeScalarOp::F64Mul
+                            | NativeScalarOp::F64Div
+                    ) =>
+                {
                     let slot = ops.len() + 2;
                     ops.push((primitive, [*nodes.get(&left)?, *nodes.get(&right)?]));
                     Source::Node(slot)
@@ -135,8 +146,11 @@ impl CombinedVector {
             nodes.insert(step.output, output);
         }
         let [[left, vector], [right, shared]] = products.try_into().ok()?;
-        (vector == shared && matches!(steps.last()?.op, Op::Broadcast(_)))
-            .then_some(Self { matrices: [left, right], vector, ops })
+        (vector == shared && matches!(steps.last()?.op, Op::Broadcast(_))).then_some(Self {
+            matrices: [left, right],
+            vector,
+            ops,
+        })
     }
 }
 
@@ -157,7 +171,10 @@ pub(in crate::native_artifact::program::compact) struct Plan {
 #[derive(Clone, Copy)]
 enum SourceOp {
     Copy(u32),
-    Transpose { input: u32, operation: Operation },
+    Transpose {
+        input: u32,
+        operation: Operation,
+    },
     Matrix {
         op: Op,
         operation: Operation,
@@ -267,16 +284,21 @@ impl Graph {
                     let view = views.get(&site).copied();
                     let op = match (operation.kernel, operands.as_ref(), view) {
                         (Kernel::Transpose, [input], Some(ProductView::BorrowedTranspose)) => {
-                            SourceOp::Transpose { input: input.get(), operation: *operation }
-                        }
-                        (Kernel::Product, [left, right], None | Some(ProductView::TransposedLeftOperand)) => {
-                            SourceOp::Matrix {
-                                op: Op::Product,
+                            SourceOp::Transpose {
+                                input: input.get(),
                                 operation: *operation,
-                                operands: [left.get(), right.get()],
-                                transposed_left: view.is_some(),
                             }
                         }
+                        (
+                            Kernel::Product,
+                            [left, right],
+                            None | Some(ProductView::TransposedLeftOperand),
+                        ) => SourceOp::Matrix {
+                            op: Op::Product,
+                            operation: *operation,
+                            operands: [left.get(), right.get()],
+                            transposed_left: view.is_some(),
+                        },
                         (Kernel::Elementwise(op), [left, right], None) => SourceOp::Matrix {
                             op: Op::Broadcast(op),
                             operation: *operation,
@@ -547,7 +569,11 @@ impl Plan {
                     }
                     aliases.insert(source.output, source.output);
                     transpose_bases.insert(source.output, base);
-                    transpose_checks.push(TransposeCheck { site: source.site, input: base, operation });
+                    transpose_checks.push(TransposeCheck {
+                        site: source.site,
+                        input: base,
+                        operation,
+                    });
                     continue;
                 }
             };

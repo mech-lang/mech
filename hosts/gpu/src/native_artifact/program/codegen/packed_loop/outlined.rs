@@ -4,8 +4,8 @@
 use crate::native_artifact::NativeCompileLimits;
 use crate::native_artifact::codegen::control::OutlinedLoop;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::codegen::packed_loop::*;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use cranelift_codegen::ir::AbiParam;
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{FuncId, Linkage, Module};
@@ -61,8 +61,8 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         let site = region.tail.header() as usize;
         let symbol = format!("{entry_symbol}_packed_loop_{site}");
         let steady = crate::native_artifact::program::codegen::packed_loop::steady::define(
-            bodies,
-            controls, module, &symbol, code, closed, id, owner, aggregates, &slots, limits, report,
+            bodies, controls, module, &symbol, code, closed, id, owner, aggregates, &slots, limits,
+            report,
         )?;
         let mut signature = module.make_signature();
         // Root frame, source locals, private packed frame, installed private
@@ -158,7 +158,11 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
         let stack = usage.stack_bytes;
         let bytes = usage.code_bytes;
-        usage.admit(limits, "Outlined packed loop stack", "Outlined packed loop code")?;
+        usage.admit(
+            limits,
+            "Outlined packed loop stack",
+            "Outlined packed loop code",
+        )?;
         report.outlined_loops.push(OutlinedLoop {
             header: site,
             symbol,

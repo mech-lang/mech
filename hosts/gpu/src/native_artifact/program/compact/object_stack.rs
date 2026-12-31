@@ -5,8 +5,8 @@ use super::{
 use crate::native_artifact::{
     compiler::backend,
     program::{
-        footprint::{Activation, Calls, MachineBodies},
         NativeCodeFootprint,
+        footprint::{Activation, Calls, MachineBodies},
     },
 };
 use cranelift_codegen::binemit::Reloc;

@@ -344,7 +344,9 @@ impl OwnerFlow {
     /// optimization. Absence of an edge never grants exclusive access.
     pub(super) fn connected_owners(&self, first: usize, second: usize) -> bool {
         match (self.ids.get(&first), self.ids.get(&second)) {
-            (Some(&first), Some(&second)) => self.alias_families[first] == self.alias_families[second],
+            (Some(&first), Some(&second)) => {
+                self.alias_families[first] == self.alias_families[second]
+            }
             _ => true,
         }
     }

@@ -1,12 +1,12 @@
 //! Canonical scalar CFG definition shared by JIT and Object emission.
 use crate::native_artifact::codegen::backend as codegen_backend;
-use crate::native_artifact::program::footprint::ObjectText;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::compiler::{backend, host_supported};
 use crate::native_artifact::iteration_abi::{ENTRY, Entry, NativeIterationDescriptor, VERSION};
 use crate::native_artifact::iteration_runtime::{
     NativeIterationExecutionError, NativeIterationExecutionReport,
 };
+use crate::native_artifact::program::footprint::ObjectText;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, NativeExecutionLimits};
 use cranelift_module::{DataDescription, FuncId, Linkage, Module};
 use mech_core::ManagedMemoryBudget;
@@ -206,7 +206,8 @@ fn define<M: Module>(
         inputs,
     )?;
     let usage = measured.footprint;
-    let descriptor = NativeIterationDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes)
-        .map_err(backend)?;
+    let descriptor =
+        NativeIterationDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes)
+            .map_err(backend)?;
     Ok((function, descriptor, measured.text))
 }

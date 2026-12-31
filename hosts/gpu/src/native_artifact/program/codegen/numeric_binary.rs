@@ -76,13 +76,21 @@ pub(in crate::native_artifact::program) fn flat(
     flat_cells(b, output, count, done, |b, at, vector| {
         let kind = if vector { vector_type } else { types::F64 };
         let a = if left_scalar {
-            if vector { splat_left.unwrap() } else { scalar_left }
+            if vector {
+                splat_left.unwrap()
+            } else {
+                scalar_left
+            }
         } else {
             let pointer = address(b, left, at);
             b.ins().load(kind, MemFlags::new(), pointer, 0)
         };
         let c = if right_scalar {
-            if vector { splat_right.unwrap() } else { scalar_right }
+            if vector {
+                splat_right.unwrap()
+            } else {
+                scalar_right
+            }
         } else {
             let pointer = address(b, right, at);
             b.ins().load(kind, MemFlags::new(), pointer, 0)
@@ -153,14 +161,26 @@ pub(in crate::native_artifact::program) fn emit_scaled_binary(
     let factor = b.ins().bitcast(types::F64, MemFlags::new(), factor_bits);
     let packed_factor = b.ins().splat(vector_type, factor);
     flat_cells(b, output, count, done, |b, at, vector| {
-        let (kind, factor) = if vector { (vector_type, packed_factor) } else { (types::F64, factor) };
+        let (kind, factor) = if vector {
+            (vector_type, packed_factor)
+        } else {
+            (types::F64, factor)
+        };
         let pointer = address(b, matrix, at);
         let cell = b.ins().load(kind, MemFlags::new(), pointer, 0);
-        let (left, right) = if factor_first { (factor, cell) } else { (cell, factor) };
+        let (left, right) = if factor_first {
+            (factor, cell)
+        } else {
+            (cell, factor)
+        };
         let scaled = f64_arithmetic(b, NativeScalarOp::F64Mul, left, right);
         let pointer = address(b, peer, at);
         let other = b.ins().load(kind, MemFlags::new(), pointer, 0);
-        let (left, right) = if scaled_first { (scaled, other) } else { (other, scaled) };
+        let (left, right) = if scaled_first {
+            (scaled, other)
+        } else {
+            (other, scaled)
+        };
         f64_arithmetic(b, operation, left, right)
     });
 }
@@ -403,7 +423,8 @@ pub(in crate::native_artifact) fn emit_entry(
                 for (block, rscalar) in [(rscalar, true), (rexact, false)] {
                     b.switch_to_block(block);
                     flat(
-                        b, op, left, right, sleft, sright, output, count, scalar, rscalar, None, complete,
+                        b, op, left, right, sleft, sright, output, count, scalar, rscalar, None,
+                        complete,
                     );
                 }
             }

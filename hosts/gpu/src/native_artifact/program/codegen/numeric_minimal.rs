@@ -28,7 +28,10 @@ pub(in crate::native_artifact) fn input_words(
         .map(|(_, word)| *word)
         .collect::<Vec<_>>();
     for (array, definition) in proof.arrays.iter().enumerate() {
-        if matches!(definition.storage, super::super::prepare::readonly_numeric::ArrayStorage::PhaseLocal { .. }) {
+        if matches!(
+            definition.storage,
+            super::super::prepare::readonly_numeric::ArrayStorage::PhaseLocal { .. }
+        ) {
             continue;
         }
         out.extend(proof.view(array)..proof.view(array) + 4);
@@ -131,7 +134,11 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
         .chain(constants.keys().copied())
         .chain(initial_bank_words(proof, shadow, shadow_entry))
         .collect();
-    let result = if shadow_entry { Vec::new() } else { output_words(proof, false)? };
+    let result = if shadow_entry {
+        Vec::new()
+    } else {
+        output_words(proof, false)?
+    };
     let required = liveness::required(
         code,
         proof,
@@ -165,13 +172,21 @@ pub(in crate::native_artifact) fn compact_scalar_captures(
     Ok(captures)
 }
 
-fn initial_bank_words(proof: &Proof, shadow: usize, shadow_entry: bool) -> impl Iterator<Item = usize> + '_ {
-    proof.map_banks.iter().filter(move |_| shadow_entry).flat_map(move |bank| {
-        let view = shadow + proof.view(bank.array);
-        (view..view + 4)
-            .chain(proof.map_bank(bank.array).map(|word| shadow + word))
-            .chain([shadow + proof.private_flag(bank.array)])
-    })
+fn initial_bank_words(
+    proof: &Proof,
+    shadow: usize,
+    shadow_entry: bool,
+) -> impl Iterator<Item = usize> + '_ {
+    proof
+        .map_banks
+        .iter()
+        .filter(move |_| shadow_entry)
+        .flat_map(move |bank| {
+            let view = shadow + proof.view(bank.array);
+            (view..view + 4)
+                .chain(proof.map_bank(bank.array).map(|word| shadow + word))
+                .chain([shadow + proof.private_flag(bank.array)])
+        })
 }
 
 pub(in crate::native_artifact) struct Boundary<'a> {
@@ -222,7 +237,8 @@ impl<'a> Boundary<'a> {
             ));
         }
         let mut entry = input_words(proof, region.tail.carrier().get())?;
-        let input_constants = private.map_or_else(BTreeMap::new, |phase| phase.packet_constants(proof));
+        let input_constants =
+            private.map_or_else(BTreeMap::new, |phase| phase.packet_constants(proof));
         entry.retain(|word| !input_constants.contains_key(word));
         let captures = if storage.is_some() {
             compact_scalar_captures(code, region, private)?
@@ -295,7 +311,11 @@ impl<'a> Boundary<'a> {
             entry,
             input_constants,
             captures,
-            result: if shadow_entry { Vec::new() } else { output_words(proof, compact_packet)? },
+            result: if shadow_entry {
+                Vec::new()
+            } else {
+                output_words(proof, compact_packet)?
+            },
             shadow: region
                 .shadow
                 .ok_or_else(|| backend("native plan lacks logical field coordinates"))?,
@@ -330,7 +350,11 @@ impl<'a> Boundary<'a> {
         f64_slots: &BTreeSet<usize>,
     ) -> Result<Words, NativeCompileError> {
         let mut constants = constants(code)?;
-        constants.extend(self.input_constants.iter().map(|(&word, &value)| (self.shadow + word, value)));
+        constants.extend(
+            self.input_constants
+                .iter()
+                .map(|(&word, &value)| (self.shadow + word, value)),
+        );
         let inputs = self
             .entry
             .iter()
@@ -359,38 +383,31 @@ impl<'a> Boundary<'a> {
             )));
         }
         let zero = b.ins().iconst(types::I64, 0);
-        Words::new_with_f64_homes(
-            b,
-            zero,
-            code,
-            slots,
-            f64_slots,
-            |b, slot| {
-                let value = if let Some(at) = slot
-                    .checked_sub(self.shadow)
-                    .and_then(|word| self.entry.iter().position(|&v| v == word))
-                {
-                    b.ins()
-                        .load(types::I64, MemFlags::new(), self.input, offset(at)?)
-                } else if let Some(at) = self.captures.iter().position(|&word| word == slot) {
-                    b.ins().load(
-                        types::I64,
-                        MemFlags::new(),
-                        self.input,
-                        offset(self.entry.len() + at)?,
-                    )
-                } else if let Some(&value) = constants.get(&slot) {
-                    b.ins().iconst(types::I64, value as i64)
-                } else if proof.writes()
-                    && (0..proof.arrays.len()).any(|a| self.shadow + proof.private_flag(a) == slot)
-                {
-                    b.ins().iconst(types::I64, 1)
-                } else {
-                    zero
-                };
-                Ok(Some(value))
-            },
-        )
+        Words::new_with_f64_homes(b, zero, code, slots, f64_slots, |b, slot| {
+            let value = if let Some(at) = slot
+                .checked_sub(self.shadow)
+                .and_then(|word| self.entry.iter().position(|&v| v == word))
+            {
+                b.ins()
+                    .load(types::I64, MemFlags::new(), self.input, offset(at)?)
+            } else if let Some(at) = self.captures.iter().position(|&word| word == slot) {
+                b.ins().load(
+                    types::I64,
+                    MemFlags::new(),
+                    self.input,
+                    offset(self.entry.len() + at)?,
+                )
+            } else if let Some(&value) = constants.get(&slot) {
+                b.ins().iconst(types::I64, value as i64)
+            } else if proof.writes()
+                && (0..proof.arrays.len()).any(|a| self.shadow + proof.private_flag(a) == slot)
+            {
+                b.ins().iconst(types::I64, 1)
+            } else {
+                zero
+            };
+            Ok(Some(value))
+        })
     }
     pub fn handoff(
         &self,

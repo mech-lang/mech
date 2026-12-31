@@ -4,14 +4,15 @@
 use super::super::caller_output;
 use super::super::phase_storage::reserve_f64_span;
 use super::super::projection_transition::{
-    checked_source, checked_source_span, region_boundary, stable_inputs, STACK_LIMIT,
+    STACK_LIMIT, checked_source, checked_source_span, region_boundary, stable_inputs,
 };
 use super::{
     ARRAY_OWNER, Arrays, Flow, Layout, LayoutKind, OwnerFlow, PreparedNativeProgram, Source, Words,
     arrays, column_epilogues::ColumnEpilogue, numeric_product, outer_updates::OuterUpdates,
 };
 use crate::native_artifact::{
-    NativeCompileError, codegen::compilation_inputs::CompilationInputs,
+    NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
     compiler::{backend, compiled_stack_bytes, offset},
     program::codegen::numeric_product_epilogues::CompactProductCell,
 };
@@ -21,8 +22,9 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeIterationTerminator as Term, NativeMatchAction as Scalar,
-    NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan,
+    NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeProgramArtifactPlan as Plan,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,9 +72,7 @@ impl<'a> ConnectedUpdate<'a> {
                 let roots =
                     |column: &ColumnEpilogue<'_>| column.roots.map(|at| column.source.external[at]);
                 let [first_matrix, vector] = roots(leading);
-                if leading.product != 1
-                    || first_matrix != updates.output()
-                {
+                if leading.product != 1 || first_matrix != updates.output() {
                     return None;
                 }
                 let base = updates.base();
@@ -99,7 +99,11 @@ impl<'a> ConnectedUpdate<'a> {
                     if !visited.insert(next.entry()) {
                         return None;
                     }
-                    let [height, inner] = if next.product == 1 { [columns, rows] } else { [rows, columns] };
+                    let [height, inner] = if next.product == 1 {
+                        [columns, rows]
+                    } else {
+                        [rows, columns]
+                    };
                     if result_cells != inner {
                         return None;
                     }
@@ -123,10 +127,12 @@ impl<'a> ConnectedUpdate<'a> {
                 // panel iff no later edge can read the matrix again. The
                 // region and escape checks below still cover every stage.
                 let streamed_columns = following.split_first().and_then(|(consumer, later)| {
-                    if !later.is_empty() || consumer.product != 0 || !cfg!(target_arch = "aarch64") {
+                    if !later.is_empty() || consumer.product != 0 || !cfg!(target_arch = "aarch64")
+                    {
                         return None;
                     }
-                    let width = numeric_product::updated_column::panel_columns(updates.term_count());
+                    let width =
+                        numeric_product::updated_column::panel_columns(updates.term_count());
                     if width >= columns {
                         return None;
                     }
@@ -248,7 +254,8 @@ impl<'a> ConnectedUpdate<'a> {
         if let Some(columns) = self.streamed_columns {
             report["streamed_panel_columns"] = columns.into();
         } else if let Some(height) = numeric_product::updated_column::band_height(
-            self.shape.map(|n| n as usize), self.updates.term_count(),
+            self.shape.map(|n| n as usize),
+            self.updates.term_count(),
         ) {
             report["contraction_band_rows"] = height.into();
         }
@@ -278,12 +285,15 @@ impl<'a> ConnectedUpdate<'a> {
         let mut seen = BTreeSet::new();
         while site != self.entry() {
             let block = plan.blocks().get(site)?;
-            if !seen.insert(site) || flow.skip_action[site]
+            if !seen.insert(site)
+                || flow.skip_action[site]
                 || !matches!(block.action(), Action::Scalar(Scalar::None))
             {
                 return None;
             }
-            let Term::Scalar(Branch::Jump(next)) = block.terminator() else { return None };
+            let Term::Scalar(Branch::Jump(next)) = block.terminator() else {
+                return None;
+            };
             site = next as usize;
         }
         let block = plan.blocks().get(self.exit())?;
@@ -293,21 +303,29 @@ impl<'a> ConnectedUpdate<'a> {
             return None;
         }
         let mut matrix_fields = 0u64;
-        let arguments = self.inputs.iter().map(|(&value, &shape)| {
-            let slot = layout.slot(value);
-            let at = *offsets.get(&slot)?;
-            if shape.is_some() {
-                if layout.ty(value).words != 6
-                    || !(0..6).all(|lane| offsets.get(&(slot + lane)) == Some(&(at + lane)))
-                {
-                    return None;
+        let arguments = self
+            .inputs
+            .iter()
+            .map(|(&value, &shape)| {
+                let slot = layout.slot(value);
+                let at = *offsets.get(&slot)?;
+                if shape.is_some() {
+                    if layout.ty(value).words != 6
+                        || !(0..6).all(|lane| offsets.get(&(slot + lane)) == Some(&(at + lane)))
+                    {
+                        return None;
+                    }
+                    matrix_fields |= 1u64.checked_shl(u32::try_from(at).ok()?)?;
                 }
-                matrix_fields |= 1u64.checked_shl(u32::try_from(at).ok()?)?;
-            }
-            Some((at, shape))
-        }).collect::<Option<Vec<_>>>()?;
+                Some((at, shape))
+            })
+            .collect::<Option<Vec<_>>>()?;
         let packet_words = offsets.values().copied().max()?.checked_add(1)?;
-        Some(TerminalInputs { arguments, matrix_fields, packet_words })
+        Some(TerminalInputs {
+            arguments,
+            matrix_fields,
+            packet_words,
+        })
     }
 
     pub(in crate::native_artifact::program::compact) fn define_terminal<M: Module>(
@@ -322,7 +340,12 @@ impl<'a> ConnectedUpdate<'a> {
         if (1..=isize::MAX as u64 / 8).contains(&self.result_cells) {
             let signature = caller_output::signature(signature);
             report["direct_results"] = self.define_entry(
-                module, inputs, functions, caller_output::SYMBOL, &signature, true,
+                module,
+                inputs,
+                functions,
+                caller_output::SYMBOL,
+                &signature,
+                true,
             )?;
             report["direct_results"]["shapes"] = serde_json::json!([[self.result_cells, 1]]);
             report["direct_results"]["cells"] = self.result_cells.into();
@@ -341,7 +364,9 @@ impl<'a> ConnectedUpdate<'a> {
     ) -> Result<serde_json::Value, NativeCompileError> {
         let mut context = module.make_context();
         context.func.signature = signature.clone();
-        let entry = module.declare_function(symbol, Linkage::Export, signature).map_err(backend)?;
+        let entry = module
+            .declare_function(symbol, Linkage::Export, signature)
+            .map_err(backend)?;
         let mut builder = FunctionBuilderContext::new();
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
@@ -367,9 +392,12 @@ impl<'a> ConnectedUpdate<'a> {
                 (first, second, third, None)
             };
             let read = |b: &mut FunctionBuilder<'_>, at| {
-                Ok::<_, NativeCompileError>(
-                    b.ins().load(types::I64, MemFlags::new(), packet, offset(at)?)
-                )
+                Ok::<_, NativeCompileError>(b.ins().load(
+                    types::I64,
+                    MemFlags::new(),
+                    packet,
+                    offset(at)?,
+                ))
             };
             let mut owners = zero;
             for &(at, shape) in &inputs.arguments {
@@ -385,8 +413,13 @@ impl<'a> ConnectedUpdate<'a> {
             let mut loans = Vec::new();
             for &(at, shape) in &inputs.arguments {
                 let value = if let Some(shape) = shape {
-                    let view = [read(&mut b, at)?, read(&mut b, at + 1)?, read(&mut b, at + 2)?,
-                        read(&mut b, at + 3)?, read(&mut b, at + 4)?];
+                    let view = [
+                        read(&mut b, at)?,
+                        read(&mut b, at + 1)?,
+                        read(&mut b, at + 2)?,
+                        read(&mut b, at + 3)?,
+                        read(&mut b, at + 4)?,
+                    ];
                     let data = checked_source_span(&mut b, view, shape, fallback);
                     if caller_destination {
                         loans.push((data, shape[0] * shape[1] * 8));
@@ -398,15 +431,21 @@ impl<'a> ConnectedUpdate<'a> {
                 arguments.push(value);
             }
             let result = if let Some([data, capacity]) = destination {
-                let (end, mut valid) = caller_output::extent_guard(&mut b, data, capacity, self.result_cells);
+                let (end, mut valid) =
+                    caller_output::extent_guard(&mut b, data, capacity, self.result_cells);
                 for (source, bytes) in loans {
                     // The source span has already passed its geometry guard.
                     let separate = caller_output::fixed_spans_disjoint(
-                        &mut b, data, self.result_cells * 8, source, bytes,
+                        &mut b,
+                        data,
+                        self.result_cells * 8,
+                        source,
+                        bytes,
                     );
                     valid = b.ins().band(valid, separate);
                 }
-                let separate = caller_output::packet_disjoint(&mut b, data, end, packet, inputs.packet_words);
+                let separate =
+                    caller_output::packet_disjoint(&mut b, data, end, packet, inputs.packet_words);
                 valid = b.ins().band(valid, separate);
                 let admitted = b.create_block();
                 b.ins().brif(valid, admitted, &[], fallback, &[]);
@@ -421,8 +460,15 @@ impl<'a> ConnectedUpdate<'a> {
                 let fields = b.ins().iconst(types::I64, inputs.matrix_fields as i64);
                 let denied = denied.expect("ordinary connected product reserves a result");
                 let result = arrays::allocate_checked_f64_output(
-                    module, &mut b, "mech_compact_allocate_checked_inline_f64_output",
-                    heap, rows, rows, one, [packet, fields], denied,
+                    module,
+                    &mut b,
+                    "mech_compact_allocate_checked_inline_f64_output",
+                    heap,
+                    rows,
+                    rows,
+                    one,
+                    [packet, fields],
+                    denied,
                 )?;
                 arguments.push(result[0]);
                 Some(result)
@@ -443,7 +489,10 @@ impl<'a> ConnectedUpdate<'a> {
             }
             b.switch_to_block(fallback);
             if caller_destination {
-                let invalid = b.ins().iconst(types::I64, crate::native_artifact::compact_runtime::INVALID as i64);
+                let invalid = b.ins().iconst(
+                    types::I64,
+                    crate::native_artifact::compact_runtime::INVALID as i64,
+                );
                 b.ins().return_(&[invalid, zero]);
             } else {
                 let replay = module.declare_func_in_func(replay, b.func);
@@ -454,8 +503,12 @@ impl<'a> ConnectedUpdate<'a> {
             b.seal_all_blocks();
             b.finalize();
         }
-        module.define_function(entry, &mut context).map_err(backend)?;
-        let code = context.compiled_code().ok_or_else(|| backend("missing terminal connected product"))?;
+        module
+            .define_function(entry, &mut context)
+            .map_err(backend)?;
+        let code = context
+            .compiled_code()
+            .ok_or_else(|| backend("missing terminal connected product"))?;
         Ok(serde_json::json!({
             "symbol": symbol, "code_bytes": code.code_info().total_size,
             "stack_bytes": compiled_stack_bytes(&code.buffer)?,
@@ -512,11 +565,13 @@ impl<'a> ConnectedUpdate<'a> {
                 inputs: &first_leaves,
                 transposed_left: false,
             };
-            let scratch = (!self.registered_scratch()).then(|| b.create_sized_stack_slot(StackSlotData::new(
-                StackSlotKind::ExplicitSlot,
-                self.scratch_bytes,
-                4,
-            )));
+            let scratch = (!self.registered_scratch()).then(|| {
+                b.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    self.scratch_bytes,
+                    4,
+                ))
+            });
             let updated = match scratch {
                 Some(slot) => b.ins().stack_addr(types::I64, slot, 0),
                 None => arguments[self.inputs.len() + 1],
@@ -539,7 +594,11 @@ impl<'a> ConnectedUpdate<'a> {
                 inputs: consumer_leaves.as_ref().unwrap(),
                 transposed_left: false,
             });
-            let mut next_column = if consumer.is_some() { output } else { destination(&mut b, 0) };
+            let mut next_column = if consumer.is_some() {
+                output
+            } else {
+                destination(&mut b, 0)
+            };
             let vector = read(self.leading.source.external[self.leading.roots[1]]);
             let updates = self.updates.lowered_updates(read);
             let operands = [read(self.updates.base()), updated, vector, next_column];
@@ -552,28 +611,59 @@ impl<'a> ConnectedUpdate<'a> {
                     &mut b, shape, &updates, seeded,
                 );
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, true, &first, consumer.as_ref(),
+                    &mut b,
+                    operands,
+                    shape,
+                    &updates,
+                    true,
+                    &first,
+                    consumer.as_ref(),
                 );
                 b.ins().jump(ready, &[]);
                 b.switch_to_block(seeded);
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, false, &first, consumer.as_ref(),
+                    &mut b,
+                    operands,
+                    shape,
+                    &updates,
+                    false,
+                    &first,
+                    consumer.as_ref(),
                 );
                 b.ins().jump(ready, &[]);
                 b.switch_to_block(ready);
             } else {
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, false, &first, consumer.as_ref(),
+                    &mut b,
+                    operands,
+                    shape,
+                    &updates,
+                    false,
+                    &first,
+                    consumer.as_ref(),
                 );
             }
-            for (index, column) in self.following.iter().enumerate().skip(usize::from(consumer.is_some())) {
+            for (index, column) in self
+                .following
+                .iter()
+                .enumerate()
+                .skip(usize::from(consumer.is_some()))
+            {
                 let transposed = column.product == 1;
-                let shape = if transposed { [self.shape[1], self.shape[0]] } else { self.shape };
+                let shape = if transposed {
+                    [self.shape[1], self.shape[0]]
+                } else {
+                    self.shape
+                };
                 let axes = shape.map(|extent| b.ins().iconst(types::I64, extent as i64));
                 let inner = shape[1];
-                let pitch = (cfg!(target_arch = "aarch64") && !transposed && inner >= 4).then(|| {
-                    i32::try_from(inner * 8).ok().filter(|&bytes| bytes <= i32::MAX / 3)
-                }).flatten();
+                let pitch = (cfg!(target_arch = "aarch64") && !transposed && inner >= 4)
+                    .then(|| {
+                        i32::try_from(inner * 8)
+                            .ok()
+                            .filter(|&bytes| bytes <= i32::MAX / 3)
+                    })
+                    .flatten();
                 let inputs = leaves(column);
                 let cell = CompactProductCell {
                     ops: &column.operations,
@@ -583,7 +673,14 @@ impl<'a> ConnectedUpdate<'a> {
                 let dest = destination(&mut b, index + 1);
                 let done = b.create_block();
                 numeric_product::emit_column_epilogue(
-                    &mut b, updated, next_column, dest, axes, &cell, pitch, done,
+                    &mut b,
+                    updated,
+                    next_column,
+                    dest,
+                    axes,
+                    &cell,
+                    pitch,
+                    done,
                 );
                 b.switch_to_block(done);
                 next_column = dest;
@@ -637,8 +734,17 @@ impl<'a> ConnectedUpdate<'a> {
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
-            let cells = b.ins().iconst(types::I64, i64::from(self.scratch_bytes / 8));
-            let view = arrays.allocate_aligned(b, cells, layout.ty(output).element()?, 16, false, denied)?;
+            let cells = b
+                .ins()
+                .iconst(types::I64, i64::from(self.scratch_bytes / 8));
+            let view = arrays.allocate_aligned(
+                b,
+                cells,
+                layout.ty(output).element()?,
+                16,
+                false,
+                denied,
+            )?;
             arguments.push(view[0]);
             Some((view[ARRAY_OWNER], denied))
         } else {

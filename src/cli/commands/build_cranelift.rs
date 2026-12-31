@@ -181,7 +181,14 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     // Preserve collision rejection before compilation, Object emission or writes.
     let limits = compile_limits(options.native_compile_limits.as_deref())?;
     if options.compact {
-        return compact::build(options, &name, bytecode_count, &output, kept_project, limits);
+        return compact::build(
+            options,
+            &name,
+            bytecode_count,
+            &output,
+            kept_project,
+            limits,
+        );
     }
     let (prepared, _) = prepare_build_input(&options, &name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new()

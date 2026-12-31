@@ -20,7 +20,11 @@ mod stack;
 /// directly by PreparedObject. JIT tests publish no persistent compact image.
 pub(in crate::native_artifact) trait ResourceModule: Module {
     fn published_frame(&mut self, _id: FuncId, _frame: Result<u64, NativeCompileError>) {}
-    fn published_activation(&mut self, _id: FuncId, _activation: Activation) -> Result<(), NativeCompileError> {
+    fn published_activation(
+        &mut self,
+        _id: FuncId,
+        _activation: Activation,
+    ) -> Result<(), NativeCompileError> {
         Ok(())
     }
 }
@@ -30,7 +34,11 @@ impl ResourceModule for ObjectModule {}
 impl ResourceModule for cranelift_jit::JITModule {}
 
 impl ResourceModule for PreparedObject {
-    fn published_activation(&mut self, id: FuncId, activation: Activation) -> Result<(), NativeCompileError> {
+    fn published_activation(
+        &mut self,
+        id: FuncId,
+        activation: Activation,
+    ) -> Result<(), NativeCompileError> {
         let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) else {
             return Err(NativeCompileError::StackMetadata {
                 reason: "missing generated entry body",
@@ -175,7 +183,10 @@ impl PreparedObject {
         }
     }
 
-    fn retained_sizes(&mut self, retained: &BTreeSet<FuncOrDataId>) -> Result<BTreeMap<FuncId, u64>, NativeCompileError> {
+    fn retained_sizes(
+        &mut self,
+        retained: &BTreeSet<FuncOrDataId>,
+    ) -> Result<BTreeMap<FuncId, u64>, NativeCompileError> {
         let mut sizes = BTreeMap::new();
         let profiles = (self.isa().name() == "aarch64"
             && self.isa().flags().enable_regalloc_spill_pairs())
@@ -743,7 +754,9 @@ impl Module for PreparedObject {
             Body::Text(Text {
                 activation: Activation::Ordinary,
                 alignment: u64::from(buffer.alignment),
-                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
+                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(
+                    buffer,
+                )),
                 bytes,
                 relocs,
             }),
@@ -825,11 +838,15 @@ mod tests {
         let worker = function(&mut module, "worker", Linkage::Local);
         define(&mut module, child, &[]);
         define(&mut module, worker, &[child]);
-        module.published_activation(worker, Activation::Worker).unwrap();
+        module
+            .published_activation(worker, Activation::Worker)
+            .unwrap();
         let mut signature = module.make_signature();
         let pointer = module.isa().pointer_type();
         signature.params.push(ir::AbiParam::new(pointer));
-        let spawn = module.declare_function("spawn", Linkage::Import, &signature).unwrap();
+        let spawn = module
+            .declare_function("spawn", Linkage::Import, &signature)
+            .unwrap();
         let mut context = module.make_context();
         let mut builder_context = FunctionBuilderContext::new();
         let mut b = FunctionBuilder::new(&mut context.func, &mut builder_context);
@@ -855,9 +872,12 @@ mod tests {
         let illegal = function(&mut module, "caller", Linkage::Export);
         define(&mut module, illegal, &[worker]);
         module.published_frame(illegal, Ok(32));
-        assert!(matches!(module.retained_footprint(), Err(NativeCompileError::StackMetadata {
-            reason: "worker root called on its parent's stack",
-        })));
+        assert!(matches!(
+            module.retained_footprint(),
+            Err(NativeCompileError::StackMetadata {
+                reason: "worker root called on its parent's stack",
+            })
+        ));
     }
 
     #[test]

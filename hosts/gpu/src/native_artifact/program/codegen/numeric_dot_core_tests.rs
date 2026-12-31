@@ -281,7 +281,15 @@ fn symmetric_dot_carries_addresses_without_changing_bits() {
                             } else {
                                 rhs.as_ptr().add(100)
                             };
-                            call(a, b, dst.as_mut_ptr().add(1), count, lstep, rstep, pitch as u64);
+                            call(
+                                a,
+                                b,
+                                dst.as_mut_ptr().add(1),
+                                count,
+                                lstep,
+                                rstep,
+                                pitch as u64,
+                            );
                         }
                     }
                     assert_eq!(

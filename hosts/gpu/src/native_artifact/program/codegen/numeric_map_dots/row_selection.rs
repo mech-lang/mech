@@ -1,6 +1,6 @@
 //! Copy the two source-proved spans of a diagonal selection in row order.
-use super::*;
 use super::super::numeric_words::copy_f64_span;
+use super::*;
 use crate::native_artifact::program::prepare::numeric_maps::dots::RowSelection;
 
 /// Frame geometry is already checked. Each selected read must also name the
@@ -30,14 +30,23 @@ pub(in crate::native_artifact::program::codegen) fn emit(
             require(b, same, slow);
         }
         let end = b.ins().iadd(input, bytes);
-        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, output_end, input);
+        let before = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, output_end, input);
         let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, output);
         let disjoint = b.ins().bor(before, after);
         require(b, disjoint, slow);
         input
     });
 
-    copy_rows(b, selection, inputs.map(Some), [columns, rows], count, output);
+    copy_rows(
+        b,
+        selection,
+        inputs.map(Some),
+        [columns, rows],
+        count,
+        output,
+    );
     finish(b, frame, count, complete);
     b.switch_to_block(slow);
 }
@@ -57,11 +66,14 @@ pub(in crate::native_artifact::program) fn copy_rows(
     let zero = b.ins().iconst(types::I64, 0);
     b.append_block_param(head, types::I64);
     b.append_block_param(head, types::I64);
-    b.ins().brif(count, head, &[zero.into(), zero.into()], done, &[]);
+    b.ins()
+        .brif(count, head, &[zero.into(), zero.into()], done, &[]);
     b.switch_to_block(head);
     let row = b.block_params(head)[0];
     let offset = b.block_params(head)[1];
-    let cut = b.ins().iadd_imm(row, i64::from(selection.includes_diagonal));
+    let cut = b
+        .ins()
+        .iadd_imm(row, i64::from(selection.includes_diagonal));
     let inside = b.ins().icmp(IntCC::UnsignedLessThan, cut, columns);
     let prefix = b.ins().select(inside, cut, columns);
     let output_row = b.ins().iadd(output, offset);
@@ -83,6 +95,7 @@ pub(in crate::native_artifact::program) fn copy_rows(
     let next = b.ins().iadd_imm(row, 1);
     let offset = b.ins().iadd(offset, stride);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, rows);
-    b.ins().brif(more, head, &[next.into(), offset.into()], done, &[]);
+    b.ins()
+        .brif(more, head, &[next.into(), offset.into()], done, &[]);
     b.switch_to_block(done);
 }

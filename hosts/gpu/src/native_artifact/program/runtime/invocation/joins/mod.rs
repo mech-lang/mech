@@ -120,10 +120,9 @@ pub(in crate::native_artifact::program::runtime) fn current_coexistence(
     library: &mech_engine::native_artifact::NativeLibraryWorkBudget,
     skip: Option<mech_engine::native_artifact::NativeMatchValue>,
 ) -> Result<ResourceDemand, Error> {
-    let mut prior = collections
-        .map_or(Ok(ResourceDemand::default()), |state| {
-            state.retained_demand()
-        })?;
+    let mut prior = collections.map_or(Ok(ResourceDemand::default()), |state| {
+        state.retained_demand()
+    })?;
     let lines = lines.coexistence(descriptor, skip, work, library)?;
     prior.turn_peak_bytes = add(prior.turn_peak_bytes, lines.turn_peak_bytes)?;
     prior.retained_nodes = add(prior.retained_nodes, lines.retained_nodes)?;

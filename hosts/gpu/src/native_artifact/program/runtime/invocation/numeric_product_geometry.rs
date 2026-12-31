@@ -53,12 +53,19 @@ impl ProductGeometries {
     }
 
     fn get(&self, site: usize, field: Option<usize>) -> Option<&ProductSite> {
-        let at = self.entries.binary_search_by_key(&(site, field), |(key, _)| *key).ok()?;
+        let at = self
+            .entries
+            .binary_search_by_key(&(site, field), |(key, _)| *key)
+            .ok()?;
         Some(&self.entries[at].1)
     }
 
     #[cfg(test)]
-    pub(in crate::native_artifact) fn contains_fixed(&self, site: usize, field: Option<usize>) -> bool {
+    pub(in crate::native_artifact) fn contains_fixed(
+        &self,
+        site: usize,
+        field: Option<usize>,
+    ) -> bool {
         self.get(site, field)
             .is_some_and(|entry| matches!(&entry.geometry, PreparedGeometry::Fixed(_)))
     }
@@ -101,7 +108,10 @@ impl ProductSite {
         } else {
             PreparedGeometry::Observed(OnceLock::new())
         };
-        Some(Self { geometry, alias_byte_weights })
+        Some(Self {
+            geometry,
+            alias_byte_weights,
+        })
     }
 }
 
@@ -189,31 +199,44 @@ impl ProgramMetadata {
         let compose = |base: &ProductGeometry| {
             let (compute, credit) =
                 current_alias_work(base.compute, base.credit, &entry.alias_byte_weights, &bytes)?;
-            Some(ProductGeometry { compute, credit, ..base.clone() })
+            Some(ProductGeometry {
+                compute,
+                credit,
+                ..base.clone()
+            })
         };
         match &entry.geometry {
-            PreparedGeometry::Fixed(binding) if binding.input_axes == axes => compose(&binding.base),
+            PreparedGeometry::Fixed(binding) if binding.input_axes == axes => {
+                compose(&binding.base)
+            }
             PreparedGeometry::Observed(observed) => match observed.get() {
                 Some(binding) if binding.input_axes == axes => {
                     let mut geometry = compose(&binding.base)?;
                     if materialize_shape {
                         let schema = self.plan.values()[recipe.output.get() as usize].definition();
                         let [rows, columns, _] = geometry.axes;
-                        geometry.shape = Some(recipe.output_shape.resolve(schema, [rows, columns])?);
+                        geometry.shape =
+                            Some(recipe.output_shape.resolve(schema, [rows, columns])?);
                     }
                     Some(geometry)
                 }
                 Some(_) => self.derive_product_geometry(recipe, axes, bytes, materialize_shape),
                 None => {
                     let mut base = self.derive_product_geometry(
-                        recipe, axes, [0; MAX_INPUTS], materialize_shape,
+                        recipe,
+                        axes,
+                        [0; MAX_INPUTS],
+                        materialize_shape,
                     )?;
                     // The descriptor retains only inline data for observed shapes.
                     // The fresh result keeps its independently constructed shape.
                     let shape = base.shape.take();
                     let mut geometry = compose(&base)?;
                     geometry.shape = shape;
-                    let _ = observed.set(GeometryAtAxes { input_axes: axes, base });
+                    let _ = observed.set(GeometryAtAxes {
+                        input_axes: axes,
+                        base,
+                    });
                     Some(geometry)
                 }
             },

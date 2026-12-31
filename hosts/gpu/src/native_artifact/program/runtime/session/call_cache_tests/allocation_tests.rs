@@ -89,7 +89,11 @@ fn actual_lane_exact_and_one_short_keep_setup_error_order_and_debit() {
                         assert_eq!((stats.0, stats.1, stats.2), (1, repeated, 0));
                         assert_eq!(memory.used_bytes(), bytes);
                         assert_eq!(lane.entries.len(), repeated);
-                        assert!(lane.entries.iter().all(|entry| matches!(entry, CallCacheEntry::Repeated(..))));
+                        assert!(
+                            lane.entries
+                                .iter()
+                                .all(|entry| matches!(entry, CallCacheEntry::Repeated(..)))
+                        );
                         drop(lane);
                         assert_eq!(work.used(), debit);
                     }

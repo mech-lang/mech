@@ -75,7 +75,10 @@ impl NativeProgramFacts<'_> {
         self.uniform_collections(&[NativeScalarKind::F64])
     }
 
-    fn uniform_collections(&self, supported: &[NativeScalarKind]) -> Vec<NativeUniformWordCollection> {
+    fn uniform_collections(
+        &self,
+        supported: &[NativeScalarKind],
+    ) -> Vec<NativeUniformWordCollection> {
         self.plan()
             .iterations()
             .iter()

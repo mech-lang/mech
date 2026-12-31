@@ -15,9 +15,8 @@ impl State {
             NativeExecutionPhase::Setup,
             amount(self.views.len(), 256, 256)?,
         )?;
-        let ordinal = skip.and_then(|value| {
-            descriptor.metadata().line_matrices.matrices[value.get() as usize]
-        });
+        let ordinal = skip
+            .and_then(|value| descriptor.metadata().line_matrices.matrices[value.get() as usize]);
         self.retained_demand(ordinal, &library.memory_budget())
     }
 }

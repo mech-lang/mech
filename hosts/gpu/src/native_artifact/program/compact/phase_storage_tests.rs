@@ -18,7 +18,10 @@ fn private_spans_obey_the_chosen_storage_limit_and_signed_displacements() {
         assert_eq!(bytes, 24);
     }
     let capacity = i32::MAX as u64 / 8;
-    assert_eq!(super::reserve_f64_span(&mut bytes, capacity - 3, u32::MAX), Some(24));
+    assert_eq!(
+        super::reserve_f64_span(&mut bytes, capacity - 3, u32::MAX),
+        Some(24)
+    );
     let last = bytes;
     assert_eq!(super::reserve_f64_span(&mut bytes, 1, u32::MAX), None);
     assert_eq!(bytes, last);

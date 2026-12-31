@@ -54,7 +54,8 @@ impl Products {
         let reverse = address(b, self.reverse, column);
         let step = if vector { 16 } else { 8 };
         let x: [Value; PACKS] = std::array::from_fn(|pack| {
-            b.ins().load(lanes, MemFlags::new(), weights, pack as i32 * step)
+            b.ins()
+                .load(lanes, MemFlags::new(), weights, pack as i32 * step)
         });
         let zero = b.ins().f64const(0.0);
         let initial = broadcast(b, zero, vector);
@@ -86,7 +87,9 @@ impl Products {
             b.ins().load(types::F64, MemFlags::new(), forward, 0)
         };
         let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
-            let cells = b.ins().load(lanes, MemFlags::new(), matrix, pack as i32 * step);
+            let cells = b
+                .ins()
+                .load(lanes, MemFlags::new(), matrix, pack as i32 * step);
             let term = f64_arithmetic(b, F64Mul, cells, factor);
             let next = f64_arithmetic(b, F64Add, params[4 + pack], term);
             let terms = f64_arithmetic(b, F64Mul, cells, x[pack]);
@@ -115,7 +118,8 @@ impl Products {
         b.switch_to_block(done);
         let results = b.block_params(done).to_vec();
         for (pack, value) in results.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), value, reverse, pack as i32 * step);
+            b.ins()
+                .store(MemFlags::new(), value, reverse, pack as i32 * step);
         }
     }
 
@@ -175,7 +179,9 @@ impl Products {
         b.switch_to_block(narrow);
         let pair = b.create_block();
         let single = b.create_block();
-        let has_pair = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, self.columns, 2);
+        let has_pair = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, self.columns, 2);
         b.ins().brif(has_pair, pair, &[], single, &[]);
         b.switch_to_block(pair);
         self.column_tile::<1, true>(b, zero, rows, true);
@@ -215,19 +221,27 @@ pub(in crate::native_artifact::program) fn ordered_pair(
     let [x, y] = factors;
     let [forward, reverse] = outputs;
     let wide_columns = cfg!(target_arch = "aarch64") && wide_columns;
-    Products { matrix, x, y, forward, reverse, columns }.column_tiles(b, rows, wide_columns);
+    Products {
+        matrix,
+        x,
+        y,
+        forward,
+        reverse,
+        columns,
+    }
+    .column_tiles(b, rows, wide_columns);
 }
 
 /// Choose among the existing paired vector tiles. A single-input traversal
 /// reuses one matrix and two row streams (factor and forward result).
-pub(in crate::native_artifact::program) fn paired_bands(
-    shape: [u64; 2],
-) -> Option<(usize, usize)> {
+pub(in crate::native_artifact::program) fn paired_bands(shape: [u64; 2]) -> Option<(usize, usize)> {
     let [rows, columns] = shape.map(|n| n as usize);
     if !cfg!(target_arch = "aarch64") || !rows.is_multiple_of(2) {
         return None;
     }
-    let packs = [5, 4].into_iter().find(|p| columns.is_multiple_of(2 * *p))?;
+    let packs = [5, 4]
+        .into_iter()
+        .find(|p| columns.is_multiple_of(2 * *p))?;
     let height = super::super::numeric_schedule::panel_band([rows, columns], packs, 1, 2)?;
     Some((packs, height))
 }
@@ -241,7 +255,14 @@ pub(in crate::native_artifact::program) fn ordered_bands(
     columns: Value,
     (packs, height): (usize, usize),
 ) {
-    let panel = Products { matrix, x, y, forward, reverse, columns };
+    let panel = Products {
+        matrix,
+        x,
+        y,
+        forward,
+        reverse,
+        columns,
+    };
     match packs {
         5 => panel.bands::<5>(b, rows, height),
         4 => panel.bands::<4>(b, rows, height),

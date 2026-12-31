@@ -137,26 +137,38 @@ pub(in crate::native_artifact::program) fn emit_fixed_pairs(
 
     b.switch_to_block(bands);
     let target_end = b.ins().iadd_imm(output_start, i64::from(output_pitch));
-    b.ins().jump(tiles, &[input_start.into(), output_start.into()]);
+    b.ins()
+        .jump(tiles, &[input_start.into(), output_start.into()]);
 
     b.switch_to_block(tiles);
     let top = b.ins().load(types::F64X2, MemFlags::new(), source, 0);
-    let bottom = b.ins().load(types::F64X2, MemFlags::new(), source, input_pitch);
+    let bottom = b
+        .ins()
+        .load(types::F64X2, MemFlags::new(), source, input_pitch);
     let [first, second] = interleave(b, top, bottom);
     b.ins().store(MemFlags::new(), first, target, 0);
     b.ins().store(MemFlags::new(), second, target, output_pitch);
     let next_source = b.ins().iadd_imm(source, 2 * i64::from(input_pitch));
     let next_target = b.ins().iadd_imm(target, 16);
-    let more_tiles = b.ins().icmp(IntCC::UnsignedLessThan, next_target, target_end);
+    let more_tiles = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThan, next_target, target_end);
     let next_band = b.create_block();
-    b.ins().brif(more_tiles, tiles, &[next_source.into(), next_target.into()], next_band, &[]);
+    b.ins().brif(
+        more_tiles,
+        tiles,
+        &[next_source.into(), next_target.into()],
+        next_band,
+        &[],
+    );
 
     b.switch_to_block(next_band);
     let input_start = b.ins().iadd_imm(input_start, 16);
     let output_start = b.ins().iadd_imm(output_start, 2 * i64::from(output_pitch));
     let remaining = b.ins().iadd_imm(remaining, -1);
     let again = [input_start, output_start, remaining];
-    b.ins().brif(remaining, bands, &again.map(Into::into), done, &[]);
+    b.ins()
+        .brif(remaining, bands, &again.map(Into::into), done, &[]);
 }
 
 /// Transpose an exclusive, admitted even square. Each off-diagonal tile
@@ -191,7 +203,8 @@ pub(in crate::native_artifact::program) fn emit_square_in_place(
     let first_across = b.ins().iadd_imm(diagonal, 16);
     let first_down = b.ins().iadd_imm(diagonal, span);
     let args = [first_across, first_down, remaining];
-    b.ins().brif(remaining, pairs, &args.map(Into::into), done, &[]);
+    b.ins()
+        .brif(remaining, pairs, &args.map(Into::into), done, &[]);
 
     b.switch_to_block(pairs);
     let north_top = b.ins().load(types::F64X2, flags, across, 0);
@@ -209,7 +222,8 @@ pub(in crate::native_artifact::program) fn emit_square_in_place(
         b.ins().iadd_imm(down, span),
         b.ins().iadd_imm(pairs_left, -1),
     ];
-    b.ins().brif(next[2], pairs, &next.map(Into::into), advance, &[]);
+    b.ins()
+        .brif(next[2], pairs, &next.map(Into::into), advance, &[]);
 
     b.switch_to_block(advance);
     let diagonal = b.ins().iadd_imm(diagonal, span + 16);
@@ -225,7 +239,11 @@ pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Va
         [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31],
     ]
     .map(|lanes: [u8; 16]| {
-        let mask = b.func.dfg.immediates.push(ConstantData::from(lanes.as_slice()));
+        let mask = b
+            .func
+            .dfg
+            .immediates
+            .push(ConstantData::from(lanes.as_slice()));
         let joined = b.ins().shuffle(a, c, mask);
         b.ins().bitcast(types::F64X2, flags, joined)
     })

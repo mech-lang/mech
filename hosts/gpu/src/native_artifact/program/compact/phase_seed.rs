@@ -1,9 +1,9 @@
 //! Relate a packed tally to a current byte histogram through the checked source CFG.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use super::super::profile_inputs::SelectedProfiles;
 use super::{Output, Phase, function::Histogram};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::program::codegen::cfg_cleanup::bounded_byte_histogram::Admission;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::program::compact::{
     flow::Flow,
     layout::{ARRAY_OWNER, ARRAY_WORDS, Layout, LayoutKind},

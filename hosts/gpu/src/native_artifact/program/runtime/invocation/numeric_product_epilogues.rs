@@ -16,8 +16,7 @@ use crate::native_artifact::program::{
     },
 };
 use mech_core::{
-    ManagedMemoryReservation, ManagedNodeReservation, ShapeInstance, Value,
-    snapshot::F64Bits,
+    ManagedMemoryReservation, ManagedNodeReservation, ShapeInstance, Value, snapshot::F64Bits,
 };
 use mech_engine::native_artifact::NativeScalarKind;
 
@@ -50,7 +49,9 @@ fn tree_scratch_length(
             return None;
         }
         core::alloc::Layout::array::<F64Bits>(length).ok()?;
-        let added_bytes = u64::try_from(added).ok()?.checked_mul(size_of::<F64Bits>() as u64)?;
+        let added_bytes = u64::try_from(added)
+            .ok()?
+            .checked_mul(size_of::<F64Bits>() as u64)?;
         let bytes = reservation.capacity_bytes().checked_add(added_bytes)?;
         fits(live_bytes.checked_add(bytes)?, cap).then_some((length, bytes))
     };
@@ -81,7 +82,10 @@ fn numeric_product_tiles_whole_schedule_preserves_a_tight_memory_reservation() {
         let memory = ManagedMemoryBudget::new(limit);
         let mut reservation = memory.reserve_capacity(100).unwrap();
         let chosen = tree_scratch_length(base, rows, inner, 20, cap, &mut reservation).unwrap();
-        assert_eq!((chosen, reservation.capacity_bytes(), memory.used_bytes()), (expected, bytes, bytes));
+        assert_eq!(
+            (chosen, reservation.capacity_bytes(), memory.used_bytes()),
+            (expected, bytes, bytes)
+        );
         drop(reservation);
         assert_eq!(memory.used_bytes(), 0);
     }
@@ -220,7 +224,9 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     (r, c, 0)
                 }
                 Kind::Product
-                    if Some(index) == product_index || (chain.is_some() && index == 1) || tree.is_some() =>
+                    if Some(index) == product_index
+                        || (chain.is_some() && index == 1)
+                        || tree.is_some() =>
                 {
                     let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
                     if tree.is_some() && (r == 0 || c == 0 || k == 0) {
@@ -241,8 +247,7 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     let [r, c, left, right] =
                         call.f64_matrix_binary_geometry(inputs[0], inputs[1])?;
                     if product_index.is_some()
-                        && ((r != 1 && r != product_axes[0])
-                            || (c != 1 && c != product_axes[1]))
+                        && ((r != 1 && r != product_axes[0]) || (c != 1 && c != product_axes[1]))
                     {
                         return None;
                     }
@@ -282,7 +287,8 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     (r, c, 0)
                 }
                 Kind::Sum { axis, .. }
-                    if (reduction == Some((index, axis)) || (index == 0 && broadcast.is_some()))
+                    if (reduction == Some((index, axis))
+                        || (index == 0 && broadcast.is_some()))
                         && call.template().f64_matrix_sum_axis() == Some(axis) =>
                 {
                     let [r, c, input_count, k] = call.f64_matrix_sum_geometry(inputs[0])?;
@@ -308,12 +314,8 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                     sum.checked_add((axes[0] as u64).checked_mul(axes[1] as u64)?)
                 })?;
             let (demand, node_replay) = match node.kind {
-                Kind::Product => {
-                    call.f64_matrix_product_source_bound(input_count, count, inner)?
-                }
-                Kind::Elementwise(_) => {
-                    call.f64_matrix_binary_source_bound(input_count, count)?
-                }
+                Kind::Product => call.f64_matrix_product_source_bound(input_count, count, inner)?,
+                Kind::Elementwise(_) => call.f64_matrix_binary_source_bound(input_count, count)?,
                 Kind::Unary(_) => call.f64_matrix_unary_source_bound(input_count, count)?,
                 Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count)?,
                 Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
@@ -431,7 +433,9 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         let schema = m.plan.values()[recipe.output.get() as usize].definition();
         let shape = match output_shape {
             Some(shape) => Some(shape),
-            None if materialize_shape => Some(recipe.output_shape.resolve(schema, [rows, columns])?),
+            None if materialize_shape => {
+                Some(recipe.output_shape.resolve(schema, [rows, columns])?)
+            }
             None => {
                 if !last_output_is_result && !recipe.output_shape.admits(schema, [rows, columns]) {
                     return None;
@@ -456,13 +460,18 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 compute = compute.checked_add(m.visits[step.site() as usize].work)?;
             }
             if let Step::Alias {
-                source, output, shape, ..
-            } = *step {
+                source,
+                output,
+                shape,
+                ..
+            } = *step
+            {
                 let retained = match source {
                     Source::External(at) => external_bytes[at],
                     Source::Node(at) => node_retained[at],
                 };
-                compute = compute.checked_add(retained.checked_mul(ALIAS_BYTE_WORK)?.checked_add(128)?)?;
+                compute = compute
+                    .checked_add(retained.checked_mul(ALIAS_BYTE_WORK)?.checked_add(128)?)?;
                 if m.plan.values()[output.get() as usize]
                     .scalar_kind()
                     .is_none()
@@ -480,12 +489,13 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
         // Each cheap pointwise node may be repeated across broadcast
         // consumers. Admit that bounded physical work explicitly; the
         // ordered product itself is never repeated across output cells.
-        let native_steps =
-            (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
+        let native_steps = (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
         let physical_cells = if tree.is_some() {
             // Every intermediate dot is evaluated and checked once. The
             // left tile is reused only after its last consumer completes.
-            count.checked_add(rows.checked_mul(inner)?)?.checked_add(inner.checked_mul(columns)?)?
+            count
+                .checked_add(rows.checked_mul(inner)?)?
+                .checked_add(inner.checked_mul(columns)?)?
         } else if chain.is_some() {
             // Check every produced dot and final cell, also for empty final rows.
             let [r, c] = node_dims[1];
@@ -494,7 +504,9 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
             // One full input reduction, one final matrix traversal and at
             // most one normalization for each retained scalar.
             let sums = u64::try_from(domain_axes[1 - route.axis]).ok()?;
-            sums.checked_mul(inner)?.checked_add(count)?.checked_add(sums)?
+            sums.checked_mul(inner)?
+                .checked_add(count)?
+                .checked_add(sums)?
         } else if reduction.is_some() {
             count.checked_mul(inner)?
         } else {
@@ -551,7 +563,11 @@ impl Invocation<'_, '_, '_> {
             .epilogue(site)
             .ok_or_else(|| invalid("product epilogue outside source proof"))?;
         let chain = recipe.chain_roots();
-        let private_nodes = if recipe.product_tree_roots().is_some() { 7u64 } else { 5 };
+        let private_nodes = if recipe.product_tree_roots().is_some() {
+            7u64
+        } else {
+            5
+        };
         if tag != GlobalHelper::NumericProductPrepare
             || args != [self.arguments as u64, recipe.scalars.len() as u64, 0]
             || self.arguments.is_null()
@@ -683,7 +699,14 @@ impl Invocation<'_, '_, '_> {
         let scratch = match scratch {
             Some((right, tiled)) => Some((
                 right,
-                tree_scratch_length((right, tiled), rows, inner, prior.live_bytes, caps.max_temporary_bytes, &mut reservation)?,
+                tree_scratch_length(
+                    (right, tiled),
+                    rows,
+                    inner,
+                    prior.live_bytes,
+                    caps.max_temporary_bytes,
+                    &mut reservation,
+                )?,
             )),
             None => None,
         };

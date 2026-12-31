@@ -1,10 +1,8 @@
 //! Canonical scalar CFG definition shared by JIT and Object emission.
 use crate::native_artifact::abi::{NO_NODE, NativeEntryFrame as Frame, STATUS_ABI, STATUS_OK};
 use crate::native_artifact::codegen::backend as codegen_backend;
-use crate::native_artifact::program::footprint::{MachineBodies, ObjectText};
 use crate::native_artifact::compiler::{
-    admit, backend, frame_load, guard, host_supported, limit, offset,
-    primitive, set_origin,
+    admit, backend, frame_load, guard, host_supported, limit, offset, primitive, set_origin,
 };
 use crate::native_artifact::control_abi::{
     ENTRY, Entry, NativeMatchDescriptor, STATUS_REJECT, VERSION,
@@ -12,6 +10,7 @@ use crate::native_artifact::control_abi::{
 use crate::native_artifact::control_runtime::{
     NativeMatchExecutionError, NativeMatchExecutionReport,
 };
+use crate::native_artifact::program::footprint::{MachineBodies, ObjectText};
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, NativeExecutionLimits};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, types};
@@ -548,7 +547,8 @@ fn define<M: Module>(
         "Match code",
     )?;
     let usage = measured.footprint;
-    let descriptor = NativeMatchDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes).map_err(backend)?;
+    let descriptor = NativeMatchDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes)
+        .map_err(backend)?;
     Ok((function, descriptor, measured.text))
 }
 

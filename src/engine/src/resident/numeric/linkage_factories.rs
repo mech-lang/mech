@@ -2,11 +2,19 @@
 use crate::resident::native_factory_linkage::{NativeLinkedFactory, raw_entry};
 use mech_core::ImplementationMemoryClass;
 
-#[cfg(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers"))]
+#[cfg(any(
+    feature = "pure_text",
+    feature = "map_ops",
+    feature = "sequence_buffers"
+))]
 use super::super::native_collection_semantics::NativeCollectionPrimitive;
 #[cfg(all(
     feature = "native-artifact",
-    any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")
+    any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    )
 ))]
 use crate::native_scalar::NativeF64Math;
 
@@ -16,7 +24,11 @@ macro_rules! factory {
             concat!("mech_engine::linked_factories::", stringify!($token)),
             &[],
             || {
-                #[cfg(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers"))]
+                #[cfg(any(
+                    feature = "pure_text",
+                    feature = "map_ops",
+                    feature = "sequence_buffers"
+                ))]
                 {
                     super::super::native_collection_semantics::make_entry(
                         $module,
@@ -27,9 +39,19 @@ macro_rules! factory {
                         &$token,
                     )
                 }
-                #[cfg(not(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")))]
+                #[cfg(not(any(
+                    feature = "pure_text",
+                    feature = "map_ops",
+                    feature = "sequence_buffers"
+                )))]
                 {
-                    raw_entry($module, $name, ImplementationMemoryClass::$memory, $binder, &$token)
+                    raw_entry(
+                        $module,
+                        $name,
+                        ImplementationMemoryClass::$memory,
+                        $binder,
+                        &$token,
+                    )
                 }
             },
         );

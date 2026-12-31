@@ -1,6 +1,9 @@
 //! Schedule the one/two-cell components of a source-proved affine involution.
 //! All guards and the unchanged complete source debit precede every write.
-use super::numeric_map_dots::{ReflectedDotUpdate, paired_terms::{add_pair, reverse_pair}};
+use super::numeric_map_dots::{
+    ReflectedDotUpdate,
+    paired_terms::{add_pair, reverse_pair},
+};
 use super::numeric_transaction::LoopBound;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::common::ssa_words::Words;
@@ -116,8 +119,22 @@ fn emit_vector_prefix(
     let old_high = b.ins().load(types::F64X2, MemFlags::new(), high, 0);
     let opposite_low = reverse_pair(b, old_high);
     let opposite_high = reverse_pair(b, old_low);
-    let new_low = expression(b, &recipe.active, &recipe.reads, captures, old_low, opposite_low)?;
-    let new_high = expression(b, &recipe.active, &recipe.reads, captures, old_high, opposite_high)?;
+    let new_low = expression(
+        b,
+        &recipe.active,
+        &recipe.reads,
+        captures,
+        old_low,
+        opposite_low,
+    )?;
+    let new_high = expression(
+        b,
+        &recipe.active,
+        &recipe.reads,
+        captures,
+        old_high,
+        opposite_high,
+    )?;
     // The four source cells are all loaded before publishing either pair.
     b.ins().store(MemFlags::new(), new_low, low, 0);
     b.ins().store(MemFlags::new(), new_high, high, 0);
@@ -134,7 +151,11 @@ fn emit_vector_prefix(
         let prior = b.block_params(packed)[4];
         let weights = b.ins().load(types::F64X2, MemFlags::new(), capture, 0);
         let weights = reverse_pair(b, weights);
-        let (left, right) = if dot.capture_first { (weights, new_low) } else { (new_low, weights) };
+        let (left, right) = if dot.capture_first {
+            (weights, new_low)
+        } else {
+            (new_low, weights)
+        };
         let sum = add_pair(b, prior, left, right);
         let backward = b.ins().iadd_imm(capture, -16);
         backedge.push(backward.into());
@@ -162,8 +183,12 @@ pub(super) fn emit_private(
 ) -> Result<Vec<LoopBound>, NativeCompileError> {
     let cutoff = words.read(b, recipe.cutoff as usize);
     if !bounded {
-        let low = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, cutoff, 2);
-        let high = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, cutoff, elements as i64);
+        let low = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, cutoff, 2);
+        let high = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, cutoff, elements as i64);
         let valid = b.ins().band(low, high);
         require(b, valid, miss);
     }
@@ -176,7 +201,16 @@ pub(super) fn emit_private(
             });
         }
     }
-    emit_body(b, recipe, base, cutoff, elements, &captures, dot.as_ref(), stores)
+    emit_body(
+        b,
+        recipe,
+        base,
+        cutoff,
+        elements,
+        &captures,
+        dot.as_ref(),
+        stores,
+    )
 }
 
 fn emit_body(

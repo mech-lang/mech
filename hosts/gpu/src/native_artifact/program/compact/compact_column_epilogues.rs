@@ -4,7 +4,8 @@ use super::{
     PreparedNativeProgram, ProductView, Recipe, Words, arrays,
 };
 use crate::native_artifact::{
-    NativeCompileError, codegen::compilation_inputs::CompilationInputs,
+    NativeCompileError,
+    codegen::compilation_inputs::CompilationInputs,
     compact_runtime::INVALID,
     compiler::{backend, guard},
     program::{

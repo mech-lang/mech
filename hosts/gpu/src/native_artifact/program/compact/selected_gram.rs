@@ -1,5 +1,4 @@
 //! Materialize a source-proved row selection from private right products.
-use crate::native_artifact::program::codegen::numeric_schedule;
 use super::super::{
     collections::MAX_RANGE_LENGTH,
     projection_transition::{region_boundary, stable_inputs},
@@ -9,6 +8,7 @@ use super::{
     ARRAY_OWNER, Arrays, Flow, Kernel, Layout, LayoutKind, Operand, Operation, OwnerFlow,
     PreparedNativeProgram, Recipe, View, Words, arrays, cell_count, numeric_product,
 };
+use crate::native_artifact::program::codegen::numeric_schedule;
 use crate::native_artifact::{
     NativeCompileError,
     compact_runtime::INVALID,
@@ -97,7 +97,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedGram<'a> {
     selection: Selection,
     pub exit: usize,
     geometry: Vec<Operation>,
-    costs: [numeric_schedule::Estimate;2],
+    costs: [numeric_schedule::Estimate; 2],
     roots: Vec<usize>,
     products: Vec<[usize; 2]>,
     operations: Vec<(Op, [Source; 2])>,
@@ -269,9 +269,18 @@ impl<'a> SelectedGram<'a> {
         if !matches!(geometry.last()?.kernel, Kernel::Elementwise(_)) {
             return None;
         }
-        let shape = plan.inputs().iter().find(|input| input.value() == source.external[roots[0]])
+        let shape = plan
+            .inputs()
+            .iter()
+            .find(|input| input.value() == source.external[roots[0]])
             .and_then(|input| prepared.compiler_inputs().matrix_shape(input.name()));
-        let costs = numeric_schedule::selected(shape, selection.includes_diagonal, products.len(), roots.len(), operations.len());
+        let costs = numeric_schedule::selected(
+            shape,
+            selection.includes_diagonal,
+            products.len(),
+            roots.len(),
+            operations.len(),
+        );
         Some(Self {
             source,
             exit: selection.exit,

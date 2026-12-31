@@ -161,7 +161,10 @@ fn assert_exp_factories(catalog: &FunctionCatalog) -> usize {
     }
     assert!(expected_count > 0);
     assert_eq!(
-        catalog.runtime_entries().filter(|entry| is_exp_factory(&entry.name)).count(),
+        catalog
+            .runtime_entries()
+            .filter(|entry| is_exp_factory(&entry.name))
+            .count(),
         expected_count,
     );
     expected_count
@@ -862,7 +865,8 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     assert_exp_export(catalog);
     assert_eq!(
         catalog.runtime_factory_count(),
-        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + BITS_FACTORIES.len()
+        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES
+            + BITS_FACTORIES.len()
             + assert_exp_factories(catalog)
     );
     assert_eq!(
@@ -959,8 +963,13 @@ fn distribution_size_report_catalog_counts() {
                     .unwrap()
                     .parse::<usize>()
                     .unwrap();
-            let exp_source = catalog.specializer(mech_core::OperationId::from_name("math/exp")).is_some();
-            assert_eq!(catalog.specializer_count(), expected_source + 14 + usize::from(exp_source));
+            let exp_source = catalog
+                .specializer(mech_core::OperationId::from_name("math/exp"))
+                .is_some();
+            assert_eq!(
+                catalog.specializer_count(),
+                expected_source + 14 + usize::from(exp_source)
+            );
         }
 
         if let Ok(expected) = std::env::var("MECH_EXPECT_RUNTIME_FACTORY_COUNT") {

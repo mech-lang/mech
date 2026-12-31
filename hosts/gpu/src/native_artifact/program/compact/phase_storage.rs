@@ -7,7 +7,10 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::{
     Context,
-    ir::{InstBuilder, InstructionData, MemFlags, Opcode, StackSlot, StackSlotData, StackSlotKind, Value, types},
+    ir::{
+        InstBuilder, InstructionData, MemFlags, Opcode, StackSlot, StackSlotData, StackSlotKind,
+        Value, types,
+    },
     isa::TargetIsa,
 };
 use cranelift_frontend::FunctionBuilder;
@@ -34,11 +37,16 @@ pub(super) fn forward_inlined_input(
     slot: StackSlot,
     address: Value,
 ) -> Result<usize, NativeCompileError> {
-    context.compute_flowgraph_and_cleanup(isa).map_err(backend)?;
+    context
+        .compute_flowgraph_and_cleanup(isa)
+        .map_err(backend)?;
     let function = &mut context.func;
     let dfg = &function.dfg;
-    let Some(address_inst) = dfg.value_def(address).inst() else { return Ok(0) };
-    if dfg.values_labels.is_some() || !function.debug_tags.is_empty()
+    let Some(address_inst) = dfg.value_def(address).inst() else {
+        return Ok(0);
+    };
+    if dfg.values_labels.is_some()
+        || !function.debug_tags.is_empty()
         || !matches!(dfg.insts[address_inst],
             InstructionData::StackLoad { opcode: Opcode::StackAddr, stack_slot, offset }
                 if stack_slot == slot && i32::from(offset) == 0)
@@ -47,7 +55,8 @@ pub(super) fn forward_inlined_input(
     }
     let size = function.sized_stack_slots[slot].size;
     let word_slot = |offset: i32, word| {
-        offset % 8 == 0 && u32::try_from(offset).is_ok_and(|offset| offset + 8 <= size)
+        offset % 8 == 0
+            && u32::try_from(offset).is_ok_and(|offset| offset + 8 <= size)
             && dfg.value_type(word) == types::I64
     };
     let mut stores = std::collections::BTreeMap::new();
@@ -55,9 +64,15 @@ pub(super) fn forward_inlined_input(
     for block in function.layout.blocks() {
         for inst in function.layout.block_insts(block) {
             match dfg.insts[inst] {
-                InstructionData::StackStore { stack_slot, offset, arg, .. } if stack_slot == slot => {
+                InstructionData::StackStore {
+                    stack_slot,
+                    offset,
+                    arg,
+                    ..
+                } if stack_slot == slot => {
                     let at = i32::from(offset);
-                    if !word_slot(at, arg) || dfg.resolve_aliases(arg) == address
+                    if !word_slot(at, arg)
+                        || dfg.resolve_aliases(arg) == address
                         || stores.insert(at, (inst, arg)).is_some()
                     {
                         return Ok(0);
@@ -68,9 +83,12 @@ pub(super) fn forward_inlined_input(
                         return Ok(0);
                     }
                 }
-                InstructionData::Load { opcode: Opcode::Load, arg, flags, offset }
-                    if dfg.resolve_aliases(arg) == address =>
-                {
+                InstructionData::Load {
+                    opcode: Opcode::Load,
+                    arg,
+                    flags,
+                    offset,
+                } if dfg.resolve_aliases(arg) == address => {
                     let at = i32::from(offset);
                     let word = dfg.first_result(inst);
                     if flags != MemFlags::new() || !word_slot(at, word) {
@@ -78,18 +96,27 @@ pub(super) fn forward_inlined_input(
                     }
                     loads.push((inst, word, at));
                 }
-                _ if dfg.inst_values(inst).any(|value| dfg.resolve_aliases(value) == address) => {
+                _ if dfg
+                    .inst_values(inst)
+                    .any(|value| dfg.resolve_aliases(value) == address) =>
+                {
                     return Ok(0);
                 }
                 _ => {}
             }
         }
     }
-    let Some(replacements) = loads.iter().map(|&(load, word, at)| {
-        let &(store, incoming) = stores.get(&at)?;
-        context.domtree.dominates(store, load, &function.layout)
-            .then_some((load, word, incoming))
-    }).collect::<Option<Vec<_>>>() else {
+    let Some(replacements) = loads
+        .iter()
+        .map(|&(load, word, at)| {
+            let &(store, incoming) = stores.get(&at)?;
+            context
+                .domtree
+                .dominates(store, load, &function.layout)
+                .then_some((load, word, incoming))
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
         return Ok(0);
     };
     for (load, word, incoming) in replacements {

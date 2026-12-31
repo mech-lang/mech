@@ -75,8 +75,8 @@ mod small_scratch;
 pub(crate) use small_scratch::reusable_payload_size;
 mod workspace;
 mod workspace_plan;
-use owner_registry::{OwnerRegistry, SecondaryOwners};
 pub use owner_registry::WorkspaceSlot;
+use owner_registry::{OwnerRegistry, SecondaryOwners};
 pub use owner_storage::OwnerStorage;
 pub use workspace::{Workspace, WorkspaceRequirements};
 pub use workspace_plan::{F64ProductPlacement, F64StackPlan, F64WorkspacePlan, F64WorkspaceStep};
@@ -408,7 +408,9 @@ impl<'storage> Heap<'storage> {
             self.counters.live_payload_bytes -= bytes as u64;
             return Ok(());
         }
-        let Some(layout) = (unsafe { self.release_layout(owner, bytes) })? else { return Ok(()) };
+        let Some(layout) = (unsafe { self.release_layout(owner, bytes) })? else {
+            return Ok(());
+        };
         let slot = record.slot;
         let data = record.data;
         if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
@@ -809,7 +811,10 @@ pub unsafe extern "C" fn mech_compact_free(context: *mut Heap, owner: *mut Owner
     if context.is_null() {
         return INVALID;
     }
-    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    #[cfg(any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-inline-pair"
+    ))]
     {
         let heap = unsafe { &mut *context };
         if let Some(owner) = NonNull::new(owner)
@@ -819,14 +824,20 @@ pub unsafe extern "C" fn mech_compact_free(context: *mut Heap, owner: *mut Owner
         }
         unsafe { release_final_owner(heap, owner) }
     }
-    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
+    #[cfg(not(any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-inline-pair"
+    )))]
     match unsafe { (&mut *context).release(owner) } {
         Ok(()) => 0,
         Err(status) => status,
     }
 }
 
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[cfg(any(
+    feature = "canonical-native-runtime",
+    feature = "compact-native-inline-pair"
+))]
 #[cold]
 #[inline(never)]
 unsafe extern "C" fn release_final_owner(heap: &mut Heap<'_>, owner: *mut Owner) -> u64 {
@@ -1824,23 +1835,26 @@ mod parallel_tests {
     }
 }
 
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+#[cfg(any(
+    feature = "canonical-native-runtime",
+    feature = "compact-native-paired-outputs"
+))]
 mod f64_output_pair;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 pub(crate) use f64_output_pair::{
     mech_compact_allocate_checked_inline_f64_output,
-    mech_compact_allocate_exact_borrowed_product_output,
-    mech_compact_allocate_f64_output_pair,
-    mech_compact_allocate_inline_f64_output_pair,
-    mech_compact_allocate_owned_dense_product_output,
+    mech_compact_allocate_exact_borrowed_product_output, mech_compact_allocate_f64_output_pair,
+    mech_compact_allocate_inline_f64_output_pair, mech_compact_allocate_owned_dense_product_output,
     mech_compact_allocate_owned_inline_f64_output,
     mech_compact_allocate_owned_inline_f64_output_pair,
-    mech_compact_allocate_owned_row_product_output,
-    mech_compact_writable_inline_f64,
+    mech_compact_allocate_owned_row_product_output, mech_compact_writable_inline_f64,
 };
 
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
+#[cfg(any(
+    feature = "canonical-native-runtime",
+    feature = "compact-native-grouped-outputs"
+))]
 mod f64_output_group;
 
 impl Heap<'_> {
@@ -1855,19 +1869,28 @@ impl Heap<'_> {
         match Layout::from_size_align(bytes, alignment) {
             Ok(layout) => Ok(Some(layout)),
             Err(_) => {
-                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
+                #[cfg(any(
+                    feature = "canonical-native-runtime",
+                    feature = "compact-native-grouped-outputs"
+                ))]
                 if let Some(lane) = f64_output_group::lane(alignment) {
                     // SAFETY: the caller validated a live zero-reference owner.
                     unsafe { f64_output_group::retire(self, owner, lane, bytes) };
                     return Ok(None);
                 }
-                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+                #[cfg(any(
+                    feature = "canonical-native-runtime",
+                    feature = "compact-native-paired-outputs"
+                ))]
                 {
                     // SAFETY: the paired release validates its layout tag.
                     unsafe { f64_output_pair::release(self, owner, bytes) }?;
                     Ok(None)
                 }
-                #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
+                #[cfg(not(any(
+                    feature = "canonical-native-runtime",
+                    feature = "compact-native-paired-outputs"
+                )))]
                 Err(INVALID)
             }
         }
@@ -1880,15 +1903,24 @@ impl Owner {
 
 /// Number of F64 cells in the inline payload of an automatic heap.
 pub const INLINE_F64_CELLS: usize = 128;
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[cfg(any(
+    feature = "canonical-native-runtime",
+    feature = "compact-native-inline-pair"
+))]
 pub(crate) const INLINE_WIDE_RESULT_BYTES: usize = 4 * 1024;
-#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+#[cfg(any(
+    feature = "canonical-native-runtime",
+    feature = "compact-native-inline-pair"
+))]
 pub(crate) const INLINE_DENSE_RESULT_BYTES: usize = 8 * 1024;
 
 impl Heap<'_> {
     #[inline(always)]
     fn discard_invocation(&mut self) {
-        #[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
+        #[cfg(any(
+            feature = "compact-native-terminal-pair",
+            feature = "compact-native-terminal-group"
+        ))]
         if self.discard_complete_outputs() {
             return;
         }
@@ -1899,7 +1931,10 @@ impl Heap<'_> {
 mod borrowed_f64_input;
 pub use borrowed_f64_input::BorrowedF64Input;
 
-#[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
+#[cfg(any(
+    feature = "compact-native-terminal-pair",
+    feature = "compact-native-terminal-group"
+))]
 impl Heap<'_> {
     #[inline(always)]
     fn discard_complete_outputs(&mut self) -> bool {

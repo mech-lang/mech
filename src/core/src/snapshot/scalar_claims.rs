@@ -175,7 +175,6 @@ impl ScalarSnapshotImportRun {
     }
 }
 
-
 #[cfg(test)]
 #[path = "scalar_claims_tests.rs"]
 mod tests;

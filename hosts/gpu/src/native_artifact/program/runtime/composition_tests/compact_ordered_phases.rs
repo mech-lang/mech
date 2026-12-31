@@ -33,7 +33,9 @@ fn compact_outer_phase_uses_source_ordered_folds_and_exact_cold_exports() {
             let [phase] = &phases[..] else {
                 panic!("expected one enclosing phase: {phases:?}")
             };
-            let direct = phase["contiguous_row_folds"].as_array().map_or(0, |v| v.len());
+            let direct = phase["contiguous_row_folds"]
+                .as_array()
+                .map_or(0, |v| v.len());
             assert_eq!(direct, if expected == 2 { 2 } else { 0 });
             let folds = phase["ordered_folds"].as_array().unwrap();
             assert_eq!(folds.len(), expected);
@@ -176,7 +178,10 @@ fn compact_row_generators_require_two_nonescaping_views_of_the_same_row() {
                 &artifact, &catalog, &config, true, None,
             )
             .unwrap();
-            let roots = meta["closed_row_generators"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            let roots = meta["closed_row_generators"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
             assert_eq!(roots.len(), expected_roots);
             for root in roots {
                 let [left, right] = root["borrowed_row_maps"].as_array().unwrap().as_slice() else {
@@ -187,7 +192,7 @@ fn compact_row_generators_require_two_nonescaping_views_of_the_same_row() {
                 assert_ne!(left["map_output_value"], right["map_output_value"]);
                 assert_eq!(left["cells_per_row"], 64);
                 assert_eq!(right["cells_per_row"], 64);
-                assert_eq!(root["destination_shape"], serde_json::json!([64,64]));
+                assert_eq!(root["destination_shape"], serde_json::json!([64, 64]));
             }
         }
     }
@@ -215,15 +220,24 @@ fn compact_projection_stack_map_requires_every_read_to_stay_inside_the_consumer(
                 &artifact, &catalog, &config, true, None,
             )
             .unwrap();
-            let transitions = meta["projection_transitions"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            let transitions = meta["projection_transitions"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
             if private {
-                let [transition] = transitions else { panic!("expected source projection"); };
+                let [transition] = transitions else {
+                    panic!("expected source projection");
+                };
                 let map = &transition["preceding_stack_map"];
                 assert_eq!(map["bytes"], 160);
                 assert_eq!(map["after"], transition["projection"]);
                 assert_ne!(map["entry"], map["after"]);
             } else {
-                assert!(transitions.iter().all(|t| t["preceding_stack_map"].is_null()));
+                assert!(
+                    transitions
+                        .iter()
+                        .all(|t| t["preceding_stack_map"].is_null())
+                );
             }
         }
     }

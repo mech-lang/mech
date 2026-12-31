@@ -7,7 +7,11 @@ use super::super::{
     numeric_product_epilogues::{CompactProductCell, not_nan},
     numeric_words::copy_f64_span,
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::{FloatCC, IntCC}, types};
+use cranelift_codegen::ir::{
+    Block, InstBuilder, MemFlags, Value,
+    condcodes::{FloatCC, IntCC},
+    types,
+};
 use cranelift_frontend::FunctionBuilder;
 
 struct Gram {
@@ -170,7 +174,17 @@ pub(in crate::native_artifact::program) fn emit(
     diagonal_fill: Option<u64>,
     done: Block,
 ) {
-    emit_impl(b, input, output, count, columns, inner, diagonal_fill, None, done);
+    emit_impl(
+        b,
+        input,
+        output,
+        count,
+        columns,
+        inner,
+        diagonal_fill,
+        None,
+        done,
+    );
 }
 
 pub(in crate::native_artifact::program) fn emit_divided(
@@ -183,7 +197,17 @@ pub(in crate::native_artifact::program) fn emit_divided(
     divisor: Value,
     done: Block,
 ) {
-    emit_impl(b, input, output, count, columns, inner, None, Some(divisor), done);
+    emit_impl(
+        b,
+        input,
+        output,
+        count,
+        columns,
+        inner,
+        None,
+        Some(divisor),
+        done,
+    );
 }
 
 fn emit_impl(
@@ -252,8 +276,18 @@ fn emit_impl(
         let exact = b.ins().iconst(types::I64, 1);
         let bits = b.ins().bitcast(types::I64, MemFlags::new(), divisor);
         super::super::numeric_broadcast_rows::emit(
-            b, mech_engine::native_artifact::NativeScalarOp::F64Div,
-            output, output, zero, bits, output, count, columns, exact, zero, done,
+            b,
+            mech_engine::native_artifact::NativeScalarOp::F64Div,
+            output,
+            output,
+            zero,
+            bits,
+            output,
+            count,
+            columns,
+            exact,
+            zero,
+            done,
         );
     }
 }
@@ -272,7 +306,9 @@ pub(in crate::native_artifact::program) fn emit_row_gram(
     let ordinary = b.create_block();
     let symmetric = b.create_block();
     let enough_rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, rows, 2);
-    let enough_terms = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, inner, 2);
+    let enough_terms = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, inner, 2);
     let suitable = b.ins().band(enough_rows, enough_terms);
     let suitable = b.ins().band(suitable, borrowed);
     b.ins().brif(suitable, symmetric, &[], ordinary, &[]);
@@ -286,12 +322,16 @@ pub(in crate::native_artifact::program) fn emit_row_gram(
     for _ in 0..4 {
         b.append_block_param(row_loop, types::I64);
     }
-    b.ins().jump(row_loop, &[zero.into(), left.into(), output.into(), output.into()]);
+    b.ins().jump(
+        row_loop,
+        &[zero.into(), left.into(), output.into(), output.into()],
+    );
     b.switch_to_block(row_loop);
     let [row, row_input, lower, mirror] = <[Value; 4]>::try_from(b.block_params(row_loop)).unwrap();
     let diagonal = paired_terms::emit_contiguous(b, row_input, row_input, inner, true);
     let diagonal_address = address(b, lower, row);
-    b.ins().store(MemFlags::new(), diagonal, diagonal_address, 0);
+    b.ins()
+        .store(MemFlags::new(), diagonal, diagonal_address, 0);
 
     let pairs = b.create_block();
     let tail = b.create_block();
@@ -326,8 +366,15 @@ pub(in crate::native_artifact::program) fn emit_row_gram(
     let lower_at = b.ins().iadd_imm(lower_at, 16);
     let mirror_at = b.ins().iadd(mirror_at, two_rows);
     let remaining = b.ins().iadd_imm(remaining, -2);
-    let paired = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
-    let next = [column.into(), lower_at.into(), mirror_at.into(), remaining.into()];
+    let paired = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let next = [
+        column.into(),
+        lower_at.into(),
+        mirror_at.into(),
+        remaining.into(),
+    ];
     b.ins().brif(paired, pairs, &next, tail, &next);
     b.switch_to_block(tail);
     let [column, lower_at, mirror_at, remaining] =
@@ -347,10 +394,29 @@ pub(in crate::native_artifact::program) fn emit_row_gram(
     let lower = b.ins().iadd(lower, row_bytes);
     let mirror = b.ins().iadd_imm(mirror, 8);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
-    b.ins().brif(more, row_loop, &[next_row.into(), row_input.into(), lower.into(), mirror.into()], done, &[]);
+    b.ins().brif(
+        more,
+        row_loop,
+        &[
+            next_row.into(),
+            row_input.into(),
+            lower.into(),
+            mirror.into(),
+        ],
+        done,
+        &[],
+    );
 
     b.switch_to_block(ordinary);
-    super::emit_right_transpose(b, left, right, output, [rows, columns, inner], borrowed, done);
+    super::emit_right_transpose(
+        b,
+        left,
+        right,
+        output,
+        [rows, columns, inner],
+        borrowed,
+        done,
+    );
 }
 
 /// Evaluate each source-ordered product in the selected lower span. The
@@ -407,7 +473,9 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
             b.append_block_param(remainder, types::I64);
         }
         let args: Vec<_> = first.iter().copied().map(Into::into).collect();
-        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, prefix, 4);
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, prefix, 4);
         b.ins().brif(fits, group, &args, remainder, &args);
         b.switch_to_block(group);
         let args = b.block_params(group).to_vec();
@@ -434,14 +502,22 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
         let step = b.ins().ishl_imm(input_pitch, 2);
         let index = b.ins().iadd_imm(index, 4);
         let remaining = b.ins().iadd_imm(remaining, -4);
-        let next: Vec<_> = peers.iter().map(|&p| b.ins().iadd(p, step))
-            .chain([index, remaining]).map(Into::into).collect();
-        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+        let next: Vec<_> = peers
+            .iter()
+            .map(|&p| b.ins().iadd(p, step))
+            .chain([index, remaining])
+            .map(Into::into)
+            .collect();
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
         b.ins().brif(fits, group, &next, remainder, &next);
         b.switch_to_block(remainder);
         first = b.block_params(remainder).to_vec();
     }
-    let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, *first.last().unwrap(), 2);
+    let enough = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, *first.last().unwrap(), 2);
     let first: Vec<_> = first.into_iter().map(Into::into).collect();
     b.ins().brif(enough, pairs, &first, tail, &first);
     b.switch_to_block(pairs);
@@ -475,8 +551,14 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
         .collect();
     let next_index = b.ins().iadd_imm(index, 2);
     let remaining = b.ins().iadd_imm(remaining, -2);
-    let another_pair = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
-    let next: Vec<_> = advance.into_iter().chain([next_index, remaining]).map(Into::into).collect();
+    let another_pair = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let next: Vec<_> = advance
+        .into_iter()
+        .chain([next_index, remaining])
+        .map(Into::into)
+        .collect();
     b.ins().brif(another_pair, pairs, &next, tail, &next);
 
     b.switch_to_block(tail);
@@ -510,6 +592,11 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
         .collect();
     let index = b.ins().iadd(row_index, rows);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
-    let next: Vec<_> = [next_row].into_iter().chain(next_inputs).chain([index]).map(Into::into).collect();
+    let next: Vec<_> = [next_row]
+        .into_iter()
+        .chain(next_inputs)
+        .chain([index])
+        .map(Into::into)
+        .collect();
     b.ins().brif(more, head, &next, done, &[]);
 }

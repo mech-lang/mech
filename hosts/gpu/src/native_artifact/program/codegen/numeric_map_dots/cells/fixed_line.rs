@@ -62,14 +62,16 @@ impl RegisterBank {
     ) -> Vec<Value> {
         // A phase can reach a consumer before the first replacement.
         // Begin with the actual unpublished bank contents.
-        (0..count / 2).map(|pair| {
-            b.ins().load(
-                types::F64X2,
-                MemFlags::new(),
-                source,
-                first + pair as i32 * 16,
-            )
-        }).collect()
+        (0..count / 2)
+            .map(|pair| {
+                b.ins().load(
+                    types::F64X2,
+                    MemFlags::new(),
+                    source,
+                    first + pair as i32 * 16,
+                )
+            })
+            .collect()
     }
 
     pub(in crate::native_artifact::program::codegen) fn bind_pairs(
@@ -84,7 +86,8 @@ impl RegisterBank {
         if split {
             values = transpose_pairs(b, &values, true);
         }
-        let pairs = values.into_iter()
+        let pairs = values
+            .into_iter()
             .map(|value| {
                 let slot = b.declare_var(types::F64X2);
                 b.def_var(slot, value);
@@ -118,12 +121,21 @@ impl RegisterBank {
         let done = b.create_block();
         b.ins().brif(self.admitted, selected, &[], done, &[]);
         b.switch_to_block(selected);
-        let mut values = self.pairs.iter().map(|&slot| b.use_var(slot)).collect::<Vec<_>>();
+        let mut values = self
+            .pairs
+            .iter()
+            .map(|&slot| b.use_var(slot))
+            .collect::<Vec<_>>();
         if self.split {
             values = transpose_pairs(b, &values, false);
         }
         for (pair, value) in values.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), value, self.base, self.first + pair as i32 * 16);
+            b.ins().store(
+                MemFlags::new(),
+                value,
+                self.base,
+                self.first + pair as i32 * 16,
+            );
         }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
@@ -188,13 +200,20 @@ fn transpose_pairs(b: &mut FunctionBuilder<'_>, values: &[Value], split: bool) -
     let half = values.len() / 2;
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let masks = [(0u8..8, 16u8..24), (8u8..16, 24u8..32)].map(|(low, high)| {
-        b.func.dfg.immediates.push(ConstantData::from(low.chain(high).collect::<Vec<_>>()))
+        b.func
+            .dfg
+            .immediates
+            .push(ConstantData::from(low.chain(high).collect::<Vec<_>>()))
     });
     let mut transposed = values.to_vec();
     for index in 0..half {
         let halves = [index, index + half];
         let adjacent = [2 * index, 2 * index + 1];
-        let (input, output) = if split { (halves, adjacent) } else { (adjacent, halves) };
+        let (input, output) = if split {
+            (halves, adjacent)
+        } else {
+            (adjacent, halves)
+        };
         let [left, right] = input.map(|at| b.ins().bitcast(types::I8X16, flags, values[at]));
         for (at, mask) in output.into_iter().zip(masks) {
             let pair = b.ins().shuffle(left, right, mask);
@@ -221,15 +240,14 @@ pub(super) struct Window<'a> {
     group: Option<u64>,
 }
 
-pub(super) fn index_value(
-    index: &Index,
-    coords: [u64; 2],
-    binding: &[(u32, u64)],
-) -> Option<u64> {
+pub(super) fn index_value(index: &Index, coords: [u64; 2], binding: &[(u32, u64)]) -> Option<u64> {
     match &index.expr {
         Expr::Coordinate(axis) => coords.get(*axis as usize).copied(),
         Expr::Constant(value) => Some(*value),
-        Expr::Capture(id) => binding.iter().find(|(bound, _)| id == bound).map(|&(_, n)| n),
+        Expr::Capture(id) => binding
+            .iter()
+            .find(|(bound, _)| id == bound)
+            .map(|&(_, n)| n),
         Expr::Binary { op, left, right } => {
             let left = index_value(left, coords, binding)?;
             let right = index_value(right, coords, binding)?;
@@ -348,10 +366,23 @@ impl<'a> Window<'a> {
         exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         let mut slots = BTreeMap::new();
-        let reads = origins.iter().zip(columns).enumerate().map(|(i, (&base, [first, step]))| {
-            Read { matrix: *slots.entry(base).or_insert(i), first, step }
-        }).collect();
-        let row = Self { start: 1, count, path, reads, group: Some(group) };
+        let reads = origins
+            .iter()
+            .zip(columns)
+            .enumerate()
+            .map(|(i, (&base, [first, step]))| Read {
+                matrix: *slots.entry(base).or_insert(i),
+                first,
+                step,
+            })
+            .collect();
+        let row = Self {
+            start: 1,
+            count,
+            path,
+            reads,
+            group: Some(group),
+        };
         row.stream(b, context, masks, |i| origins[i], destination, group, exact)
     }
 
@@ -365,10 +396,15 @@ impl<'a> Window<'a> {
         if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
             return joins;
         }
-        let aligned = self.reads.iter().enumerate().filter_map(|(i, read)| {
-            (read.step == 8 && read.first % 16 == 0)
-                .then_some(((read.matrix, i64::from(read.first)), i))
-        }).collect::<BTreeMap<_, _>>();
+        let aligned = self
+            .reads
+            .iter()
+            .enumerate()
+            .filter_map(|(i, read)| {
+                (read.step == 8 && read.first % 16 == 0)
+                    .then_some(((read.matrix, i64::from(read.first)), i))
+            })
+            .collect::<BTreeMap<_, _>>();
         for (i, read) in self.reads.iter().enumerate() {
             if read.step != 8 || read.first % 16 != 8 {
                 continue;
@@ -439,7 +475,9 @@ impl<'a> Window<'a> {
                 reads.push(values);
             }
             for (&i, &[left, right]) in &joins {
-                reads[i] = reads[left].iter().zip(&reads[right])
+                reads[i] = reads[left]
+                    .iter()
+                    .zip(&reads[right])
                     .map(|(&a, &c)| join_neighbors(b, a, c))
                     .collect();
             }
@@ -449,13 +487,19 @@ impl<'a> Window<'a> {
                 let mut level = Vec::new();
                 for pair in 0..pairs as usize {
                     let v = if let Some(value) = exact.and_then(|p| {
-                        p.lower(b, &self.path.values, at, &mut pending[pair], |i| values[i][pair])
+                        p.lower(b, &self.path.values, at, &mut pending[pair], |i| {
+                            values[i][pair]
+                        })
                     }) {
                         value
                     } else {
                         evaluate_node(
-                            b, context.captures, node, true,
-                            |i| values[i][pair], |_, i| reads[i][pair],
+                            b,
+                            context.captures,
+                            node,
+                            true,
+                            |i| values[i][pair],
+                            |_, i| reads[i][pair],
                         )?
                     };
                     if pairs > 1 && matches!(node, CellValue::Unary(..) | CellValue::Binary(..)) {
@@ -501,12 +545,12 @@ impl<'a> Window<'a> {
             tile(b, at, pairs - full)?;
         }
         if self.count % 2 != 0 {
-            let value = evaluate_scales(b, context.captures, self.path, false, exact, |b, index| {
-                let read = &self.reads[index];
-                let offset = read.first + (self.count - 1) as i32 * read.step;
-                b.ins()
-                    .load(types::F64, flags, origin(read.matrix), offset)
-            })?;
+            let value =
+                evaluate_scales(b, context.captures, self.path, false, exact, |b, index| {
+                    let read = &self.reads[index];
+                    let offset = read.first + (self.count - 1) as i32 * read.step;
+                    b.ins().load(types::F64, flags, origin(read.matrix), offset)
+                })?;
             if let Some(masks) = masks {
                 masks.push(b, value, false);
             }
@@ -533,7 +577,15 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         if let Some(group) = self.group {
             debug_assert!(registers.is_none());
-            return self.stream(b, context, masks, |i| views[i].words().0, destination, group, None);
+            return self.stream(
+                b,
+                context,
+                masks,
+                |i| views[i].words().0,
+                destination,
+                group,
+                None,
+            );
         }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted

@@ -1,10 +1,10 @@
 //! Share proved literal call setup without cloning the checked allocation policy.
 use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::{Context, binemit::Reloc};
 use cranelift_codegen::ir::{
     AbiParam, Function, InstBuilder, InstructionData, Opcode, Value, ValueDef, types,
 };
+use cranelift_codegen::{Context, binemit::Reloc};
 use cranelift_module::{Linkage, Module, ModuleReloc, ModuleRelocTarget};
 use std::collections::BTreeMap;
 
@@ -35,7 +35,11 @@ fn constant_capacity(f: &Function, value: Value, depth: u8) -> Option<u64> {
     // Fixed rectangle lengths are still expressed by the source's checked
     // arithmetic when this pass runs. Read the value result of those same
     // operations. The status and all original guards stay in the function.
-    let InstructionData::Binary { opcode, args: [lhs, rhs] } = f.dfg.insts[inst] else {
+    let InstructionData::Binary {
+        opcode,
+        args: [lhs, rhs],
+    } = f.dfg.insts[inst]
+    else {
         return None;
     };
     let lhs = constant_capacity(f, lhs, depth - 1)?;

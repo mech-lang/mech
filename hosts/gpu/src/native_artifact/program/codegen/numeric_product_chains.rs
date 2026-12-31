@@ -119,7 +119,8 @@ impl Chain {
         initial: Option<Value>,
     ) {
         let mut sum = initial.unwrap_or_else(|| {
-            b.ins().load(lane_type(vector), MemFlags::new(), dest, offset)
+            b.ins()
+                .load(lane_type(vector), MemFlags::new(), dest, offset)
         });
         for (coefficient, produced) in terms {
             let term = f64_arithmetic(b, NativeScalarOp::F64Mul, coefficient, produced);
@@ -151,7 +152,9 @@ impl Chain {
             let output = b.use_var(output_base);
             for offset in [0, 16, 32, 48] {
                 let terms: [_; N] = std::array::from_fn(|i| {
-                    let pair = b.ins().load(lane_type(true), MemFlags::new(), coefficients[i], offset);
+                    let pair =
+                        b.ins()
+                            .load(lane_type(true), MemFlags::new(), coefficients[i], offset);
                     (pair, produced[i])
                 });
                 Self::accumulate(b, output, offset, terms, true, initial_pair);
@@ -191,7 +194,8 @@ impl Chain {
         // Independent products share vector loads. Each dot retains its
         // original term order when adding the paired products.
         // Retain the existing counter schedule in the streamed product.
-        let dot = paired_terms::emit_contiguous(b, lhs, self.producer_right, self.producer_inner, false);
+        let dot =
+            paired_terms::emit_contiguous(b, lhs, self.producer_right, self.producer_inner, false);
         if let Some(cancelled) = self.cancelled {
             finite(b, dot, false, cancelled);
         }
@@ -249,15 +253,23 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
     let zeros = broadcast(b, zero, true);
     pairs_and_tail(b, rows, |b, index, vector| {
         let cell = address(b, output, index);
-        b.ins().store(MemFlags::new(), if vector { zeros } else { zero }, cell, 0);
+        b.ins()
+            .store(MemFlags::new(), if vector { zeros } else { zero }, cell, 0);
     });
     b.ins().jump(done, &[]);
 
     b.switch_to_block(seed);
     let columns = b.ins().iconst(types::I64, 1);
     let chain = Chain {
-        view, producer_left, producer_right, producer_inner, output, rows,
-        columns, shared, cancelled: None,
+        view,
+        producer_left,
+        producer_right,
+        producer_inner,
+        output,
+        rows,
+        columns,
+        shared,
+        cancelled: None,
     };
     // The first update lands directly in private result storage. Keep the
     // addition to positive zero, including for a negative-zero product.
@@ -271,7 +283,11 @@ pub(in crate::native_artifact::program) fn emit_compact_column(
             let next_view = address(b, view, chain.rows);
             let next_left = address(b, left, chain.producer_inner);
             let [dot0, dot1] = paired_terms::emit_contiguous_rows(
-                b, [left, next_left], chain.producer_right, chain.producer_inner, false,
+                b,
+                [left, next_left],
+                chain.producer_right,
+                chain.producer_inner,
+                false,
             );
             chain.column_updates(b, [(view, dot0), (next_view, dot1)], None);
         } else {

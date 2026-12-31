@@ -257,7 +257,8 @@ impl PrivateUnsignedMatrix {
             return;
         };
         let length = self.elements().len() as u64;
-        let schema = self.numeric
+        let schema = self
+            .numeric
             .ownership
             .schemas
             .get(self.numeric.value.schema)

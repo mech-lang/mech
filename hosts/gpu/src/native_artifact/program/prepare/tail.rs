@@ -166,7 +166,13 @@ impl Layout {
             let candidate = (map.is_none())
                 .then(|| {
                     super::readonly_numeric::derive_with_facts(
-                        facts, tail, frames, aggregates, calls, visits, private_banks,
+                        facts,
+                        tail,
+                        frames,
+                        aggregates,
+                        calls,
+                        visits,
+                        private_banks,
                     )
                     .ok()
                 })

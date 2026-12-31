@@ -4,22 +4,24 @@
 use super::*;
 mod fixed_line;
 mod fixed_rows;
-pub(in crate::native_artifact::program::codegen) use fixed_rows::RowBands;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
-mod row_pairs;
+pub(in crate::native_artifact::program::codegen) use fixed_rows::RowBands;
 mod private_rows;
+mod row_pairs;
 use private_rows::RowOrder;
 mod selected_row;
 mod stencil_pair;
-pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
-pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
-use crate::native_artifact::compiler::f64_arithmetic;
 use super::super::numeric_phase_magnitude::ExactScales;
+use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
     CellPath, CellProgram, CellValue,
 };
 use mech_engine::native_artifact::NativeScalarOp;
+pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
+pub(in crate::native_artifact::program::codegen) use stencil_pair::{
+    SplitLiteral, StencilPair, prove_alternating,
+};
 
 /// Compiler-private source proof for an in-place transactional cell kernel.
 /// It grants alias permission to exactly one matrix stream and carries no
@@ -78,8 +80,7 @@ impl<'p> SameCell<'p> {
         };
         let recipe = CellProgram::derive(plan, region)?;
         let coordinate = |index: &Index, axis| {
-            index.expr == Expr::Coordinate(axis)
-                && index.dependencies == [axis == 0, axis == 1]
+            index.expr == Expr::Coordinate(axis) && index.dependencies == [axis == 0, axis == 1]
         };
         if recipe.paths.is_empty()
             || recipe.paths.iter().any(|path| {
@@ -168,14 +169,23 @@ impl ResultMasks {
         b.def_var(packed, zero);
         Self { scalar, packed }
     }
-    pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
+    pub(in crate::native_artifact::program::codegen) fn push(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        value: Value,
+        vector: bool,
+    ) {
         let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
         let variable = if vector { self.packed } else { self.scalar };
         let previous = b.use_var(variable);
         let combined = b.ins().bor(previous, bad);
         b.def_var(variable, combined);
     }
-    pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
+    pub(in crate::native_artifact::program::codegen) fn validate(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        slow: Block,
+    ) {
         let packed = b.use_var(self.packed);
         let packed = b.ins().vany_true(packed);
         let scalar = b.use_var(self.scalar);
@@ -207,14 +217,21 @@ fn evaluate_scales(
     let mut values = Vec::<Value>::with_capacity(path.values.len());
     let mut pending = BTreeMap::new();
     for (at, node) in path.values.iter().enumerate() {
-        if let Some(v) = exact.and_then(|proof| {
-            proof.lower(b, &path.values, at, &mut pending, |i| values[i])
-        }) {
+        if let Some(v) =
+            exact.and_then(|proof| proof.lower(b, &path.values, at, &mut pending, |i| values[i]))
+        {
             values.push(v);
             continue;
         }
         // Keep each source cell's arithmetic order through publication.
-        values.push(evaluate_node(b, captures, node, vector, |at| values[at], &mut read)?);
+        values.push(evaluate_node(
+            b,
+            captures,
+            node,
+            vector,
+            |at| values[at],
+            &mut read,
+        )?);
     }
     Ok(values[path.result])
 }
@@ -254,12 +271,17 @@ fn evaluate_node(
         CellValue::Unary(NativeScalarOp::F64Neg, at) => b.ins().fneg(at_value(at)),
         CellValue::Unary(NativeScalarOp::F64Sqrt, at) => b.ins().sqrt(at_value(at)),
         CellValue::Binary(op, [a, c]) => f64_arithmetic(b, op, at_value(a), at_value(c)),
-        CellValue::CompareSelect { op, compared: [a, c], arms: [yes, no] } => {
-            let condition = crate::native_artifact::compiler::f64_comparison(
-                b, op, at_value(a), at_value(c),
-            );
+        CellValue::CompareSelect {
+            op,
+            compared: [a, c],
+            arms: [yes, no],
+        } => {
+            let condition =
+                crate::native_artifact::compiler::f64_comparison(b, op, at_value(a), at_value(c));
             if vector {
-                let yes = b.ins().bitcast(types::I64X2, MemFlags::new(), at_value(yes));
+                let yes = b
+                    .ins()
+                    .bitcast(types::I64X2, MemFlags::new(), at_value(yes));
                 let no = b.ins().bitcast(types::I64X2, MemFlags::new(), at_value(no));
                 let bits = b.ins().bitselect(condition, yes, no);
                 b.ins().bitcast(types::F64X2, MemFlags::new(), bits)
@@ -389,10 +411,12 @@ fn window(
     b.ins().brif(two, pair, &[], single, &[]);
     for (block, vector, step) in [(pair, true, 2), (single, false, 1)] {
         b.switch_to_block(block);
-        let result = evaluate(b, context.captures, path, vector, |b, at| match row_reads[at] {
-            Some(value) if vector => b.ins().splat(types::F64.by(2).unwrap(), value),
-            Some(value) => value,
-            None => prepared[at].cell(b, at_x, at_y, vector),
+        let result = evaluate(b, context.captures, path, vector, |b, at| {
+            match row_reads[at] {
+                Some(value) if vector => b.ins().splat(types::F64.by(2).unwrap(), value),
+                Some(value) => value,
+                None => prepared[at].cell(b, at_x, at_y, vector),
+            }
         })?;
         masks.push(b, result, vector);
         let row = b.ins().imul(at_y, source_columns);
@@ -548,7 +572,9 @@ pub(in crate::native_artifact::program::codegen) fn register_window(
     target: usize,
 ) -> Option<(i32, usize)> {
     let windows = fixed_line::Window::derive(grid, views, target)?;
-    let [window] = windows.as_slice() else { return None; };
+    let [window] = windows.as_slice() else {
+        return None;
+    };
     let (first, count) = window.register_span()?;
     (count % 2 == 0 && count <= 32).then_some((first, count))
 }
@@ -559,9 +585,20 @@ fn rectangular_windows<'a>(
 ) -> Option<Vec<fixed_rows::Window<'a>>> {
     let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
-    grid.windows.iter().map(|tile| {
-        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], geometries, binding, &mut budget)
-    }).collect()
+    grid.windows
+        .iter()
+        .map(|tile| {
+            fixed_rows::Window::derive(
+                tile.start,
+                tile.count,
+                &tile.path,
+                [tile.pitch, tile.repetitions],
+                geometries,
+                binding,
+                &mut budget,
+            )
+        })
+        .collect()
 }
 
 pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
@@ -571,8 +608,16 @@ pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
     let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
     grid.windows.iter().any(|tile| {
-        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], geometries, binding, &mut budget)
-            .is_some()
+        fixed_rows::Window::derive(
+            tile.start,
+            tile.count,
+            &tile.path,
+            [tile.pitch, tile.repetitions],
+            geometries,
+            binding,
+            &mut budget,
+        )
+        .is_some()
     })
 }
 
@@ -599,7 +644,11 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
     let context = Context {
-        plan, captures: &captures, slow: miss, arithmetic, maximum: None,
+        plan,
+        captures: &captures,
+        slow: miss,
+        arithmetic,
+        maximum: None,
         loops: std::cell::RefCell::new(Vec::new()),
     };
     let rectangular = region.rectangle.is_some();
@@ -610,7 +659,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     // Each reached writer consumes one unit of the shared precision
     // budget, including writers without a profitable contraction.
     let bounded = exact.map(|proof| proof.visit(b)).or(bounded);
-    let bounded_rows = bounded.filter(|_| rectangular)
+    let bounded_rows = bounded
+        .filter(|_| rectangular)
         .and_then(|admitted| Some((admitted, rectangular_windows(grid, &geometries)?)));
     if let Some((admitted, rows)) = bounded_rows {
         let fast = b.create_block();
@@ -620,12 +670,30 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         b.ins().brif(admitted, fast, &[], checked, &[]);
         b.switch_to_block(fast);
         for row in &rows {
-            row.emit(b, &context, None, views, grid.columns, destination, target, exact)?;
+            row.emit(
+                b,
+                &context,
+                None,
+                views,
+                grid.columns,
+                destination,
+                target,
+                exact,
+            )?;
         }
         b.ins().jump(join, &[]);
         b.switch_to_block(checked);
         for row in &rows {
-            row.emit(b, &context, Some(masks), views, grid.columns, destination, target, None)?;
+            row.emit(
+                b,
+                &context,
+                Some(masks),
+                views,
+                grid.columns,
+                destination,
+                target,
+                None,
+            )?;
         }
         masks.validate(b, miss);
         b.ins().jump(join, &[]);
@@ -641,7 +709,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             let location = if index == target {
                 RegisterUse::Produce(bank)
             } else {
-                RegisterUse::Read { bank, matrix: index }
+                RegisterUse::Read {
+                    bank,
+                    matrix: index,
+                }
             };
             for window in &windows {
                 window.emit(b, &context, None, views, destination, Some(location))?;
@@ -685,15 +756,35 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         let binding = grid.bindings.as_slice();
         let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
-            if rectangular && tile.repetitions == 1 && fixed_rows::broadcast(
-                b, &context, masks, &tile.path, tile.start, tile.count, grid.columns,
-                views, destination, target, &mut row_budget,
-            )? {
+            if rectangular
+                && tile.repetitions == 1
+                && fixed_rows::broadcast(
+                    b,
+                    &context,
+                    masks,
+                    &tile.path,
+                    tile.start,
+                    tile.count,
+                    grid.columns,
+                    views,
+                    destination,
+                    target,
+                    &mut row_budget,
+                )?
+            {
                 continue;
             }
-            if rectangular && let Some(rows) = fixed_rows::Window::derive(
-                tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], &geometries, binding, &mut row_budget,
-            ) {
+            if rectangular
+                && let Some(rows) = fixed_rows::Window::derive(
+                    tile.start,
+                    tile.count,
+                    &tile.path,
+                    [tile.pitch, tile.repetitions],
+                    &geometries,
+                    binding,
+                    &mut row_budget,
+                )
+            {
                 let join = if let Some(admitted) = bounded {
                     let fast = b.create_block();
                     let checked = b.create_block();
@@ -701,14 +792,32 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
                     b.set_cold_block(checked);
                     b.ins().brif(admitted, fast, &[], checked, &[]);
                     b.switch_to_block(fast);
-                    rows.emit(b, &context, None, views, grid.columns, destination, target, exact)?;
+                    rows.emit(
+                        b,
+                        &context,
+                        None,
+                        views,
+                        grid.columns,
+                        destination,
+                        target,
+                        exact,
+                    )?;
                     b.ins().jump(join, &[]);
                     b.switch_to_block(checked);
                     Some(join)
                 } else {
                     None
                 };
-                rows.emit(b, &context, Some(masks), views, grid.columns, destination, target, None)?;
+                rows.emit(
+                    b,
+                    &context,
+                    Some(masks),
+                    views,
+                    grid.columns,
+                    destination,
+                    target,
+                    None,
+                )?;
                 if let Some(join) = join {
                     b.ins().jump(join, &[]);
                     b.switch_to_block(join);
@@ -721,7 +830,9 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             } else {
                 row_start
             };
-            let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
+            let count = tile
+                .count
+                .map(|value| b.ins().iconst(types::I64, value as i64));
             // Irregular affine streams still use checked per-window admission.
             let planes = (tile.repetitions > 1).then(|| {
                 let header = b.create_block();
@@ -732,8 +843,20 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             });
             let first_row = planes.map_or(first_row, |(_, row)| row);
             window(
-                b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
-                [one, row_start], columns, rectangular, destination, RowOrder::Forward, None, &mut Vec::new(),
+                b,
+                &context,
+                masks,
+                &tile.path,
+                &matrices,
+                [first_col, first_row],
+                count,
+                [one, row_start],
+                columns,
+                rectangular,
+                destination,
+                RowOrder::Forward,
+                None,
+                &mut Vec::new(),
             )?;
             if let Some((header, row)) = planes {
                 let end = tile.start[1] + tile.pitch * (tile.repetitions - 1);
@@ -770,14 +893,31 @@ pub(in crate::native_artifact::program::codegen) fn emit_staged(
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let first = b.ins().iconst(types::I64, 1);
-    let inner_start = b.ins().iconst(types::I64, i64::from(region.rectangle.is_some()));
+    let inner_start = b
+        .ins()
+        .iconst(types::I64, i64::from(region.rectangle.is_some()));
     let inner_count = b.ins().iconst(types::I64, (elements / columns) as i64);
     let columns = b.ins().iconst(types::I64, columns as i64);
     let elements = b.ins().iconst(types::I64, elements as i64);
     let complete = b.create_block();
     emit_inner(
-        b, None, region, plan, captures, matrices, first, elements, columns, inner_start,
-        inner_count, destination, selection, None, Some((write, miss)), None, complete,
+        b,
+        None,
+        region,
+        plan,
+        captures,
+        matrices,
+        first,
+        elements,
+        columns,
+        inner_start,
+        inner_count,
+        destination,
+        selection,
+        None,
+        Some((write, miss)),
+        None,
+        complete,
     )?;
     b.switch_to_block(complete);
     Ok(())
@@ -897,7 +1037,11 @@ fn emit_inner(
             let geometry = b.ins().band(rows, columns);
             let same = b.ins().band(same, length);
             let same = b.ins().band(same, geometry);
-            good = if skip_identity { same } else { b.ins().bor(good, same) };
+            good = if skip_identity {
+                same
+            } else {
+                b.ins().bor(good, same)
+            };
         }
         require(b, good, slow);
     }
@@ -908,7 +1052,9 @@ fn emit_inner(
     let order = match transaction.map(|(proof, _)| &proof.order) {
         Some(Dependency::Rows { shared }) => {
             if !skip_identity || selection.is_some() || !rectangular {
-                return Err(backend("private row traversal requires one complete staged matrix"));
+                return Err(backend(
+                    "private row traversal requires one complete staged matrix",
+                ));
             }
             RowOrder::checked(b, &context, shared.as_ref(), inner_count)?
         }

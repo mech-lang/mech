@@ -169,24 +169,34 @@ fn numeric_fresh_publication_admits_exact_bytes_and_nodes_for_both_backings() {
             assert_eq!(claim.capacity_bytes(), byte_limit);
             assert_eq!(memory.retained_snapshot_nodes(), 0);
         }
-        let mut claim = memory.with_limits(bytes, nodes).reserve_capacity(bytes).unwrap();
+        let mut claim = memory
+            .with_limits(bytes, nodes)
+            .reserve_capacity(bytes)
+            .unwrap();
         assert!(build(private, 5, &mut claim).is_err());
         memory.inject_snapshot_import_failure_after(0);
         assert!(matches!(
             build(private, 6, &mut claim),
-            Err(SnapshotValueError::MemoryRuntime(crate::MemoryRuntimeError::AllocationFailed { .. }))
+            Err(SnapshotValueError::MemoryRuntime(
+                crate::MemoryRuntimeError::AllocationFailed { .. }
+            ))
         ));
         assert_eq!(claim.capacity_bytes(), bytes);
         let value = build(private, 6, &mut claim).unwrap();
         assert_eq!(value.memory_budget_retained_bytes(&memory), Some(required));
         assert_eq!(value.memory_budget_retained_nodes(&memory), Some(nodes));
-        assert_eq!(value.canonical_payload_bytes(&schemas).unwrap(),
-                   template.canonical_payload_bytes(&schemas).unwrap());
+        assert_eq!(
+            value.canonical_payload_bytes(&schemas).unwrap(),
+            template.canonical_payload_bytes(&schemas).unwrap()
+        );
         let matching = value.clone().into_memory_budget(&mut claim).unwrap();
         assert!(value.shares_frozen_storage(&matching));
         drop(matching);
         drop(value);
-        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+        assert_eq!(
+            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+            (0, 0)
+        );
     }
 }
 

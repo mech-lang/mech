@@ -242,9 +242,8 @@ fn final_pointwise(prepared: &PreparedNativeProgram, root: &Region) -> Option<Fi
         return None;
     };
     let facts = plan.facts();
-    let (result, producer) = seed_banks::sole_definition(
-        prepared, &facts, *value, Read::Action(push), push,
-    )?;
+    let (result, producer) =
+        seed_banks::sole_definition(prepared, &facts, *value, Read::Action(push), push)?;
     let numeric = prepared.metadata().numeric_binary.at(producer as usize)?;
     if numeric.output != result.get()
         || !matches!(numeric.kind, Kind::Elementwise(op) if packed_float(op))
@@ -267,10 +266,14 @@ fn final_pointwise(prepared: &PreparedNativeProgram, root: &Region) -> Option<Fi
             return None;
         }
         let block = &plan.blocks()[next as usize];
-        let identity = matches!(block.action(), Action::Scalar(Scalar::None | Scalar::Copy { .. }))
-            || prepared.metadata().buffer_frames.action(next as usize).is_some_and(|action| {
-                matches!(action.operation(), Frame::Copy { .. })
-            });
+        let identity = matches!(
+            block.action(),
+            Action::Scalar(Scalar::None | Scalar::Copy { .. })
+        ) || prepared
+            .metadata()
+            .buffer_frames
+            .action(next as usize)
+            .is_some_and(|action| matches!(action.operation(), Frame::Copy { .. }));
         if !identity {
             return None;
         }

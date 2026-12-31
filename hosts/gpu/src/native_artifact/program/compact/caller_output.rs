@@ -51,8 +51,12 @@ pub(super) fn disjoint(
     second: Value,
     second_end: Value,
 ) -> Value {
-    let left = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
-    let right = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
+    let left = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
+    let right = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
     b.ins().bor(left, right)
 }
 
@@ -69,5 +73,6 @@ pub(super) fn fixed_spans_disjoint(
     let second_end = b.ins().iadd_imm(second, second_bytes as i64);
     let distance = b.ins().isub(first, second_end);
     let limit = 0u64.wrapping_sub(first_bytes + second_bytes);
-    b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, distance, limit as i64)
+    b.ins()
+        .icmp_imm(IntCC::UnsignedLessThanOrEqual, distance, limit as i64)
 }

@@ -227,7 +227,8 @@ fn numeric_output_regions_ordered_independent_rectangles_empty_shapes_no_childre
         let recipe = &selected[0];
         assert_eq!(recipe.field_order, vec![1, 0]);
         let metadata = native.descriptor().metadata();
-        let (_, observed) = metadata.numeric_binary
+        let (_, observed) = metadata
+            .numeric_binary
             .prepared_pack(recipe.entry as usize)
             .unwrap();
         assert!(observed.get().is_none());
@@ -286,7 +287,8 @@ fn numeric_output_regions_ordered_independent_rectangles_empty_shapes_no_childre
                     );
                     let report = r.unwrap();
                     if !restored {
-                        let (first, _) = observed.get().expect("complete pack records one geometry");
+                        let (first, _) =
+                            observed.get().expect("complete pack records one geometry");
                         assert_eq!(&first.dimensions[..4], &[[2, 3], [3, 5], [3, 2], [2, 4]]);
                     }
                     assert_eq!(outputs(&output), expected_data);
@@ -936,7 +938,17 @@ fn numeric_output_regions_shared_matvec_proves_origin_and_replays_in_source_orde
         let mode = NativeProgramLimitMode::NoLimits;
         let memory = mode.memory_budget();
         for (m, n, width, words) in [
-            (9, 5, 1, vec![1e16f64.to_bits(), 1.0f64.to_bits(), (-1e16f64).to_bits(), (-0.0f64).to_bits()]),
+            (
+                9,
+                5,
+                1,
+                vec![
+                    1e16f64.to_bits(),
+                    1.0f64.to_bits(),
+                    (-1e16f64).to_bits(),
+                    (-0.0f64).to_bits(),
+                ],
+            ),
             (4, 1, 1, vec![(-0.0f64).to_bits(), 1.0f64.to_bits()]),
             (
                 6,

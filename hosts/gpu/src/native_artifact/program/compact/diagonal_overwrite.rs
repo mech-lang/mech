@@ -3,8 +3,7 @@
 //! original matrix at the same physical coordinates.
 use super::*;
 use mech_engine::native_artifact::{
-    NativeMatchAction as Scalar, NativeMatchValue as Id,
-    NativeScalarOp as Op,
+    NativeMatchAction as Scalar, NativeMatchValue as Id, NativeScalarOp as Op,
 };
 use std::collections::BTreeSet;
 
@@ -226,7 +225,8 @@ impl Overwrite {
         // The same-cell read can affect the result only off the diagonal.
         // Keep the output fully initialized with the original geometry for
         // checked replay, even when the producer skips dead diagonal dots.
-        let literal_product_fill = owned.is_product
+        let literal_product_fill = owned
+            .is_product
             .then(|| {
                 plan.constants().iter().find_map(|constant| {
                     if constant.value().get() != fill {

@@ -105,7 +105,9 @@ pub(super) fn required(
                 // A compact paired update has a checked handoff for this site,
                 // and its caller owns the exclusive bank throughout the call.
                 if let Some(exports) = handoffs.get(&site) {
-                    for &(_, source) in exports { e.used(source); }
+                    for &(_, source) in exports {
+                        e.used(source);
+                    }
                 } else {
                     e.used(shadow + proof.private_flag(replacement.target));
                 }

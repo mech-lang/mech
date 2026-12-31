@@ -19,9 +19,9 @@ use std::{collections::BTreeMap, mem::offset_of};
 mod batch;
 pub(super) mod cells;
 mod compact_vectors;
-pub(super) use compact_vectors::{OpposingDot, ReflectedDotCarry, ReflectedDotUpdate};
-pub(in crate::native_artifact) use compact_vectors::ReflectedPrefix;
 pub(super) use cells::SameCell;
+pub(in crate::native_artifact) use compact_vectors::ReflectedPrefix;
+pub(super) use compact_vectors::{OpposingDot, ReflectedDotCarry, ReflectedDotUpdate};
 pub(super) mod paired_terms;
 pub(in crate::native_artifact::program) mod row_selection;
 mod streams;
@@ -78,7 +78,18 @@ pub(super) fn emit(
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     emit_inner(
-        b, frame, region, plan, captures, matrices, start, count, output, complete, None, &[],
+        b,
+        frame,
+        region,
+        plan,
+        captures,
+        matrices,
+        start,
+        count,
+        output,
+        complete,
+        None,
+        &[],
     )
     .map(|_| ())
 }
@@ -119,9 +130,14 @@ struct DirectPair<'a> {
 impl<'a> DirectPair<'a> {
     fn derive(dot: &'a Dot) -> Option<Self> {
         use streams::DirectLine;
-        let ([Some(left @ DirectLine::Row(_)), Some(right @ DirectLine::Column(_))]
-        | [Some(left @ DirectLine::Column(_)), Some(right @ DirectLine::Row(_))]) =
-            dot.operands.each_ref().map(DirectLine::derive)
+        let ([
+            Some(left @ DirectLine::Row(_)),
+            Some(right @ DirectLine::Column(_)),
+        ]
+        | [
+            Some(left @ DirectLine::Column(_)),
+            Some(right @ DirectLine::Row(_)),
+        ]) = dot.operands.each_ref().map(DirectLine::derive)
         else {
             return None;
         };
@@ -142,11 +158,13 @@ impl<'a> DirectPair<'a> {
         let left = self.lines[0].prepare(b, context, left, start, count)?;
         let right = self.lines[1].prepare(b, context, right, start, count)?;
         let maximum = context.maximum;
-        Ok(if cfg!(target_arch = "aarch64") && maximum.is_none_or(|maximum| maximum >= 4) {
-            numeric_dot_core::emit_grouped_dot(b, [left, right], count, maximum)
-        } else {
-            numeric_dot_core::emit_carried_dot(b, [left, right], count, maximum)
-        })
+        Ok(
+            if cfg!(target_arch = "aarch64") && maximum.is_none_or(|maximum| maximum >= 4) {
+                numeric_dot_core::emit_grouped_dot(b, [left, right], count, maximum)
+            } else {
+                numeric_dot_core::emit_carried_dot(b, [left, right], count, maximum)
+            },
+        )
     }
 }
 
@@ -172,24 +190,40 @@ pub(super) fn emit_private_mixed_fold(
         return Ok(None);
     };
     let (_, admitted) = child_views(
-        b, words, shadow, plan, proof, &fold.arrays, &source.region.matrices, None, Some(banks),
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &fold.arrays,
+        &source.region.matrices,
+        None,
+        Some(banks),
     )?;
-    let [Some(left), Some(right)] = pair.matrices.map(|index| {
-        admitted.iter().find(|view| view.index == index).copied()
-    }) else {
+    let [Some(left), Some(right)] = pair
+        .matrices
+        .map(|index| admitted.iter().find(|view| view.index == index).copied())
+    else {
         return Ok(None);
     };
     let first = words.read(b, source.first as usize);
     let last = words.read(b, source.last as usize);
     let count = fold_count(b, source, first, last, miss);
-    let captures = source.region.captures.iter().map(|&value| {
-        (value, words.read(b, value as usize))
-    }).collect();
+    let captures = source
+        .region
+        .captures
+        .iter()
+        .map(|&value| (value, words.read(b, value as usize)))
+        .collect();
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
     let done = b.create_block();
     let context = Context {
-        plan, captures: &captures, slow: miss, arithmetic, maximum: None,
+        plan,
+        captures: &captures,
+        slow: miss,
+        arithmetic,
+        maximum: None,
         loops: std::cell::RefCell::new(Vec::new()),
     };
     let views = [left, right].map(|view| {
@@ -202,9 +236,16 @@ pub(super) fn emit_private_mixed_fold(
     b.switch_to_block(arithmetic);
     b.ins().jump(miss, &[]);
     b.switch_to_block(done);
-    let output = source.region.reduction.as_ref()
-        .ok_or_else(|| backend("phase fold lost extraction"))?.scalar as usize;
-    Ok(Some((output, b.ins().bitcast(types::I64, MemFlags::new(), value))))
+    let output = source
+        .region
+        .reduction
+        .as_ref()
+        .ok_or_else(|| backend("phase fold lost extraction"))?
+        .scalar as usize;
+    Ok(Some((
+        output,
+        b.ins().bitcast(types::I64, MemFlags::new(), value),
+    )))
 }
 
 /// The generic map loan has already checked the current descriptors. A
@@ -232,22 +273,30 @@ fn emit_row_vector_dot(
             continue;
         }
         let schema = context.plan.values()[region.matrices[vector.matrix].value as usize]
-            .definition().body();
+            .definition()
+            .body();
         // In this entry the map emitter enforces the exact literal geometry.
         // A direct linear index into any other matrix can cross physical rows.
         let Some([_, 1, _] | [_, _, 1]) = super::numeric_map::fixed_geometry(schema) else {
             continue;
         };
         let (data, cells, rows, columns) = matrices[row.matrix];
-        let row_base = line.prepare(b, context, [data, cells, rows, columns], start, count)?.pointer;
+        let row_base = line
+            .prepare(b, context, [data, cells, rows, columns], start, count)?
+            .pointer;
         let (data, cells, _, _) = matrices[vector.matrix];
-        let vector_base = paired_terms::first_pointer(b, context, vector, data, cells, start, count)?;
+        let vector_base =
+            paired_terms::first_pointer(b, context, vector, data, cells, start, count)?;
         let mut pointers = [row_base, vector_base];
         if vector_at == 0 {
             pointers.swap(0, 1);
         }
         return Ok(Some(paired_terms::emit_contiguous(
-            b, pointers[0], pointers[1], count, true,
+            b,
+            pointers[0],
+            pointers[1],
+            count,
+            true,
         )));
     }
     Ok(None)
@@ -308,8 +357,10 @@ fn emit_inner(
             let (value, loop_) = paired_terms::emit(b, [(ap, left), (cp, right)], count, maximum);
             context.loops.borrow_mut().push(loop_);
             value
-        } else if admitted.is_empty() && maximum.is_none()
-            && let Some(sum) = emit_row_vector_dot(b, &context, region, &dot, matrices, start, count)?
+        } else if admitted.is_empty()
+            && maximum.is_none()
+            && let Some(sum) =
+                emit_row_vector_dot(b, &context, region, &dot, matrices, start, count)?
         {
             sum
         } else {
@@ -323,13 +374,24 @@ fn emit_inner(
                 let mut streams = Vec::new();
                 for operand in &dot.operands {
                     let prepared = streams::prepare(
-                        b, &context, operand, view(matrices[operand.matrix]), start, count, None,
+                        b,
+                        &context,
+                        operand,
+                        view(matrices[operand.matrix]),
+                        start,
+                        count,
+                        None,
                     )?;
                     streams.push(prepared.stream(b, None, false));
                 }
                 if let Some(maximum) = maximum {
                     let (values, loops) = numeric_dot_core::emit_recorded(
-                        b, &streams[..1], streams[1], count, false, maximum,
+                        b,
+                        &streams[..1],
+                        streams[1],
+                        count,
+                        false,
+                        maximum,
                     );
                     context.loops.borrow_mut().extend(loops);
                     values[0]

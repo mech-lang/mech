@@ -57,7 +57,8 @@ pub(super) fn require_finite_bank(
         finite(b, cells, true, miss);
         let next = b.ins().iadd_imm(pointer, 16);
         let fewer = b.ins().iadd_imm(remaining, -1);
-        b.ins().brif(fewer, body, &[next.into(), fewer.into()], done, &[]);
+        b.ins()
+            .brif(fewer, body, &[next.into(), fewer.into()], done, &[]);
         b.switch_to_block(done);
     }
     if elements % 2 != 0 {
@@ -82,17 +83,25 @@ pub(super) struct FixedFactors {
 
 impl FixedFactors {
     pub(super) fn packed(lanes: Vec<Value>) -> Self {
-        Self { lanes, packed: true }
+        Self {
+            lanes,
+            packed: true,
+        }
     }
 
     fn load(b: &mut FunctionBuilder<'_>, pointer: Value, rows: u64, packed: bool) -> Self {
         let flags = MemFlags::new();
         let lanes = if packed {
             let mut pairs: Vec<_> = (0..rows / 2)
-                .map(|pair| b.ins().load(types::F64X2, flags, pointer, (pair * 16) as i32))
+                .map(|pair| {
+                    b.ins()
+                        .load(types::F64X2, flags, pointer, (pair * 16) as i32)
+                })
                 .collect();
             if rows % 2 != 0 {
-                let last = b.ins().load(types::F64, flags, pointer, ((rows - 1) * 8) as i32);
+                let last = b
+                    .ins()
+                    .load(types::F64, flags, pointer, ((rows - 1) * 8) as i32);
                 pairs.push(b.ins().splat(types::F64X2, last));
             }
             pairs
@@ -109,10 +118,18 @@ impl FixedFactors {
 
     fn row(&self, b: &mut FunctionBuilder<'_>, row: usize, vector: bool) -> Value {
         if !self.packed {
-            return if vector { self.lanes[row] } else { b.ins().extractlane(self.lanes[row], 0) };
+            return if vector {
+                self.lanes[row]
+            } else {
+                b.ins().extractlane(self.lanes[row], 0)
+            };
         }
         let factor = b.ins().extractlane(self.lanes[row / 2], (row % 2) as u8);
-        if vector { b.ins().splat(types::F64X2, factor) } else { factor }
+        if vector {
+            b.ins().splat(types::F64X2, factor)
+        } else {
+            factor
+        }
     }
 }
 
@@ -168,10 +185,17 @@ impl AdmittedProjection<'_> {
             b.func.preserve_value_placement(write_column);
         }
         let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
-        let outputs: Vec<_> = destinations.iter().map(|&base| Self::advance(b, base, column)).collect();
+        let outputs: Vec<_> = destinations
+            .iter()
+            .map(|&base| Self::advance(b, base, column))
+            .collect();
         let kind = if vector { types::F64X2 } else { types::F64 };
         let zero = b.ins().f64const(0.0);
-        let zero = if vector { b.ins().splat(kind, zero) } else { zero };
+        let zero = if vector {
+            b.ins().splat(kind, zero)
+        } else {
+            zero
+        };
         let mut sums = [zero; GROUPS];
         let lanes = if vector { 2 } else { 1 };
         let displacements: [i32; GROUPS] = std::array::from_fn(|group| 8 * group as i32 * lanes);
@@ -186,7 +210,9 @@ impl AdmittedProjection<'_> {
         for (row, &q) in factors.iter().enumerate() {
             let offset = (row as u64 * self.columns * 8) as i32;
             for (sum, displacement) in sums.iter_mut().zip(displacements) {
-                let old = b.ins().load(kind, MemFlags::new(), a_column, offset + displacement);
+                let old = b
+                    .ins()
+                    .load(kind, MemFlags::new(), a_column, offset + displacement);
                 let (left, right) = if self.q_is_left_operand && !scalar_on_right {
                     (q, old)
                 } else {
@@ -288,23 +314,38 @@ impl AdmittedProjection<'_> {
         };
         let terms = b.ins().iconst(types::I64, self.rows as i64);
         let (sums, dot_loops) = if packs == 1 {
-            let (lhs, rhs) = if self.q_is_left_operand { (normalized, matrix) } else { (matrix, normalized) };
+            let (lhs, rhs) = if self.q_is_left_operand {
+                (normalized, matrix)
+            } else {
+                (matrix, normalized)
+            };
             numeric_dot_core::emit_recorded(b, &[lhs], rhs, terms, pair, self.rows)
         } else {
             debug_assert!(pair && packs <= 4);
-            let streams = (0..packs).map(|i| Stream {
-                pointer: b.ins().iadd_imm(a_column, i as i64 * 16), ..matrix
-            }).collect::<Vec<_>>();
+            let streams = (0..packs)
+                .map(|i| Stream {
+                    pointer: b.ins().iadd_imm(a_column, i as i64 * 16),
+                    ..matrix
+                })
+                .collect::<Vec<_>>();
             numeric_dot_core::emit_columns_recorded(
-                b, &streams, normalized, terms, self.rows, self.q_is_left_operand,
+                b,
+                &streams,
+                normalized,
+                terms,
+                self.rows,
+                self.q_is_left_operand,
             )
         };
         loops.extend(dot_loops);
-        for (i,&coefficient) in sums.iter().enumerate() {
-            if check_tile { finite(b, coefficient, pair, rollback); }
+        for (i, &coefficient) in sums.iter().enumerate() {
+            if check_tile {
+                finite(b, coefficient, pair, rollback);
+            }
             for &base in destinations {
                 let out = Self::advance(b, base, column);
-                b.ins().store(MemFlags::new(), coefficient, out, i as i32 * 16);
+                b.ins()
+                    .store(MemFlags::new(), coefficient, out, i as i32 * 16);
             }
         }
         let Some(update) = self.update else { return };
@@ -336,8 +377,12 @@ impl AdmittedProjection<'_> {
         for (i, &coefficient) in sums.iter().enumerate() {
             let offset = i as i32 * 16;
             let old = b.ins().load(ty, MemFlags::new(), cell, offset);
-            let updated = update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
-            if check_tile { finite(b, updated, pair, rollback); }
+            let updated = update.lower([old, factor, coefficient], |op, x, y| {
+                f64_arithmetic(b, op, x, y)
+            });
+            if check_tile {
+                finite(b, updated, pair, rollback);
+            }
             b.ins().store(MemFlags::new(), updated, target, offset);
         }
         let next = b.ins().iadd_imm(row, 1);
@@ -385,10 +430,20 @@ impl AdmittedProjection<'_> {
             self.emit(b, fallback);
             return false;
         }
-        let bits = self.a_output.take().expect("exclusive update has backup storage");
+        let bits = self
+            .a_output
+            .take()
+            .expect("exclusive update has backup storage");
         let through = b.declare_var(types::I64);
         b.def_var(through, self.pivot);
-        self.emit_with_journal(b, fallback, Some(Journal { bits, through }), true, None, record);
+        self.emit_with_journal(
+            b,
+            fallback,
+            Some(Journal { bits, through }),
+            true,
+            None,
+            record,
+        );
         true
     }
 
@@ -408,7 +463,11 @@ impl AdmittedProjection<'_> {
             let offset = b.ins().imul_imm(row, self.columns as i64);
             let base = Self::advance(b, store.base, offset);
             if let Some(value) = store.diagonal {
-                let col = if store.row == self.pivot { row } else { b.ins().iadd_imm(self.pivot, -1) };
+                let col = if store.row == self.pivot {
+                    row
+                } else {
+                    b.ins().iadd_imm(self.pivot, -1)
+                };
                 let cell = Self::advance(b, base, col);
                 finite(b, value, false, rollback);
                 b.ins().store(MemFlags::new(), value, cell, 0);
@@ -424,11 +483,9 @@ impl AdmittedProjection<'_> {
             // The pivot equal to the last column has no trailing consumers.
             // Enter the shared factor preheader only if a tile will read it.
             let preheader = b.create_block();
-            let active = b.ins().icmp_imm(
-                IntCC::UnsignedLessThan,
-                self.pivot,
-                self.columns as i64,
-            );
+            let active = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, self.pivot, self.columns as i64);
             b.ins().brif(active, preheader, &[], done, &[]);
             b.switch_to_block(preheader);
             if let Some(factors) = forwarded {
@@ -457,9 +514,19 @@ impl AdmittedProjection<'_> {
             let aligned_start = b.create_block();
             b.append_block_param(aligned_start, types::I64);
             let odd = b.ins().band_imm(self.pivot, 1);
-            b.ins().brif(odd, scalar, &[], aligned_start, &[self.pivot.into()]);
+            b.ins()
+                .brif(odd, scalar, &[], aligned_start, &[self.pivot.into()]);
             b.switch_to_block(scalar);
-            self.fixed_group::<1>(b, self.pivot, &destinations, false, factors, None, false, rollback);
+            self.fixed_group::<1>(
+                b,
+                self.pivot,
+                &destinations,
+                false,
+                factors,
+                None,
+                false,
+                rollback,
+            );
             let next = b.ins().iadd_imm(self.pivot, 1);
             b.ins().jump(aligned_start, &[next.into()]);
             b.switch_to_block(aligned_start);
@@ -482,40 +549,73 @@ impl AdmittedProjection<'_> {
             b.append_block_param(wide_body, types::I64);
             let last_start = (self.columns - 3) as i64;
             let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, start, last_start);
-            b.ins().brif(fits, wide_body, &[start.into()], head, &[start.into()]);
+            b.ins()
+                .brif(fits, wide_body, &[start.into()], head, &[start.into()]);
             b.switch_to_block(wide_body);
             let column = b.block_params(wide_body)[0];
-            self.fixed_group::<2>(b, column, &destinations, true, factors, None, false, rollback);
+            self.fixed_group::<2>(
+                b,
+                column,
+                &destinations,
+                true,
+                factors,
+                None,
+                false,
+                rollback,
+            );
             let next = b.ins().iadd_imm(column, 4);
             let latch = b.current_block().unwrap();
             let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, last_start);
-            b.ins().brif(fits, wide_body, &[next.into()], head, &[next.into()]);
+            b.ins()
+                .brif(fits, wide_body, &[next.into()], head, &[next.into()]);
             loops.push(LoopBound {
                 header: wide_body,
                 latches: BTreeSet::from([latch]),
                 maximum: self.columns / 4,
             });
-        } else if factors.is_none() && journal.is_none()
+        } else if factors.is_none()
+            && journal.is_none()
             && let Some(tile) = super::numeric_schedule::streaming(
-                self.rows, self.columns, destinations.len(), self.update.is_some(),
-            ).into_iter().min_by_key(|est| est.score)
-            && tile.outputs > 2 && tile.outputs <= self.columns
+                self.rows,
+                self.columns,
+                destinations.len(),
+                self.update.is_some(),
+            )
+            .into_iter()
+            .min_by_key(|est| est.score)
+            && tile.outputs > 2
+            && tile.outputs <= self.columns
         {
             // Independent columns, with each factor loaded once per tile.
             // The original pair/scalar lowering owns every remainder.
             let wide_body = b.create_block();
             let column = b.append_block_param(wide_body, types::I64);
             let last = (self.columns - tile.outputs) as i64;
-            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, start, last);
-            b.ins().brif(fits, wide_body, &[start.into()], head, &[start.into()]);
+            let fits = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, start, last);
+            b.ins()
+                .brif(fits, wide_body, &[start.into()], head, &[start.into()]);
             b.switch_to_block(wide_body);
-            self.group(b, column, &destinations, true, (tile.outputs / 2) as usize, check_tile, rollback, &mut loops);
+            self.group(
+                b,
+                column,
+                &destinations,
+                true,
+                (tile.outputs / 2) as usize,
+                check_tile,
+                rollback,
+                &mut loops,
+            );
             let next = b.ins().iadd_imm(column, tile.outputs as i64);
             let latch = b.current_block().unwrap();
             let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, next, last);
-            b.ins().brif(fits, wide_body, &[next.into()], head, &[next.into()]);
+            b.ins()
+                .brif(fits, wide_body, &[next.into()], head, &[next.into()]);
             loops.push(LoopBound {
-                header: wide_body, latches: BTreeSet::from([latch]), maximum: self.columns / tile.outputs,
+                header: wide_body,
+                latches: BTreeSet::from([latch]),
+                maximum: self.columns / tile.outputs,
             });
         } else {
             b.ins().jump(head, &[start.into()]);
@@ -525,13 +625,35 @@ impl AdmittedProjection<'_> {
         let pair = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, column, (self.columns - 1) as i64);
-        let remainder = if aligned.is_some() { done } else { b.create_block() };
+        let remainder = if aligned.is_some() {
+            done
+        } else {
+            b.create_block()
+        };
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = factors {
-            self.fixed_group::<1>(b, column, &destinations, true, factors, journal, check_tile, rollback);
+            self.fixed_group::<1>(
+                b,
+                column,
+                &destinations,
+                true,
+                factors,
+                journal,
+                check_tile,
+                rollback,
+            );
         } else {
-            self.group(b, column, &destinations, true, 1, check_tile, rollback, &mut loops);
+            self.group(
+                b,
+                column,
+                &destinations,
+                true,
+                1,
+                check_tile,
+                rollback,
+                &mut loops,
+            );
         }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
@@ -545,9 +667,27 @@ impl AdmittedProjection<'_> {
             b.ins().brif(odd, tail, &[], done, &[]);
             b.switch_to_block(tail);
             if let Some(factors) = factors {
-                self.fixed_group::<1>(b, column, &destinations, false, factors, journal, check_tile, rollback);
+                self.fixed_group::<1>(
+                    b,
+                    column,
+                    &destinations,
+                    false,
+                    factors,
+                    journal,
+                    check_tile,
+                    rollback,
+                );
             } else {
-                self.group(b, column, &destinations, false, 1, check_tile, rollback, &mut loops);
+                self.group(
+                    b,
+                    column,
+                    &destinations,
+                    false,
+                    1,
+                    check_tile,
+                    rollback,
+                    &mut loops,
+                );
             }
             b.ins().jump(done, &[]);
         }
@@ -568,7 +708,10 @@ impl AdmittedProjection<'_> {
             let zero = b.ins().iconst(types::I64, 0);
             let rows = b.ins().iconst(types::I64, self.rows as i64);
             super::numeric_phase_maps::copy_rectangles(
-                b, journal.bits, self.a, self.columns,
+                b,
+                journal.bits,
+                self.a,
+                self.columns,
                 [([self.pivot, zero], [written_columns, rows])],
             );
             record(b, end, true);

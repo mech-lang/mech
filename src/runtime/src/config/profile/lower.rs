@@ -170,17 +170,25 @@ impl ConfigLowerer {
             match key.as_str() {
                 "matrix-shapes" => {
                     for (name, dimensions) in expect_map("build.matrix-shapes", value)? {
-                        let [rows, columns] = expect_list("matrix shape", dimensions)?.as_slice() else {
+                        let [rows, columns] = expect_list("matrix shape", dimensions)?.as_slice()
+                        else {
                             return invalid("matrix shapes require [rows, columns]".to_string());
                         };
                         let rows = expect_u64("matrix rows", rows)?;
                         let columns = expect_u64("matrix columns", columns)?;
-                        if rows == 0 || columns == 0 || rows.checked_mul(columns)
-                            .is_none_or(|n| n > isize::MAX as u64 / 8)
+                        if rows == 0
+                            || columns == 0
+                            || rows
+                                .checked_mul(columns)
+                                .is_none_or(|n| n > isize::MAX as u64 / 8)
                         {
                             return invalid(format!("invalid matrix extent for {name}"));
                         }
-                        if out.matrix_shapes.insert(name.clone(), [rows, columns]).is_some() {
+                        if out
+                            .matrix_shapes
+                            .insert(name.clone(), [rows, columns])
+                            .is_some()
+                        {
                             return invalid(format!("duplicate matrix extent for {name}"));
                         }
                     }
@@ -911,7 +919,11 @@ mod tests {
 
     #[test]
     fn matrix_shapes_are_checked_rectangles() {
-        let config = |shape: &str| parse(&format!("config := {{build: {{matrix-shapes: {{a: {shape}}}}}}}"));
+        let config = |shape: &str| {
+            parse(&format!(
+                "config := {{build: {{matrix-shapes: {{a: {shape}}}}}}}"
+            ))
+        };
         let parsed = config("[3 5]").unwrap();
         assert_eq!(parsed.build.unwrap().matrix_shapes["a"], [3, 5]);
         for invalid in ["[4]", "[0 4]", "[3 4 5]", "[2 false]"] {

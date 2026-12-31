@@ -791,7 +791,8 @@ fn transactional_map_first_use_facts_emit_only_on_the_certified_direct_source_si
         assert_eq!(unfused_sites.len(), 3);
         let (sites, fused_consumers) = inspect(fast.metadata());
         assert_eq!(fused_consumers.len(), 2);
-        let expected = unfused_sites.into_iter()
+        let expected = unfused_sites
+            .into_iter()
             .filter(|site| !fused_consumers.contains(site))
             .collect::<Vec<_>>();
         assert_eq!(sites, expected);
@@ -1059,7 +1060,12 @@ fn transactional_bank_views_reach_complete_maps_and_post_write_reductions() {
                     .unwrap()
                     .iter()
                     .filter(|row| row["transactional_phase_certified"] == true)
-                    .flat_map(|row| row["transactional_bank_views"].as_array().into_iter().flatten())
+                    .flat_map(|row| {
+                        row["transactional_bank_views"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                    })
                     .map(|view| view[2].clone())
                     .collect::<Vec<_>>()
             };
@@ -1076,12 +1082,22 @@ fn transactional_projection_consumers_are_scheduled_together() {
         let catalog = mech_stdlib::source_catalog();
         let active = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
         let original = crate::native_artifact::program::compiler::emit_program_object_for_test(
-            &artifact, &catalog, OptimizationPass::PhaseProjectionConsumers,
-        ).unwrap();
+            &artifact,
+            &catalog,
+            OptimizationPass::PhaseProjectionConsumers,
+        )
+        .unwrap();
         let present = |object: &serde_json::Value| {
-            object["compiled_numeric_write_loops"].as_array().unwrap().iter()
-                .any(|row| row["transactional_phase_certified"] == true
-                    && row["fused_projection_consumers"].as_array().is_some_and(|s| s.len() == 3))
+            object["compiled_numeric_write_loops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| {
+                    row["transactional_phase_certified"] == true
+                        && row["fused_projection_consumers"]
+                            .as_array()
+                            .is_some_and(|s| s.len() == 3)
+                })
         };
         assert!(present(&active.metadata()));
         assert!(!present(&original.metadata()));

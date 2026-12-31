@@ -27,8 +27,12 @@ fn prefix_refusal(
 ) -> Option<&'static str> {
     let meta = prepared.metadata();
     numeric_prefix::derive(
-        &prepared.plan().facts(), tail, &meta.buffer_frames, &meta.scalar_aggregates,
-        &meta.calls, &meta.visits,
+        &prepared.plan().facts(),
+        tail,
+        &meta.buffer_frames,
+        &meta.scalar_aggregates,
+        &meta.calls,
+        &meta.visits,
     )
     .err()
 }
@@ -68,13 +72,17 @@ pub(super) fn region(prepared: &PreparedNativeProgram, region: &Region, layout: 
             .and_then(|v| v.prefix.as_ref())
             .is_some()
     );
-    if proof.tagged.as_ref().is_some_and(|tagged| tagged.prefix.is_none()) {
+    if proof
+        .tagged
+        .as_ref()
+        .is_some_and(|tagged| tagged.prefix.is_none())
+    {
         row["tagged_prefix_refusal"] = json!(prefix_refusal(prepared, tail));
     }
     // Replay only pure proof discovery. Actual selected placements below
     // come from the emitted phase, including any competing lowering.
     use crate::native_artifact::program::{
-        prepare::numeric_maps::dots::RowPrefix, codegen::numeric_phase_maps::fixed_grid,
+        codegen::numeric_phase_maps::fixed_grid, prepare::numeric_maps::dots::RowPrefix,
     };
     let plan = prepared.plan();
     row["map_proofs"] = json!(proof.actions.iter().filter_map(|(site,op)| {
@@ -131,16 +139,34 @@ pub(in crate::native_artifact::program::compact) fn complete_phase_diagnostics(
 
 /// Join the attempted proofs to the selected machine function. A missing
 /// proof is not evidence that the source computation is illegal.
-pub(in crate::native_artifact::program::compact) fn explain_lowering(rows: &mut BTreeMap<u32, Value>, report: &Value) {
+pub(in crate::native_artifact::program::compact) fn explain_lowering(
+    rows: &mut BTreeMap<u32, Value>,
+    report: &Value,
+) {
     for (&header, row) in rows {
-        let phase = report["numeric_phases"].as_array().into_iter().flatten()
+        let phase = report["numeric_phases"]
+            .as_array()
+            .into_iter()
+            .flatten()
             .find(|p| p["header"].as_u64() == Some(u64::from(header)));
-        let bytes = row["attempted_bindings"]["map_banks"].as_array().into_iter().flatten()
-            .try_fold(0u64, |total, bank| total.checked_add(bank["elements"].as_u64()?.checked_mul(8)?));
+        let bytes = row["attempted_bindings"]["map_banks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .try_fold(0u64, |total, bank| {
+                total.checked_add(bank["elements"].as_u64()?.checked_mul(8)?)
+            });
         let budget = u64::from(super::shadow_phase::PHASE_FRAME_BUDGET);
-        let class = if phase.is_some() { "selected" }
-            else if let Some(class) = row["placement"]["class"].as_str().filter(|s| *s != "admitted") { class }
-            else { "unproved" };
+        let class = if phase.is_some() {
+            "selected"
+        } else if let Some(class) = row["placement"]["class"]
+            .as_str()
+            .filter(|s| *s != "admitted")
+        {
+            class
+        } else {
+            "unproved"
+        };
         row["decision"] = json!({
             "candidate":"numeric phase",
             "class":class,

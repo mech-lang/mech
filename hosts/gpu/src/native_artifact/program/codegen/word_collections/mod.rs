@@ -1,10 +1,10 @@
 //! The original total scalar CFG, outlined inside one counted buffer traversal.
-use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::codegen::common::{
     ssa_words::Words, terminators::emit_source_terminator,
 };
 use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::compiler::{backend, offset, primitive};
+use crate::native_artifact::program::footprint::CompiledBody;
 use crate::native_artifact::program::prepare::word_collections::Region;
 use crate::native_artifact::{NativeCompileError, abi::STATUS_OK};
 use cranelift_codegen::ir::condcodes::IntCC;

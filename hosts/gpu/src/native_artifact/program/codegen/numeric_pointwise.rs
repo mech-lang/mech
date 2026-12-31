@@ -39,7 +39,17 @@ pub(in crate::native_artifact::program) fn emit_unary(
     columns: Value,
     done: Block,
 ) {
-    emit(b, output, count, columns, &Unary { pointer: input, operation: op }, done)
+    emit(
+        b,
+        output,
+        count,
+        columns,
+        &Unary {
+            pointer: input,
+            operation: op,
+        },
+        done,
+    )
 }
 
 pub(super) fn emit(

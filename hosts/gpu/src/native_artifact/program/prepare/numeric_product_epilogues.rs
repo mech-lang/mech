@@ -278,12 +278,14 @@ impl Candidate {
     /// accumulator. No suffix operand may read a pre-reduction node or
     /// another matrix whose iteration domain would require a second traversal.
     pub fn reduction(&self) -> Option<(usize, usize)> {
-        let (sum, axis) = self.nodes.iter().enumerate().find_map(|(at, node)| {
-            match node.kind {
+        let (sum, axis) = self
+            .nodes
+            .iter()
+            .enumerate()
+            .find_map(|(at, node)| match node.kind {
                 Kind::Sum { axis, .. } => Some((at, axis)),
                 _ => None,
-            }
-        })?;
+            })?;
         self.nodes[sum + 1..]
             .iter()
             .all(|node| {
@@ -461,7 +463,10 @@ fn discover(
     if if view {
         !matches!(first, Kind::Transpose { .. })
     } else {
-        !matches!(first, Kind::Product | Kind::Elementwise(_) | Kind::Unary(_) | Kind::Sum { .. })
+        !matches!(
+            first,
+            Kind::Product | Kind::Elementwise(_) | Kind::Unary(_) | Kind::Sum { .. }
+        )
     } {
         return None;
     }
@@ -502,7 +507,8 @@ fn discover(
                 };
                 let sum = matches!(op.kind, Kind::Sum { .. });
                 let unary = sum || matches!(op.kind, Kind::Transpose { .. } | Kind::Unary(_));
-                let starts_pair = first == Kind::Product && nodes.len() == 1 && op.kind == Kind::Product;
+                let starts_pair =
+                    first == Kind::Product && nodes.len() == 1 && op.kind == Kind::Product;
                 if nodes.len() == MAX_NODES + usize::from(view)
                     || !typed(plan, *output)
                     || operands.len() != if unary { 1 } else { 2 }
@@ -520,7 +526,8 @@ fn discover(
                         } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
                         } else {
-                            !starts_pair && !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
+                            !starts_pair
+                                && !matches!(op.kind, Kind::Elementwise(_) | Kind::Unary(_))
                         })
                     || (!product
                         && !matches!(
@@ -565,10 +572,11 @@ fn discover(
                         TransposeOperand::Right | TransposeOperand::PairedRight => (right, left),
                     };
                     match nodes.len() {
-                        1 if side == TransposeOperand::Left && matches!(
-                            (left, right),
-                            (Source::External(_), Source::External(_))
-                        ) =>
+                        1 if side == TransposeOperand::Left
+                            && matches!(
+                                (left, right),
+                                (Source::External(_), Source::External(_))
+                            ) =>
                         {
                             // A separate ordered product may feed the transpose consumer.
                             independent_product = true;
@@ -691,7 +699,11 @@ fn discover(
         };
         sites.insert(at);
         steps.push(step);
-        if (product || has_sum || nodes.last().is_some_and(|n| matches!(n.kind, Kind::Unary(_))))
+        if (product
+            || has_sum
+            || nodes
+                .last()
+                .is_some_and(|n| matches!(n.kind, Kind::Unary(_))))
             && let Some(output) = output(facts, &bindings, &sites, &nodes)
         {
             let candidate = Candidate {
@@ -712,7 +724,9 @@ fn discover(
                 nodes: nodes.clone(),
                 steps: steps.clone(),
                 output,
-                output_shape: OutputShape::derive(plan.values()[output.get() as usize].definition()),
+                output_shape: OutputShape::derive(
+                    plan.values()[output.get() as usize].definition(),
+                ),
                 elided_values: bindings
                     .keys()
                     .copied()
@@ -727,7 +741,12 @@ fn discover(
                     || candidate.chain_roots().is_some()
                     || candidate.product_tree_roots().is_some())
                 && (!paired_right
-                    || candidate.nodes.iter().filter(|node| node.kind == Kind::Product).count() >= 2)
+                    || candidate
+                        .nodes
+                        .iter()
+                        .filter(|node| node.kind == Kind::Product)
+                        .count()
+                        >= 2)
             {
                 best = Some(candidate);
             }
@@ -746,7 +765,10 @@ pub(in crate::native_artifact) fn derive_views(plan: &Plan, operators: &Layout) 
 }
 
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) fn derive_right_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
+pub(in crate::native_artifact) fn derive_right_views(
+    plan: &Plan,
+    operators: &Layout,
+) -> Vec<Candidate> {
     derive_transposes(plan, operators, TransposeOperand::Right)
 }
 
@@ -780,7 +802,11 @@ fn derive_transposes(plan: &Plan, operators: &Layout, side: TransposeOperand) ->
         })
         .collect()
 }
-fn derive_kind(plan: &Plan, operators: &Layout, transpose: Option<TransposeOperand>) -> Vec<Candidate> {
+fn derive_kind(
+    plan: &Plan,
+    operators: &Layout,
+    transpose: Option<TransposeOperand>,
+) -> Vec<Candidate> {
     let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
         .filter_map(|at| {

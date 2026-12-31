@@ -59,7 +59,12 @@ impl PostWrite {
         if plan.blocks()[definition.site()? as usize].iteration() != Some(root.iteration) {
             return None;
         }
-        let source = Source { facts, frames, tail, iteration: root.iteration };
+        let source = Source {
+            facts,
+            frames,
+            tail,
+            iteration: root.iteration,
+        };
         let flow = Flow {
             plan,
             facts,
@@ -69,14 +74,17 @@ impl PostWrite {
             loop_: root,
         };
         let next = source.constructors(source.tail.next())?;
-        let tags = next.iter().map(|next| next.tag.map(u64::from))
+        let tags = next
+            .iter()
+            .map(|next| next.tag.map(u64::from))
             .collect::<Option<BTreeSet<_>>>()?;
         // The entry tag is checked by the caller. Every later tag comes
         // from one of these source constructors at a latch.
         if !tags.contains(&u64::from(self.recurring_tag)) {
             return None;
         }
-        let max_terms = max_terms.min(self.elements.checked_sub(1)?)
+        let max_terms = max_terms
+            .min(self.elements.checked_sub(1)?)
             .min(capture_cells.checked_sub(1)?);
         if max_terms == 0 {
             return None;
@@ -91,22 +99,28 @@ impl PostWrite {
             carries_prefix: false,
         };
         for &site in &proof.sites {
-            let reaching: Vec<_> = tags.iter().copied()
+            let reaching: Vec<_> = tags
+                .iter()
+                .copied()
                 .filter(|&tag| flow.reaches(site, None, Some(tag)))
                 .collect();
-            let Some(&first) = reaching.first() else { continue };
+            let Some(&first) = reaching.first() else {
+                continue;
+            };
             if let Some(next) = flow.known_successor(site, Some(first), None)
-                && reaching.iter().skip(1).all(|&tag| {
-                    flow.known_successor(site, Some(tag), None) == Some(next)
-                })
+                && reaching
+                    .iter()
+                    .skip(1)
+                    .all(|&tag| flow.known_successor(site, Some(tag), None) == Some(next))
             {
                 result.successors.insert(site, next);
             }
             // Each use consumes the very same bound word. This proof only
             // crosses source edges after the prefix's successful admission.
-            if reaching.iter().any(|&tag| {
-                flow.reaches(site, Some((prefix_site, usize::MAX)), Some(tag))
-            }) {
+            if reaching
+                .iter()
+                .any(|&tag| flow.reaches(site, Some((prefix_site, usize::MAX)), Some(tag)))
+            {
                 continue;
             }
             if site == self.map_site && cutoff == map_cutoff {
@@ -118,7 +132,9 @@ impl PostWrite {
                 result.bounded_reads.insert(site);
             }
             if let Action::Scalar(Scalar::Primitive {
-                op: NativeScalarOp::U64Add, operands, ..
+                op: NativeScalarOp::U64Add,
+                operands,
+                ..
             }) = plan.blocks()[site].action()
                 && let [left, right] = operands.as_ref()
                 && ((left.get() == cutoff && source.constant(*right) == Some(1))
@@ -132,28 +148,43 @@ impl PostWrite {
             // The proof applies only to constructors that can run another dot.
             let tag = Some(self.recurring_tag);
             let recurring = tag.map(u64::from);
-            let binds = super::words::Words { plan, facts, frames, aggregates, tail, iteration: root.iteration };
+            let binds = super::words::Words {
+                plan,
+                facts,
+                frames,
+                aggregates,
+                tail,
+                iteration: root.iteration,
+            };
             if let Some(field) = binds.framed_carrier(cutoff, tag) {
-                let mut updates = next.iter().filter(|state| {
-                    state.tag == tag && flow.reaches(state.site, None, recurring)
-                }).peekable();
+                let mut updates = next
+                    .iter()
+                    .filter(|state| state.tag == tag && flow.reaches(state.site, None, recurring))
+                    .peekable();
                 let current = |value: mech_engine::native_artifact::NativeMatchValue| {
                     value.get() == cutoff || binds.framed_carrier(value.get(), tag) == Some(field)
                 };
-                result.carries_prefix = updates.peek().is_some() && updates.all(|state| {
-                    !flow.reaches(state.site, Some((self.map_site, usize::MAX)), recurring)
-                        && source.field(state.payload, field).and_then(|value| source.primitive(value))
-                            .is_some_and(|(op, args)| {
-                                matches!(op, NativeScalarOp::U64Add | NativeScalarOp::U64WrappingAdd)
-                                    && matches!(args.as_slice(), [a, b] if
+                result.carries_prefix = updates.peek().is_some()
+                    && updates.all(|state| {
+                        !flow.reaches(state.site, Some((self.map_site, usize::MAX)), recurring)
+                            && source
+                                .field(state.payload, field)
+                                .and_then(|value| source.primitive(value))
+                                .is_some_and(|(op, args)| {
+                                    matches!(
+                                        op,
+                                        NativeScalarOp::U64Add | NativeScalarOp::U64WrappingAdd
+                                    ) && matches!(args.as_slice(), [a, b] if
                                         (current(*a) && source.constant(*b) == Some(1)) ||
                                         (current(*b) && source.constant(*a) == Some(1)))
-                            })
-                });
+                                })
+                    });
             }
         }
-        (result.map_bounded || !result.bounded_reads.is_empty()
-            || !result.bounded_increments.is_empty()).then_some(result)
+        (result.map_bounded
+            || !result.bounded_reads.is_empty()
+            || !result.bounded_increments.is_empty())
+        .then_some(result)
     }
 
     pub fn derive(

@@ -13,7 +13,11 @@ use crate::native_artifact::{
         },
     },
 };
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::{FloatCC, IntCC}, types};
+use cranelift_codegen::ir::{
+    Block, InstBuilder, MemFlags, Value,
+    condcodes::{FloatCC, IntCC},
+    types,
+};
 use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp};
 use std::collections::BTreeMap;

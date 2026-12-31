@@ -117,9 +117,8 @@ fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
         ("column", "a<[f64]> * a", 1),
         ("row", "a<[f64]>", 0),
     ] {
-        let source = format!(
-            "+> stats\n+> math\nmath/sqrt(stats/sum/{axis}({term}) / denominator<f64>)\n"
-        );
+        let source =
+            format!("+> stats\n+> math\nmath/sqrt(stats/sum/{axis}({term}) / denominator<f64>)\n");
         let catalog = mech_stdlib::source_catalog();
         for artifact in artifacts(&source) {
             let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
@@ -149,7 +148,11 @@ fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
                     &memory,
                     &[
                         ("a", matrix(words, shape), &shape),
-                        ("denominator", Data::F64(F64Bits::from_f64(denominator)), &[]),
+                        (
+                            "denominator",
+                            Data::F64(F64Bits::from_f64(denominator)),
+                            &[],
+                        ),
                     ],
                 );
                 let before = contents(&args);
@@ -159,31 +162,40 @@ fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
                     .evaluate_into(&args, &mut ordinary, mode.execution(), &memory)
                     .unwrap();
                 let mut output = vec![None; artifact.outputs().len()];
-                let (report, counts) = observe::run_restored(
-                    &native,
-                    &args,
-                    &mut output,
-                    mode.execution(),
-                    &memory,
-                );
+                let (report, counts) =
+                    observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
                 report.unwrap();
-                assert_eq!(data(&output), data(&ordinary), "{source} {shape:?} {denominator}");
+                assert_eq!(
+                    data(&output),
+                    data(&ordinary),
+                    "{source} {shape:?} {denominator}"
+                );
                 let count = shape[1 - axis_index] as usize;
                 assert_eq!(
                     counts.product_epilogues,
                     vec![(recipe.entry as usize, recipe.nodes.len(), count, false)]
                 );
-                assert_eq!(counts.product_cancellations.contains(&(recipe.entry as usize)), cancels);
+                assert_eq!(
+                    counts
+                        .product_cancellations
+                        .contains(&(recipe.entry as usize)),
+                    cancels
+                );
                 assert_eq!(contents(&args), before);
                 drop((ordinary, output));
-                assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), baseline);
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    baseline
+                );
                 drop(args);
-                assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
             }
         }
     }
 }
-
 
 #[test]
 fn numeric_reduction_producers_decline_escaping_or_nonpointwise_closures() {

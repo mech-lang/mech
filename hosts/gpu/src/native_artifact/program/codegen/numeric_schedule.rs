@@ -41,7 +41,9 @@ pub(in crate::native_artifact::program) fn product_term_band(
     }
     let live_rows = columns.checked_mul(tile_rows)?.checked_mul(2 * 8)?;
     let per_term = columns.checked_add(tile_rows)?.checked_mul(8)?;
-    let depth = SHARED_PANEL_BYTES.checked_sub(live_rows)?.checked_div(per_term)?;
+    let depth = SHARED_PANEL_BYTES
+        .checked_sub(live_rows)?
+        .checked_div(per_term)?;
     let depth = depth / (LINE_BYTES / 8) * (LINE_BYTES / 8);
     (depth > 0 && terms > depth).then_some(depth)
 }
@@ -52,11 +54,7 @@ impl Estimate {
         // spilled live value at one store and reload per group. Peak live
         // vectors include the previous product's epilogue operands.
         let line = LINE_BYTES;
-        let (vec, addr, issue, load) = if ARM {
-            (32, 25, 4, 2)
-        } else {
-            (16, 12, 3, 1)
-        };
+        let (vec, addr, issue, load) = if ARM { (32, 25, 4, 2) } else { (16, 12, 3, 1) };
         self.spills =
             self.live_vectors.saturating_sub(vec) + self.live_addresses.saturating_sub(addr);
         let traffic = self.vector_transfers + 2 * self.spills * self.groups;
@@ -175,7 +173,12 @@ pub(in crate::native_artifact::program) fn group_width(costs: &[Estimate; 2]) ->
 
 /// Stream an independent column tile through the dot and its updates.
 /// Every candidate has identical element work, with no materialized sums.
-pub(in crate::native_artifact::program) fn streaming(rows: u64, columns: u64, stores: usize, mutation: bool) -> [Estimate; 3] {
+pub(in crate::native_artifact::program) fn streaming(
+    rows: u64,
+    columns: u64,
+    stores: usize,
+    mutation: bool,
+) -> [Estimate; 3] {
     let [rows, columns] = [rows, columns].map(|n| n.min(u16::MAX.into()));
     [1, 2, 4].map(|packs| {
         let outputs = 2 * packs;

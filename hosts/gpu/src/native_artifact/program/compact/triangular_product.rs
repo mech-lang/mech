@@ -82,15 +82,22 @@ impl TriangularProduct {
         if !cfg!(all(target_arch = "aarch64", target_os = "macos"))
             || flow.outputs.as_slice() != [self.output.get()]
             || !flow.complete[self.exit]
-            || !matches!(plan.blocks().get(self.exit)?.action(), Action::Scalar(Scalar::None))
+            || !matches!(
+                plan.blocks().get(self.exit)?.action(),
+                Action::Scalar(Scalar::None)
+            )
         {
             return None;
         }
-        let mut matrices = [self.matrix, self.right].into_iter()
-            .chain(self.extras.iter().filter_map(|&(id, scalar)| (!scalar).then_some(id)));
-        if !matrices.all(|id| flow.inputs.contains(&id.get())
-            && !flow.defs.iter().any(|defs| defs.contains(&id.get())))
-        {
+        let mut matrices = [self.matrix, self.right].into_iter().chain(
+            self.extras
+                .iter()
+                .filter_map(|&(id, scalar)| (!scalar).then_some(id)),
+        );
+        if !matrices.all(|id| {
+            flow.inputs.contains(&id.get())
+                && !flow.defs.iter().any(|defs| defs.contains(&id.get()))
+        }) {
             return None;
         }
         let mut fields = 0u64;
@@ -98,8 +105,16 @@ impl TriangularProduct {
             let ty = layout.ty(id);
             match &ty.kind {
                 LayoutKind::Scalar { .. } => continue,
-                LayoutKind::Array { element } if ty.words == 6
-                    && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. }) => {}
+                LayoutKind::Array { element }
+                    if ty.words == 6
+                        && matches!(
+                            element.kind,
+                            LayoutKind::Scalar {
+                                float: true,
+                                bytes: 8,
+                                ..
+                            }
+                        ) => {}
                 _ => return None,
             }
             let slot = layout.slot(id);
@@ -112,7 +127,10 @@ impl TriangularProduct {
         let right = plan.inputs().iter().find(|p| p.value() == self.right)?;
         let [rows, columns] = compiler.matrix_shape(right.name())?;
         let bytes = rows.checked_mul(columns)?.checked_mul(8)?;
-        Some((arrays::ResultReservation::for_bytes(usize::try_from(bytes).ok()?)?, fields))
+        Some((
+            arrays::ResultReservation::for_bytes(usize::try_from(bytes).ok()?)?,
+            fields,
+        ))
     }
 
     pub(in crate::native_artifact::program::compact) fn derive_all(
@@ -466,7 +484,9 @@ impl TriangularProduct {
             b.finalize();
         }
         module.define_function(id, &mut context).map_err(backend)?;
-        let code = context.compiled_code().ok_or_else(|| backend("missing product kernel"))?;
+        let code = context
+            .compiled_code()
+            .ok_or_else(|| backend("missing product kernel"))?;
         Ok((id, compiled_stack_bytes(&code.buffer)?))
     }
 
@@ -550,9 +570,17 @@ impl TriangularProduct {
         let mut result = if let Some((request, fields)) = reservation {
             let fields = b.ins().iconst(types::I64, fields as i64);
             arrays::allocate_checked_f64_output(
-                module, b, request.allocator(), arrays.heap, right.len, rows, right.columns,
-                [packet, fields], rejected,
-            )?.to_vec()
+                module,
+                b,
+                request.allocator(),
+                arrays.heap,
+                right.len,
+                rows,
+                right.columns,
+                [packet, fields],
+                rejected,
+            )?
+            .to_vec()
         } else {
             let element = layout.ty(self.output.get()).element()?;
             arrays.allocate(b, right.len, element, false, rejected)?

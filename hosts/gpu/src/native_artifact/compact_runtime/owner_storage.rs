@@ -18,7 +18,10 @@ pub(super) const RECORDS: usize = match option_env!("MECH_INLINE_OWNER_RECORDS")
 #[repr(C)]
 pub struct OwnerStorage {
     pub(super) records: [MaybeUninit<Owner>; RECORDS],
-    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+    #[cfg(any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-inline-pair"
+    ))]
     pub(super) inline_pair: super::f64_output_pair::InlineStorage,
 }
 
@@ -26,7 +29,10 @@ impl Default for OwnerStorage {
     fn default() -> Self {
         Self {
             records: [const { MaybeUninit::uninit() }; RECORDS],
-            #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
+            #[cfg(any(
+                feature = "canonical-native-runtime",
+                feature = "compact-native-inline-pair"
+            ))]
             inline_pair: super::f64_output_pair::InlineStorage::new(),
         }
     }
@@ -84,7 +90,10 @@ mod tests {
     #[test]
     fn descriptors_survive_heap_moves_arbitrary_release_and_fallback() {
         assert_eq!(std::mem::offset_of!(OwnerStorage, records), 0);
-        #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
+        #[cfg(not(any(
+            feature = "canonical-native-runtime",
+            feature = "compact-native-inline-pair"
+        )))]
         assert_eq!(size_of::<OwnerStorage>(), RECORDS * size_of::<Owner>());
         let mut storage = OwnerStorage::default();
         for _ in 0..32 {

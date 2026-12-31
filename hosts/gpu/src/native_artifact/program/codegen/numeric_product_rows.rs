@@ -1,7 +1,7 @@
 //! Bounded row register tiles share RHS loads and k control. Each scalar or
 //! column-SIMD accumulator keeps its original +0 and ordered dot product.
-use super::*;
 use super::super::numeric_product_epilogues::CompactProductCell;
+use super::*;
 fn tile(
     b: &mut FunctionBuilder<'_>,
     left: Value,
@@ -107,8 +107,20 @@ pub(super) fn emit(
     let rows = b.ins().udiv(count, columns);
     row_bands(b, rows, quartets, done, |b, row, width, zero| {
         emit_band(
-            b, left, right, output, row, columns, inner, width, zero,
-            epilogue, transposed_left, rows, wide_dense_tiles, nan_cancelled,
+            b,
+            left,
+            right,
+            output,
+            row,
+            columns,
+            inner,
+            width,
+            zero,
+            epilogue,
+            transposed_left,
+            rows,
+            wide_dense_tiles,
+            nan_cancelled,
         )
     });
 }
@@ -133,24 +145,49 @@ pub(in crate::native_artifact::program) fn emit_column_epilogue(
     } else {
         (scalar_step, b.ins().ishl_imm(inner, 3))
     };
-    let right = Stream { pointer: right, step: scalar_step, vector: false };
+    let right = Stream {
+        pointer: right,
+        step: scalar_step,
+        vector: false,
+    };
     row_bands(b, rows, true, done, |b, row, width, zero| {
         // In a virtual transpose adjacent rows share a physical input row.
         // Otherwise, share the RHS across independently ordered scalar rows.
         let packed = transposed && width > 1;
         let lanes = if packed { 2 } else { 1 };
-        let first = if transposed { row } else { b.ins().imul(row, inner) };
-        let first = Stream { pointer: address(b, left, first), step: stride, vector: packed };
+        let first = if transposed {
+            row
+        } else {
+            b.ins().imul(row, inner)
+        };
+        let first = Stream {
+            pointer: address(b, left, first),
+            step: stride,
+            vector: packed,
+        };
         let spacing = if packed { packed_step } else { row_pitch };
-        let sums = if !transposed && width == PRODUCT_TILE_ROWS
+        let sums = if !transposed
+            && width == PRODUCT_TILE_ROWS
             && let Some(pitch) = contiguous_pitch
         {
             super::super::numeric_map_dots::paired_terms::emit_contiguous_four_rows(
-                b, first.pointer, right.pointer, inner, pitch, false,
-            ).to_vec()
+                b,
+                first.pointer,
+                right.pointer,
+                inner,
+                pitch,
+                false,
+            )
+            .to_vec()
         } else {
             numeric_dot_core::emit_strided_rows(
-                b, first, spacing, width / lanes, right, inner, packed,
+                b,
+                first,
+                spacing,
+                width / lanes,
+                right,
+                inner,
+                packed,
             )
         };
         let destination = address(b, output, row);
@@ -158,7 +195,8 @@ pub(in crate::native_artifact::program) fn emit_column_epilogue(
             let offset = (pack * lanes) as i64;
             let index = b.ins().iadd_imm(row, offset);
             let value = epilogue.apply(b, sum, index, zero, index, packed);
-            b.ins().store(MemFlags::new(), value, destination, (8 * offset) as i32);
+            b.ins()
+                .store(MemFlags::new(), value, destination, (8 * offset) as i32);
         }
         b.current_block().expect("ordered column tile")
     });
@@ -190,9 +228,11 @@ pub(in crate::native_artifact::program) fn row_bands(
     if quartets {
         let four = b.create_block();
         let tails = b.create_block();
-        let enough = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, PRODUCT_TILE_ROWS as i64);
+        let enough = b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            remaining,
+            PRODUCT_TILE_ROWS as i64,
+        );
         b.ins().brif(enough, four, &[], tails, &[]);
         b.switch_to_block(tails);
         entries.push((four, PRODUCT_TILE_ROWS));
@@ -331,7 +371,13 @@ pub(super) fn emit_full_width(
     for _ in 0..3 {
         b.append_block_param(head, types::I64);
     }
-    b.ins().brif(rows, head, &[left.into(), output.into(), rows.into()], done, &[]);
+    b.ins().brif(
+        rows,
+        head,
+        &[left.into(), output.into(), rows.into()],
+        done,
+        &[],
+    );
     b.switch_to_block(head);
     let params = b.block_params(head);
     let [input, destination, remaining] = [params[0], params[1], params[2]];
@@ -354,12 +400,19 @@ pub(super) fn emit_full_width(
         false,
     );
     for (column, sum) in sums.into_iter().enumerate() {
-        b.ins().store(MemFlags::new(), sum, destination, (column * 16) as i32);
+        b.ins()
+            .store(MemFlags::new(), sum, destination, (column * 16) as i32);
     }
     let input = b.ins().iadd(input, input_pitch);
     let destination = b.ins().iadd(destination, output_pitch);
     let next = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(next, head, &[input.into(), destination.into(), next.into()], done, &[]);
+    b.ins().brif(
+        next,
+        head,
+        &[input.into(), destination.into(), next.into()],
+        done,
+        &[],
+    );
 }
 
 /// Bound two full rows to 24 SIMD accumulators, leaving registers for
@@ -393,12 +446,18 @@ pub(in crate::native_artifact::program) fn emit_fixed_dense_rows(
     let packing = if unroll && height == PRODUCT_TILE_ROWS {
         // Each vector holds two different rows. The coefficient is the
         // second multiply operand, so its lane can feed both row pairs.
-        SeparateRows { stride_bytes: (inner * 8) as i32 }
+        SeparateRows {
+            stride_bytes: (inner * 8) as i32,
+        }
     } else {
-        Columns { indexed_left: false }
+        Columns {
+            indexed_left: false,
+        }
     };
     let sums = if unroll {
-        numeric_dot_core::emit_unrolled_register_tile(b, left, right, columns, inner, height, packing)
+        numeric_dot_core::emit_unrolled_register_tile(
+            b, left, right, columns, inner, height, packing,
+        )
     } else {
         numeric_dot_core::emit_peeled_register_tile(b, left, right, columns, inner, height, packing)
     };
@@ -422,7 +481,8 @@ pub(in crate::native_artifact::program) fn emit_fixed_dense_rows(
             let offset = (row * columns as usize * 8 + pack * 16) as i32;
             if pack + 1 < packs {
                 let second = sums[(pack + 1) * height + row];
-                b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, offset);
+                b.ins()
+                    .store_f64x2_pair(MemFlags::new(), first, second, output, offset);
             } else {
                 b.ins().store(MemFlags::new(), first, output, offset);
             }
@@ -431,7 +491,13 @@ pub(in crate::native_artifact::program) fn emit_fixed_dense_rows(
     let left = b.ins().iadd_imm(left, inner * height as i64 * 8);
     let output = b.ins().iadd_imm(output, columns * height as i64 * 8);
     let remaining = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(remaining, head, &[left, output, remaining].map(Into::into), done, &[]);
+    b.ins().brif(
+        remaining,
+        head,
+        &[left, output, remaining].map(Into::into),
+        done,
+        &[],
+    );
 }
 
 /// Advance an admitted pair of output rows through the reduction once.
@@ -448,11 +514,13 @@ pub(in crate::native_artifact::program) fn emit_paired_full_width(
     fallback: Block,
 ) {
     let mut widths = cranelift_frontend::Switch::new();
-    let choices: Vec<_> = (6..=MAX_PAIRED_COLUMNS / 2).map(|pairs| {
-        let entry = b.create_block();
-        widths.set_entry(pairs as u128, entry);
-        (pairs, entry)
-    }).collect();
+    let choices: Vec<_> = (6..=MAX_PAIRED_COLUMNS / 2)
+        .map(|pairs| {
+            let entry = b.create_block();
+            widths.set_entry(pairs as u128, entry);
+            (pairs, entry)
+        })
+        .collect();
     let pairs = b.ins().ushr_imm(columns, 1);
     widths.emit(b, pairs, fallback);
     for (pairs, entry) in choices {
@@ -477,10 +545,18 @@ pub(in crate::native_artifact::program) fn emit_full_width_pair(
     let lane = b.ins().iconst(types::I64, 8);
     let sums = numeric_dot_core::emit_register_tile(
         b,
-        Stream { pointer: left, step: lane, vector: false },
+        Stream {
+            pointer: left,
+            step: lane,
+            vector: false,
+        },
         left_pitch,
         2,
-        Stream { pointer: right, step: right_pitch, vector: true },
+        Stream {
+            pointer: right,
+            step: right_pitch,
+            vector: true,
+        },
         (width / 2) as usize,
         inner,
         true,
@@ -517,7 +593,9 @@ pub(in crate::native_artifact::program) fn emit_peeled_full_width_pair(
     done: Block,
 ) {
     let indexed = !matches!(operands, PairOperands::SourceOrder);
-    let columns = numeric_dot_core::PairLanes::Columns { indexed_left: indexed };
+    let columns = numeric_dot_core::PairLanes::Columns {
+        indexed_left: indexed,
+    };
     let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, columns);
     if let PairOperands::IndexedWithReplay(replay) = operands {
         let any_nan = nan_propagating_maximum(b, &sums);
@@ -549,13 +627,17 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
             width % columns == 0 && inner <= MAX_TILE_INSTRUCTIONS / term_instructions
         })
     {
-        emit_unrolled_consumer_tiles(b, left, right, output, width, inner, columns, epilogue, done);
+        emit_unrolled_consumer_tiles(
+            b, left, right, output, width, inner, columns, epilogue, done,
+        );
         return;
     }
     let lanes = if interleaved_input {
         InterleavedRows
     } else {
-        SeparateRows { stride_bytes: i32::try_from(inner * 8).expect("admitted row stride") }
+        SeparateRows {
+            stride_bytes: i32::try_from(inner * 8).expect("admitted row stride"),
+        }
     };
     let sums = numeric_dot_core::emit_peeled_register_pair(b, left, right, width, inner, lanes);
     if interleaved_input {
@@ -564,7 +646,8 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
         for (column_pair, values) in sums.chunks_exact(2).enumerate() {
             let offset = (column_pair * 32) as i32;
             let [first, second] = epilogue.apply_adjacent_pair(b, [values[0], values[1]], offset);
-            b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, offset);
+            b.ins()
+                .store_f64x2_pair(MemFlags::new(), first, second, output, offset);
         }
     }
     b.ins().jump(done, &[]);
@@ -589,9 +672,8 @@ fn emit_unrolled_consumer_tiles(
 
     let offset = b.ins().ishl_imm(column, 3);
     let right = b.ins().iadd(right, offset);
-    let sums = numeric_dot_core::emit_unrolled_packed_tile(
-        b, left, right, width * 8, inner, columns,
-    );
+    let sums =
+        numeric_dot_core::emit_unrolled_packed_tile(b, left, right, width * 8, inner, columns);
     for (group, sums) in sums.chunks_exact(4).enumerate() {
         let low = packed_rows::interleave(b, sums[0], sums[1]);
         let high = packed_rows::interleave(b, sums[2], sums[3]);
@@ -605,7 +687,8 @@ fn emit_unrolled_consumer_tiles(
             let high = epilogue.apply(b, high[row], row_index, next_column, next_index, true);
             let offset = b.ins().ishl_imm(index, 3);
             let destination = b.ins().iadd(output, offset);
-            b.ins().store_f64x2_pair(MemFlags::new(), low, high, destination, 0);
+            b.ins()
+                .store_f64x2_pair(MemFlags::new(), low, high, destination, 0);
         }
     }
     let next = b.ins().iadd_imm(column, columns);
@@ -625,7 +708,8 @@ fn store_admitted_row_pair(
     // completed adjacent vectors before either row is exposed to a consumer.
     let mut quartets = sums.chunks_exact(4);
     for (group, accumulators) in quartets.by_ref().enumerate() {
-        let [first_low, first_high, second_low, second_high] = <[Value; 4]>::try_from(accumulators).unwrap();
+        let [first_low, first_high, second_low, second_high] =
+            <[Value; 4]>::try_from(accumulators).unwrap();
         let (first, second) = if interleaved {
             (
                 packed_rows::interleave(b, first_low, first_high),
@@ -638,7 +722,8 @@ fn store_admitted_row_pair(
             let offset = (row as i64 * width + group as i64 * 4) * 8;
             let pair = [first[row], second[row]];
             let [low, high] = epilogue.apply_adjacent_pair(b, pair, offset as i32);
-            b.ins().store_f64x2_pair(MemFlags::new(), low, high, output, offset as i32);
+            b.ins()
+                .store_f64x2_pair(MemFlags::new(), low, high, output, offset as i32);
         }
     }
     if let [first, second] = quartets.remainder() {
@@ -653,7 +738,8 @@ fn store_admitted_row_pair(
             let index = (row as i64 + 1) * width - 2;
             let at = b.ins().iconst(types::I64, index);
             let value = epilogue.apply(b, sum, row_value, column, at, true);
-            b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+            b.ins()
+                .store(MemFlags::new(), value, output, (index * 8) as i32);
         }
     }
 }
@@ -674,7 +760,8 @@ fn store_full_width_pair(
         for (&sum, (row, index)) in results.iter().zip([(first, col), (second, width + col)]) {
             let at = b.ins().iconst(types::I64, index);
             let value = epilogue.apply(b, sum, row, column, at, true);
-            b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+            b.ins()
+                .store(MemFlags::new(), value, output, (index * 8) as i32);
         }
     }
     b.ins().jump(done, &[]);

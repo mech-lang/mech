@@ -1,10 +1,10 @@
 //! Native collection builders and fresh selected range cursors. Checked
 //! whole-collection emitters fill private backing from the same Plan. The
 //! shared source CFG remains available for ordinary execution and replay.
-#[path = "generator_rows.rs"]
-mod generator_rows;
 #[path = "diagonal_overwrite.rs"]
 mod diagonal_overwrite;
+#[path = "generator_rows.rs"]
+mod generator_rows;
 #[path = "linear_map_body.rs"]
 mod linear_map_body;
 #[path = "rectangular_literals.rs"]
@@ -25,7 +25,9 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
         copy_diagonal_rows,
-        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, SelectedRow, emit_compact_map},
+        numeric_phase_reductions::{
+            CompactMapInput, CompactMapOutput, SelectedRow, emit_compact_map,
+        },
         numeric_transpose,
     },
     prepare::{
@@ -113,10 +115,18 @@ impl MaskedReuse {
         }
         let full = mask.rows().checked_mul(u64::from(bytes))?;
         if full <= u64::from(MAX_MASKED_MAP_SCRATCH_BYTES) {
-            return Some(Self { source, bytes: full as u32, staged_row: None });
+            return Some(Self {
+                source,
+                bytes: full as u32,
+                staged_row: None,
+            });
         }
         let row = SelectedRow::derive(plan, region, mask)?;
-        Some(Self { source, bytes, staged_row: Some(std::sync::Arc::new(row)) })
+        Some(Self {
+            source,
+            bytes,
+            staged_row: Some(std::sync::Arc::new(row)),
+        })
     }
 }
 
@@ -129,7 +139,11 @@ struct OwnedMapInput {
 /// The original numeric operation owns the whole row-major result, and the
 /// map is its sole consumer. Borrowed inputs and escaping aliases stay live.
 fn owned_map_input(
-    plan: &Plan, layout: &Layout, owners: &OwnerFlow, region: &Region, read: &MatrixRead,
+    plan: &Plan,
+    layout: &Layout,
+    owners: &OwnerFlow,
+    region: &Region,
+    read: &MatrixRead,
 ) -> Option<OwnedMapInput> {
     let matrix = region.matrices.get(read.matrix)?;
     let slot = layout.slot(matrix.value);
@@ -140,11 +154,16 @@ fn owned_map_input(
         return None;
     }
     let facts = plan.facts();
-    let [definition] = facts.definition_sites(matrix.value).ok()? else { return None; };
+    let [definition] = facts.definition_sites(matrix.value).ok()? else {
+        return None;
+    };
     let producer = definition.site()?;
-    let Action::LibraryCall { template, output, .. } =
-        plan.blocks().get(producer as usize)?.action()
-    else { return None; };
+    let Action::LibraryCall {
+        template, output, ..
+    } = plan.blocks().get(producer as usize)?.action()
+    else {
+        return None;
+    };
     let is_product = template.f64_matrix_product();
     if !(is_product
         || template.f64_matrix_unary_op().is_some()
@@ -156,7 +175,11 @@ fn owned_map_input(
     {
         return None;
     }
-    Some(OwnedMapInput { slot, producer, is_product })
+    Some(OwnedMapInput {
+        slot,
+        producer,
+        is_product,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -169,17 +192,32 @@ struct RowReuse {
 impl RowReuse {
     fn derive(plan: &Plan, layout: &Layout, owners: &OwnerFlow, region: &Region) -> Option<Self> {
         let selection = RowSelection::derive(plan, region)?;
-        [selection.prefix, selection.suffix].into_iter().enumerate().find_map(|(keep, matrix)| {
-            let read = region.reads.iter().find(|read| read.matrix == matrix)?;
-            let source = owned_map_input(plan, layout, owners, region, read)?.slot;
-            Some(Self { selection, keep, source })
-        })
+        [selection.prefix, selection.suffix]
+            .into_iter()
+            .enumerate()
+            .find_map(|(keep, matrix)| {
+                let read = region.reads.iter().find(|read| read.matrix == matrix)?;
+                let source = owned_map_input(plan, layout, owners, region, read)?.slot;
+                Some(Self {
+                    selection,
+                    keep,
+                    source,
+                })
+            })
     }
 
     fn emit<M: Module>(
-        &self, module: &mut M, b: &mut FunctionBuilder<'_>, words: &Words, arrays: &Arrays,
-        views: &[[Value; 4]], starts: [Value; 2], [columns, rows]: [Value; 2],
-        cells: Value, bytes: Value, miss: Block,
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        arrays: &Arrays,
+        views: &[[Value; 4]],
+        starts: [Value; 2],
+        [columns, rows]: [Value; 2],
+        cells: Value,
+        bytes: Value,
+        miss: Block,
     ) -> Result<[Value; 6], NativeCompileError> {
         let require = |b: &mut FunctionBuilder<'_>, valid| {
             let next = b.create_block();
@@ -199,7 +237,11 @@ impl RowReuse {
         let matrices = [self.selection.prefix, self.selection.suffix];
         for (arm, matrix) in matrices.into_iter().enumerate() {
             let [input, length, input_rows, input_columns] = views[matrix];
-            for (actual, expected) in [(length, cells), (input_rows, rows), (input_columns, columns)] {
+            for (actual, expected) in [
+                (length, cells),
+                (input_rows, rows),
+                (input_columns, columns),
+            ] {
                 let valid = b.ins().icmp(IntCC::Equal, actual, expected);
                 require(b, valid);
             }
@@ -207,8 +249,12 @@ impl RowReuse {
                 let (input_end, overflow) = b.ins().uadd_overflow(input, bytes);
                 let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
                 let live = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
-                let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
-                let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, output_end, input);
+                let before = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
+                let after = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, output_end, input);
                 let disjoint = b.ins().bor(before, after);
                 let span = b.ins().band(fits, live);
                 let valid = b.ins().band(disjoint, span);
@@ -218,20 +264,30 @@ impl RowReuse {
         }
         let unique = arrays::declare_import(module, "mech_compact_exclusive_f64", 4, 1)?;
         let unique = module.declare_func_in_func(unique, b.func);
-        let call = b.ins().call(unique, &[arrays.heap, target[5], output, cells]);
+        let call = b
+            .ins()
+            .call(unique, &[arrays.heap, target[5], output, cells]);
         let private = b.inst_results(call)[0];
         require(b, private);
         copy_diagonal_rows(b, &self.selection, inputs, [columns, rows], cells, output);
         arrays.work(b, arrays::work_events::CELLS, |b| {
             let short = b.ins().umin(rows, columns);
-            let delta = if self.selection.includes_diagonal { 1 } else { -1 };
+            let delta = if self.selection.includes_diagonal {
+                1
+            } else {
+                -1
+            };
             let endpoint = b.ins().iadd_imm(short, delta);
             let sum = b.ins().imul(short, endpoint);
             let triangle = b.ins().ushr_imm(sum, 1);
             let extra_rows = b.ins().isub(rows, short);
             let extra = b.ins().imul(extra_rows, columns);
             let prefix = b.ins().iadd(triangle, extra);
-            if self.keep == 0 { b.ins().isub(cells, prefix) } else { prefix }
+            if self.keep == 0 {
+                b.ins().isub(cells, prefix)
+            } else {
+                prefix
+            }
         });
         Ok(target)
     }
@@ -294,15 +350,24 @@ fn transpose_block(
     element: &Type,
     done: Block,
 ) -> Result<(), NativeCompileError> {
-    let stride = element.packed_bytes.expect("compact collection element stride") as i64;
-    numeric_transpose::emit_cells(b, count, output_columns, input_columns, done, |b, from, to| {
-        let from = b.ins().imul_imm(from, stride);
-        let from = b.ins().iadd(input, from);
-        let to = b.ins().imul_imm(to, stride);
-        let to = b.ins().iadd(output, to);
-        let cell = packed::load(b, from, element)?;
-        packed::store(b, to, element, &cell)
-    })
+    let stride = element
+        .packed_bytes
+        .expect("compact collection element stride") as i64;
+    numeric_transpose::emit_cells(
+        b,
+        count,
+        output_columns,
+        input_columns,
+        done,
+        |b, from, to| {
+            let from = b.ins().imul_imm(from, stride);
+            let from = b.ins().iadd(input, from);
+            let to = b.ins().imul_imm(to, stride);
+            let to = b.ins().iadd(output, to);
+            let cell = packed::load(b, from, element)?;
+            packed::store(b, to, element, &cell)
+        },
+    )
 }
 
 fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> Value {
@@ -318,17 +383,25 @@ fn checked_map_inputs(
     region: &Region,
     ordinary: Block,
 ) -> (Vec<[Value; 4]>, BTreeMap<u32, Value>) {
-    let views = region.matrices.iter().map(|matrix| {
-        let home = layout.slot(matrix.value);
-        let [data, length, capacity, rows, columns] =
-            [0, 1, 2, 3, 4].map(|lane| words.read(b, home + lane));
-        let valid = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
-        let check = b.create_block();
-        b.ins().brif(valid, check, &[], ordinary, &[]);
-        b.switch_to_block(check);
-        [data, length, rows, columns]
-    }).collect();
-    let captures = region.captures.iter()
+    let views = region
+        .matrices
+        .iter()
+        .map(|matrix| {
+            let home = layout.slot(matrix.value);
+            let [data, length, capacity, rows, columns] =
+                [0, 1, 2, 3, 4].map(|lane| words.read(b, home + lane));
+            let valid = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let check = b.create_block();
+            b.ins().brif(valid, check, &[], ordinary, &[]);
+            b.switch_to_block(check);
+            [data, length, rows, columns]
+        })
+        .collect();
+    let captures = region
+        .captures
+        .iter()
         .map(|&value| (value, words.read(b, layout.slot(value))))
         .collect();
     (views, captures)
@@ -344,7 +417,14 @@ impl Collections {
         owns_specialized_map: impl Fn(usize) -> bool,
     ) -> Result<Self, NativeCompileError> {
         let mut collections = Self::new_scoped(
-            b, prepared, layout, owners, zero, |_| true, |_| true, owns_specialized_map,
+            b,
+            prepared,
+            layout,
+            owners,
+            zero,
+            |_| true,
+            |_| true,
+            owns_specialized_map,
         )?;
         if let Some(owners) = owners {
             collections.diagonal_overwrites = prepared
@@ -353,8 +433,15 @@ impl Collections {
                 .regions
                 .iter()
                 .filter_map(|region| {
-                    diagonal_overwrite::Overwrite::derive(b, prepared.plan(), layout, owners, region, zero)
-                        .map(|overwrite| (region.collection, overwrite))
+                    diagonal_overwrite::Overwrite::derive(
+                        b,
+                        prepared.plan(),
+                        layout,
+                        owners,
+                        region,
+                        zero,
+                    )
+                    .map(|overwrite| (region.collection, overwrite))
                 })
                 .collect();
         }
@@ -423,26 +510,38 @@ impl Collections {
             .map(|(id, _)| owns_collection(id).then(|| variable(b, zero)))
             .collect();
         let facts = plan.facts();
-        let dense_scalar_cursors = plan.collections().iter().enumerate().map(|(id, definition)| {
-            if !owns_collection(id)
-                || !matches!(definition.kind(), ComprehensionKind::Matrix | ComprehensionKind::MatrixPreserveShape)
-            {
-                return None;
-            }
-            let [iteration] = definition.generators() else { return None };
-            let Loop::Collection(cursor) = plan.iterations().get(*iteration as usize)? else {
-                return None;
-            };
-            let push = plan.blocks().get(definition.push() as usize)?;
-            // The one yield is local to this source cursor, reaches the latch
-            // on every completed binding, and jumps directly to that latch.
-            (owns_iteration(*iteration as usize)
-                && cursor.collection() as usize == id
-                && push.iteration() == Some(*iteration)
-                && push.terminator() == Terminator::Scalar(Branch::Jump(cursor.latch()))
-                && facts.strictly_dominates(definition.push(), cursor.latch()).ok()?)
+        let dense_scalar_cursors = plan
+            .collections()
+            .iter()
+            .enumerate()
+            .map(|(id, definition)| {
+                if !owns_collection(id)
+                    || !matches!(
+                        definition.kind(),
+                        ComprehensionKind::Matrix | ComprehensionKind::MatrixPreserveShape
+                    )
+                {
+                    return None;
+                }
+                let [iteration] = definition.generators() else {
+                    return None;
+                };
+                let Loop::Collection(cursor) = plan.iterations().get(*iteration as usize)? else {
+                    return None;
+                };
+                let push = plan.blocks().get(definition.push() as usize)?;
+                // The one yield is local to this source cursor, reaches the latch
+                // on every completed binding, and jumps directly to that latch.
+                (owns_iteration(*iteration as usize)
+                    && cursor.collection() as usize == id
+                    && push.iteration() == Some(*iteration)
+                    && push.terminator() == Terminator::Scalar(Branch::Jump(cursor.latch()))
+                    && facts
+                        .strictly_dominates(definition.push(), cursor.latch())
+                        .ok()?)
                 .then_some(*iteration)
-        }).collect();
+            })
+            .collect();
         let mut rectangles = vec![None; plan.collections().len()];
         for region in &prepared.metadata().numeric_maps.regions {
             let Some(rectangle) = &region.rectangle else {
@@ -453,7 +552,9 @@ impl Collections {
                     RectangleRows::Fixed(rows)
                 }
                 RectangleBounds::Current { operands } if owners.is_some() => {
-                    let Loop::Collection(inner) = &plan.iterations()[rectangle.inner_iteration as usize] else {
+                    let Loop::Collection(inner) =
+                        &plan.iterations()[rectangle.inner_iteration as usize]
+                    else {
                         continue;
                     };
                     let Source::U64Range(range) = inner.source() else {
@@ -464,14 +565,18 @@ impl Collections {
                         P::RangeInclusive => true,
                         _ => continue,
                     };
-                    RectangleRows::Current { operands, inclusive }
+                    RectangleRows::Current {
+                        operands,
+                        inclusive,
+                    }
                 }
                 _ => continue,
             };
             if region.range
                 && region.nested.is_empty()
                 && region.reduction.is_none()
-                && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                && plan.values()[region.result as usize].scalar_kind()
+                    == Some(NativeScalarKind::F64)
                 && owns_iteration(region.iteration as usize)
                 && owns_iteration(rectangle.inner_iteration as usize)
                 && owns_collection(region.collection as usize)
@@ -481,7 +586,8 @@ impl Collections {
                 let reuse = owners.zip(mask.as_ref()).and_then(|(owners, mask)| {
                     MaskedReuse::derive(plan, layout, owners, region, mask)
                 });
-                let row_reuse = owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region));
+                let row_reuse =
+                    owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region));
                 let literals = if mask.is_none() && row_reuse.is_none() {
                     RectangularLiteral::derive(plan, region)
                 } else {
@@ -505,30 +611,59 @@ impl Collections {
             .map(|bytes| {
                 b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3))
             });
-        let uniform_f64: Vec<_> = facts.uniform_f64_collections().into_iter()
-            .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
+        let uniform_f64: Vec<_> = facts
+            .uniform_f64_collections()
+            .into_iter()
+            .filter(|proof| {
+                owns_iteration(proof.iteration() as usize)
+                    && owns_collection(proof.collection() as usize)
+            })
             .collect();
-        let linear_regions = prepared.metadata().numeric_maps.regions.iter()
+        let linear_regions = prepared
+            .metadata()
+            .numeric_maps
+            .regions
+            .iter()
             .filter(|region| {
                 region.rectangle.is_none()
                     && region.reduction.is_none()
                     && owns_iteration(region.iteration as usize)
                     && owns_collection(region.collection as usize)
                     && !owns_specialized_map(region.header as usize)
-                    && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
-                    && !prepared.metadata().word_collections.iter().any(|proof| proof.iteration == region.iteration)
-                    && !uniform_f64.iter().any(|proof| proof.iteration() == region.iteration)
+                    && plan.values()[region.result as usize].scalar_kind()
+                        == Some(NativeScalarKind::F64)
+                    && !prepared
+                        .metadata()
+                        .word_collections
+                        .iter()
+                        .any(|proof| proof.iteration == region.iteration)
+                    && !uniform_f64
+                        .iter()
+                        .any(|proof| proof.iteration() == region.iteration)
             });
-        let linear_maps = linear_regions.clone().map(|region| region.iteration).collect();
+        let linear_maps = linear_regions
+            .clone()
+            .map(|region| region.iteration)
+            .collect();
         // The outlined calls finish before the next collection can bind this
         // packet. Its captures never escape or alias the private result.
-        let linear_packet = linear_regions.map(linear_map_body::binding_words).max().map(|words| {
-            b.create_sized_stack_slot(StackSlotData::new(
-                StackSlotKind::ExplicitSlot, (words.max(1) * 8) as u32, 3,
-            ))
-        });
+        let linear_packet = linear_regions
+            .map(linear_map_body::binding_words)
+            .max()
+            .map(|words| {
+                b.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    (words.max(1) * 8) as u32,
+                    3,
+                ))
+            });
         let generators = generator_rows::Generators::derive(
-            b, prepared, zero, owners.is_some(), &owns_iteration, &owns_collection,
+            b,
+            prepared,
+            zero,
+            owners.is_some(),
+            &owns_iteration,
+            &owns_collection,
         );
         Ok(Self {
             generators,
@@ -557,7 +692,8 @@ impl Collections {
         let ready = b.create_block();
         let mode = b.append_block_param(ready, types::I64);
         let ordered = b.ins().iconst(types::I64, 1);
-        b.ins().brif(arrays.heap, probe, &[], ready, &[ordered.into()]);
+        b.ins()
+            .brif(arrays.heap, probe, &[], ready, &[ordered.into()]);
         b.switch_to_block(probe);
         let current = self.read_source_order(module, b, arrays)?;
         b.ins().jump(ready, &[current.into()]);
@@ -575,15 +711,17 @@ impl Collections {
         if let Some(mode) = self.rectangle_source_order {
             return Ok(mode);
         }
-        let source_order = arrays::declare_import(
-            module, "mech_compact_requires_source_allocations", 1, 1,
-        )?;
+        let source_order =
+            arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
         let source_order = module.declare_func_in_func(source_order, b.func);
         let call = b.ins().call(source_order, &[arrays.heap]);
         Ok(b.inst_results(call)[0])
     }
 
-    pub(super) fn row_generator_summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
+    pub(super) fn row_generator_summary(
+        &self,
+        prepared: &PreparedNativeProgram,
+    ) -> Vec<serde_json::Value> {
         self.generators.summary(prepared)
     }
 
@@ -734,7 +872,9 @@ impl Collections {
                 let positive = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
                 guard(b, positive, error, INVALID);
                 let fits = b.ins().icmp_imm(
-                    IntCC::UnsignedLessThanOrEqual, count, MAX_RANGE_LENGTH as i64,
+                    IntCC::UnsignedLessThanOrEqual,
+                    count,
+                    MAX_RANGE_LENGTH as i64,
                 );
                 guard(b, fits, error, INVALID);
                 let cursor = self.cursor(*iteration)?;
@@ -798,7 +938,9 @@ impl Collections {
             Action::CollectionPush { collection, value } => {
                 let definition = &plan.collections()[*collection as usize];
                 let element = layout.ty(definition.output().get()).element()?;
-                if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } = definition.kind() {
+                if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } =
+                    definition.kind()
+                {
                     if element.as_ref() != layout.ty(value.get()).element()?.as_ref() {
                         return Err(backend("native block yield element differs"));
                     }
@@ -841,7 +983,16 @@ impl Collections {
                         let transpose = needs_transpose(b, rows, block[4]);
                         b.ins().brif(transpose, reorder, &[], contiguous, &[]);
                         b.switch_to_block(reorder);
-                        transpose_block(b, block[0], destination, block[1], rows, block[4], element, done)?;
+                        transpose_block(
+                            b,
+                            block[0],
+                            destination,
+                            block[1],
+                            rows,
+                            block[4],
+                            element,
+                            done,
+                        )?;
                         b.switch_to_block(contiguous);
                         arrays.copy(b, destination, block[0], bytes);
                         b.ins().jump(done, &[]);
@@ -863,7 +1014,14 @@ impl Collections {
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
                 let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
-                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                    matches!(
+                        element.kind,
+                        LayoutKind::Scalar {
+                            bytes: 8,
+                            float: true,
+                            ..
+                        }
+                    )
                 });
                 let Some(iteration) = dense_scalar else {
                     let next = arrays.append_collection(b, &view, &values, element, None, error)?;
@@ -893,7 +1051,8 @@ impl Collections {
 
                 b.switch_to_block(grow);
                 let count = b.use_var(self.cursor(iteration)?.count);
-                let next = arrays.append_collection(b, &view, &values, element, Some(count), error)?;
+                let next =
+                    arrays.append_collection(b, &view, &values, element, Some(count), error)?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
@@ -915,7 +1074,9 @@ impl Collections {
                     guard(b, valid, error, INVALID);
                     view[3] = source[3];
                     view[4] = source[4];
-                } else if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } = definition.kind() {
+                } else if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } =
+                    definition.kind()
+                {
                     if row_spec != MatrixBlockRows::Fixed(1) {
                         // Publication and every subsequent consumer require
                         // canonical row-major cells, including non-square
@@ -943,7 +1104,16 @@ impl Collections {
                         let element = layout.ty(definition.output().get()).element()?;
                         let mut normalized = arrays.allocate(b, view[1], element, false, error)?;
                         let populated = b.create_block();
-                        transpose_block(b, view[0], normalized[0], view[1], view[4], view[3], element, populated)?;
+                        transpose_block(
+                            b,
+                            view[0],
+                            normalized[0],
+                            view[1],
+                            view[4],
+                            view[3],
+                            element,
+                            populated,
+                        )?;
                         b.switch_to_block(populated);
                         normalized[1] = view[1];
                         normalized[3] = view[3];
@@ -994,10 +1164,19 @@ impl Collections {
         // The accumulator stays private through every checked source term.
         // The eliminated map and sum each have only the proved next consumer.
         let work = emit_compact_map(
-            b, region, plan, CompactMapInput::Range { first, count },
-            &views, &captures, None, None, ordinary,
+            b,
+            region,
+            plan,
+            CompactMapInput::Range { first, count },
+            &views,
+            &captures,
+            None,
+            None,
+            ordinary,
         )?;
-        let value = work.fold.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
+        let value = work
+            .fold
+            .ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
         words.write(b, layout.slot(reduction.scalar), value);
         b.def_var(cursor.index, count);
         arrays.retire(b, words, retire, error);
@@ -1030,7 +1209,11 @@ impl Collections {
         let index = b.use_var(cursor.index);
         let view = self.view(b, region.collection);
         let positive = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-        let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, (isize::MAX / 8) as i64);
+        let bounded = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual,
+            count,
+            (isize::MAX / 8) as i64,
+        );
         let mut fresh = b.ins().band(positive, bounded);
         for word in [index, view[1], view[2], view[5]] {
             let empty = b.ins().icmp_imm(IntCC::Equal, word, 0);
@@ -1039,7 +1222,8 @@ impl Collections {
         b.ins().brif(fresh, ready, &[], ordinary, &[]);
         b.switch_to_block(ready);
         // The caller arena observes the original sequence of reservations.
-        let source_order = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+        let source_order =
+            arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
         let source_order = module.declare_func_in_func(source_order, b.func);
         let check = b.ins().call(source_order, &[arrays.heap]);
         let ordered = b.inst_results(check)[0];
@@ -1047,11 +1231,16 @@ impl Collections {
         b.ins().brif(ordered, ordinary, &[], allocate, &[]);
         b.switch_to_block(allocate);
         let input = if region.range {
-            CompactMapInput::Range { first: b.use_var(cursor.start), count }
+            CompactMapInput::Range {
+                first: b.use_var(cursor.start),
+                count,
+            }
         } else {
             let source = layout.slot(region.source);
             let [data, length, capacity] = [0, 1, 2].map(|lane| words.read(b, source + lane));
-            let fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
             let same = b.ins().icmp(IntCC::Equal, count, length);
             let admitted = b.ins().band(fits, same);
             let valid = b.create_block();
@@ -1063,8 +1252,16 @@ impl Collections {
         let element = layout.ty(region.output).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
         linear_map_body::call(
-            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], failed,
+            module,
+            b,
+            plan,
+            region,
+            self.linear_packet.expect("proved scalar map packet"),
+            input,
+            &views,
+            &captures,
+            result[0],
+            failed,
         )?;
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
@@ -1096,7 +1293,11 @@ impl Collections {
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
-        if rectangle.mask.as_ref().is_none_or(|mask| mask.edge().is_some()) {
+        if rectangle
+            .mask
+            .as_ref()
+            .is_none_or(|mask| mask.edge().is_some())
+        {
             return self.emit_rectangular_map(
                 module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
             );
@@ -1147,7 +1348,10 @@ impl Collections {
         let ordinary = b.create_block();
         let (rows, current_rectangle) = match rectangle.rows {
             RectangleRows::Fixed(rows) => (b.ins().iconst(types::I64, rows as i64), None),
-            RectangleRows::Current { operands, inclusive } => {
+            RectangleRows::Current {
+                operands,
+                inclusive,
+            } => {
                 // The rectangle proof pins both endpoints outside the outer
                 // loop. A miss resumes at its original inner range site.
                 let [start, end] = operands.map(|id| words.read(b, layout.slot(id)));
@@ -1162,7 +1366,11 @@ impl Collections {
                     (distance, ordered)
                 };
                 let positive = b.ins().icmp_imm(IntCC::NotEqual, rows, 0);
-                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, rows, MAX_RANGE_LENGTH as i64);
+                let fits = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    rows,
+                    MAX_RANGE_LENGTH as i64,
+                );
                 let representable = b.ins().band(positive, fits);
                 let valid = b.ins().band(valid, representable);
                 let ready = b.create_block();
@@ -1183,12 +1391,20 @@ impl Collections {
         let (guarded_cells, fits) = match rectangle.rows {
             RectangleRows::Fixed(rows) => {
                 let limit = isize::MAX as u64 / 8 / rows;
-                (None, b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, limit as i64))
+                (
+                    None,
+                    b.ins()
+                        .icmp_imm(IntCC::UnsignedLessThanOrEqual, columns, limit as i64),
+                )
             }
             RectangleRows::Current { .. } => {
                 let (cells, overflow) = b.ins().umul_overflow(rows, columns);
                 let exact = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-                let limit = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, cells, (isize::MAX / 8) as i64);
+                let limit = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    cells,
+                    (isize::MAX / 8) as i64,
+                );
                 (Some(cells), b.ins().band(exact, limit))
             }
         };
@@ -1219,13 +1435,25 @@ impl Collections {
             let inner_start = match current_rectangle {
                 Some((start, _)) => start,
                 None => {
-                    let [start, _, _] = region.rectangle.as_ref().and_then(|r| r.fixed())
+                    let [start, _, _] = region
+                        .rectangle
+                        .as_ref()
+                        .and_then(|r| r.fixed())
                         .ok_or_else(|| backend("row selection lost its range origin"))?;
                     b.ins().iconst(types::I64, start as i64)
                 }
             };
             let result = reuse.emit(
-                module, b, words, arrays, &views, [first, inner_start], [columns, rows], cells, bytes, fresh,
+                module,
+                b,
+                words,
+                arrays,
+                &views,
+                [first, inner_start],
+                [columns, rows],
+                cells,
+                bytes,
+                fresh,
             )?;
             self.replace(b, arrays, id, &result, error);
             let one = b.ins().iconst(types::I64, 1);
@@ -1237,9 +1465,15 @@ impl Collections {
         let identity_shape = |b: &mut FunctionBuilder<'_>, base, expected_columns: u64| {
             let [input, length, input_rows, input_columns] = views[base];
             let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
-            let same_count = b.ins().icmp_imm(IntCC::Equal, columns, expected_columns as i64);
+            let same_count = b
+                .ins()
+                .icmp_imm(IntCC::Equal, columns, expected_columns as i64);
             valid = b.ins().band(valid, same_count);
-            for (actual, expected) in [(length, cells), (input_rows, rows), (input_columns, columns)] {
+            for (actual, expected) in [
+                (length, cells),
+                (input_rows, rows),
+                (input_columns, columns),
+            ] {
                 let same = b.ins().icmp(IntCC::Equal, actual, expected);
                 valid = b.ins().band(valid, same);
             }
@@ -1291,13 +1525,26 @@ impl Collections {
                 // A failed guard or nonfinite result leaves that bank intact
                 // and retries the original fresh allocation and checked map.
                 let target = row.emit(
-                    b, plan, &captures, &views, [first, columns], [input, bytes],
-                    Some((mask.base(), yes)), Some(scratch), fresh,
+                    b,
+                    plan,
+                    &captures,
+                    &views,
+                    [first, columns],
+                    [input, bytes],
+                    Some((mask.base(), yes)),
+                    Some(scratch),
+                    fresh,
                 )?;
                 let length = b.ins().iconst(types::I64, i64::from(reuse.bytes));
                 arrays.copy(b, target, scratch, length);
                 arrays.work(b, arrays::work_events::CELLS, |_| columns);
-                self.replace(b, arrays, id, &[input, cells, capacity, rows, columns, owner], error);
+                self.replace(
+                    b,
+                    arrays,
+                    id,
+                    &[input, cells, capacity, rows, columns, owner],
+                    error,
+                );
                 let one = b.ins().iconst(types::I64, 1);
                 b.def_var(rectangle.row_major, one);
                 b.def_var(cursor.index, columns);
@@ -1330,7 +1577,8 @@ impl Collections {
         }
         let (data, capacity, owner, write_back) = if let Some((compute, original)) = reuse_route {
             let no = b.ins().iconst(types::I8, 0);
-            b.ins().jump(compute, &[fresh[0].into(), fresh[5].into(), no.into()]);
+            b.ins()
+                .jump(compute, &[fresh[0].into(), fresh[5].into(), no.into()]);
             b.switch_to_block(compute);
             let [data, owner, reuse] = b.block_params(compute)[..] else {
                 unreachable!()
@@ -1352,7 +1600,9 @@ impl Collections {
                 }
                 RectangularLiteral::Uniform(_) => {
                     let starts = b.ins().icmp_imm(IntCC::Equal, first, 1);
-                    let width = b.ins().icmp_imm(IntCC::Equal, columns, literal.columns() as i64);
+                    let width = b
+                        .ins()
+                        .icmp_imm(IntCC::Equal, columns, literal.columns() as i64);
                     (None, b.ins().band(starts, width))
                 }
             };
@@ -1376,7 +1626,10 @@ impl Collections {
             b,
             region,
             plan,
-            CompactMapInput::Range { first, count: columns },
+            CompactMapInput::Range {
+                first,
+                count: columns,
+            },
             &views,
             &captures,
             Some(CompactMapOutput {
@@ -1408,7 +1661,13 @@ impl Collections {
         let result = write_back.map_or(data, |(reuse, original)| {
             b.ins().select(reuse, original, data)
         });
-        self.replace(b, arrays, id, &[result, cells, capacity, rows, columns, owner], error);
+        self.replace(
+            b,
+            arrays,
+            id,
+            &[result, cells, capacity, rows, columns, owner],
+            error,
+        );
         let one = b.ins().iconst(types::I64, 1);
         b.def_var(rectangle.row_major, one);
         b.def_var(cursor.index, columns);
@@ -1506,7 +1765,9 @@ impl Collections {
     }
 
     pub(super) fn gram_diagonal_fill(&self, producer: usize) -> Option<u64> {
-        self.diagonal_overwrites.values().find_map(|overwrite| overwrite.gram_fill(producer))
+        self.diagonal_overwrites
+            .values()
+            .find_map(|overwrite| overwrite.gram_fill(producer))
     }
 
     /// The ordinary loop keeps its latch and replay path. Attempt the full
@@ -1520,42 +1781,55 @@ impl Collections {
         incoming: &[usize],
     ) -> Vec<FirstRectangle> {
         let plan = prepared.plan();
-        prepared.metadata().numeric_maps.regions.iter().filter_map(|region| {
-            let rectangle = self.rectangles[region.collection as usize].as_ref()?;
-            rectangle.reuse.as_ref()?;
-            let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
-                return None;
-            };
-            let initialize = generator.initialize() as usize;
-            let header = generator.header() as usize;
-            let latch = generator.latch() as usize;
-            let exit = generator.exit() as usize;
-            if flow.entry == header
-                || !flow.reachable[initialize]
-                || flow.skip_action[initialize]
-                || incoming[header] != 2
-                || flow.successors[initialize].as_slice() != [header]
-                || flow.successors[latch].as_slice() != [header]
-                || !flow.reachable[latch]
-                || !matches!(plan.blocks()[header].action(),
-                    Action::Scalar(mech_engine::native_artifact::NativeMatchAction::None))
-                || !owners.retire_on_edge(initialize, header).is_empty()
-                || !owners.retire_after(header).is_empty()
-                || self.generators.canonical(region.collection).is_some()
-                || self.diagonal_overwrites.contains_key(&region.collection)
-            {
-                return None;
-            }
-            let queries_source_order = rectangle.mask.as_ref().is_some_and(|mask| mask.edge().is_none())
-                || matches!(rectangle.rows, RectangleRows::Current { .. })
-                || rectangle.row_reuse.is_some();
-            Some(FirstRectangle {
-                initialize,
-                header,
-                exit,
-                repeated_source_order_query: queries_source_order && flow.can_revisit(initialize),
+        prepared
+            .metadata()
+            .numeric_maps
+            .regions
+            .iter()
+            .filter_map(|region| {
+                let rectangle = self.rectangles[region.collection as usize].as_ref()?;
+                rectangle.reuse.as_ref()?;
+                let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize]
+                else {
+                    return None;
+                };
+                let initialize = generator.initialize() as usize;
+                let header = generator.header() as usize;
+                let latch = generator.latch() as usize;
+                let exit = generator.exit() as usize;
+                if flow.entry == header
+                    || !flow.reachable[initialize]
+                    || flow.skip_action[initialize]
+                    || incoming[header] != 2
+                    || flow.successors[initialize].as_slice() != [header]
+                    || flow.successors[latch].as_slice() != [header]
+                    || !flow.reachable[latch]
+                    || !matches!(
+                        plan.blocks()[header].action(),
+                        Action::Scalar(mech_engine::native_artifact::NativeMatchAction::None)
+                    )
+                    || !owners.retire_on_edge(initialize, header).is_empty()
+                    || !owners.retire_after(header).is_empty()
+                    || self.generators.canonical(region.collection).is_some()
+                    || self.diagonal_overwrites.contains_key(&region.collection)
+                {
+                    return None;
+                }
+                let queries_source_order = rectangle
+                    .mask
+                    .as_ref()
+                    .is_some_and(|mask| mask.edge().is_none())
+                    || matches!(rectangle.rows, RectangleRows::Current { .. })
+                    || rectangle.row_reuse.is_some();
+                Some(FirstRectangle {
+                    initialize,
+                    header,
+                    exit,
+                    repeated_source_order_query: queries_source_order
+                        && flow.can_revisit(initialize),
+                })
             })
-        }).collect()
+            .collect()
     }
 
     pub(super) fn first_rectangle<M: Module>(
@@ -1570,13 +1844,26 @@ impl Collections {
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
-        let region = prepared.metadata().numeric_maps.at_header(first.header)
+        let region = prepared
+            .metadata()
+            .numeric_maps
+            .at_header(first.header)
             .expect("proved fixed rectangular region");
-        let rectangle = self.rectangles[region.collection as usize].as_ref()
+        let rectangle = self.rectangles[region.collection as usize]
+            .as_ref()
             .expect("proved fixed rectangular builder");
         self.rectangular_map(
-            module, b, words, layout, arrays, prepared.plan(), region, rectangle,
-            self.cursor(region.iteration)?, exit, error,
+            module,
+            b,
+            words,
+            layout,
+            arrays,
+            prepared.plan(),
+            region,
+            rectangle,
+            self.cursor(region.iteration)?,
+            exit,
+            error,
         )
     }
 
@@ -1603,9 +1890,21 @@ impl Collections {
             .iter()
             .find(|(_, proof)| proof.iteration == iteration)
         {
-            overwrite.emit(module, b, words, self, arrays, *collection, cursor, exit, error)?;
+            overwrite.emit(
+                module,
+                b,
+                words,
+                self,
+                arrays,
+                *collection,
+                cursor,
+                exit,
+                error,
+            )?;
         }
-        self.generators.emit(module, self, b, words, layout, arrays, prepared, iteration, cursor, exit, error)?;
+        self.generators.emit(
+            module, self, b, words, layout, arrays, prepared, iteration, cursor, exit, error,
+        )?;
         if let Some(proof) = self.uniform_f64.iter().find(|p| p.iteration() == iteration) {
             let index = b.use_var(cursor.index);
             let fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
@@ -1617,7 +1916,17 @@ impl Collections {
             b.ins().brif(fresh, fill, &[], ordinary, &[]);
             b.switch_to_block(fill);
             self.fill_uniform(
-                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, declined, error,
+                b,
+                words,
+                layout,
+                arrays,
+                prepared.plan(),
+                initial,
+                proof,
+                cursor,
+                exit,
+                declined,
+                error,
             )?;
             // The speculative capacity may be denied. Continue at the
             // original generator, whose append owns its exact source error.
@@ -1632,7 +1941,17 @@ impl Collections {
             .find(|p| p.iteration() == iteration)
         {
             self.fill_uniform(
-                b, words, layout, arrays, prepared.plan(), initial, proof, cursor, exit, error, error,
+                b,
+                words,
+                layout,
+                arrays,
+                prepared.plan(),
+                initial,
+                proof,
+                cursor,
+                exit,
+                error,
+                error,
             )?;
         } else {
             if let Some(kernel) = kernels.iter().find(|k| k.proof.iteration == iteration) {
@@ -1699,15 +2018,22 @@ impl Collections {
             let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
                 return Err(backend("compact loop header has no collection cursor"));
             };
-            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize) {
+            if let Some(region) = prepared
+                .metadata()
+                .numeric_maps
+                .at_header(generator.header() as usize)
+            {
                 if let Some(rectangle) = &self.rectangles[region.collection as usize] {
                     if !first_rectangle_emitted {
                         self.rectangular_map(
-                            module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
+                            module, b, words, layout, arrays, plan, region, rectangle, cursor,
+                            exit, error,
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(
+                        module, b, words, layout, arrays, plan, region, cursor, exit, error,
+                    )?;
                 }
             }
             let index = b.use_var(cursor.index);

@@ -30,7 +30,8 @@ impl CompilationInputs {
 
     #[cfg(feature = "canonical-native-program")]
     pub fn with_matrix_shapes(
-        mut self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+        mut self,
+        shapes: impl IntoIterator<Item = (String, [u64; 2])>,
     ) -> Self {
         self.matrix_shapes = Arc::new(shapes.into_iter().collect());
         self
@@ -54,7 +55,9 @@ impl CompilationInputs {
 
     #[cfg(feature = "canonical-native-program")]
     pub fn has_diagnostic_environment(&self) -> bool {
-        self.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+        self.values
+            .keys()
+            .any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
     }
 
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
@@ -135,7 +138,10 @@ mod tests {
         let a = ("a".to_owned(), [2, 3]);
         let b = ("b".to_owned(), [1, 6]);
         let (original, metadata) = report(a.clone(), b.clone());
-        assert_eq!(metadata["matrix_input_shapes"]["a"], serde_json::json!([2, 3]));
+        assert_eq!(
+            metadata["matrix_input_shapes"]["a"],
+            serde_json::json!([2, 3])
+        );
         assert_eq!(original, report(b.clone(), a).0);
         assert_ne!(original, report(("a".to_owned(), [3, 2]), b).0);
         assert_ne!(original, inputs.settings_report().0);

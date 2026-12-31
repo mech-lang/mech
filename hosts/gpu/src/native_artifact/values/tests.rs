@@ -30,8 +30,8 @@ fn scalar_constant_installation_matches_ordered_debits_and_denial_precedence() {
                 let _library = work
                     .shared_library_budget(NativeExecutionPhase::Setup, u64::MAX, &memory)
                     .unwrap();
-                let mut arena = NativeValueArena::new(&types, TRANSPORT_LIMIT, &memory, &mut work)
-                    .unwrap();
+                let mut arena =
+                    NativeValueArena::new(&types, TRANSPORT_LIMIT, &memory, &mut work).unwrap();
                 let before = work.used();
                 assert_eq!(before, 344);
                 arena.generations.values_mut()[0] = generation;
@@ -47,7 +47,11 @@ fn scalar_constant_installation_matches_ordered_debits_and_denial_precedence() {
                     arena.values.values()[0].is_some(),
                 )
             };
-            assert_eq!(settle(false), settle(true), "generation {generation}, cap {available}");
+            assert_eq!(
+                settle(false),
+                settle(true),
+                "generation {generation}, cap {available}"
+            );
         }
     }
     drop((claim, reserved));

@@ -14,12 +14,18 @@ use crate::native_artifact::{
     compiler::{backend, guard},
     program::{
         codegen::{
-            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum,
+            numeric_transpose,
         },
-        prepare::{PreparedNativeProgram, numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep}},
+        prepare::{
+            PreparedNativeProgram,
+            numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep},
+        },
     },
 };
-use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, FuncRef, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
@@ -49,11 +55,16 @@ pub(super) fn product_views(
     owners: &OwnerFlow,
     phases: &[&Phase],
     owns_site: impl Fn(usize) -> bool,
-) -> (BTreeMap<usize, ProductView>, Vec<serde_json::Value>, Vec<Candidate>) {
+) -> (
+    BTreeMap<usize, ProductView>,
+    Vec<serde_json::Value>,
+    Vec<Candidate>,
+) {
     let operators = &prepared.metadata().numeric_binary;
     let right_views: BTreeMap<_, _> =
         crate::native_artifact::program::prepare::numeric_product_epilogues::derive_right_views(
-            prepared.plan(), operators,
+            prepared.plan(),
+            operators,
         )
         .into_iter()
         .map(|proof| (proof.entry as usize, proof))
@@ -62,7 +73,8 @@ pub(super) fn product_views(
     let mut decisions = Vec::new();
     let mut right_grams = Vec::new();
     for entry in 0..actions.len() {
-        let Some(proof) = operators.transpose_epilogue(entry)
+        let Some(proof) = operators
+            .transpose_epilogue(entry)
             .filter(|proof| proof.product_index().is_some())
             .or_else(|| right_views.get(&entry))
         else {
@@ -82,22 +94,27 @@ pub(super) fn product_views(
             || proof.nodes.iter().enumerate().skip(1).any(|(index, node)| {
                 index != ordinal && node.operands().contains(&ProductSource::Node(0))
             })
-            || !proof.steps.iter().all(|step| owns_site(step.site() as usize))
+            || !proof
+                .steps
+                .iter()
+                .all(|step| owns_site(step.site() as usize))
         {
             continue;
         }
         let producer = view.site as usize;
         let consumer = product.site as usize;
-        let supported = |site, kernel| {
-            matches!(actions[site], Recipe::Numeric { operation, .. } if operation.kernel == kernel)
-        };
+        let supported = |site, kernel| matches!(actions[site], Recipe::Numeric { operation, .. } if operation.kernel == kernel);
         if supported(producer, Kernel::Transpose)
             && supported(consumer, Kernel::Product)
             && !views.contains_key(&producer)
             && !views.contains_key(&consumer)
         {
             if !phases.is_empty() {
-                let Some(last) = proof.steps.iter().position(|step| step.site() as usize == consumer) else {
+                let Some(last) = proof
+                    .steps
+                    .iter()
+                    .position(|step| step.site() as usize == consumer)
+                else {
                     continue;
                 };
                 // Discovery certifies a linear single-entry sequence and
@@ -105,18 +122,25 @@ pub(super) fn product_views(
                 // producer dominates the consumer in the original CFG.
                 let prefix = &proof.steps[..=last];
                 let lifetime: Vec<_> = prefix.iter().map(|step| step.site() as usize).collect();
-                let ProductSource::External(root) = view.inputs[0] else { continue };
+                let ProductSource::External(root) = view.inputs[0] else {
+                    continue;
+                };
                 let backing = layout.slot(proof.external[root].get()) + ARRAY_OWNER;
                 let owned = |value| layout.slot(value) + ARRAY_OWNER;
                 let mut private = vec![owned(view.output.get())];
                 private.extend(proof.steps.iter().filter_map(|step| match step {
-                    ProductStep::Alias { source: ProductSource::Node(0), output, .. } => Some(owned(output.get())),
+                    ProductStep::Alias {
+                        source: ProductSource::Node(0),
+                        output,
+                        ..
+                    } => Some(owned(output.get())),
                     _ => None,
                 }));
-                if let Some((header, reason)) = phases.iter().find_map(|phase|
-                    phase.view_conflict(prepared.plan(), &lifetime, &private, backing, owners)
-                        .map(|reason| (phase.header, reason)))
-                {
+                if let Some((header, reason)) = phases.iter().find_map(|phase| {
+                    phase
+                        .view_conflict(prepared.plan(), &lifetime, &private, backing, owners)
+                        .map(|reason| (phase.header, reason))
+                }) {
                     decisions.push(serde_json::json!({"producer":producer,"consumer":consumer,
                         "selected":false,"phase_header":header,"reason":reason}));
                     continue;
@@ -131,16 +155,21 @@ pub(super) fn product_views(
             // Only the ordinary reflected product needs operand identity.
             if transposed_rhs {
                 right_grams.push(proof.clone());
-                if !same_source { continue; }
+                if !same_source {
+                    continue;
+                }
             }
-            let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
+            let mut decision =
+                serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
             let consumer_view = if transposed_rhs {
                 decision["transposed_operand"] = "right".into();
                 decision["symmetric_product"] = true.into();
                 ProductView::SameSourceRightGram
             } else if same_source {
                 decision["symmetric_product"] = true.into();
-                ProductView::SameSourceGram { diagonal_fill: None }
+                ProductView::SameSourceGram {
+                    diagonal_fill: None,
+                }
             } else {
                 ProductView::TransposedLeftOperand
             };
@@ -178,26 +207,26 @@ enum Kernel {
 #[path = "shared_products.rs"]
 pub(super) mod shared_products;
 
-#[path = "matrix_storage.rs"]
-pub(super) mod storage;
 #[path = "ordered_reductions.rs"]
 pub(super) mod reductions;
+#[path = "matrix_storage.rs"]
+pub(super) mod storage;
 
 #[path = "scaled_pointwise.rs"]
 pub(super) mod scaled_pointwise;
 
-#[path = "outer_updates.rs"]
-pub(super) mod outer_updates;
 #[path = "connected_outer_products.rs"]
 pub(super) mod connected_outer_products;
+#[path = "outer_updates.rs"]
+pub(super) mod outer_updates;
 
 #[path = "compact_column_epilogues.rs"]
 pub(super) mod column_epilogues;
 
-#[path = "selected_gram.rs"]
-pub(super) mod selected_gram;
 #[path = "gram_division.rs"]
 pub(super) mod gram_division;
+#[path = "selected_gram.rs"]
+pub(super) mod selected_gram;
 #[path = "triangular_product.rs"]
 pub(super) mod triangular_product;
 
@@ -242,9 +271,10 @@ impl Operation {
         let [Axis::Fixed(rows), Axis::Fixed(columns)] = self.shape else {
             return None;
         };
-        [rows, columns].into_iter().all(|axis| {
-            axis >= 2 && axis % 2 == 0 && axis <= i32::MAX as u64 / 8
-        }).then_some([rows, columns])
+        [rows, columns]
+            .into_iter()
+            .all(|axis| axis >= 2 && axis % 2 == 0 && axis <= i32::MAX as u64 / 8)
+            .then_some([rows, columns])
     }
 
     /// The exact selected factory determines both the numerical operation
@@ -310,12 +340,15 @@ impl Operation {
 
     fn admits_shape(&self, axes: [u64; 2]) -> bool {
         (!self.shared_axis() || axes[0] == axes[1])
-            && axes.into_iter().zip(self.shape).all(|(extent, axis)| match axis {
-                Axis::Fixed(fixed) => extent == fixed,
-                Axis::Parameter { minimum, maximum, .. } => {
-                    extent >= minimum && maximum.is_none_or(|upper| extent <= upper)
-                }
-            })
+            && axes
+                .into_iter()
+                .zip(self.shape)
+                .all(|(extent, axis)| match axis {
+                    Axis::Fixed(fixed) => extent == fixed,
+                    Axis::Parameter {
+                        minimum, maximum, ..
+                    } => extent >= minimum && maximum.is_none_or(|upper| extent <= upper),
+                })
     }
 
     fn check_shape(&self, b: &mut FunctionBuilder<'_>, axes: [Value; 2], error: Block) {
@@ -392,7 +425,14 @@ impl View {
         error: Block,
     ) -> Self {
         Self::validate(b, data, len, capacity, rows, columns, error);
-        Self { data, len, capacity, rows, columns, owner }
+        Self {
+            data,
+            len,
+            capacity,
+            rows,
+            columns,
+            owner,
+        }
     }
     fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
         // The complete current spans passed the overflow check.
@@ -400,14 +440,23 @@ impl View {
         let peer_bytes = b.ins().ishl_imm(peer.len, 3);
         let source_end = b.ins().iadd(self.data, source_bytes);
         let peer_end = b.ins().iadd(peer.data, peer_bytes);
-        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
-        let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, self.data);
+        let source_first = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
+        let peer_first = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, peer_end, self.data);
         b.ins().bor(source_first, peer_first)
     }
 
     fn validate(
-        b: &mut FunctionBuilder<'_>, data: Value, len: Value, capacity: Value,
-        rows: Value, columns: Value, error: Block,
+        b: &mut FunctionBuilder<'_>,
+        data: Value,
+        len: Value,
+        capacity: Value,
+        rows: Value,
+        columns: Value,
+        error: Block,
     ) {
         let count = cell_count(b, rows, columns, error);
         let size = b.ins().icmp(IntCC::Equal, count, len);
@@ -545,7 +594,12 @@ pub(super) fn matrix_reuses(
         .iter()
         .enumerate()
         .map(|(site, action)| {
-            let Recipe::Numeric { operation, operands, output } = action else {
+            let Recipe::Numeric {
+                operation,
+                operands,
+                output,
+            } = action
+            else {
                 return None;
             };
             if !flow.reachable[site] || flow.skip_action[site] {
@@ -569,14 +623,18 @@ pub(super) fn matrix_reuses(
             };
             match (operation.kernel, operands.as_ref()) {
                 (Kernel::Transpose, [source])
-                    if operation.fixed_transpose_tile().is_some_and(|[rows, columns]| rows == columns) =>
+                    if operation
+                        .fixed_transpose_tile()
+                        .is_some_and(|[rows, columns]| rows == columns) =>
                 {
                     last_use(0, *source)
                 }
                 (
                     Kernel::Elementwise(
-                        NativeScalarOp::F64Add | NativeScalarOp::F64Sub
-                        | NativeScalarOp::F64Mul | NativeScalarOp::F64Div,
+                        NativeScalarOp::F64Add
+                        | NativeScalarOp::F64Sub
+                        | NativeScalarOp::F64Mul
+                        | NativeScalarOp::F64Div,
                     ),
                     [left, right],
                 ) if left != right => operands.iter().enumerate().find_map(|(operand, source)| {
@@ -669,11 +727,21 @@ pub(super) fn emit(
     let mut transpose_done = None;
     if let Computation::Transpose(input) = &computation {
         let share = |b: &mut FunctionBuilder<'_>| {
-            let result = [input.data, input.len, input.capacity, rows, columns, input.owner];
+            let result = [
+                input.data,
+                input.len,
+                input.capacity,
+                rows,
+                columns,
+                input.owner,
+            ];
             arrays::write(words, b, layout.slot(output.get()), &result);
         };
         if view == Some(ProductView::BorrowedTranspose)
-            || operation.shape.iter().any(|axis| matches!(axis, Axis::Fixed(0 | 1)))
+            || operation
+                .shape
+                .iter()
+                .any(|axis| matches!(axis, Axis::Fixed(0 | 1)))
         {
             // A vector has the same canonical cell order on either axis.
             // A proved product view handles the changed strides internally.
@@ -681,7 +749,10 @@ pub(super) fn emit(
             share(b);
             return Ok(());
         }
-        let dynamic = operation.shape.iter().any(|axis| matches!(axis, Axis::Parameter { .. }));
+        let dynamic = operation
+            .shape
+            .iter()
+            .any(|axis| matches!(axis, Axis::Parameter { .. }));
         let right_view = right_loan.filter(|_| view == Some(ProductView::BorrowedRightTranspose));
         if paired.is_some() || dynamic || right_view.is_some() {
             let mut contiguous = if dynamic {
@@ -713,7 +784,11 @@ pub(super) fn emit(
         let (source, compatible) = match &computation {
             Computation::Transpose(input) => (input, None),
             Computation::Binary(_, left, right) => {
-                let (source, peer) = if operand == 0 { (left, right) } else { (right, left) };
+                let (source, peer) = if operand == 0 {
+                    (left, right)
+                } else {
+                    (right, left)
+                };
                 let Operand::Matrix(source) = source else {
                     return Err(backend("pointwise reuse lost its private matrix"));
                 };
@@ -741,7 +816,14 @@ pub(super) fn emit(
             b.ins().icmp_imm(IntCC::Equal, bounded, 0)
         };
         let eligible = compatible.map_or(automatic, |proof| b.ins().band(proof, automatic));
-        let source = [source.data, source.len, source.capacity, source.rows, source.columns, source.owner];
+        let source = [
+            source.data,
+            source.len,
+            source.capacity,
+            source.rows,
+            source.columns,
+            source.owner,
+        ];
         arrays.last_use_destination(b, &source, count, element, Some(eligible), error)?
     } else {
         arrays.allocate(b, count, element, false, error)?
@@ -751,17 +833,38 @@ pub(super) fn emit(
         Computation::Product(left, right) => {
             if let Some(ProductView::SameSourceGram { diagonal_fill }) = view {
                 numeric_product::gram::emit(
-                    b, left.data, result[0], count, columns, left.columns, diagonal_fill, done,
+                    b,
+                    left.data,
+                    result[0],
+                    count,
+                    columns,
+                    left.columns,
+                    diagonal_fill,
+                    done,
                 );
             } else if view == Some(ProductView::SameSourceRightGram) {
                 numeric_product::gram::emit_row_gram(
-                    b, left.data, right.data, result[0], [rows, columns, left.columns],
-                    right_loan.expect("paired right-transpose admission"), done,
+                    b,
+                    left.data,
+                    right.data,
+                    result[0],
+                    [rows, columns, left.columns],
+                    right_loan.expect("paired right-transpose admission"),
+                    done,
                 );
             } else {
                 numeric_product::emit(
-                    b, left.data, right.data, result[0], count, columns, left.columns,
-                    true, true, view == Some(ProductView::TransposedLeftOperand), done,
+                    b,
+                    left.data,
+                    right.data,
+                    result[0],
+                    count,
+                    columns,
+                    left.columns,
+                    true,
+                    true,
+                    view == Some(ProductView::TransposedLeftOperand),
+                    done,
                 );
             }
         }
@@ -785,7 +888,15 @@ pub(super) fn emit(
                 } else {
                     numeric_transpose::emit
                 };
-                emit_transpose(b, input.data, result[0], count, columns, input.columns, done);
+                emit_transpose(
+                    b,
+                    input.data,
+                    result[0],
+                    count,
+                    columns,
+                    input.columns,
+                    done,
+                );
             }
         }
         Computation::Unary(op, input) => {

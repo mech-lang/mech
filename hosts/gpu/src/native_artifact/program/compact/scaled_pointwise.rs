@@ -1,7 +1,7 @@
 //! Fuse the sole-use result of scaling an exact matrix into its binary consumer.
 use super::{
-    Arrays, Kernel, Layout, LayoutKind, Operation, OwnerFlow, MatrixReuse,
-    PreparedNativeProgram, Recipe, Source, View, Words, arrays,
+    Arrays, Kernel, Layout, LayoutKind, MatrixReuse, Operation, OwnerFlow, PreparedNativeProgram,
+    Recipe, Source, View, Words, arrays,
 };
 use crate::native_artifact::{
     NativeCompileError, compact_runtime::INVALID, compiler::guard, program::codegen::numeric_binary,

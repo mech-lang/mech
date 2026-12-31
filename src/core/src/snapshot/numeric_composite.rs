@@ -35,8 +35,8 @@ impl F64MatrixPackConstructor {
             if words.len() != length {
                 return None;
             }
-            let bytes = (u64::try_from(length).ok()?)
-                .checked_mul(core::mem::size_of::<F64Bits>() as u64)?;
+            let bytes =
+                (u64::try_from(length).ok()?).checked_mul(core::mem::size_of::<F64Bits>() as u64)?;
             payload_bytes = payload_bytes.checked_add(bytes)?;
             fields.push(ValueData::Matrix(MatrixValue {
                 elements: SequenceStorage::F64(words),
@@ -69,8 +69,6 @@ impl F64MatrixPackConstructor {
         .ok()
     }
 }
-
-
 
 impl CompositeSnapshotConstructor {
     /// Construct a flat Tuple/Record directly from caller-admitted initialized

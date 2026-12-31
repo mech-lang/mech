@@ -115,7 +115,9 @@ impl<'a> DirectLine<'a> {
         let fixed_in_span = b.ins().icmp(IntCC::UnsignedLessThan, fixed, fixed_extent);
         let first_in_span = b.ins().icmp(IntCC::UnsignedLessThan, first, extent);
         let available = b.ins().isub(extent, first);
-        let count_fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, count, available);
+        let count_fits = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, count, available);
         let span = b.ins().band(first_in_span, count_fits);
         let fits = b.ins().band(fixed_in_span, span);
         require(b, fits, context.slow);
@@ -128,7 +130,11 @@ impl<'a> DirectLine<'a> {
         let index = b.ins().iadd(row_offset, column);
         let offset = b.ins().ishl_imm(index, 3);
         let pointer = b.ins().iadd(base, offset);
-        Ok(Stream { pointer, step, vector: false })
+        Ok(Stream {
+            pointer,
+            step,
+            vector: false,
+        })
     }
 }
 

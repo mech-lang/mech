@@ -993,10 +993,12 @@ pub(in crate::native_artifact) fn emit_entry(
         .map(|(p, _)| post_write_bank::WorkingBank::new(b, *p));
     let transaction_bank_views = (transaction.is_some()
         && controls.enabled(OptimizationPass::TransactionalBankViews))
-        .then(|| super::numeric_phase_reductions::BankViews::derive(
+    .then(|| {
+        super::numeric_phase_reductions::BankViews::derive(
             proof,
             prefix_recipe.as_ref().map(|(post, _)| post),
-        ));
+        )
+    });
     let projection_group = (transaction_bank_views.is_some()
         && entry_covers_debits
         && controls.enabled(OptimizationPass::PhaseProjectionConsumers))
@@ -1249,7 +1251,11 @@ pub(in crate::native_artifact) fn emit_entry(
                 );
             }
         }
-        let bank_views = if transactional { transaction_bank_views.as_ref() } else { None };
+        let bank_views = if transactional {
+            transaction_bank_views.as_ref()
+        } else {
+            None
+        };
         let source_slots = (transaction.is_some() && version.is_none())
             .then(|| transaction_slots.source(site, transactional));
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
@@ -1875,9 +1881,9 @@ pub(in crate::native_artifact) fn emit_entry(
                 let paired = prefix_recipe
                     .as_ref()
                     .filter(|(prefix, _)| transactional && prefix.map_site == site);
-                let fused_projection = projection_group.as_ref().filter(|group| {
-                    transactional && group.sites.contains(&site)
-                });
+                let fused_projection = projection_group
+                    .as_ref()
+                    .filter(|group| transactional && group.sites.contains(&site));
                 let mask = if let Some(group) = fused_projection {
                     if site == group.last {
                         super::numeric_phase_maps::emit_projection_consumers(
@@ -1888,7 +1894,8 @@ pub(in crate::native_artifact) fn emit_entry(
                             group,
                             Some(&transaction.as_ref().unwrap().2),
                             false,
-                            reduction_miss.ok_or_else(|| backend("shared projection lost rollback"))?,
+                            reduction_miss
+                                .ok_or_else(|| backend("shared projection lost rollback"))?,
                         )?
                     } else {
                         // Retain the original source summary debit. The group
@@ -3241,7 +3248,10 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
-                    if let Some(group) = projection_group.as_ref().and_then(|group| group.paired(proof)) {
+                    if let Some(group) = projection_group
+                        .as_ref()
+                        .and_then(|group| group.paired(proof))
+                    {
                         report.fused_projection_consumers =
                             Some((group.producer, group.row_store, group.column_update));
                     }

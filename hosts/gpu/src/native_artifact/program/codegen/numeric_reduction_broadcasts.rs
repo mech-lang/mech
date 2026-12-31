@@ -182,7 +182,8 @@ pub(super) fn emit(
         output_rows,
         cancelled: Some(cancelled),
         variance: None,
-    }.run(b, output, inner, complete);
+    }
+    .run(b, output, inner, complete);
 }
 
 impl Broadcast<'_> {
@@ -198,7 +199,11 @@ impl Broadcast<'_> {
         let kind = b.func.dfg.value_type(mean);
         let sum = b.declare_var(kind);
         let zero = b.ins().f64const(0.0);
-        let zero = if vector { b.ins().splat(kind, zero) } else { zero };
+        let zero = if vector {
+            b.ins().splat(kind, zero)
+        } else {
+            zero
+        };
         b.def_var(sum, zero);
         let cell = |b: &mut FunctionBuilder<'_>, row| {
             let base = b.ins().imul(row, self.columns);
@@ -220,7 +225,10 @@ impl Broadcast<'_> {
         });
         let sum = b.use_var(sum);
         let deviation = variance.finish_sum(b, sum, index, vector);
-        let scale = variance.compact_tail.expect("proved scalar tail").apply(b, deviation, vector);
+        let scale = variance
+            .compact_tail
+            .expect("proved scalar tail")
+            .apply(b, deviation, vector);
         // Keep variance normalization, the threshold and the scale together
         // at the completed sum. Each row still divides its centered cell.
         b.func.preserve_value_placement(scale);
@@ -234,7 +242,11 @@ impl Broadcast<'_> {
     }
 
     fn run(&self, b: &mut FunctionBuilder<'_>, output: Value, inner: Value, done: Block) {
-        let sums = if self.route.axis == 0 { self.columns } else { self.output_rows };
+        let sums = if self.route.axis == 0 {
+            self.columns
+        } else {
+            self.output_rows
+        };
         numeric_sum::emit_terms(b, output, sums, inner, self.route.axis, self, done);
     }
 }
@@ -261,8 +273,9 @@ pub(in crate::native_artifact::program) fn emit_compact(
         columns,
         output_rows: rows,
         cancelled: None,
-        variance: variance.map(|variance| Epilogue::compact(
-            variance.recipe, variance.inputs, Some(variance.tail),
-        )),
-    }.run(b, output, inner, done);
+        variance: variance.map(|variance| {
+            Epilogue::compact(variance.recipe, variance.inputs, Some(variance.tail))
+        }),
+    }
+    .run(b, output, inner, done);
 }

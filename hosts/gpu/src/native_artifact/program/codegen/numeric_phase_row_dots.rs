@@ -3,11 +3,11 @@
 use super::{fold_count, require};
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    compact::PrivatePhase,
     codegen::{
         numeric_map::fixed_geometry, numeric_map_dots::paired_terms,
         numeric_product_epilogues::finite,
     },
+    compact::PrivatePhase,
     prepare::{
         numeric_maps::dots::{Dot, Expr},
         numeric_phase::Fold,
@@ -35,21 +35,27 @@ pub(in crate::native_artifact) fn fixed_row_fold_spans(
         };
         for (&array, shape) in fold.arrays.iter().zip(rows.matrices) {
             let storage = &proof.arrays[array];
-            let fixed_carrier = storage.writable && !storage.appends
+            let fixed_carrier = storage.writable
+                && !storage.appends
                 && matches!(storage.storage, ArrayStorage::TaggedCarrier { .. })
                 && proof.map_bank(array).is_none();
-            if shape[0] == 0 || !(fixed_carrier || storage.immutable_capture())
-            {
+            if shape[0] == 0 || !(fixed_carrier || storage.immutable_capture()) {
                 continue;
             }
-            spans.entry(array).and_modify(|old| {
-                if *old != Some(shape) {
-                    *old = None;
-                }
-            }).or_insert(Some(shape));
+            spans
+                .entry(array)
+                .and_modify(|old| {
+                    if *old != Some(shape) {
+                        *old = None;
+                    }
+                })
+                .or_insert(Some(shape));
         }
     }
-    spans.into_iter().filter_map(|(array, shape)| Some((array, shape?))).collect()
+    spans
+        .into_iter()
+        .filter_map(|(array, shape)| Some((array, shape?)))
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -93,10 +99,16 @@ impl Prefix {
         let mut maximum = source.maximum;
         for (index, row) in operands {
             let [cells, rows, columns] = matrices[index];
-            let extent = if matches!(row, Row::Vector) { cells } else { columns };
+            let extent = if matches!(row, Row::Vector) {
+                cells
+            } else {
+                columns
+            };
             maximum = maximum.min(extent.checked_sub(first0)?);
             if matches!(row, Row::Capture(id) if id == source.last) {
-                let row_limit = rows.checked_sub(first)?.checked_add(u64::from(source.inclusive))?;
+                let row_limit = rows
+                    .checked_sub(first)?
+                    .checked_add(u64::from(source.inclusive))?;
                 maximum = maximum.min(row_limit);
             }
         }
@@ -111,7 +123,8 @@ impl Rows {
     /// The exclusive end also names the advancing operand row. Both operands
     /// read the same fixed private bank, and the other row is stationary.
     pub(in crate::native_artifact::program::codegen) fn neighboring_prefix(
-        &self, fold: &Fold,
+        &self,
+        fold: &Fold,
     ) -> Option<(usize, [u64; 3], u32, bool)> {
         let [(left, Row::Capture(a)), (right, Row::Capture(c))] = self.operands else {
             return None;
@@ -124,14 +137,19 @@ impl Rows {
         };
         let array = *fold.arrays.get(left)?;
         let shape = self.matrices[left];
-        (fold.arrays.get(right) == Some(&array) && self.matrices[right] == shape)
-            .then_some((array, shape, stationary, shared_is_left))
+        (fold.arrays.get(right) == Some(&array) && self.matrices[right] == shape).then_some((
+            array,
+            shape,
+            stationary,
+            shared_is_left,
+        ))
     }
 
     /// One operand is the solved vector, and the other is the current
     /// coefficient row. The same exclusive endpoint selects that row.
     pub(in crate::native_artifact::program::codegen) fn solution_prefix(
-        &self, fold: &Fold,
+        &self,
+        fold: &Fold,
     ) -> Option<([(usize, [u64; 3]); 2], bool)> {
         let (matrix, solution, solution_is_left) = match self.operands {
             [(matrix, Row::Capture(row)), (solution, Row::Vector)] if row == fold.source.last => {
@@ -188,7 +206,11 @@ impl Rows {
             return None;
         }
         let prefix = Prefix::derive(plan, fold, &matrices, operands);
-        Some(Self { matrices, operands, prefix })
+        Some(Self {
+            matrices,
+            operands,
+            prefix,
+        })
     }
 
     pub(in crate::native_artifact::program::codegen) fn emit(
@@ -209,9 +231,11 @@ impl Rows {
             let offset = -(prefix.first as i64) - i64::from(!source.inclusive);
             let count0 = b.ins().iadd_imm(last, offset);
             let good = if source.constant_count {
-                b.ins().icmp_imm(IntCC::Equal, count0, (prefix.maximum - 1) as i64)
+                b.ins()
+                    .icmp_imm(IntCC::Equal, count0, (prefix.maximum - 1) as i64)
             } else {
-                b.ins().icmp_imm(IntCC::UnsignedLessThan, count0, prefix.maximum as i64)
+                b.ins()
+                    .icmp_imm(IntCC::UnsignedLessThan, count0, prefix.maximum as i64)
             };
             require(b, good, miss);
             let count = if source.constant_count {
@@ -248,9 +272,10 @@ impl Rows {
             if self.prefix.is_none() {
                 // count is positive. The subtraction is issued only after first0
                 // fits, also rejecting the underflow of a one-based zero start.
-                let row_selected = self.operands.iter().any(|&(base, row)| {
-                    base == matrix && !matches!(row, Row::Vector)
-                });
+                let row_selected = self
+                    .operands
+                    .iter()
+                    .any(|&(base, row)| base == matrix && !matches!(row, Row::Vector));
                 let extent = if row_selected { columns } else { cells } as i64;
                 let valid = b.ins().icmp_imm(IntCC::UnsignedLessThan, first0, extent);
                 require(b, valid, miss);
@@ -284,7 +309,11 @@ impl Rows {
             let bytes = b.ins().imul_imm(index, 8);
             b.ins().iadd(data[matrix], bytes)
         });
-        let value = if self.prefix.as_ref().is_some_and(|prefix| prefix.maximum >= 16) {
+        let value = if self
+            .prefix
+            .as_ref()
+            .is_some_and(|prefix| prefix.maximum >= 16)
+        {
             paired_terms::emit_contiguous_groups(b, spans[0], spans[1], count)
         } else {
             paired_terms::emit_contiguous(b, spans[0], spans[1], count, true)

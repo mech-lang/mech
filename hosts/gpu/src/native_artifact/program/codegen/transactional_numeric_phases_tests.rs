@@ -236,12 +236,21 @@ fn transactional_certificate_ignores_detached_predecessor_but_prices_its_code() 
     let before = check(&f).unwrap();
     let detached = f.function.dfg.make_block();
     f.function.layout.append_block(detached);
-    FuncCursor::new(&mut f.function).at_bottom(detached).ins().jump(f.body, &[]);
+    FuncCursor::new(&mut f.function)
+        .at_bottom(detached)
+        .ins()
+        .jump(f.body, &[]);
     f.coverage.blocks.insert(detached);
     f.parts[0].speculative.insert(detached);
     let after = check(&f).unwrap();
-    assert_eq!(after.parts[0].static_instructions, before.parts[0].static_instructions + 1);
-    assert_eq!(after.parts[0].combined_compute, before.parts[0].combined_compute);
+    assert_eq!(
+        after.parts[0].static_instructions,
+        before.parts[0].static_instructions + 1
+    );
+    assert_eq!(
+        after.parts[0].combined_compute,
+        before.parts[0].combined_compute
+    );
 }
 
 #[test]

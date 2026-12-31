@@ -43,11 +43,11 @@ mod lines;
 
 mod retirement;
 mod session;
-pub(in crate::native_artifact) use session::SetupGeometry;
 #[cfg(feature = "canonical-native-program-host-runtime")]
 pub(in crate::native_artifact) use crate::native_artifact::program::runtime::session::CheckedEntry;
 #[cfg(feature = "canonical-native-program-host-runtime")]
 pub use crate::native_artifact::program::runtime::session::NativeProgramExecutionSession;
+pub(in crate::native_artifact) use session::SetupGeometry;
 
 #[derive(Clone, Debug)]
 pub enum NativeProgramExecutionError {
@@ -341,8 +341,8 @@ mod invocation;
 mod hooks;
 mod state;
 use self::hooks::{admit, helper};
-pub(in crate::native_artifact) use self::invocation::ProductGeometries;
 use self::invocation::Invocation;
+pub(in crate::native_artifact) use self::invocation::ProductGeometries;
 use self::state::{ExecutionState, RuntimeStats};
 
 mod buffer_frames;

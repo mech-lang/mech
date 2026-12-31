@@ -1,10 +1,10 @@
 //! Source-closed numeric aggregate outputs. These are descriptive source facts,
 //! never current owners, geometry, buffers, admission or execution authority.
 use super::numeric_binary::{Kind, Layout};
-use super::numeric_product_shape::OutputShape;
 use super::numeric_product_epilogues::{
     Candidate as Field, InputValidation, MAX_INPUTS, Node, Source, Step,
 };
+use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchAction as Scalar,

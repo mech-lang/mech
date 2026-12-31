@@ -352,11 +352,19 @@ fn managed_native_admission_retains_the_outlined_phase_and_its_alignment() {
         for jit in [false, true] {
             let compile = |limits| {
                 if jit {
-                    JitProgramArtifact::compile_with_limits(&image, &catalog, limits)
-                        .map(|code| (code.descriptor().stack_bytes(), code.descriptor().code_bytes()))
+                    JitProgramArtifact::compile_with_limits(&image, &catalog, limits).map(|code| {
+                        (
+                            code.descriptor().stack_bytes(),
+                            code.descriptor().code_bytes(),
+                        )
+                    })
                 } else {
-                    emit_program_object_with_limits(&image, &catalog, limits)
-                        .map(|code| (code.descriptor().stack_bytes(), code.descriptor().code_bytes()))
+                    emit_program_object_with_limits(&image, &catalog, limits).map(|code| {
+                        (
+                            code.descriptor().stack_bytes(),
+                            code.descriptor().code_bytes(),
+                        )
+                    })
                 }
             };
             let (stack, code) = compile(limits).unwrap();
@@ -371,11 +379,14 @@ fn managed_native_admission_retains_the_outlined_phase_and_its_alignment() {
                     }
                     let result = compile(finite);
                     if cap < required {
-                        assert!(matches!(
-                            result,
-                            Err(NativeCompileError::Limit { dimension, required: actual, limit })
-                                if (dimension, actual, limit) == (label, required, cap)
-                        ), "{result:?}");
+                        assert!(
+                            matches!(
+                                result,
+                                Err(NativeCompileError::Limit { dimension, required: actual, limit })
+                                    if (dimension, actual, limit) == (label, required, cap)
+                            ),
+                            "{result:?}"
+                        );
                     } else {
                         assert_eq!(result.unwrap(), (stack, code));
                     }

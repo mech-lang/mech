@@ -3,8 +3,8 @@
 //! The original generated CFG executes refills, insertions and exact errors.
 use crate::native_artifact::NativeCompileLimits;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::codegen::packed_loop::*;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use cranelift_codegen::ir::{AbiParam, FuncRef, Opcode, StackSlot, StackSlotData, StackSlotKind};
 use cranelift_frontend::{FunctionBuilderContext, Switch, Variable};
 use cranelift_module::{FuncId, Linkage, Module};

@@ -38,12 +38,22 @@ impl Rows<'_> {
     /// A first band starts at positive zero and never loads uninitialized
     /// memory. Preserve the register tile's pack-major accumulator order.
     fn resume(
-        &self, b: &mut FunctionBuilder<'_>, column: Value, packs: usize,
-        left: Stream, right: Stream, pitch: Value, band: TermBand,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        column: Value,
+        packs: usize,
+        left: Stream,
+        right: Stream,
+        pitch: Value,
+        band: TermBand,
     ) {
         let p = self.product;
         let flags = MemFlags::new();
-        let kind = if right.vector { types::F64X2 } else { types::F64 };
+        let kind = if right.vector {
+            types::F64X2
+        } else {
+            types::F64
+        };
         let mut positions = Vec::with_capacity(packs * self.height);
         for pack in 0..packs {
             let cell = b.ins().iadd_imm(column, 2 * pack as i64);
@@ -59,18 +69,38 @@ impl Rows<'_> {
             b.append_block_param(ready, kind);
         }
         let zero = b.ins().f64const(0.0);
-        let initial = if right.vector { b.ins().splat(kind, zero) } else { zero };
-        b.ins().brif(band.resume, restore, &[], ready, &vec![initial.into(); positions.len()]);
+        let initial = if right.vector {
+            b.ins().splat(kind, zero)
+        } else {
+            zero
+        };
+        b.ins().brif(
+            band.resume,
+            restore,
+            &[],
+            ready,
+            &vec![initial.into(); positions.len()],
+        );
         b.switch_to_block(restore);
-        let saved: Vec<BlockArg> = positions.iter().map(|&index| {
-            let ptr = address(b, p.output, index);
-            b.ins().load(kind, flags, ptr, 0).into()
-        }).collect();
+        let saved: Vec<BlockArg> = positions
+            .iter()
+            .map(|&index| {
+                let ptr = address(b, p.output, index);
+                b.ins().load(kind, flags, ptr, 0).into()
+            })
+            .collect();
         b.ins().jump(ready, &saved);
         b.switch_to_block(ready);
         let seed = b.block_params(ready).to_vec();
         let sums = numeric_dot_core::emit_register_tile_from(
-            b, left, pitch, self.height, right, band.terms, &seed, false,
+            b,
+            left,
+            pitch,
+            self.height,
+            right,
+            band.terms,
+            &seed,
+            false,
         );
         let save = b.create_block();
         let finish = b.create_block();
@@ -147,7 +177,9 @@ impl Product<'_> {
         };
         let width = self.packs * 2;
         debug_assert!(width.is_power_of_two());
-        let tiles = b.ins().ushr_imm(self.columns, width.trailing_zeros() as i64);
+        let tiles = b
+            .ins()
+            .ushr_imm(self.columns, width.trailing_zeros() as i64);
         indices(b, tiles, |b, t| {
             let column = b.ins().imul_imm(t, width as i64);
             rows.tile(b, column, true, self.packs);
@@ -195,7 +227,15 @@ pub(super) fn emit(
         let resume = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
         backedge = Some((head, done, more, next));
         let skip = b.ins().imul(first, columns);
-        (address(b, left, first), address(b, right, skip), Some(TermBand { terms, resume, more }))
+        (
+            address(b, left, first),
+            address(b, right, skip),
+            Some(TermBand {
+                terms,
+                resume,
+                more,
+            }),
+        )
     } else {
         (left, right, None)
     };

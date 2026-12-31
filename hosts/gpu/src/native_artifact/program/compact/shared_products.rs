@@ -2,8 +2,8 @@
 //! traversal. The ordinary entry handles every case outside these proofs.
 use super::super::caller_output;
 use super::{
-    Kernel, Layout, Operation, PreparedNativeProgram, ProductSource, ProductStep, Recipe,
-    Source, View, Words, arrays,
+    Kernel, Layout, Operation, PreparedNativeProgram, ProductSource, ProductStep, Recipe, Source,
+    View, Words, arrays,
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -12,13 +12,16 @@ use crate::native_artifact::{
     compiler::{backend, compiled_stack_bytes, guard, offset},
     program::{
         codegen::{numeric_binary, numeric_product_epilogues::shared_matvec},
-        compact::{flow::Flow, layout::{ARRAY_WORDS, LayoutKind}},
+        compact::{
+            flow::Flow,
+            layout::{ARRAY_WORDS, LayoutKind},
+        },
         prepare::{numeric_binary::Kind, numeric_product_packs::Candidate},
     },
 };
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value,
-    condcodes::IntCC, types,
+    Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
+    types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
@@ -44,7 +47,9 @@ struct FixedMatrix {
 pub(in crate::native_artifact::program::compact) fn define_terminal_pair_lifetime<M: Module>(
     module: &mut M,
 ) -> Result<(), NativeCompileError> {
-    let capability = module.declare_data(TERMINAL_PAIR, Linkage::Export, false, false).map_err(backend)?;
+    let capability = module
+        .declare_data(TERMINAL_PAIR, Linkage::Export, false, false)
+        .map_err(backend)?;
     let mut version = cranelift_module::DataDescription::new();
     version.define(vec![1].into_boxed_slice());
     module.define_data(capability, &version).map_err(backend)
@@ -58,12 +63,16 @@ struct InputPacket<'a> {
 
 impl InputPacket<'_> {
     fn read_borrowed(
-        b: &mut FunctionBuilder<'_>, packet: Value, index: usize,
+        b: &mut FunctionBuilder<'_>,
+        packet: Value,
+        index: usize,
     ) -> Result<[Value; ARRAY_WORDS], NativeCompileError> {
         let at = index * BorrowedF64Input::WORDS;
         let mut lanes = [packet; BorrowedF64Input::WORDS];
         for (lane, value) in lanes.iter_mut().enumerate() {
-            *value = b.ins().load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
+            *value = b
+                .ins()
+                .load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
         }
         let [data, len, rows, columns] = lanes;
         let borrowed = b.ins().iconst(types::I64, 0);
@@ -71,14 +80,23 @@ impl InputPacket<'_> {
     }
 
     fn for_replay(
-        &self, b: &mut FunctionBuilder<'_>, packet: Value,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        packet: Value,
     ) -> Result<Value, NativeCompileError> {
-        let Some(count) = self.borrowed_f64_count else { return Ok(packet) };
+        let Some(count) = self.borrowed_f64_count else {
+            return Ok(packet);
+        };
         let size = offset(count * ARRAY_WORDS)? as u32;
-        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
         for index in 0..count {
-            for (lane, value) in Self::read_borrowed(b, packet, index)?.into_iter().enumerate() {
-                b.ins().stack_store(value, slot, offset(index * ARRAY_WORDS + lane)?);
+            for (lane, value) in Self::read_borrowed(b, packet, index)?
+                .into_iter()
+                .enumerate()
+            {
+                b.ins()
+                    .stack_store(value, slot, offset(index * ARRAY_WORDS + lane)?);
             }
         }
         Ok(b.ins().stack_addr(types::I64, slot, 0))
@@ -86,7 +104,10 @@ impl InputPacket<'_> {
 }
 
 enum ViewSource<'a> {
-    Packet { value: Value, layout: InputPacket<'a> },
+    Packet {
+        value: Value,
+        layout: InputPacket<'a>,
+    },
     Bound(&'a Words),
 }
 
@@ -96,28 +117,50 @@ struct InputViews<'a> {
 }
 
 enum OutputStorage {
-    Owned { heap: Value, packet: Value },
-    Caller { data: Value, capacity: Value, input: Value, input_words: usize },
+    Owned {
+        heap: Value,
+        packet: Value,
+    },
+    Caller {
+        data: Value,
+        capacity: Value,
+        input: Value,
+        input_words: usize,
+    },
 }
 
 impl InputViews<'_> {
     fn is_borrowed_f64(&self) -> bool {
-        matches!(self.source, ViewSource::Packet { layout: InputPacket { borrowed_f64_count: Some(_), .. }, .. })
+        matches!(
+            self.source,
+            ViewSource::Packet {
+                layout: InputPacket {
+                    borrowed_f64_count: Some(_),
+                    ..
+                },
+                ..
+            }
+        )
     }
 
     fn read(
-        &self, b: &mut FunctionBuilder<'_>, port: Source,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        port: Source,
     ) -> Result<[Value; 6], NativeCompileError> {
         let (packet, layout) = match self.source {
             ViewSource::Packet { value, layout } => (value, layout),
             ViewSource::Bound(words) => {
-                return arrays::read(words, b, self.layout, port).try_into()
+                return arrays::read(words, b, self.layout, port)
+                    .try_into()
                     .map_err(|_| backend("shared product input requires a typed array view"));
             }
         };
         let value = port.get();
         let start = self.layout.slot(value);
-        let at = *layout.offsets.get(&start)
+        let at = *layout
+            .offsets
+            .get(&start)
             .ok_or_else(|| backend("shared products require a borrowed input view"))?;
         if self.layout.ty(value).words != 6 {
             return Err(backend("shared product input requires a typed array view"));
@@ -128,7 +171,9 @@ impl InputViews<'_> {
         // Every port uses consecutive ABI lanes in the ordinary input packet.
         let mut lanes = [packet; 6];
         for (lane, value) in lanes.iter_mut().enumerate() {
-            *value = b.ins().load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
+            *value = b
+                .ins()
+                .load(types::I64, MemFlags::new(), packet, offset(at + lane)?);
         }
         Ok(lanes)
     }
@@ -246,12 +291,21 @@ fn read_column(
         let axes = b.ins().bor(row_difference, column_difference);
         let shape = b.ins().bor(count_difference, axes);
         *difference = b.ins().bor(*difference, shape);
-        return Ok(View { data, len, capacity, rows, columns, owner });
+        return Ok(View {
+            data,
+            len,
+            capacity,
+            rows,
+            columns,
+            owner,
+        });
     }
     let same_length = b.ins().icmp(IntCC::Equal, len, length);
     let same_rows = b.ins().icmp(IntCC::Equal, rows, length);
     let one_column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
-    let initialized = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
+    let initialized = b
+        .ins()
+        .icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
     let borrowed = b.ins().icmp_imm(IntCC::Equal, owner, 0);
     let shape = b.ins().band(same_length, same_rows);
     let size = b.ins().band(one_column, initialized);
@@ -268,7 +322,14 @@ fn read_column(
     let address = b.ins().band(aligned, nonnull);
     let address = b.ins().band(address, in_range);
     guard(b, address, error, INVALID);
-    Ok(View { data, len, capacity, rows, columns, owner })
+    Ok(View {
+        data,
+        len,
+        capacity,
+        rows,
+        columns,
+        owner,
+    })
 }
 
 impl Plan {
@@ -409,9 +470,18 @@ impl Plan {
         replay: FuncId,
     ) -> Result<Json, NativeCompileError> {
         self.define_entry(
-            module, layout, InputPacket { offsets: input_offsets, borrowed_f64_count: None },
-            symbol, signature, replay, None,
-        ).map(|(_, info)| info)
+            module,
+            layout,
+            InputPacket {
+                offsets: input_offsets,
+                borrowed_f64_count: None,
+            },
+            symbol,
+            signature,
+            replay,
+            None,
+        )
+        .map(|(_, info)| info)
     }
 
     /// A typed slice loan provides its initialized length and a valid F64
@@ -429,24 +499,46 @@ impl Plan {
     ) -> Result<Option<Json>, NativeCompileError> {
         if !flow.inputs.iter().all(|&id| {
             layout.ty(id).element().is_ok_and(|element| {
-                matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                matches!(
+                    element.kind,
+                    LayoutKind::Scalar {
+                        bytes: 8,
+                        float: true,
+                        ..
+                    }
+                )
             })
         }) {
             return Ok(None);
         }
         let count = flow.inputs.len();
-        let input = InputPacket { offsets: input_offsets, borrowed_f64_count: Some(count) };
+        let input = InputPacket {
+            offsets: input_offsets,
+            borrowed_f64_count: Some(count),
+        };
         let shape = self.matrix_shape(compiler, source);
         let exact = if let Some(shape) = shape {
             let (dynamic, _) = self.define_entry(
-                module, layout, input, BORROWED_DYNAMIC, signature, replay, None,
+                module,
+                layout,
+                input,
+                BORROWED_DYNAMIC,
+                signature,
+                replay,
+                None,
             )?;
             Some((shape, dynamic))
         } else {
             None
         };
         let (_, entry) = self.define_entry(
-            module, layout, input, BORROWED_F64_ENTRY, signature, replay, exact,
+            module,
+            layout,
+            input,
+            BORROWED_F64_ENTRY,
+            signature,
+            replay,
+            exact,
         )?;
         let mut entry = entry["ordinary_entry"].clone();
         if let Some(shape) = shape {
@@ -456,7 +548,10 @@ impl Plan {
             }
             let cells = shape[0] + shape[1];
             if cells <= (isize::MAX / 8) as u64
-                && flow.inputs.iter().all(|&id| self.input_ports().any(|port| port.get() == id))
+                && flow
+                    .inputs
+                    .iter()
+                    .all(|&id| self.input_ports().any(|port| port.get() == id))
             {
                 entry["direct_results"] =
                     self.define_caller_output(module, layout, input, signature, shape)?;
@@ -477,7 +572,9 @@ impl Plan {
     ) -> Result<Json, NativeCompileError> {
         let symbol = caller_output::SYMBOL;
         let signature = caller_output::signature(signature);
-        let entry = module.declare_function(symbol, Linkage::Export, &signature).map_err(backend)?;
+        let entry = module
+            .declare_function(symbol, Linkage::Export, &signature)
+            .map_err(backend)?;
         let mut context = module.make_context();
         context.func.signature = signature;
         let mut builder = FunctionBuilderContext::new();
@@ -488,17 +585,30 @@ impl Plan {
             b.switch_to_block(start);
             let [packet, data, capacity] = <[Value; 3]>::try_from(b.block_params(start))
                 .map_err(|_| backend("invalid shared product destination signature"))?;
-            let input_words = input_layout.borrowed_f64_count
-                .expect("caller output uses typed input loans") * BorrowedF64Input::WORDS;
+            let input_words = input_layout
+                .borrowed_f64_count
+                .expect("caller output uses typed input loans")
+                * BorrowedF64Input::WORDS;
             let inputs = InputViews {
-                source: ViewSource::Packet { value: packet, layout: input_layout },
+                source: ViewSource::Packet {
+                    value: packet,
+                    layout: input_layout,
+                },
                 layout,
             };
-            let storage = OutputStorage::Caller { data, capacity, input: packet, input_words };
+            let storage = OutputStorage::Caller {
+                data,
+                capacity,
+                input: packet,
+                input_words,
+            };
             let rejected = b.create_block();
             let status = b.append_block_param(rejected, types::I64);
             b.set_cold_block(rejected);
-            let fixed = FixedMatrix { shape, mismatch: rejected };
+            let fixed = FixedMatrix {
+                shape,
+                mismatch: rejected,
+            };
             self.emit(module, &mut b, &inputs, storage, rejected, Some(fixed))?;
             // Refusal precedes any write. The caller can use the ordinary entry.
             b.switch_to_block(rejected);
@@ -507,11 +617,18 @@ impl Plan {
             b.seal_all_blocks();
             b.finalize();
         }
-        module.define_function(entry, &mut context).map_err(backend)?;
-        let compiled = context.compiled_code()
+        module
+            .define_function(entry, &mut context)
+            .map_err(backend)?;
+        let compiled = context
+            .compiled_code()
             .ok_or_else(|| backend("shared product destination entry lacks native code"))?;
         let first = usize::from(self.fields[0].packet_offset > self.fields[1].packet_offset);
-        let lengths = if first == self.forward { shape } else { [shape[1], shape[0]] };
+        let lengths = if first == self.forward {
+            shape
+        } else {
+            [shape[1], shape[0]]
+        };
         Ok(json!({
             "symbol": symbol,
             "cells": shape[0] + shape[1],
@@ -532,8 +649,13 @@ impl Plan {
         replay: FuncId,
         geometry: Option<([u64; 2], FuncId)>,
     ) -> Result<(FuncId, Json), NativeCompileError> {
-        let linkage = if symbol == BORROWED_DYNAMIC { Linkage::Local } else { Linkage::Export };
-        let entry = module.declare_function(symbol, linkage, signature)
+        let linkage = if symbol == BORROWED_DYNAMIC {
+            Linkage::Local
+        } else {
+            Linkage::Export
+        };
+        let entry = module
+            .declare_function(symbol, linkage, signature)
             .map_err(backend)?;
         let mut context = module.make_context();
         context.func.signature = signature.clone();
@@ -548,7 +670,10 @@ impl Plan {
             };
             let [heap, packet, output] = [*heap, *packet, *output];
             let inputs = InputViews {
-                source: ViewSource::Packet { value: packet, layout: input_layout },
+                source: ViewSource::Packet {
+                    value: packet,
+                    layout: input_layout,
+                },
                 layout,
             };
             let rejected = b.create_block();
@@ -560,7 +685,10 @@ impl Plan {
                 b.set_cold_block(mismatch);
                 FixedMatrix { shape, mismatch }
             });
-            let storage = OutputStorage::Owned { heap, packet: output };
+            let storage = OutputStorage::Owned {
+                heap,
+                packet: output,
+            };
             self.emit(module, &mut b, &inputs, storage, rejected, fixed)?;
             if let Some((fixed, (_, dynamic))) = fixed.zip(geometry) {
                 // The original typed entry admits other geometries. Any
@@ -582,8 +710,11 @@ impl Plan {
             b.seal_all_blocks();
             b.finalize();
         }
-        module.define_function(entry, &mut context).map_err(backend)?;
-        let compiled = context.compiled_code()
+        module
+            .define_function(entry, &mut context)
+            .map_err(backend)?;
+        let compiled = context
+            .compiled_code()
             .ok_or_else(|| backend("shared product entry lacks native code"))?;
         let mut info = self.summary();
         info["ordinary_entry"] = json!({
@@ -597,12 +728,16 @@ impl Plan {
     /// Four independent columns already share the admitted matrix extents.
     /// Direct packet binding also avoids setting up their ordinary replay.
     pub(in crate::native_artifact::program::compact) fn reuses_column_extent(&self) -> bool {
-        self.fields.iter()
-            .flat_map(|field| std::iter::once(field.factor).chain(field.bias.map(|bias| bias.value)))
+        self.fields
+            .iter()
+            .flat_map(|field| {
+                std::iter::once(field.factor).chain(field.bias.map(|bias| bias.value))
+            })
             .filter(|&port| port != self.matrix)
             .map(|port| port.get())
             .collect::<BTreeSet<_>>()
-            .len() == 4
+            .len()
+            == 4
     }
 
     pub(in crate::native_artifact::program::compact) fn matrix_shape(
@@ -610,11 +745,18 @@ impl Plan {
         compiler: &CompilationInputs,
         source: &NativeProgramArtifactPlan,
     ) -> Option<[u64; 2]> {
-        source.inputs().iter()
+        source
+            .inputs()
+            .iter()
             .find(|port| port.value().get() == self.matrix.get())
             .and_then(|port| compiler.matrix_shape(port.name()))
-            .filter(|&[rows, columns]| rows != 0 && columns != 0
-                && rows.checked_mul(columns).is_some_and(|count| count <= (isize::MAX / 8) as u64))
+            .filter(|&[rows, columns]| {
+                rows != 0
+                    && columns != 0
+                    && rows
+                        .checked_mul(columns)
+                        .is_some_and(|count| count <= (isize::MAX / 8) as u64)
+            })
     }
 
     pub(in crate::native_artifact::program::compact) fn emit_inline<M: Module>(
@@ -631,9 +773,18 @@ impl Plan {
         let rejected = b.create_block();
         b.append_block_param(rejected, types::I64);
         b.set_cold_block(rejected);
-        let inputs = InputViews { source: ViewSource::Bound(words), layout };
-        let storage = OutputStorage::Owned { heap, packet: output };
-        let fixed = geometry.map(|shape| FixedMatrix { shape, mismatch: rejected });
+        let inputs = InputViews {
+            source: ViewSource::Bound(words),
+            layout,
+        };
+        let storage = OutputStorage::Owned {
+            heap,
+            packet: output,
+        };
+        let fixed = geometry.map(|shape| FixedMatrix {
+            shape,
+            mismatch: rejected,
+        });
         self.emit(module, b, &inputs, storage, rejected, fixed)?;
         b.switch_to_block(rejected);
         b.ins().jump(ordinary, &[]);
@@ -644,7 +795,11 @@ impl Plan {
     fn input_ports(&self) -> impl Iterator<Item = Source> + '_ {
         std::iter::once(self.matrix)
             .chain(self.fields.iter().map(|field| field.factor))
-            .chain(self.fields.iter().filter_map(|field| field.bias.map(|bias| bias.value)))
+            .chain(
+                self.fields
+                    .iter()
+                    .filter_map(|field| field.bias.map(|bias| bias.value)),
+            )
     }
 
     fn emit<M: Module>(
@@ -671,7 +826,11 @@ impl Plan {
                 let lanes = inputs.read(b, port)?;
                 let view = if inputs.is_borrowed_f64() {
                     let [data, len, capacity, rows, columns, owner] = lanes;
-                    let (rows, columns) = if let Some(FixedMatrix { shape: [r, c], mismatch }) = fixed {
+                    let (rows, columns) = if let Some(FixedMatrix {
+                        shape: [r, c],
+                        mismatch,
+                    }) = fixed
+                    {
                         let wrong_count = b.ins().bxor_imm(len, (r * c) as i64);
                         let wrong_rows = b.ins().bxor_imm(rows, r as i64);
                         let wrong_columns = b.ins().bxor_imm(columns, c as i64);
@@ -679,7 +838,10 @@ impl Plan {
                         let wrong = b.ins().bor(wrong_count, wrong_shape);
                         let valid = b.ins().icmp_imm(IntCC::Equal, wrong, 0);
                         guard(b, valid, mismatch, INVALID);
-                        (b.ins().iconst(types::I64, r as i64), b.ins().iconst(types::I64, c as i64))
+                        (
+                            b.ins().iconst(types::I64, r as i64),
+                            b.ins().iconst(types::I64, c as i64),
+                        )
                     } else {
                         let (cells, overflow) = b.ins().umul_overflow(rows, columns);
                         let representable = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
@@ -688,7 +850,14 @@ impl Plan {
                         guard(b, shape, rejected, INVALID);
                         (rows, columns)
                     };
-                    View { data, len, capacity, rows, columns, owner }
+                    View {
+                        data,
+                        len,
+                        capacity,
+                        rows,
+                        columns,
+                        owner,
+                    }
                 } else {
                     let view = View::from_lanes(b, lanes, rejected);
                     let borrowed = b.ins().icmp_imm(IntCC::Equal, view.owner, 0);
@@ -703,14 +872,20 @@ impl Plan {
         // Bound descriptors have already passed the ordinary span and
         // ownership checks. A shape hint can select a schedule here as well
         // as in the borrowed packet. Guard it before reserving either result.
-        let (rows, columns) = if let Some(FixedMatrix { shape: [r, c], mismatch }) = fixed
+        let (rows, columns) = if let Some(FixedMatrix {
+            shape: [r, c],
+            mismatch,
+        }) = fixed
             && !inputs.is_borrowed_f64()
         {
             let height = b.ins().icmp_imm(IntCC::Equal, matrix.rows, r as i64);
             let width = b.ins().icmp_imm(IntCC::Equal, matrix.columns, c as i64);
             let matches = b.ins().band(height, width);
             guard(b, matches, mismatch, INVALID);
-            (b.ins().iconst(types::I64, r as i64), b.ins().iconst(types::I64, c as i64))
+            (
+                b.ins().iconst(types::I64, r as i64),
+                b.ins().iconst(types::I64, c as i64),
+            )
         } else {
             (matrix.rows, matrix.columns)
         };
@@ -728,7 +903,12 @@ impl Plan {
         for (i, field) in self.fields.iter().enumerate() {
             if reuse_column_extent {
                 let column = read_column(
-                    b, inputs, field.factor, lengths[1 - i], rejected, &mut borrowed_difference,
+                    b,
+                    inputs,
+                    field.factor,
+                    lengths[1 - i],
+                    rejected,
+                    &mut borrowed_difference,
                 )?;
                 views.insert(field.factor.get(), column);
             } else {
@@ -742,7 +922,12 @@ impl Plan {
             if let Some(bias) = field.bias {
                 if reuse_column_extent {
                     let column = read_column(
-                        b, inputs, bias.value, lengths[i], rejected, &mut borrowed_difference,
+                        b,
+                        inputs,
+                        bias.value,
+                        lengths[i],
+                        rejected,
+                        &mut borrowed_difference,
                     )?;
                     views.insert(bias.value.get(), column);
                 } else {
@@ -795,11 +980,15 @@ impl Plan {
                 let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
                 ([results[0][0], results[1][0]], Some((packet, results)))
             }
-            OutputStorage::Caller { data, capacity, input, input_words } => {
+            OutputStorage::Caller {
+                data,
+                capacity,
+                input,
+                input_words,
+            } => {
                 let [height, width] = fixed.expect("caller output has guarded geometry").shape;
-                let (end, mut valid) = caller_output::extent_guard(
-                    b, data, capacity, height + width,
-                );
+                let (end, mut valid) =
+                    caller_output::extent_guard(b, data, capacity, height + width);
                 for view in views.values() {
                     // Typed slice admission already covers the source size and address.
                     let bytes = b.ins().ishl_imm(view.len, 3);
@@ -823,7 +1012,15 @@ impl Plan {
         };
         let destinations = [self.forward, reverse].map(|i| data[i]);
         if let Some(schedule) = fixed.and_then(|m| shared_matvec::paired_bands(m.shape)) {
-            shared_matvec::ordered_bands(b, matrix_data, factors, destinations, rows, columns, schedule);
+            shared_matvec::ordered_bands(
+                b,
+                matrix_data,
+                factors,
+                destinations,
+                rows,
+                columns,
+                schedule,
+            );
         } else {
             shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
         }

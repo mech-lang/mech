@@ -183,7 +183,6 @@ impl Drop for FixedHostArena {
     }
 }
 
-
 enum PlannedHostArenaAllocatorKind {
     Arena(Rc<PlannedHostArenaAuthority>),
     Fixed(FixedHostArena),

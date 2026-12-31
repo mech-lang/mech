@@ -55,7 +55,9 @@ impl ProgramMetadata {
         let mut credit = 0u64;
         let mut raw_bytes = 0u64;
         let mut old_copies = recipe.fields.len() as u64;
-        for (field_index, (field, indexes)) in recipe.fields.iter().zip(&recipe.field_inputs).enumerate() {
+        for (field_index, (field, indexes)) in
+            recipe.fields.iter().zip(&recipe.field_inputs).enumerate()
+        {
             let mut ds = [[1usize; 2]; MAX_INPUTS];
             let mut bs = [0u64; MAX_INPUTS];
             for (local, &global) in indexes.iter().enumerate() {
@@ -65,8 +67,19 @@ impl ProgramMetadata {
             // The very same complete source/geometry envelope also funds
             // standalone product regions. No logical factory is dropped.
             let super::numeric_product_epilogues::ProductGeometry {
-                axes, count, shape: None, modes, scratch: None, compute: w, comparison: c,
-                temporary: t, nodes: n, cloned: cl, max_output: out, max_elements: e, credit: cr,
+                axes,
+                count,
+                shape: None,
+                modes,
+                scratch: None,
+                compute: w,
+                comparison: c,
+                temporary: t,
+                nodes: n,
+                cloned: cl,
+                max_output: out,
+                max_elements: e,
+                credit: cr,
             } = m.product_geometry(site, Some(field_index), field, ds, bs)?
             else {
                 return None;
@@ -130,8 +143,7 @@ impl ProgramMetadata {
         // source-derived persistent envelope dominates each cached owner.
         let mut omitted = 0u64;
         for (field, plan) in recipe.fields.iter().zip(fields.iter()) {
-            omitted =
-                omitted.checked_add(plan.retained_bound.checked_mul(4)?.checked_add(128)?)?;
+            omitted = omitted.checked_add(plan.retained_bound.checked_mul(4)?.checked_add(128)?)?;
             if field.entry != recipe.entry {
                 omitted = omitted.checked_add(m.visits[field.entry as usize].work)?;
             }
@@ -143,8 +155,7 @@ impl ProgramMetadata {
             .iter()
             .filter(|v| m.plan.values()[v.get() as usize].scalar_kind().is_none())
             .count() as u64;
-        omitted =
-            omitted.checked_add(old_copies.checked_sub(paid_inputs)?.checked_mul(32)?)?;
+        omitted = omitted.checked_add(old_copies.checked_sub(paid_inputs)?.checked_mul(32)?)?;
         for &at in &recipe.sites {
             if !recipe
                 .fields
@@ -199,9 +210,13 @@ impl ProgramMetadata {
         if native_nodes > nodes {
             return None;
         }
-        let guarded = recipe.fields.iter().zip(fields.iter()).all(|(field, plan)| {
-            field.input_validation != InputValidation::Scan && plan.axes.iter().all(|&n| n != 0)
-        });
+        let guarded = recipe
+            .fields
+            .iter()
+            .zip(fields.iter())
+            .all(|(field, plan)| {
+                field.input_validation != InputValidation::Scan && plan.axes.iter().all(|&n| n != 0)
+            });
         Some(Geometry {
             fields: field_storage,
             compute,
@@ -319,8 +334,17 @@ impl Invocation<'_, '_, '_> {
             &local
         };
         let Geometry {
-            compute, comparison, temporary, nodes, native_nodes, cloned, max_output,
-            max_elements, credit, guarded, ..
+            compute,
+            comparison,
+            temporary,
+            nodes,
+            native_nodes,
+            cloned,
+            max_output,
+            max_elements,
+            credit,
+            guarded,
+            ..
         } = *geometry;
         let fields = &geometry.fields[..recipe.fields.len()];
         // The selected factory still binds this invocation's constructor.
@@ -534,13 +558,10 @@ impl Invocation<'_, '_, '_> {
             || frames.len() != recipe.fields.len()
             || frames.len() != loan.cells.len()
             || loan.reservation.budget() != self.state.library.memory_budget()
-            || frames
-                .iter()
-                .zip(&mut loan.cells)
-                .any(|(frame, bank)| {
-                    frame.product.output != bank.as_mut_ptr() as u64
-                        || frame.product.count != bank.len() as u64
-                })
+            || frames.iter().zip(&mut loan.cells).any(|(frame, bank)| {
+                frame.product.output != bank.as_mut_ptr() as u64
+                    || frame.product.count != bank.len() as u64
+            })
         {
             return Err(invalid(
                 "numeric output finish differs from sealed current loan",

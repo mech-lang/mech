@@ -1159,7 +1159,10 @@ impl Value {
             .checked_add(Self::nested_budget_owner_bytes(self.data(), schemas)?)
     }
 
-    fn memory_budget_root_owner_bytes(&self, shared_schemas: Option<&Arc<SchemaTable>>) -> Option<u64> {
+    fn memory_budget_root_owner_bytes(
+        &self,
+        shared_schemas: Option<&Arc<SchemaTable>>,
+    ) -> Option<u64> {
         let schemas = self.schemas.as_ref()?;
         let schema_bytes = if shared_schemas.is_some_and(|shared| Arc::ptr_eq(shared, schemas)) {
             0
@@ -2899,7 +2902,9 @@ fn new_frozen_value(
 ) -> Value {
     // Fresh storage has no external aliases or registered imports. Install
     // its initial registration before exposing either ownership Arc.
-    let import = memory_budget.as_ref().map(|owner| Arc::clone(&owner.registration));
+    let import = memory_budget
+        .as_ref()
+        .map(|owner| Arc::clone(&owner.registration));
     let root = Arc::new(FrozenSnapshotStorage {
         data: Arc::new(FrozenSnapshotData {
             data,

@@ -43,10 +43,17 @@ impl ResultReservation {
         let tiers = [
             (INLINE_F64_CELLS * size_of::<f64>(), None),
             (INLINE_WIDE_RESULT_BYTES, Some("compact-native-inline-wide")),
-            (INLINE_DENSE_RESULT_BYTES, Some("compact-native-inline-dense-output")),
+            (
+                INLINE_DENSE_RESULT_BYTES,
+                Some("compact-native-inline-dense-output"),
+            ),
         ];
         let (capacity, feature) = tiers.into_iter().find(|&(n, _)| bytes > 0 && bytes <= n)?;
-        Some(Self { bytes, capacity, feature })
+        Some(Self {
+            bytes,
+            capacity,
+            feature,
+        })
     }
 
     pub(super) fn allocator(self) -> &'static str {
@@ -113,7 +120,10 @@ pub(super) fn allocate_f64_output_pair<M: Module>(
     error: Block,
 ) -> Result<[[Value; 6]; 2], NativeCompileError> {
     let alloc = declare_import(
-        module, "mech_compact_allocate_owned_inline_f64_output_pair", 3, 1,
+        module,
+        "mech_compact_allocate_owned_inline_f64_output_pair",
+        3,
+        1,
     )?;
     let alloc = module.declare_func_in_func(alloc, b.func);
     let call = b.ins().call(alloc, &[heap, lengths[0], lengths[1]]);
@@ -126,7 +136,9 @@ pub(super) fn allocate_f64_output_pair<M: Module>(
     Ok(std::array::from_fn(|i| {
         let length = lengths[i];
         let owner = [first, second][i];
-        let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
+        let data = b
+            .ins()
+            .load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
         [data, length, length, length, columns, owner]
     }))
 }
@@ -141,7 +153,12 @@ pub(super) fn allocate_inline_f64_output<M: Module>(
     columns: Value,
     error: Block,
 ) -> Result<[Value; 6], NativeCompileError> {
-    let alloc = declare_import(module, "mech_compact_allocate_owned_inline_f64_output", 2, 2)?;
+    let alloc = declare_import(
+        module,
+        "mech_compact_allocate_owned_inline_f64_output",
+        2,
+        2,
+    )?;
     let alloc = module.declare_func_in_func(alloc, b.func);
     let call = b.ins().call(alloc, &[heap, count]);
     let (data, owner) = backing_result(b, call, error);
@@ -319,10 +336,13 @@ pub(super) mod work_events;
 
 impl Arrays {
     pub(super) fn source(&self, site: usize) {
-        self.source_site.set(Some(u32::try_from(site).expect("canonical source site")));
+        self.source_site
+            .set(Some(u32::try_from(site).expect("canonical source site")));
     }
     pub(super) fn work(
-        &self, b: &mut FunctionBuilder<'_>, kind: u8,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        kind: u8,
         amount: impl FnOnce(&mut FunctionBuilder<'_>) -> Value,
     ) {
         let _ = self.work_at(b, self.source_site.get(), kind, amount);
@@ -342,31 +362,40 @@ impl Arrays {
         {
             return Ok(());
         }
-        let sites: Vec<_> = recipes.iter().map(|recipe| {
-            let Recipe::Buffer {
-                operation: P::MatrixCellReplace | P::MatrixIndexedReplace,
-                operands,
-                ..
-            } = recipe else {
-                return false;
-            };
-            let Some(source) = operands.first() else {
-                return false;
-            };
-            let SchemaBody::Matrix { element, dimensions } =
-                plan.values()[source.get() as usize].definition().body()
-            else {
-                return false;
-            };
-            let [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] = dimensions.as_ref()
-            else {
-                return false;
-            };
-            let maximum = crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64;
-            matches!(element.as_ref(), SchemaBody::FloatingPoint(FloatWidth::W64))
-                && (*rows == 1 || *cols == 1)
-                && rows.checked_mul(*cols).is_some_and(|count| (1..=maximum).contains(&count))
-        }).collect();
+        let sites: Vec<_> = recipes
+            .iter()
+            .map(|recipe| {
+                let Recipe::Buffer {
+                    operation: P::MatrixCellReplace | P::MatrixIndexedReplace,
+                    operands,
+                    ..
+                } = recipe
+                else {
+                    return false;
+                };
+                let Some(source) = operands.first() else {
+                    return false;
+                };
+                let SchemaBody::Matrix {
+                    element,
+                    dimensions,
+                } = plan.values()[source.get() as usize].definition().body()
+                else {
+                    return false;
+                };
+                let [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] =
+                    dimensions.as_ref()
+                else {
+                    return false;
+                };
+                let maximum = crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64;
+                matches!(element.as_ref(), SchemaBody::FloatingPoint(FloatWidth::W64))
+                    && (*rows == 1 || *cols == 1)
+                    && rows
+                        .checked_mul(*cols)
+                        .is_some_and(|count| (1..=maximum).contains(&count))
+            })
+            .collect();
         if sites.iter().any(|&site| site) {
             let function = declare_import(module, "mech_compact_writable_inline_f64", 6, 2)?;
             self.inline_f64_writable = Some((module.declare_func_in_func(function, b.func), sites));
@@ -375,14 +404,22 @@ impl Arrays {
     }
     /// Attribute physical writes inside a private map to its canonical site.
     pub(in crate::native_artifact) fn map_stores(
-        &self, b: &mut FunctionBuilder<'_>, site: usize, cells: i64,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        site: usize,
+        cells: i64,
     ) -> Option<Inst> {
         let source = Some(u32::try_from(site).expect("canonical source site"));
-        self.work_at(b, source, work_events::CELLS, |b| b.ins().iconst(types::I64, cells))
+        self.work_at(b, source, work_events::CELLS, |b| {
+            b.ins().iconst(types::I64, cells)
+        })
     }
 
     fn work_at(
-        &self, b: &mut FunctionBuilder<'_>, source: Option<u32>, kind: u8,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        source: Option<u32>,
+        kind: u8,
         amount: impl FnOnce(&mut FunctionBuilder<'_>) -> Value,
     ) -> Option<Inst> {
         self.work_observer.map(|callback| {
@@ -436,7 +473,8 @@ impl Arrays {
             forward_view_geometry: imports.forward_view_geometry,
             register_backing: imports.register_backing,
             source_site: std::cell::Cell::new(None),
-            work_observer: imports.retirement_observer
+            work_observer: imports
+                .retirement_observer
                 .filter(|_| compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some())
                 .map(|id| module.declare_func_in_func(id, b.func)),
             retirement_observer: imports
@@ -652,7 +690,9 @@ impl Arrays {
         let alloc = declare_import(module, "mech_compact_allocate_f64_output_pair", 4, 1)?;
         let alloc = module.declare_func_in_func(alloc, b.func);
         let result = b.ins().stack_addr(types::I64, self.result, 0);
-        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], result]);
+        let call = b
+            .ins()
+            .call(alloc, &[self.heap, lengths[0], lengths[1], result]);
         let status = b.inst_results(call)[0];
         success(b, status, error);
         Ok(std::array::from_fn(|index| {
@@ -682,20 +722,37 @@ impl Arrays {
             && cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
         {
-            let alloc = declare_import(module, "mech_compact_allocate_inline_f64_output_group", 7, 1)?;
+            let alloc = declare_import(
+                module,
+                "mech_compact_allocate_inline_f64_output_group",
+                7,
+                1,
+            )?;
             let alloc = module.declare_func_in_func(alloc, b.func);
             let [left, center, right] = lengths;
             let [left_input, center_input, right_input] = inputs;
             let call = b.ins().call(
                 alloc,
-                &[self.heap, left, center, right, left_input, center_input, right_input],
+                &[
+                    self.heap,
+                    left,
+                    center,
+                    right,
+                    left_input,
+                    center_input,
+                    right_input,
+                ],
             );
             let first = b.inst_results(call)[0];
             let allocated = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
             guard(b, allocated, error, INVALID);
             return Ok(std::array::from_fn(|i| {
-                let owner = b.ins().iadd_imm(first, (i * std::mem::size_of::<Owner>()) as i64);
-                let data = b.ins().load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
+                let owner = b
+                    .ins()
+                    .iadd_imm(first, (i * std::mem::size_of::<Owner>()) as i64);
+                let data = b
+                    .ins()
+                    .load(types::I64, MemFlags::new(), owner, Owner::DATA_OFFSET);
                 [data, owner]
             }));
         }
@@ -707,7 +764,10 @@ impl Arrays {
             self.observe_backing(b);
         }
         let output = b.ins().stack_addr(types::I64, self.result, 0);
-        let call = b.ins().call(alloc, &[self.heap, lengths[0], lengths[1], lengths[2], output]);
+        let call = b.ins().call(
+            alloc,
+            &[self.heap, lengths[0], lengths[1], lengths[2], output],
+        );
         let status = b.inst_results(call)[0];
         success(b, status, error);
         Ok(std::array::from_fn(|i| {
@@ -849,7 +909,10 @@ impl Arrays {
         } else if let Some(inline) = inline {
             debug_assert_eq!(minimum, view[2]);
             let consume = b.ins().iconst(types::I64, i64::from(consume));
-            b.ins().call(inline, &[self.heap, view[0], view[1], view[2], view[5], consume])
+            b.ins().call(
+                inline,
+                &[self.heap, view[0], view[1], view[2], view[5], consume],
+            )
         } else if let Some(scalar) = scalar {
             let layout = b
                 .ins()
@@ -1089,7 +1152,9 @@ impl Arrays {
         let first = b.ins().icmp_imm(IntCC::Equal, view[2], 0);
         let large_enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, count, 4);
         let representable = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual, count, (isize::MAX / 8) as i64,
+            IntCC::UnsignedLessThanOrEqual,
+            count,
+            (isize::MAX / 8) as i64,
         );
         let first = b.ins().band(first, large_enough);
         let suitable = b.ins().band(first, representable);
@@ -1117,12 +1182,16 @@ impl Arrays {
         packed::store(b, reserved[0], element, values)?;
         reserved[1] = one;
         reserved[4] = one;
-        b.ins().jump(done, &reserved.into_iter().map(Into::into).collect::<Vec<_>>());
+        b.ins().jump(
+            done,
+            &reserved.into_iter().map(Into::into).collect::<Vec<_>>(),
+        );
         b.switch_to_block(decline);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
         let next = self.append_collection_incrementally(b, view, values, element, error)?;
-        b.ins().jump(done, &next.into_iter().map(Into::into).collect::<Vec<_>>());
+        b.ins()
+            .jump(done, &next.into_iter().map(Into::into).collect::<Vec<_>>());
         b.switch_to_block(done);
         Ok(b.block_params(done).to_vec())
     }
@@ -1175,9 +1244,7 @@ impl Arrays {
         let expected = match operation {
             P::SequenceClear | P::MatrixConversion => 1,
             P::MatrixHorizontal(count @ 1..) => count,
-            P::SequenceWithCapacity
-            | P::SequenceReserve
-            | P::SequenceAppend => 2,
+            P::SequenceWithCapacity | P::SequenceReserve | P::SequenceAppend => 2,
             P::SequenceAppendLeBytes | P::MatrixIndexedReplace => 3,
             P::SequenceAppendSublist | P::MatrixCellReplace => 4,
             _ => return Err(backend("compact unresolved concrete array operation")),
@@ -1283,9 +1350,18 @@ impl Arrays {
             P::MatrixIndexedReplace | P::MatrixCellReplace => {
                 same_elements(element, layout.ty(operands[1].get()))?;
                 if !integer_element(element)
-                    && !matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                    && !matches!(
+                        element.kind,
+                        LayoutKind::Scalar {
+                            bytes: 8,
+                            float: true,
+                            ..
+                        }
+                    )
                 {
-                    return Err(backend("compact indexed equality requires exact scalar words"));
+                    return Err(backend(
+                        "compact indexed equality requires exact scalar words",
+                    ));
                 }
                 let index = words.read(b, layout.slot(operands[2].get()));
                 let physical = if operation == P::MatrixCellReplace {
@@ -1352,9 +1428,12 @@ impl Arrays {
                     .as_ref()
                     .filter(|_| consume)
                     .and_then(|stores| stores.store(element, bytes, &values, done));
-                let inline = self.inline_f64_writable.as_ref().and_then(|(import, sites)| {
-                    (indexed.is_none() && sites.get(site) == Some(&true)).then_some(*import)
-                });
+                let inline = self
+                    .inline_f64_writable
+                    .as_ref()
+                    .and_then(|(import, sites)| {
+                        (indexed.is_none() && sites.get(site) == Some(&true)).then_some(*import)
+                    });
                 let out = self.writable_backing(
                     b, &view, consume, view[2], element, error, indexed, inline,
                 )?;
@@ -1467,7 +1546,12 @@ pub(super) fn allocate_exact_borrowed_product_output<M: Module>(
     columns: Value,
     error: Block,
 ) -> Result<[Value; 6], NativeCompileError> {
-    let alloc = declare_import(module, "mech_compact_allocate_exact_borrowed_product_output", 2, 2)?;
+    let alloc = declare_import(
+        module,
+        "mech_compact_allocate_exact_borrowed_product_output",
+        2,
+        2,
+    )?;
     let alloc = module.declare_func_in_func(alloc, b.func);
     let call = b.ins().call(alloc, &[heap, count]);
     let (data, owner) = backing_result(b, call, error);
@@ -1488,7 +1572,9 @@ pub(super) fn allocate_checked_f64_output<M: Module>(
 ) -> Result<[Value; 6], NativeCompileError> {
     let alloc = declare_import(module, symbol, 4, 2)?;
     let alloc = module.declare_func_in_func(alloc, b.func);
-    let call = b.ins().call(alloc, &[heap, count, input_layout[0], input_layout[1]]);
+    let call = b
+        .ins()
+        .call(alloc, &[heap, count, input_layout[0], input_layout[1]]);
     let (data, owner) = backing_result(b, call, error);
     Ok([data, count, count, rows, columns, owner])
 }

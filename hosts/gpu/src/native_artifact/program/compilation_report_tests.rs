@@ -47,9 +47,7 @@ fn compact_preparation_honors_the_definition_table_budget() {
 
     let (artifact, catalog) = input();
     let limits = NativeProgramLimitMode::NoLimits.compilation();
-    let emit = |limits| {
-        emit_compact_numeric_object_with_limits(&artifact, &catalog, [], limits)
-    };
+    let emit = |limits| emit_compact_numeric_object_with_limits(&artifact, &catalog, [], limits);
     let error = emit(NativeCompileLimits {
         max_definition_table_bytes: 0,
         ..limits

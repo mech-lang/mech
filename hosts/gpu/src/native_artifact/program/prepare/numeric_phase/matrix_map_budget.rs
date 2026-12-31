@@ -25,7 +25,8 @@ impl MatrixMap {
         };
         if cursor.operands().map(|v| v.get()) != [self.first, self.last]
             || self.count
-                != self.admitted_bound(plan, self.last)?
+                != self
+                    .admitted_bound(plan, self.last)?
                     .checked_sub(self.admitted_bound(plan, self.first)?)?
                     .checked_add(u64::from(self.inclusive))?
             || self.elements != self.count.checked_mul(rows)?

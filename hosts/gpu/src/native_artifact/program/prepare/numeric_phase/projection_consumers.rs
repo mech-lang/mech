@@ -115,22 +115,35 @@ fn axes(path: &CellPath, bounds: [Option<u32>; 2]) -> Option<[u8; 2]> {
 impl ColumnReduction {
     fn prove(plan: &Plan, proof: &Proof, producer: usize, map: &Replacement) -> Option<Self> {
         let result = map.target;
-        let ArrayStorage::PhaseLocal { extents: [1, columns], .. } =
-            proof.arrays.get(result)?.storage else { return None };
-        if columns < 2 || map.source.extents != [1, columns]
-            || !is_one(plan, map.source.first) || map.source.count != columns
+        let ArrayStorage::PhaseLocal {
+            extents: [1, columns],
+            ..
+        } = proof.arrays.get(result)?.storage
+        else {
+            return None;
+        };
+        if columns < 2
+            || map.source.extents != [1, columns]
+            || !is_one(plan, map.source.first)
+            || map.source.count != columns
             || !map.source.shape_guards.is_empty()
             || map.arrays.contains(&result)
         {
             return None;
         }
         let batch = Batch::derive(plan, &map.source.region)?;
-        if !is_one(plan, batch.first) || !batch.constant_count { return None; }
+        if !is_one(plan, batch.first) || !batch.constant_count {
+            return None;
+        }
         let domain = match batch.predicate {
             None if batch.alternative.is_none() => Columns::All,
-            Some(p) if ((p.op == Op::U64Gt && p.dot_when_true)
-                || (p.op == Op::U64Le && !p.dot_when_true))
-                && is_zero(plan, batch.alternative?) => Columns::After(p.bound),
+            Some(p)
+                if ((p.op == Op::U64Gt && p.dot_when_true)
+                    || (p.op == Op::U64Le && !p.dot_when_true))
+                    && is_zero(plan, batch.alternative?) =>
+            {
+                Columns::After(p.bound)
+            }
             _ => return None,
         };
         let rows = batch.maximum;
@@ -150,25 +163,53 @@ impl ColumnReduction {
         let data = data?;
         let readable = |root: usize, extents| {
             let array = proof.arrays.get(root)?;
-            if array.width != 8 || array.appends { return None; }
-            if array.immutable_capture() { return Some(()); }
-            proof.map_banks.iter().find(|b| b.array == root && b.extents == extents)?;
+            if array.width != 8 || array.appends {
+                return None;
+            }
+            if array.immutable_capture() {
+                return Some(());
+            }
+            proof
+                .map_banks
+                .iter()
+                .find(|b| b.array == root && b.extents == extents)?;
             Some(())
         };
-        if rows == 0 || data == factor || rows.checked_mul(columns)?.checked_mul(8)? > isize::MAX as u64 {
+        if rows == 0
+            || data == factor
+            || rows.checked_mul(columns)?.checked_mul(8)? > isize::MAX as u64
+        {
             return None;
         }
         readable(factor, [rows, 1])?;
         readable(data, [rows, columns])?;
-        Some(Self { producer, result, factor, data, domain, rows, columns, factor_first })
+        Some(Self {
+            producer,
+            result,
+            factor,
+            data,
+            domain,
+            rows,
+            columns,
+            factor_first,
+        })
     }
 }
 
 impl MaskedStore {
-    fn prove(plan: &Plan, site: usize, map: &Replacement, reduction: &ColumnReduction) -> Option<Self> {
+    fn prove(
+        plan: &Plan,
+        site: usize,
+        map: &Replacement,
+        reduction: &ColumnReduction,
+    ) -> Option<Self> {
         let program = CellProgram::derive(plan, &map.source.region)?;
-        let row = program.paths.iter().flat_map(|p| &p.predicates)
-            .find(|p| p.axis == 1)?.bound;
+        let row = program
+            .paths
+            .iter()
+            .flat_map(|p| &p.predicates)
+            .find(|p| p.axis == 1)?
+            .bound;
         let bound = match reduction.domain {
             Columns::After(cutoff) => Some(cutoff),
             Columns::All => None,
@@ -179,21 +220,32 @@ impl MaskedStore {
         let mut diagonal = None;
         for path in &program.paths {
             let [columns, rows] = axes(path, [bound, Some(row)])?;
-            if path.values.len() != 1 { return None; }
+            if path.values.len() != 1 {
+                return None;
+            }
             for (i, mask) in [LT, EQ, GT].into_iter().enumerate() {
-                if rows & mask == 0 { continue; }
-                if covered[i] & columns != 0 { return None; }
+                if rows & mask == 0 {
+                    continue;
+                }
+                if covered[i] & columns != 0 {
+                    return None;
+                }
                 covered[i] |= columns;
                 let active = if bound.is_some() { GT } else { ALL };
                 if mask == EQ && columns & active != 0 {
-                    if columns & !active != 0 || path.reads.len() != 1
+                    if columns & !active != 0
+                        || path.reads.len() != 1
                         || !read(path, path.result, map, reduction.result, &[0])
                     {
                         return None;
                     }
                 } else if mask == EQ && columns == EQ && path.reads.is_empty() {
-                    let CellValue::Capture(word) = *path.values.get(path.result)? else { return None };
-                    if diagonal.replace(word).is_some() { return None; }
+                    let CellValue::Capture(word) = *path.values.get(path.result)? else {
+                        return None;
+                    };
+                    if diagonal.replace(word).is_some() {
+                        return None;
+                    }
                 } else if path.reads.len() != 1
                     || !read(path, path.result, map, map.target, &[1, 0])
                 {
@@ -202,13 +254,22 @@ impl MaskedStore {
             }
         }
         (covered == [ALL; 3]).then_some(Self {
-            site, target: map.target, height: map.source.extents[0], row, diagonal,
+            site,
+            target: map.target,
+            height: map.source.extents[0],
+            row,
+            diagonal,
         })
     }
 }
 
 impl Mutation {
-    fn prove(plan: &Plan, site: usize, map: &Replacement, reduction: &ColumnReduction) -> Option<Self> {
+    fn prove(
+        plan: &Plan,
+        site: usize,
+        map: &Replacement,
+        reduction: &ColumnReduction,
+    ) -> Option<Self> {
         let program = CellProgram::derive(plan, &map.source.region)?;
         let (cutoff, active) = match reduction.domain {
             Columns::After(word) => (Some(word), GT),
@@ -218,17 +279,22 @@ impl Mutation {
         let mut expression = None;
         for path in &program.paths {
             let [cols, _] = axes(path, [cutoff, None])?;
-            if covered & cols != 0 { return None; }
+            if covered & cols != 0 {
+                return None;
+            }
             covered |= cols;
             if cols & active == 0 {
-                if path.values.len() != 1 || path.reads.len() != 1
+                if path.values.len() != 1
+                    || path.reads.len() != 1
                     || !read(path, path.result, map, map.target, &[1, 0])
                 {
                     return None;
                 }
                 continue;
             }
-            if cols != active || expression.is_some() { return None; }
+            if cols != active || expression.is_some() {
+                return None;
+            }
             // Binding to these coordinates proves that no store can destroy
             // a source for another cell or for a future column reduction.
             let mut slots = Vec::new();
@@ -238,10 +304,15 @@ impl Mutation {
                 let slot = match *node {
                     CellValue::Read(index) => {
                         reads.insert(index);
-                        if read(path, at, map, map.target, &[1, 0]) { 0 }
-                        else if read(path, at, map, reduction.factor, &[1]) { 1 }
-                        else if read(path, at, map, reduction.result, &[0]) { 2 }
-                        else { return None }
+                        if read(path, at, map, map.target, &[1, 0]) {
+                            0
+                        } else if read(path, at, map, reduction.factor, &[1]) {
+                            1
+                        } else if read(path, at, map, reduction.result, &[0]) {
+                            2
+                        } else {
+                            return None;
+                        }
                     }
                     CellValue::Binary(op, [a, b]) => {
                         steps.push((op, [*slots.get(a)?, *slots.get(b)?]));
@@ -251,10 +322,15 @@ impl Mutation {
                 };
                 slots.push(slot);
             }
-            if reads.len() != path.reads.len() { return None; }
+            if reads.len() != path.reads.len() {
+                return None;
+            }
             expression = Some(Pointwise::prove(steps, *slots.get(path.result)?, None)?);
         }
-        (covered == ALL).then_some(Self { site, expression: expression? })
+        (covered == ALL).then_some(Self {
+            site,
+            expression: expression?,
+        })
     }
 }
 
@@ -275,7 +351,10 @@ fn fixed_rectangle(plan: &Plan, replacement: &Replacement, rows: u64, columns: u
 /// A speculative summary miss resumes before the root transaction's first
 /// mutation. Only the ordinary body can hand off its partially materialized views.
 fn replays_before_projection(proof: &Proof, exit: &super::super::numeric_plan::Exit) -> bool {
-    proof.action(exit.to).and_then(Operation::summary_after).is_some()
+    proof
+        .action(exit.to)
+        .and_then(Operation::summary_after)
+        .is_some()
 }
 
 pub(in crate::native_artifact) fn exits_with(proof: &Proof, array: usize) -> bool {
@@ -294,10 +373,7 @@ pub(in crate::native_artifact) fn exits_with(proof: &Proof, array: usize) -> boo
             .cold_aliases
             .iter()
             .any(|(_, aliases)| aliases.iter().any(|a| a.array == array))
-        || proof
-            .exits
-            .iter()
-            .any(|exit| {
+        || proof.exits.iter().any(|exit| {
             !replays_before_projection(proof, exit)
                 && exit.aliases.iter().any(|&(_, root)| root == array)
         })
@@ -334,11 +410,17 @@ fn lifetime(
     let mut ordered = vec![previous];
     let mut skipped = BTreeSet::new();
     while !uses.is_empty() {
-        let [Some(at), None] = next(previous)? else { return None };
+        let [Some(at), None] = next(previous)? else {
+            return None;
+        };
         let at = at as usize;
-        if !sites.contains(&at) || !seen.insert(at)
+        if !sites.contains(&at)
+            || !seen.insert(at)
             || predecessors.get(&at)? != &BTreeSet::from([previous])
-            || proof.exits.iter().any(|exit| exit.from == at && !replays_before_projection(proof, exit))
+            || proof
+                .exits
+                .iter()
+                .any(|exit| exit.from == at && !replays_before_projection(proof, exit))
         {
             return None;
         }
@@ -348,9 +430,12 @@ fn lifetime(
                     return None;
                 }
                 if let Some(target) = uses.remove(&at) {
-                    if target != replacement.target || !writes.insert(target) { return None; }
+                    if target != replacement.target || !writes.insert(target) {
+                        return None;
+                    }
                     ordered.push(at);
-                } else if [reduction.data, reduction.factor, reduction.result].contains(&replacement.target)
+                } else if [reduction.data, reduction.factor, reduction.result]
+                    .contains(&replacement.target)
                     || writes.contains(&replacement.target)
                     || uses.values().any(|&root| root == replacement.target)
                 {
@@ -364,9 +449,10 @@ fn lifetime(
         previous = at;
     }
     for word in captures {
-        if facts.definition_sites(word).ok()?.iter().any(|d| d.site().is_some_and(|s| {
-            seen.contains(&(s as usize)) || skipped.contains(&s)
-        })) {
+        if facts.definition_sites(word).ok()?.iter().any(|d| {
+            d.site()
+                .is_some_and(|s| seen.contains(&(s as usize)) || skipped.contains(&s))
+        }) {
             return None;
         }
     }
@@ -376,7 +462,9 @@ fn lifetime(
 impl ReductionGroup {
     pub fn derive(plan: &Plan, proof: &Proof) -> Option<Self> {
         proof.actions.iter().find_map(|(site, operation)| {
-            let Operation::Map { replacement } = operation else { return None };
+            let Operation::Map { replacement } = operation else {
+                return None;
+            };
             let reduction = ColumnReduction::prove(plan, proof, *site, replacement)?;
             Self::consume(plan, proof, reduction)
         })
@@ -384,8 +472,10 @@ impl ReductionGroup {
 
     fn consume(plan: &Plan, proof: &Proof, reduction: ColumnReduction) -> Option<Self> {
         let result = reduction.result;
-        if exits_with(proof, result) || proof.actions.iter()
-            .any(|(site, op)| *site != reduction.producer && op.replacement_array() == Some(result))
+        if exits_with(proof, result)
+            || proof.actions.iter().any(|(site, op)| {
+                *site != reduction.producer && op.replacement_array() == Some(result)
+            })
         {
             return None;
         }
@@ -394,22 +484,37 @@ impl ReductionGroup {
         let mut uses = BTreeMap::new();
         let mut targets = BTreeSet::from([result, reduction.factor]);
         let mut captures = BTreeSet::new();
-        if let Columns::After(word) = reduction.domain { captures.insert(word); }
+        if let Columns::After(word) = reduction.domain {
+            captures.insert(word);
+        }
         for &(site, ref action) in &proof.actions {
             let map = match action {
-                Operation::Map { replacement } if replacement.arrays.contains(&result) => replacement,
+                Operation::Map { replacement } if replacement.arrays.contains(&result) => {
+                    replacement
+                }
                 Operation::Reduce { fold } if fold.arrays.contains(&result) => return None,
-                Operation::Map { .. } | Operation::Reduce { .. } | Operation::Frame
-                | Operation::ArrayCopy | Operation::Fallback => continue,
+                Operation::Map { .. }
+                | Operation::Reduce { .. }
+                | Operation::Frame
+                | Operation::ArrayCopy
+                | Operation::Fallback => continue,
                 _ => return None,
             };
             let [rows, columns] = map.source.extents;
             let array = proof.arrays.get(map.target)?;
             let bank = proof.map_banks.iter().find(|b| b.array == map.target)?;
-            if !targets.insert(map.target) || !array.writable || array.appends || array.width != 8
-                || !matches!(array.storage, ArrayStorage::TaggedCarrier { .. } | ArrayStorage::Carrier { .. })
-                || rows == 0 || columns != reduction.columns
-                || bank.extents != [rows, columns] || bank.elements != rows.checked_mul(columns)?
+            if !targets.insert(map.target)
+                || !array.writable
+                || array.appends
+                || array.width != 8
+                || !matches!(
+                    array.storage,
+                    ArrayStorage::TaggedCarrier { .. } | ArrayStorage::Carrier { .. }
+                )
+                || rows == 0
+                || columns != reduction.columns
+                || bank.extents != [rows, columns]
+                || bank.elements != rows.checked_mul(columns)?
                 || !fixed_rectangle(plan, map, rows, columns)
                 || !map.source.shape_guards.is_empty()
             {
@@ -417,7 +522,9 @@ impl ReductionGroup {
             }
             uses.insert(site, map.target);
             if map.target == reduction.data {
-                if rows != reduction.rows { return None; }
+                if rows != reduction.rows {
+                    return None;
+                }
                 mutation = Some(Mutation::prove(plan, site, map, &reduction)?);
             } else {
                 let store = MaskedStore::prove(plan, site, map, &reduction)?;
@@ -426,29 +533,54 @@ impl ReductionGroup {
                 stores.push(store);
             }
         }
-        if uses.is_empty() { return None; }
+        if uses.is_empty() {
+            return None;
+        }
         let sites = lifetime(plan, proof, &reduction, uses, captures)?;
         let last = *sites.last()?;
-        Some(Self { reduction, stores, mutation, sites, last })
+        Some(Self {
+            reduction,
+            stores,
+            mutation,
+            sites,
+            last,
+        })
     }
 
     /// Only the two-bank journal and triangular first-write adapter need
     /// this layout. The private phase consumes the whole group directly.
     pub fn paired(&self, proof: &Proof) -> Option<ProjectionConsumers> {
         let r = &self.reduction;
-        let Columns::After(pivot) = r.domain else { return None };
-        let [store] = self.stores.as_slice() else { return None };
+        let Columns::After(pivot) = r.domain else {
+            return None;
+        };
+        let [store] = self.stores.as_slice() else {
+            return None;
+        };
         let mutation = self.mutation.as_ref()?;
-        if store.height != r.columns || store.row != pivot || self.last != mutation.site
-            || !matches!(proof.arrays.get(r.factor)?.storage, ArrayStorage::PhaseLocal { .. })
+        if store.height != r.columns
+            || store.row != pivot
+            || self.last != mutation.site
+            || !matches!(
+                proof.arrays.get(r.factor)?.storage,
+                ArrayStorage::PhaseLocal { .. }
+            )
         {
             return None;
         }
         Some(ProjectionConsumers {
-            producer: r.producer, row_store: store.site, column_update: mutation.site,
-            normalized: r.factor, data: r.data, upper: store.target,
-            pivot, norm: store.diagonal?, rows: r.rows, columns: r.columns,
-            normalized_is_left_operand: r.factor_first, update: mutation.expression.clone(),
+            producer: r.producer,
+            row_store: store.site,
+            column_update: mutation.site,
+            normalized: r.factor,
+            data: r.data,
+            upper: store.target,
+            pivot,
+            norm: store.diagonal?,
+            rows: r.rows,
+            columns: r.columns,
+            normalized_is_left_operand: r.factor_first,
+            update: mutation.expression.clone(),
         })
     }
 }

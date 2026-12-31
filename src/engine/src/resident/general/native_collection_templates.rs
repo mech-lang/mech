@@ -524,9 +524,9 @@ fn validate_schemas(
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
             output == scalar
                 && declared_output.dimension_parameters().is_empty()
-                && inputs.iter().all(|input| {
-                    input.body() == scalar && input.dimension_parameters().is_empty()
-                })
+                && inputs
+                    .iter()
+                    .all(|input| input.body() == scalar && input.dimension_parameters().is_empty())
         }
         NativeCollectionPrimitive::F64Power => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);

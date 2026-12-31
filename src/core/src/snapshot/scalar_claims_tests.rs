@@ -394,7 +394,10 @@ fn scalar_import_run_preserves_peak_capacity_nodes_and_ordered_failure_route() {
         .map(|w| w.retained + 4096)
         .collect::<Vec<_>>();
     let run = ScalarSnapshotImportRun::prepare(
-        sources.iter().zip(&witnesses).zip(&bounds)
+        sources
+            .iter()
+            .zip(&witnesses)
+            .zip(&bounds)
             .map(|((source, witness), &bound)| (source, witness, bound)),
     )
     .unwrap();
@@ -414,7 +417,11 @@ fn scalar_import_run_preserves_peak_capacity_nodes_and_ordered_failure_route() {
         .collect::<Vec<_>>();
     let grouped = run.try_claim(&new).unwrap();
     let census = |budget: &crate::ManagedMemoryBudget| {
-        (budget.used_bytes(), budget.retained_nodes(), budget.retained_snapshot_nodes())
+        (
+            budget.used_bytes(),
+            budget.retained_nodes(),
+            budget.retained_snapshot_nodes(),
+        )
     };
     assert_eq!(census(&old), census(&new));
     assert_eq!(census(&new), (run.capacity, run.nodes, run.nodes));
@@ -432,10 +439,12 @@ fn scalar_import_run_preserves_peak_capacity_nodes_and_ordered_failure_route() {
     new.inject_snapshot_import_failure_after(0);
     assert!(run.try_claim(&new).is_none());
     assert_eq!(census(&new), (0, 0, 0));
-    let failure = sources[0].claim_scalar_snapshot_import(
-        &witnesses[0], &mut new.reserve_capacity(bounds[0]).unwrap(),
-    );
-    assert!(matches!(failure, Err(crate::MemoryRuntimeError::AllocationFailed { .. })));
+    let failure = sources[0]
+        .claim_scalar_snapshot_import(&witnesses[0], &mut new.reserve_capacity(bounds[0]).unwrap());
+    assert!(matches!(
+        failure,
+        Err(crate::MemoryRuntimeError::AllocationFailed { .. })
+    ));
     let group = run.try_claim(&new).unwrap();
     drop(group);
     assert_eq!(census(&new), (0, 0, 0));

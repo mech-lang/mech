@@ -2,7 +2,9 @@
 use super::super::numeric_product_epilogues::{CompactProductCell, require_finite_mask};
 use super::{address, outer_updates::Update};
 use crate::native_artifact::compiler::f64_arithmetic;
-use cranelift_codegen::ir::{Block, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
@@ -86,8 +88,16 @@ impl UpdatedColumn<'_> {
             })
             .collect();
         let input = address(b, self.input, column);
-        let stored_pitch = if self.stream { packs as i64 * if vector { 16 } else { 8 } } else { self.pitch };
-        let updated = if self.stream { self.updated } else { address(b, self.updated, column) };
+        let stored_pitch = if self.stream {
+            packs as i64 * if vector { 16 } else { 8 }
+        } else {
+            self.pitch
+        };
+        let updated = if self.stream {
+            self.updated
+        } else {
+            address(b, self.updated, column)
+        };
         let row = b.create_block();
         let done = b.create_block();
         for _ in 0..3 {
@@ -134,8 +144,16 @@ impl UpdatedColumn<'_> {
         // The admitted even extent makes both row coefficients readable.
         // Keep their two lanes together, then feed the existing ordered
         // accumulator with the earlier row followed by the later row.
-        let rows_per_iteration = if indexed && self.rows.is_multiple_of(2) { 2 } else { 1 };
-        let coefficient_kind = if rows_per_iteration == 2 { types::F64X2 } else { types::F64 };
+        let rows_per_iteration = if indexed && self.rows.is_multiple_of(2) {
+            2
+        } else {
+            1
+        };
+        let coefficient_kind = if rows_per_iteration == 2 {
+            types::F64X2
+        } else {
+            types::F64
+        };
         let left: Vec<_> = self
             .updates
             .iter()
@@ -164,17 +182,25 @@ impl UpdatedColumn<'_> {
         let seed = (!self.nonnegative_factors).then_some(zero);
         let mut next_sums = sums.to_vec();
         for lane in 0..rows_per_iteration {
-            let left: Vec<_> = left.iter().map(|&value| row_factor(b, value, lane)).collect();
+            let left: Vec<_> = left
+                .iter()
+                .map(|&value| row_factor(b, value, lane))
+                .collect();
             let right = row_factor(b, right, lane);
             let offset = (lane * self.pitch as usize) as i32;
             let store_start = (lane * stored_pitch as usize) as i32;
             let sums = &next_sums;
             let transform = |b: &mut FunctionBuilder<'_>, mut value, pack| {
-                for (update, (left, factors)) in self.updates.iter().zip(left.iter().zip(&factors)) {
+                for (update, (left, factors)) in self.updates.iter().zip(left.iter().zip(&factors))
+                {
                     // The factor guard excludes NaNs and negative signs. The
                     // multiply can place the scalar on the indexed right operand
                     // while the update retains its original operand order.
-                    let (left, right) = if indexed { (factors[pack], *left) } else { (*left, factors[pack]) };
+                    let (left, right) = if indexed {
+                        (factors[pack], *left)
+                    } else {
+                        (*left, factors[pack])
+                    };
                     value = update.apply(b, value, left, right, seed);
                 }
                 value
@@ -192,8 +218,13 @@ impl UpdatedColumn<'_> {
                 let (first, second) = b.ins().load_f64x2_pair(kind, flags, input, offset);
                 let first = transform(b, first, group * 2);
                 let second = transform(b, second, group * 2 + 1);
-                b.ins()
-                    .store_f64x2_pair(flags, first, second, updated, store_start + (group * 32) as i32);
+                b.ins().store_f64x2_pair(
+                    flags,
+                    first,
+                    second,
+                    updated,
+                    store_start + (group * 32) as i32,
+                );
                 completed.push(accumulate(b, first, sums[group * 2]));
                 completed.push(accumulate(b, second, sums[group * 2 + 1]));
             }
@@ -201,7 +232,8 @@ impl UpdatedColumn<'_> {
                 let offset = offset + (pack * 16) as i32;
                 let base = b.ins().load(kind, flags, input, offset);
                 let value = transform(b, base, pack);
-                b.ins().store(flags, value, updated, store_start + (pack * 16) as i32);
+                b.ins()
+                    .store(flags, value, updated, store_start + (pack * 16) as i32);
                 completed.push(accumulate(b, value, sum));
             }
             next_sums = completed;
@@ -213,7 +245,8 @@ impl UpdatedColumn<'_> {
         let more = if let Some(band) = self.band {
             b.ins().icmp(IntCC::UnsignedLessThan, k, band.end)
         } else {
-            b.ins().icmp_imm(IntCC::UnsignedLessThan, k, self.rows as i64)
+            b.ins()
+                .icmp_imm(IntCC::UnsignedLessThan, k, self.rows as i64)
         };
         let next: Vec<_> = [input, updated, k]
             .into_iter()
@@ -227,10 +260,14 @@ impl UpdatedColumn<'_> {
         let sums = b.block_params(done).to_vec();
         if self.stream {
             debug_assert!(self.band.is_none());
-            let weights: Vec<_> = sums.into_iter().enumerate().map(|(pack, sum)| {
-                let index = b.ins().iadd_imm(column, (pack * 2) as i64);
-                epilogue.apply_products(b, &[sum], index, vector)
-            }).collect();
+            let weights: Vec<_> = sums
+                .into_iter()
+                .enumerate()
+                .map(|(pack, sum)| {
+                    let index = b.ins().iadd_imm(column, (pack * 2) as i64);
+                    epilogue.apply_products(b, &[sum], index, vector)
+                })
+                .collect();
             panel_fold::accumulate(b, self.updated, self.output, self.rows, &weights, vector);
             return;
         }
@@ -292,7 +329,15 @@ pub(in crate::native_artifact::program) fn emit(
         let end = b.ins().umin(next, extent);
         let resume = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, end, extent);
-        (header, Band { first, end, resume, more })
+        (
+            header,
+            Band {
+                first,
+                end,
+                resume,
+                more,
+            },
+        )
     });
     let (input, updated) = if let Some((_, band)) = band {
         let skip = b.ins().imul_imm(band.first, pitch);
@@ -345,7 +390,8 @@ pub(in crate::native_artifact::program) fn emit(
     }
     if let Some((header, band)) = band {
         let done = b.create_block();
-        b.ins().brif(band.more, header, &[band.end.into()], done, &[]);
+        b.ins()
+            .brif(band.more, header, &[band.end.into()], done, &[]);
         b.switch_to_block(done);
     }
     if let Some(consumer) = consumer {
@@ -369,7 +415,9 @@ pub(in crate::native_artifact::program) fn guard_nonnegative_factors(
     let empty = b.ins().iconst(types::I32, 0);
     let mut combined = b.ins().splat(types::I32X4, empty);
     for (count, left) in [(rows, true), (columns, false)] {
-        let pointers = updates.iter().map(|update| if left { update.left } else { update.right });
+        let pointers = updates
+            .iter()
+            .map(|update| if left { update.left } else { update.right });
         let packed = (count / 4 * 4) as i64;
         if packed != 0 {
             let head = b.create_block();
@@ -390,7 +438,13 @@ pub(in crate::native_artifact::program) fn guard_nonnegative_factors(
             }
             let next = b.ins().iadd_imm(index, 4);
             let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, packed);
-            b.ins().brif(more, head, &[next.into(), bits.into()], done, &[bits.into()]);
+            b.ins().brif(
+                more,
+                head,
+                &[next.into(), bits.into()],
+                done,
+                &[bits.into()],
+            );
             b.switch_to_block(done);
             combined = result;
         }
@@ -405,7 +459,9 @@ pub(in crate::native_artifact::program) fn guard_nonnegative_factors(
     }
     let combined = b.ins().bitcast(types::I64X2, halves, combined);
     let high = b.ins().ushr_imm(combined, 32);
-    let infinity = b.ins().iconst(types::I64, (f64::INFINITY.to_bits() >> 32) as i64);
+    let infinity = b
+        .ins()
+        .iconst(types::I64, (f64::INFINITY.to_bits() >> 32) as i64);
     let limit = b.ins().splat(types::I64X2, infinity);
     let invalid = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, high, limit);
     require_finite_mask(b, invalid, true, ordinary);

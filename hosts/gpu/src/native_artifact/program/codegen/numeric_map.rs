@@ -593,11 +593,21 @@ fn emit_selected(
     if affine_cells {
         if recorded.is_none()
             && selection.is_none()
-            && let Some(rows) = crate::native_artifact::program::prepare::numeric_maps::dots::RowSelection::derive(plan, region)
+            && let Some(rows) =
+                crate::native_artifact::program::prepare::numeric_maps::dots::RowSelection::derive(
+                    plan, region,
+                )
         {
             super::numeric_map_dots::row_selection::emit(
-                b, frame, &rows, &matrices, [start, inner_start], [source_count, inner_count],
-                count, output, complete,
+                b,
+                frame,
+                &rows,
+                &matrices,
+                [start, inner_start],
+                [source_count, inner_count],
+                count,
+                output,
+                complete,
             );
         }
         if let Some(maximum) = maximum {
@@ -758,9 +768,14 @@ fn emit_selected(
                 .iter()
                 .enumerate()
                 .filter_map(|(index, &parent)| {
-                    admitted.iter().find(|view| view.index == parent)?.for_nested(
-                        &region.matrices[parent], &child.source.region.matrices[index], index,
-                    )
+                    admitted
+                        .iter()
+                        .find(|view| view.index == parent)?
+                        .for_nested(
+                            &region.matrices[parent],
+                            &child.source.region.matrices[index],
+                            index,
+                        )
                 })
                 .collect::<Vec<_>>();
             let views = super::numeric_phase_reductions::FoldViews {
@@ -962,7 +977,9 @@ fn emit_selected(
 
 /// Literal source extents only. Current entry guards retain their authority;
 /// no runtime parameter or compound dimension is speculatively evaluated here.
-pub(in crate::native_artifact::program) fn fixed_geometry(schema: &mech_core::SchemaBody) -> Option<[u64; 3]> {
+pub(in crate::native_artifact::program) fn fixed_geometry(
+    schema: &mech_core::SchemaBody,
+) -> Option<[u64; 3]> {
     let mech_core::SchemaBody::Matrix { dimensions, .. } = schema else {
         return None;
     };

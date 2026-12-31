@@ -12,15 +12,15 @@ use crate::native_artifact::program::prepare::{
     readonly_numeric::{Operation, Proof},
 };
 use cranelift_codegen::ir::{
-    InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value,
-    immediates::Ieee64, types,
+    InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, immediates::Ieee64,
+    types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as Frame, NativeBufferFrames, NativeIterationAction as Action,
-    NativeIterationTerminator as Term, NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts,
-    NativeStructuralObservation as Observation, NativeTailLoop,
+    NativeIterationTerminator as Term, NativeMatchAction as Scalar,
+    NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan,
+    NativeProgramFacts as Facts, NativeStructuralObservation as Observation, NativeTailLoop,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,25 +49,41 @@ struct Stencil {
 
 impl Stencil {
     fn derive(grid: &FixedCellWindows, map: &Replacement, input: usize) -> Option<Self> {
-        let [window] = grid.windows.as_slice() else { return None };
+        let [window] = grid.windows.as_slice() else {
+            return None;
+        };
         // The omitted cells are proved same-cell identities. Interior reads
         // can each be supplied by the left, center or right SIMD window.
         if window.start != [2, 1]
             || window.count != [grid.columns.checked_sub(2)?, 1]
-            || window.path.values.iter().any(|v| matches!(v, CellValue::Capture(_)))
+            || window
+                .path
+                .values
+                .iter()
+                .any(|v| matches!(v, CellValue::Capture(_)))
         {
             return None;
         }
         let binding = grid.bindings.as_slice();
-        let taps = window.path.reads.iter().map(|read| {
-            let [index] = read.indices.as_slice() else { return None };
-            if map.arrays.get(read.matrix) != Some(&input) {
-                return None;
-            }
-            let [first, step] = span(index, 0, [2, grid.columns - 2], grid.columns, binding)?;
-            (step == 1 && first <= 2).then_some(first as usize)
-        }).collect::<Option<Vec<_>>>()?;
-        Some(Self { path: window.path.clone(), taps })
+        let taps = window
+            .path
+            .reads
+            .iter()
+            .map(|read| {
+                let [index] = read.indices.as_slice() else {
+                    return None;
+                };
+                if map.arrays.get(read.matrix) != Some(&input) {
+                    return None;
+                }
+                let [first, step] = span(index, 0, [2, grid.columns - 2], grid.columns, binding)?;
+                (step == 1 && first <= 2).then_some(first as usize)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            path: window.path.clone(),
+            taps,
+        })
     }
 
     fn emit(
@@ -76,7 +92,9 @@ impl Stencil {
         captures: &BTreeMap<u32, Value>,
         windows: [Value; 3],
     ) -> Result<Value, NativeCompileError> {
-        evaluate(b, captures, &self.path, true, |_, read| windows[self.taps[read]])
+        evaluate(b, captures, &self.path, true, |_, read| {
+            windows[self.taps[read]]
+        })
     }
 
     /// Emit each source node across independent pairs before proceeding
@@ -99,18 +117,26 @@ impl Stencil {
             }
             let placed = windows.len() > 1
                 && matches!(node, CellValue::Unary(_, _) | CellValue::Binary(_, _));
-            let results = windows.iter().enumerate().map(|(pair, window)| {
-                let result = evaluate_node(
-                    b, captures, node, true, |value| values[value][pair],
-                    |_, read| window[self.taps[read]],
-                )?;
-                // Keep the independent arithmetic together through egraph
-                // elaboration, which otherwise rebuilds one use at a time.
-                if placed {
-                    b.func.preserve_value_placement(result);
-                }
-                Ok(result)
-            }).collect::<Result<Vec<_>, NativeCompileError>>()?;
+            let results = windows
+                .iter()
+                .enumerate()
+                .map(|(pair, window)| {
+                    let result = evaluate_node(
+                        b,
+                        captures,
+                        node,
+                        true,
+                        |value| values[value][pair],
+                        |_, read| window[self.taps[read]],
+                    )?;
+                    // Keep the independent arithmetic together through egraph
+                    // elaboration, which otherwise rebuilds one use at a time.
+                    if placed {
+                        b.func.preserve_value_placement(result);
+                    }
+                    Ok(result)
+                })
+                .collect::<Result<Vec<_>, NativeCompileError>>()?;
             values.push(results);
         }
         Ok(values.swap_remove(self.path.result))
@@ -140,13 +166,16 @@ impl Route<'_, '_> {
         let carrier = self.tail.carrier().get();
         let plan = self.facts.plan();
         let entry = |at, tag: Option<u32>| State {
-            at, tags: tag.map(|tag| (carrier, tag)).into_iter().collect(),
+            at,
+            tags: tag.map(|tag| (carrier, tag)).into_iter().collect(),
             booleans: BTreeMap::new(),
         };
         let mut pending = vec![entry(at, tag)];
         let mut boundaries = BTreeSet::new();
         for _ in 0..512 {
-            let Some(mut state) = pending.pop() else { return Some(boundaries) };
+            let Some(mut state) = pending.pop() else {
+                return Some(boundaries);
+            };
             let at = state.at;
             if self.writers.contains(&at) {
                 boundaries.insert(at);
@@ -160,28 +189,45 @@ impl Route<'_, '_> {
                 return None;
             }
             if at == self.tail.latch() {
-                pending.push(entry(self.tail.header(), Some(*state.tags.get(&self.tail.next().get())?)));
+                pending.push(entry(
+                    self.tail.header(),
+                    Some(*state.tags.get(&self.tail.next().get())?),
+                ));
                 continue;
             }
             let block = plan.blocks().get(at as usize)?;
             let definition = match block.action() {
                 Action::Scalar(Scalar::None) => None,
                 Action::Scalar(Scalar::Copy { source, output }) => Some((
-                    output.get(), state.tags.get(&source.get()).copied(),
+                    output.get(),
+                    state.tags.get(&source.get()).copied(),
                     state.booleans.get(&source.get()).copied(),
                 )),
-                Action::Scalar(Scalar::Primitive { output, .. }) => Some((output.get(), None, None)),
-                Action::Structural { source, path, observation: Observation::EnumOrdinal { ordinal }, output }
-                    if path.is_empty() => Some((
-                        output.get(), None, state.tags.get(&source.get()).map(|&tag| tag == *ordinal),
-                    )),
+                Action::Scalar(Scalar::Primitive { output, .. }) => {
+                    Some((output.get(), None, None))
+                }
+                Action::Structural {
+                    source,
+                    path,
+                    observation: Observation::EnumOrdinal { ordinal },
+                    output,
+                } if path.is_empty() => Some((
+                    output.get(),
+                    None,
+                    state.tags.get(&source.get()).map(|&tag| tag == *ordinal),
+                )),
                 Action::Structural { output, .. } => Some((output.get(), None, None)),
                 Action::LibraryCall { output, .. } => {
                     let tag = match self.frames.action(at as usize)?.operation() {
-                        Frame::EnumPack { output: value, ordinal, .. } if value == output =>
-                            Some(*ordinal),
-                        Frame::Copy { source, output: value } if value == output =>
-                            state.tags.get(&source.get()).copied(),
+                        Frame::EnumPack {
+                            output: value,
+                            ordinal,
+                            ..
+                        } if value == output => Some(*ordinal),
+                        Frame::Copy {
+                            source,
+                            output: value,
+                        } if value == output => state.tags.get(&source.get()).copied(),
                         _ => None,
                     };
                     Some((output.get(), tag, None))
@@ -204,12 +250,19 @@ impl Route<'_, '_> {
             match block.terminator() {
                 Term::TailHeader { body, .. } if at == self.tail.header() => state.at = body,
                 Term::Scalar(Branch::Jump(next)) => state.at = next,
-                Term::Scalar(Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. }) => {
+                Term::Scalar(
+                    Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. },
+                ) => {
                     let known = match block.terminator() {
                         Term::Scalar(Branch::Branch { condition, .. }) => [Some(condition), None],
-                        Term::Scalar(Branch::LiteralBranch { left, right, .. }) => [Some(left), Some(right)],
+                        Term::Scalar(Branch::LiteralBranch { left, right, .. }) => {
+                            [Some(left), Some(right)]
+                        }
                         _ => unreachable!(),
-                    }.into_iter().flatten().find_map(|value| {
+                    }
+                    .into_iter()
+                    .flatten()
+                    .find_map(|value| {
                         let &truth = state.booleans.get(&value.get())?;
                         let (false_edge, true_edge) = self.facts.boolean_branch_edges(at, value)?;
                         Some(if truth { true_edge } else { false_edge })
@@ -217,7 +270,10 @@ impl Route<'_, '_> {
                     state.at = if let Some(next) = known {
                         next
                     } else {
-                        pending.push(State { at: no, ..state.clone() });
+                        pending.push(State {
+                            at: no,
+                            ..state.clone()
+                        });
                         yes
                     };
                 }
@@ -238,16 +294,27 @@ pub(super) fn writer_order(
     proof: &Proof,
     terminal: usize,
 ) -> Option<Vec<usize>> {
-    let writers = proof.actions.iter().filter_map(|(site, operation)| {
-        matches!(operation, Operation::Map { .. }).then(|| u32::try_from(*site).ok())
-    }).collect::<Option<Vec<_>>>()?;
+    let writers = proof
+        .actions
+        .iter()
+        .filter_map(|(site, operation)| {
+            matches!(operation, Operation::Map { .. }).then(|| u32::try_from(*site).ok())
+        })
+        .collect::<Option<Vec<_>>>()?;
     if writers.len() < 2 {
         return None;
     }
     let entry = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
     let facts = plan.facts();
     let terminal = u32::try_from(terminal).ok()?;
-    let route = Route { facts: &facts, frames, tail, proof, writers: &writers, terminal };
+    let route = Route {
+        facts: &facts,
+        frames,
+        tail,
+        proof,
+        writers: &writers,
+        terminal,
+    };
     let mut next = route.boundaries(tail.header(), Some(entry))?;
     next.remove(&terminal);
     let mut order = Vec::new();
@@ -256,11 +323,14 @@ pub(super) fn writer_order(
         if !next.is_empty() || order.contains(&at) {
             return None;
         }
-        let Operation::Map { replacement } = proof.action(at)? else { return None };
+        let Operation::Map { replacement } = proof.action(at)? else {
+            return None;
+        };
         order.push(at);
         next = route.boundaries(replacement.source.after, None)?;
     }
-    next.is_subset(&BTreeSet::from([order[0] as u32, terminal])).then_some(order)
+    next.is_subset(&BTreeSet::from([order[0] as u32, terminal]))
+        .then_some(order)
 }
 
 /// A phase can return before either writer. After the first writer it
@@ -277,12 +347,22 @@ pub(in crate::native_artifact::program::codegen) fn prove_alternating(
     let facts = plan.facts();
     let [p, c] = [u32::try_from(producer).ok()?, u32::try_from(consumer).ok()?];
     let terminal = u32::try_from(terminal).ok()?;
-    let route = Route { facts: &facts, frames, tail, proof, writers: &[p, c], terminal };
+    let route = Route {
+        facts: &facts,
+        frames,
+        tail,
+        proof,
+        writers: &[p, c],
+        terminal,
+    };
     let start = route.boundaries(tail.header(), Some(entry_tag))?;
     let allowed = BTreeSet::from([p, terminal]);
-    if !start.contains(&p) || !start.is_subset(&allowed)
+    if !start.contains(&p)
+        || !start.is_subset(&allowed)
         || route.boundaries(first.source.after, None)? != BTreeSet::from([c])
-        || !route.boundaries(second.source.after, None)?.is_subset(&allowed)
+        || !route
+            .boundaries(second.source.after, None)?
+            .is_subset(&allowed)
     {
         return None;
     }
@@ -301,7 +381,9 @@ fn temporary_pressure(nodes: &[CellValue]) -> Option<usize> {
         }
         live.remove(&at);
         let mut input = |i| {
-            if i >= at { return None; }
+            if i >= at {
+                return None;
+            }
             if !matches!(nodes[i], CellValue::Read(_)) {
                 live.insert(i);
             }
@@ -310,10 +392,14 @@ fn temporary_pressure(nodes: &[CellValue]) -> Option<usize> {
         match *node {
             CellValue::Unary(_, i) => input(i)?,
             CellValue::Binary(_, inputs) => {
-                for i in inputs { input(i)?; }
+                for i in inputs {
+                    input(i)?;
+                }
             }
             CellValue::CompareSelect { compared, arms, .. } => {
-                for i in compared.into_iter().chain(arms) { input(i)?; }
+                for i in compared.into_iter().chain(arms) {
+                    input(i)?;
+                }
             }
             _ => {}
         }
@@ -349,7 +435,11 @@ impl StencilPair {
             return None;
         }
         let pairs = usize::try_from((a.columns - 2) / 2).ok()?;
-        let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
+        let registers = if cfg!(target_arch = "aarch64") {
+            32
+        } else {
+            16
+        };
         i32::try_from(a.columns.checked_mul(8)?).ok()?;
         let first_kernel = Stencil::derive(a, first, second.target)?;
         let second_kernel = Stencil::derive(b, second, first.target)?;
@@ -363,14 +453,30 @@ impl StencilPair {
             // Two adjacent load streams, one rolling producer and a bounded
             // number of independent arithmetic chains. The size of the
             // vector no longer determines the number of live registers.
-            [4, 2, 1].into_iter().find(|&n| (pressure + 2) * n + 4 <= registers)? as i32
+            [4, 2, 1]
+                .into_iter()
+                .find(|&n| (pressure + 2) * n + 4 <= registers)? as i32
         } else {
             schedule_group(pairs, pressure, registers)?
         };
-        prove_alternating(plan, frames, tail, proof, terminal, [(producer, first), (consumer, second)])?;
+        prove_alternating(
+            plan,
+            frames,
+            tail,
+            proof,
+            terminal,
+            [(producer, first), (consumer, second)],
+        )?;
         Some(Self {
-            producer, consumer, returned: second.target, temporary: first.target, tiled,
-            pairs: i32::try_from(pairs).ok()?, group, first: first_kernel, second: second_kernel,
+            producer,
+            consumer,
+            returned: second.target,
+            temporary: first.target,
+            tiled,
+            pairs: i32::try_from(pairs).ok()?,
+            group,
+            first: first_kernel,
+            second: second_kernel,
         })
     }
 
@@ -393,7 +499,12 @@ impl StencilPair {
         if !self.split_lanes() {
             return None;
         }
-        let mut literals = self.first.path.values.iter().chain(&self.second.path.values)
+        let mut literals = self
+            .first
+            .path
+            .values
+            .iter()
+            .chain(&self.second.path.values)
             .filter_map(|value| match *value {
                 CellValue::Constant(bits) => Some(bits),
                 _ => None,
@@ -402,9 +513,8 @@ impl StencilPair {
         if literals.any(|other| other != bits) {
             return None;
         }
-        let slot = b.create_sized_stack_slot(StackSlotData::new(
-            StackSlotKind::ExplicitSlot, 16, 4,
-        ));
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 16, 4));
         let value = b.ins().f64const(Ieee64::with_bits(bits));
         let lanes = b.ins().splat(types::F64X2, value);
         b.ins().stack_store(lanes, slot, 0);
@@ -413,7 +523,9 @@ impl StencilPair {
 
     fn boundary_pair(&self, b: &mut FunctionBuilder<'_>, base: Value) -> Value {
         let low = b.ins().load(types::F64, MemFlags::new(), base, 0);
-        let high = b.ins().load(types::F64, MemFlags::new(), base, 8 + self.pairs * 16);
+        let high = b
+            .ins()
+            .load(types::F64, MemFlags::new(), base, 8 + self.pairs * 16);
         let first = b.ins().scalar_to_vector(types::F64X2, low);
         b.ins().insertlane(first, high, 1)
     }
@@ -424,7 +536,8 @@ impl StencilPair {
         b: &mut FunctionBuilder<'_>,
         bases: [Value; 2],
     ) -> Option<[Value; 2]> {
-        self.split_lanes().then(|| bases.map(|base| self.boundary_pair(b, base)))
+        self.split_lanes()
+            .then(|| bases.map(|base| self.boundary_pair(b, base)))
     }
 
     /// Put each half in one lane. Compute the first and last producer pairs
@@ -443,7 +556,10 @@ impl StencilPair {
         };
         let captures = BTreeMap::new();
         let literal = operand.map(|packed| {
-            (packed.bits, b.ins().stack_load(types::F64X2, packed.slot, 0))
+            (
+                packed.bits,
+                b.ins().stack_load(types::F64X2, packed.slot, 0),
+            )
         });
         let last = self.pairs - 1;
         let first_input = bank.get_pair(b, 0);
@@ -454,11 +570,16 @@ impl StencilPair {
         let second_input = bank.get_pair(b, 1);
         let penultimate_input = bank.get_pair(b, last - 1);
         let endpoints = self.first.emit_group(
-            b, &captures, &[[left, first_input, second_input], [penultimate_input, last_input, right]],
+            b,
+            &captures,
+            &[
+                [left, first_input, second_input],
+                [penultimate_input, last_input, right],
+            ],
             literal,
         )?;
-        let [first_value, last_value] = <[Value; 2]>::try_from(endpoints.as_slice())
-            .expect("two producer endpoints");
+        let [first_value, last_value] =
+            <[Value; 2]>::try_from(endpoints.as_slice()).expect("two producer endpoints");
 
         let temporary_ends = boundary(b, 1);
         let [mut before, _] = interleave(b, temporary_ends, last_value);
@@ -466,9 +587,9 @@ impl StencilPair {
         let group = self.group;
         for start in (0..self.pairs).step_by(group as usize) {
             let end = (start + group).min(self.pairs);
-            let inputs = (start + 1..=end.min(last - 1)).map(|pair| {
-                [pair - 1, pair, pair + 1].map(|index| bank.get_pair(b, index))
-            }).collect::<Vec<_>>();
+            let inputs = (start + 1..=end.min(last - 1))
+                .map(|pair| [pair - 1, pair, pair + 1].map(|index| bank.get_pair(b, index)))
+                .collect::<Vec<_>>();
             let mut neighbors = vec![before, at];
             neighbors.extend(self.first.emit_group(b, &captures, &inputs, literal)?);
             if (start + 1..=end).contains(&last) {
@@ -478,9 +599,10 @@ impl StencilPair {
                 let [_, after] = interleave(b, first_value, temporary_ends);
                 neighbors.push(after);
             }
-            let consumers = neighbors.windows(3).map(|window| {
-                <[Value; 3]>::try_from(window).expect("three stencil neighbors")
-            }).collect::<Vec<_>>();
+            let consumers = neighbors
+                .windows(3)
+                .map(|window| <[Value; 3]>::try_from(window).expect("three stencil neighbors"))
+                .collect::<Vec<_>>();
             let updates = self.second.emit_group(b, &captures, &consumers, literal)?;
             debug_assert_eq!(updates.len() as i32, end - start);
             // The next tile's producer needs the first untouched A pack.
@@ -510,26 +632,34 @@ impl StencilPair {
         debug_assert!(self.tiled && self.pairs > self.group);
         let flags = MemFlags::new();
         let captures = BTreeMap::new();
-        let pair = |b: &mut FunctionBuilder<'_>, base, at| {
-            b.ins().load(types::F64X2, flags, base, at)
-        };
+        let pair =
+            |b: &mut FunctionBuilder<'_>, base, at| b.ins().load(types::F64X2, flags, base, at);
         let initial = [0, 8, 16].map(|x| pair(b, source, x));
         let first = self.first.emit(b, &captures, initial)?;
-        let endpoint = |b: &mut FunctionBuilder<'_>, pack, left: bool| -> Result<(), NativeCompileError> {
-            let edge = if left { 0 } else { 8 + 16 * self.pairs };
-            let seed = b.ins().load(types::F64, flags, temporary, edge);
-            let low = b.ins().extractlane(pack, 0);
-            let high = b.ins().extractlane(pack, 1);
-            let window = if left { [seed, low, high] } else { [low, high, seed] };
-            let cell = evaluate(b, &captures, &self.second.path, false, |_, index| {
-                window[self.second.taps[index]]
-            })?;
-            let offset = if left { 8 } else { 16 * self.pairs };
-            b.ins().store(flags, cell, result, offset);
-            Ok(())
-        };
+        let endpoint =
+            |b: &mut FunctionBuilder<'_>, pack, left: bool| -> Result<(), NativeCompileError> {
+                let edge = if left { 0 } else { 8 + 16 * self.pairs };
+                let seed = b.ins().load(types::F64, flags, temporary, edge);
+                let low = b.ins().extractlane(pack, 0);
+                let high = b.ins().extractlane(pack, 1);
+                let window = if left {
+                    [seed, low, high]
+                } else {
+                    [low, high, seed]
+                };
+                let cell = evaluate(b, &captures, &self.second.path, false, |_, index| {
+                    window[self.second.taps[index]]
+                })?;
+                let offset = if left { 8 } else { 16 * self.pairs };
+                b.ins().store(flags, cell, result, offset);
+                Ok(())
+            };
         endpoint(b, first, true)?;
-        let group = |b: &mut FunctionBuilder<'_>, at, before, width: i32| -> Result<Value, NativeCompileError> {
+        let group = |b: &mut FunctionBuilder<'_>,
+                     at,
+                     before,
+                     width: i32|
+         -> Result<Value, NativeCompileError> {
             let base = b.ins().iadd(source, at);
             let centers = b.ins().iadd_imm(base, 8);
             let load = |b: &mut FunctionBuilder<'_>, source| {
@@ -546,16 +676,22 @@ impl StencilPair {
             };
             let mut sides = load(b, base);
             sides.push(pair(b, base, 16 * width));
-            let inputs = sides.windows(2).zip(load(b, centers))
-                .map(|(s, mid)| [s[0], mid, s[1]]).collect::<Vec<_>>();
+            let inputs = sides
+                .windows(2)
+                .zip(load(b, centers))
+                .map(|(s, mid)| [s[0], mid, s[1]])
+                .collect::<Vec<_>>();
             let produced = self.first.emit_group(b, &captures, &inputs, None)?;
             let mut prior = before;
-            let windows = produced.into_iter().map(|next| {
-                let middle = join_neighbors(b, prior, next);
-                let window = [prior, middle, next];
-                prior = next;
-                window
-            }).collect::<Vec<_>>();
+            let windows = produced
+                .into_iter()
+                .map(|next| {
+                    let middle = join_neighbors(b, prior, next);
+                    let window = [prior, middle, next];
+                    prior = next;
+                    window
+                })
+                .collect::<Vec<_>>();
             let results = self.second.emit_group(b, &captures, &windows, None)?;
             let base = b.ins().iadd(result, at);
             for (i, values) in results.chunks(2).enumerate() {
@@ -574,17 +710,30 @@ impl StencilPair {
         let base = b.append_block_param(main, types::I64);
         let prior = b.append_block_param(main, types::F64X2);
         let remaining = b.append_block_param(main, types::I64);
-        let groups = b.ins().iconst(types::I64, i64::from((self.pairs - 1) / self.group));
+        let groups = b
+            .ins()
+            .iconst(types::I64, i64::from((self.pairs - 1) / self.group));
         let start = b.ins().iconst(types::I64, 16);
-        b.ins().jump(main, &[start.into(), first.into(), groups.into()]);
+        b.ins()
+            .jump(main, &[start.into(), first.into(), groups.into()]);
         b.switch_to_block(main);
         let last = group(b, base, prior, self.group)?;
         let next = b.ins().iadd_imm(base, i64::from(16 * self.group));
         let fewer = b.ins().iadd_imm(remaining, -1);
-        b.ins().brif(fewer, main, &[next.into(), last.into(), fewer.into()], tail, &[]);
+        b.ins().brif(
+            fewer,
+            main,
+            &[next.into(), last.into(), fewer.into()],
+            tail,
+            &[],
+        );
         b.switch_to_block(tail);
         let extra = (self.pairs - 1) % self.group;
-        let last = if extra != 0 { group(b, next, last, extra)? } else { last };
+        let last = if extra != 0 {
+            group(b, next, last, extra)?
+        } else {
+            last
+        };
         endpoint(b, last, false)
     }
 
@@ -652,8 +801,11 @@ mod pressure_tests {
     fn lifetimes_and_register_file_determine_the_window() {
         let cheap = [CellValue::Read(0), CellValue::Binary(F64Add, [0, 0])];
         let deep = [
-            CellValue::Constant(1), CellValue::Constant(2), CellValue::Constant(3),
-            CellValue::Binary(F64Add, [0, 1]), CellValue::Binary(F64Add, [2, 3]),
+            CellValue::Constant(1),
+            CellValue::Constant(2),
+            CellValue::Constant(3),
+            CellValue::Binary(F64Add, [0, 1]),
+            CellValue::Binary(F64Add, [2, 3]),
         ];
         let shallow = temporary_pressure(&cheap).unwrap();
         let heavy = temporary_pressure(&deep).unwrap();
@@ -662,6 +814,9 @@ mod pressure_tests {
         assert!(schedule_group(24, heavy, 32).is_none());
         assert!(schedule_group(24, shallow, 16).is_none());
         assert_eq!(schedule_group(12, shallow, 32), Some(4));
-        assert_eq!(temporary_pressure(&[CellValue::Binary(F64Add, [0, 1])]), None);
+        assert_eq!(
+            temporary_pressure(&[CellValue::Binary(F64Add, [0, 1])]),
+            None
+        );
     }
 }

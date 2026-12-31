@@ -13,7 +13,8 @@ use crate::native_artifact::program::runtime::{
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
+    Block, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
+    types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
@@ -38,7 +39,12 @@ pub(super) struct SourceSlots<'a> {
 }
 impl SlotInventory {
     pub(super) fn source(&self, site: usize, candidate: bool) -> SourceSlots<'_> {
-        SourceSlots { inventory: self, site, candidate, occurrences: RefCell::new(BTreeMap::new()) }
+        SourceSlots {
+            inventory: self,
+            site,
+            candidate,
+            occurrences: RefCell::new(BTreeMap::new()),
+        }
     }
     // Mirror the generic emitter's exact nested source traversal. Direct-cell
     // lowering returns before that traversal and does not use output scratch.
@@ -60,39 +66,71 @@ impl SlotInventory {
             let occurrence = occurrences.entry(identity).or_default();
             let key = (site, identity, *occurrence, 0);
             *occurrence += 1;
-            if !slots.get(&key).is_some_and(|&(size, align, _)| size == size_of::<Frame>() as u32 && align == 3) {
+            if !slots
+                .get(&key)
+                .is_some_and(|&(size, align, _)| size == size_of::<Frame>() as u32 && align == 3)
+            {
                 return false;
             }
-            direct || region.body.iter().all(|site_at| {
-                region.nested.iter().find(|child| child.source.entry == *site_at)
-                    .is_none_or(|child| frames(slots, site, &child.source.region, false, occurrences))
-            })
+            direct
+                || region.body.iter().all(|site_at| {
+                    region
+                        .nested
+                        .iter()
+                        .find(|child| child.source.entry == *site_at)
+                        .is_none_or(|child| {
+                            frames(slots, site, &child.source.region, false, occurrences)
+                        })
+                })
         }
-        if direct && scratch.is_some() { return false; }
+        if direct && scratch.is_some() {
+            return false;
+        }
         let slots = self.slots.borrow();
         frames(&slots, site, region, direct, &mut BTreeMap::new())
-            && scratch.is_none_or(|bytes| slots.get(&(site, 0, 0, 1))
-                .is_some_and(|&(size, align, _)| size == bytes && align == 3))
+            && scratch.is_none_or(|bytes| {
+                slots
+                    .get(&(site, 0, 0, 1))
+                    .is_some_and(|&(size, align, _)| size == bytes && align == 3)
+            })
     }
 }
 impl SourceSlots<'_> {
-    fn slot(&self, b: &mut FunctionBuilder<'_>, identity: usize, occurrence: usize, role: u8, size: u32) -> Result<Value, NativeCompileError> {
+    fn slot(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        identity: usize,
+        occurrence: usize,
+        role: u8,
+        size: u32,
+    ) -> Result<Value, NativeCompileError> {
         let key = (self.site, identity, occurrence, role);
         let slot = if self.candidate {
             let slots = self.inventory.slots.borrow();
-            let &(actual, align, slot) = slots.get(&key).ok_or_else(|| backend("transaction slot escaped preflight"))?;
-            if actual != size || align != 3 { return Err(backend("transaction slot geometry changed after preflight")); }
+            let &(actual, align, slot) = slots
+                .get(&key)
+                .ok_or_else(|| backend("transaction slot escaped preflight"))?;
+            if actual != size || align != 3 {
+                return Err(backend("transaction slot geometry changed after preflight"));
+            }
             slot
         } else {
             let mut slots = self.inventory.slots.borrow_mut();
-            if slots.contains_key(&key) { return Err(backend("duplicate source stack slot")); }
-            let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
+            if slots.contains_key(&key) {
+                return Err(backend("duplicate source stack slot"));
+            }
+            let slot =
+                b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, size, 3));
             slots.insert(key, (size, 3, slot));
             slot
         };
         Ok(b.ins().stack_addr(types::I64, slot, 0))
     }
-    fn frame(&self, b: &mut FunctionBuilder<'_>, region: &crate::native_artifact::program::prepare::numeric_maps::Region) -> Result<Value, NativeCompileError> {
+    fn frame(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        region: &crate::native_artifact::program::prepare::numeric_maps::Region,
+    ) -> Result<Value, NativeCompileError> {
         let identity = region as *const _ as usize;
         let occurrence = {
             let mut occurrences = self.occurrences.borrow_mut();
@@ -103,7 +141,11 @@ impl SourceSlots<'_> {
         };
         self.slot(b, identity, occurrence, 0, size_of::<Frame>() as u32)
     }
-    pub(super) fn scratch(&self, b: &mut FunctionBuilder<'_>, bytes: u32) -> Result<Value, NativeCompileError> {
+    pub(super) fn scratch(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        bytes: u32,
+    ) -> Result<Value, NativeCompileError> {
         self.slot(b, 0, 0, 1, bytes)
     }
 }
@@ -175,7 +217,11 @@ impl AdmittedView {
     }
 }
 
-pub(super) fn source_geometry(plan: &Plan, array: &Array, child: &SourceMatrix) -> Option<[u64; 3]> {
+pub(super) fn source_geometry(
+    plan: &Plan,
+    array: &Array,
+    child: &SourceMatrix,
+) -> Option<[u64; 3]> {
     use mech_engine::native_artifact::NativeIterationAction;
 
     if array.width != child.width || !matches!(child.width, 1 | 2 | 4 | 8) {
@@ -187,8 +233,7 @@ pub(super) fn source_geometry(plan: &Plan, array: &Array, child: &SourceMatrix) 
     }
     let definition = ty.definition();
     for site in [array.witness, child.witness as usize] {
-        let NativeIterationAction::LibraryCall { template, .. } =
-            plan.blocks().get(site)?.action()
+        let NativeIterationAction::LibraryCall { template, .. } = plan.blocks().get(site)?.action()
         else {
             return None;
         };
@@ -222,20 +267,37 @@ impl BankViews {
             let [rows, columns] = post_write.extents;
             private.insert(post_write.array, [post_write.elements, rows, columns]);
         }
-        Self { private, used: RefCell::default() }
+        Self {
+            private,
+            used: RefCell::default(),
+        }
     }
 
     pub(super) fn selected(&self) -> Vec<(u32, usize, [u64; 3])> {
         self.used.borrow().iter().copied().collect()
     }
 
-    fn geometry(&self, plan: &Plan, proof: &Proof, root: usize, child: &SourceMatrix) -> Option<[u64; 3]> {
+    fn geometry(
+        &self,
+        plan: &Plan,
+        proof: &Proof,
+        root: usize,
+        child: &SourceMatrix,
+    ) -> Option<[u64; 3]> {
         let geometry = self.proved_geometry(plan, proof, root, child)?;
-        self.used.borrow_mut().insert((child.witness, root, geometry));
+        self.used
+            .borrow_mut()
+            .insert((child.witness, root, geometry));
         Some(geometry)
     }
 
-    pub(super) fn proved_geometry(&self, plan: &Plan, proof: &Proof, root: usize, child: &SourceMatrix) -> Option<[u64; 3]> {
+    pub(super) fn proved_geometry(
+        &self,
+        plan: &Plan,
+        proof: &Proof,
+        root: usize,
+        child: &SourceMatrix,
+    ) -> Option<[u64; 3]> {
         let geometry = *self.private.get(&root)?;
         let array = proof.arrays.get(root)?;
         if array.appends || !array.writable {
@@ -275,15 +337,24 @@ pub(super) fn child_views(
         .map(|(index, (&root, child))| {
             let home = shadow + proof.view(root);
             let geometry = stable
-                .and_then(|stable| AdmittedView::capture_geometry(
-                    plan, &proof.arrays[root], child, stable.contains(&root)
-                ))
+                .and_then(|stable| {
+                    AdmittedView::capture_geometry(
+                        plan,
+                        &proof.arrays[root],
+                        child,
+                        stable.contains(&root),
+                    )
+                })
                 .or_else(|| banks.and_then(|banks| banks.geometry(plan, proof, root, child)));
             if let Some(geometry) = geometry {
                 let pointer = words.read(b, home);
                 let [cells, rows, columns] = geometry.map(|n| b.ins().iconst(types::I64, n as i64));
                 let lanes = [pointer, cells, rows, columns];
-                admitted.push(AdmittedView { index, lanes, geometry });
+                admitted.push(AdmittedView {
+                    index,
+                    lanes,
+                    geometry,
+                });
                 lanes
             } else {
                 std::array::from_fn(|lane| words.read(b, home + lane))
@@ -481,7 +552,15 @@ fn emit_fold(
     let first = words.read(b, source.first as usize);
     let last = words.read(b, source.last as usize);
     let (matrices, admitted) = child_views(
-        b, words, shadow, plan, proof, &fold.arrays, &source.region.matrices, stable, banks,
+        b,
+        words,
+        shadow,
+        plan,
+        proof,
+        &fold.arrays,
+        &source.region.matrices,
+        stable,
+        banks,
     )?;
     let captures = source
         .region
@@ -495,7 +574,10 @@ fn emit_fold(
         plan,
         first,
         last,
-        FoldViews { words: &matrices, admitted: &admitted },
+        FoldViews {
+            words: &matrices,
+            admitted: &admitted,
+        },
         &captures,
         typed_folds,
         ordered_dots,
@@ -726,21 +808,30 @@ pub(in crate::native_artifact) fn emit_compact_map(
         }
     });
     let computed = if let (Some(mask), Some(output)) = (mask, output.as_ref())
-        && !output.deferred && output.current_rectangle.is_none()
+        && !output.deferred
+        && output.current_rectangle.is_none()
         && let Some(row) = SelectedRow::derive(plan, region, mask)
     {
         let ordinary = b.create_block();
         let computed = b.create_block();
         b.set_cold_block(ordinary);
-        let direct = output.write_back
+        let direct = output
+            .write_back
             .filter(|_| row.replayable_in_place(mask.base()));
         let data = direct.map_or(output.data, |(reuse, original)| {
             b.ins().select(reuse, original, output.data)
         });
         let published = direct.map(|_| b.append_block_param(computed, types::I8));
         row.emit(
-            b, plan, captures, matrices, [first, count], [data, output.bytes],
-            direct.map(|(reuse, _)| (mask.base(), reuse)), None, ordinary,
+            b,
+            plan,
+            captures,
+            matrices,
+            [first, count],
+            [data, output.bytes],
+            direct.map(|(reuse, _)| (mask.base(), reuse)),
+            None,
+            ordinary,
         )?;
         if let Some((reuse, _)) = direct {
             b.ins().jump(computed, &[reuse.into()]);
@@ -758,7 +849,10 @@ pub(in crate::native_artifact) fn emit_compact_map(
         plan,
         first,
         count,
-        FoldViews { words: matrices, admitted: &[] },
+        FoldViews {
+            words: matrices,
+            admitted: &[],
+        },
         captures,
         true,
         true,
@@ -804,7 +898,11 @@ pub(in crate::native_artifact) fn emit_compact_map(
             return Err(backend("compact selected publication requires F64 cells"));
         }
         super::numeric_phase_maps::publish_compact_selected_rows(
-            b, selection, scratch, base, mask.columns(),
+            b,
+            selection,
+            scratch,
+            base,
+            mask.columns(),
         );
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
@@ -813,7 +911,12 @@ pub(in crate::native_artifact) fn emit_compact_map(
         None
     };
     let fold = region.reduction.as_ref().map(|_| {
-        b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)
+        b.ins().load(
+            types::I64,
+            MemFlags::new(),
+            frame,
+            offset_of!(Frame, fold) as i32,
+        )
     });
     Ok(CompactMapWork {
         fold,
@@ -977,16 +1080,22 @@ fn emit_region_selected(
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     use crate::native_artifact::program::prepare::numeric_maps::RectangleBounds;
-    let (rectangle_start, rectangle_rows) =
-        match (region.rectangle.as_ref().map(|rectangle| &rectangle.bounds), current_rectangle) {
-            (Some(RectangleBounds::Fixed { start, rows, .. }), None) => (
-                b.ins().iconst(types::I64, *start as i64),
-                b.ins().iconst(types::I64, *rows as i64),
-            ),
-            (Some(RectangleBounds::Current { .. }), Some(geometry)) => geometry,
-            (None, None) => (zero, one),
-            _ => return Err(backend("numeric rectangle lacks its source-proved geometry")),
-        };
+    let (rectangle_start, rectangle_rows) = match (
+        region.rectangle.as_ref().map(|rectangle| &rectangle.bounds),
+        current_rectangle,
+    ) {
+        (Some(RectangleBounds::Fixed { start, rows, .. }), None) => (
+            b.ins().iconst(types::I64, *start as i64),
+            b.ins().iconst(types::I64, *rows as i64),
+        ),
+        (Some(RectangleBounds::Current { .. }), Some(geometry)) => geometry,
+        (None, None) => (zero, one),
+        _ => {
+            return Err(backend(
+                "numeric rectangle lacks its source-proved geometry",
+            ));
+        }
+    };
     for (at, word) in [
         (offset_of!(Frame, rectangle_start), rectangle_start),
         (offset_of!(Frame, rectangle_rows), rectangle_rows),
@@ -1066,7 +1175,9 @@ fn emit_region_selected(
         return Err(backend("fold lost its exact matrix inventory"));
     }
     for (index, view) in matrices.words.iter().enumerate() {
-        if matrices.admitted.iter().any(|v| v.index == index) { continue; }
+        if matrices.admitted.iter().any(|v| v.index == index) {
+            continue;
+        }
         for (lane, field) in [
             offset_of!(Matrix, input),
             offset_of!(Matrix, count),

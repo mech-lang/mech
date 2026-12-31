@@ -1035,7 +1035,10 @@ fn is_two(b: &FunctionBuilder<'_>, value: Value) -> bool {
         _ => None,
     };
     let constant = match defining(value) {
-        Some(InstructionData::Unary { opcode: Opcode::Splat, arg }) => defining(*arg),
+        Some(InstructionData::Unary {
+            opcode: Opcode::Splat,
+            arg,
+        }) => defining(*arg),
         other => other,
     };
     matches!(constant, Some(InstructionData::UnaryIeee64 { opcode: Opcode::F64const, imm })

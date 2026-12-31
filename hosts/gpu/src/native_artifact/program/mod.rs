@@ -15,7 +15,10 @@ mod compilation;
 pub(in crate::native_artifact) mod compilation_report;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod compiler;
-#[cfg(any(feature = "canonical-native", feature = "canonical-native-program-runtime"))]
+#[cfg(any(
+    feature = "canonical-native",
+    feature = "canonical-native-program-runtime"
+))]
 #[derive(Clone, Copy, Debug)]
 pub(in crate::native_artifact) struct NativeCodeFootprint {
     pub stack_bytes: u64,

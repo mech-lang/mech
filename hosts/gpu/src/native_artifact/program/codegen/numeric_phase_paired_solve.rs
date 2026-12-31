@@ -16,8 +16,7 @@ use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntC
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
-    NativeProgramFacts as Facts,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeProgramFacts as Facts,
     NativeScalarOp::{F64Add, F64Mul},
     NativeTailLoop,
 };
@@ -265,7 +264,9 @@ impl Solve {
         // Current matrix and solution spans passed their caller's checks.
         // Preserve both immutable operands across all grouped writes.
         let matrix_end = b.ins().iadd_imm(matrix, (self.matrix_shape[0] * 8) as i64);
-        let solution_end = b.ins().iadd_imm(solution, (self.solution_shape[0] * 8) as i64);
+        let solution_end = b
+            .ins()
+            .iadd_imm(solution, (self.solution_shape[0] * 8) as i64);
         for (start, end) in [(matrix, matrix_end), (rhs, rhs_end)] {
             let before = b
                 .ins()
@@ -358,8 +359,15 @@ impl Solve {
         b.ins().jump(after_write, &[]);
     }
 
-    fn finish(&self, b: &mut FunctionBuilder<'_>, rhs: Value, sum: Value, diagonal: Value) -> Value {
-        self.epilogue.lower([rhs, sum, diagonal], |op, a, c| f64_arithmetic(b, op, a, c))
+    fn finish(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        rhs: Value,
+        sum: Value,
+        diagonal: Value,
+    ) -> Value {
+        self.epilogue
+            .lower([rhs, sum, diagonal], |op, a, c| f64_arithmetic(b, op, a, c))
     }
 
     fn pitch(&self) -> i64 {
@@ -442,7 +450,8 @@ impl CompleteSolve {
         let cells = solve.solution_shape[0];
         // The even tail uses signed native load/store displacements. No
         // traversal or unrolling proportional to the extent is needed.
-        if cells < 3 || solve.maximum < cells
+        if cells < 3
+            || solve.maximum < cells
             || i32::try_from((cells - 1).checked_mul(8)?).is_err()
             || proof.result.direct_array() != Some(solve.solution)
             || !matches!(facts.definition_sites(solve.limit).ok()?, [d]
@@ -458,17 +467,25 @@ impl CompleteSolve {
             return None;
         }
         let iteration = plan.blocks().get(tail.header() as usize)?.iteration()?;
-        let source = Source { facts, frames, tail, iteration };
+        let source = Source {
+            facts,
+            frames,
+            tail,
+            iteration,
+        };
         let active = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
         let row_field = carrier_field(facts, tail, solve.row, active)?;
-        let ArrayStorage::TaggedCarrier { value, field } = proof.arrays[solve.solution].storage else {
+        let ArrayStorage::TaggedCarrier { value, field } = proof.arrays[solve.solution].storage
+        else {
             return None;
         };
         if value != tail.carrier().get() {
             return None;
         }
         let constructors = source.constructors(tail.next())?;
-        let mut terminal = constructors.iter().filter(|state| state.tag != Some(active));
+        let mut terminal = constructors
+            .iter()
+            .filter(|state| state.tag != Some(active));
         let ended = terminal.next()?;
         let ended_tag = ended.tag?;
         if terminal.next().is_some()
@@ -477,10 +494,21 @@ impl CompleteSolve {
             return None;
         }
 
-        let route = |rows, tag| Trace { facts, tail, proof, solve: &solve, rows, tag }.walk();
+        let route = |rows, tag| {
+            Trace {
+                facts,
+                tail,
+                proof,
+                solve: &solve,
+                rows,
+                tag,
+            }
+            .walk()
+        };
         let first = route([1, 1], active)?;
         let definitions = facts.definition_sites(solve.sum).ok()?;
-        let mut sum_definitions = definitions.iter()
+        let mut sum_definitions = definitions
+            .iter()
             .filter_map(|definition| definition.site().map(|site| site as usize))
             .filter(|site| first.contains(site));
         let sum = sum_definitions.next()?;
@@ -489,7 +517,10 @@ impl CompleteSolve {
         };
         if first.last() != Some(&solve.write)
             || !solve.reads.iter().all(|site| first.contains(site))
-            || !first.iter().filter(|site| solve.scalar_sites.contains(site)).copied()
+            || !first
+                .iter()
+                .filter(|site| solve.scalar_sites.contains(site))
+                .copied()
                 .eq(solve.scalar_sites.iter().copied())
             || sum_definitions.next().is_some()
             || !plan.constants().iter().any(|constant| {
@@ -509,13 +540,22 @@ impl CompleteSolve {
         let end = route([cells + 1; 2], ended_tag)?;
         if past.last() != Some(&(tail.latch() as usize))
             || !past.contains(&ended.site)
-            || constructors.iter().any(|state| state.site != ended.site && past.contains(&state.site))
+            || constructors
+                .iter()
+                .any(|state| state.site != ended.site && past.contains(&state.site))
             || end.last() != Some(&(tail.exit() as usize))
-            || past.iter().chain(&end).any(|site| solve.reads.contains(site))
+            || past
+                .iter()
+                .chain(&end)
+                .any(|site| solve.reads.contains(site))
         {
             return None;
         }
-        Some(Self { row_field, limit: solve.limit, solve })
+        Some(Self {
+            row_field,
+            limit: solve.limit,
+            solve,
+        })
     }
 
     pub fn input_shapes(&self) -> [(usize, [u64; 3]); 3] {
@@ -526,7 +566,13 @@ impl CompleteSolve {
         ]
     }
 
-    pub fn first(&self, b: &mut FunctionBuilder<'_>, matrix: Value, rhs: Value, miss: Block) -> Value {
+    pub fn first(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        matrix: Value,
+        rhs: Value,
+        miss: Block,
+    ) -> Value {
         let flags = MemFlags::new();
         let rhs = b.ins().load(types::F64, flags, rhs, 0);
         let zero = b.ins().f64const(0.0);
@@ -563,7 +609,8 @@ impl CompleteSolve {
         let next = b.ins().iadd_imm(row, 2);
         let coefficients = b.ins().iadd_imm(coefficients, 2 * pitch);
         let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, cells - 1);
-        b.ins().brif(more, body, &[next.into(), coefficients.into()], finish, &[]);
+        b.ins()
+            .brif(more, body, &[next.into(), coefficients.into()], finish, &[]);
         b.switch_to_block(finish);
         if cells % 2 == 0 {
             // The even extent leaves one final row after row one and all
@@ -571,11 +618,17 @@ impl CompleteSolve {
             let row = cells - 1;
             let count = b.ins().iconst(types::I64, row);
             let coefficients = b.ins().iadd_imm(matrix, row * pitch);
-            let (l, r) = if self.solve.solution_is_left { (output, coefficients) } else { (coefficients, output) };
+            let (l, r) = if self.solve.solution_is_left {
+                (output, coefficients)
+            } else {
+                (coefficients, output)
+            };
             let sum = paired_terms::emit_contiguous(b, l, r, count, false);
             finite(b, sum, false, miss);
             let rhs = b.ins().load(types::F64, flags, rhs, (row * 8) as i32);
-            let diagonal = b.ins().load(types::F64, flags, coefficients, (row * 8) as i32);
+            let diagonal = b
+                .ins()
+                .load(types::F64, flags, coefficients, (row * 8) as i32);
             let result = self.solve.finish(b, rhs, sum, diagonal);
             finite(b, result, false, miss);
             b.ins().store(flags, result, output, (row * 8) as i32);
@@ -585,10 +638,22 @@ impl CompleteSolve {
 
 fn carrier_field(facts: &Facts<'_>, tail: &NativeTailLoop, value: u32, tag: u32) -> Option<usize> {
     use mech_engine::native_artifact::NativeStructuralStep as Step;
-    let [definition] = facts.definition_sites(value).ok()? else { return None };
-    let Action::Structural { source, path, .. } =
-        facts.plan().blocks().get(definition.site()? as usize)?.action() else { return None };
-    let [Step::EnumPayload { ordinal }, Step::TupleItem { ordinal: field }] = path.as_ref() else {
+    let [definition] = facts.definition_sites(value).ok()? else {
+        return None;
+    };
+    let Action::Structural { source, path, .. } = facts
+        .plan()
+        .blocks()
+        .get(definition.site()? as usize)?
+        .action()
+    else {
+        return None;
+    };
+    let [
+        Step::EnumPayload { ordinal },
+        Step::TupleItem { ordinal: field },
+    ] = path.as_ref()
+    else {
         return None;
     };
     (*source == tail.carrier() && *ordinal == tag).then_some(*field as usize)
@@ -610,8 +675,8 @@ struct Trace<'a, 'p> {
 
 impl Trace<'_, '_> {
     fn walk(&self) -> Option<Vec<usize>> {
-        use mech_engine::native_artifact::NativeStructuralObservation as Observation;
         use mech_engine::native_artifact::NativeScalarOp as Op;
+        use mech_engine::native_artifact::NativeStructuralObservation as Observation;
         use std::collections::BTreeMap;
 
         let plan = self.facts.plan();
@@ -621,10 +686,14 @@ impl Trace<'_, '_> {
             } else if word == self.solve.limit {
                 Some([self.solve.solution_shape[0]; 2])
             } else {
-                plan.constants().iter().find_map(|constant| match constant.constant().data() {
-                    mech_core::ValueData::U64(value) if constant.value().get() == word => Some([*value; 2]),
-                    _ => None,
-                })
+                plan.constants()
+                    .iter()
+                    .find_map(|constant| match constant.constant().data() {
+                        mech_core::ValueData::U64(value) if constant.value().get() == word => {
+                            Some([*value; 2])
+                        }
+                        _ => None,
+                    })
             }
         };
         let mut selectors = BTreeMap::new();
@@ -632,16 +701,25 @@ impl Trace<'_, '_> {
         let mut at = self.tail.header() as usize;
         let boolean = |selectors: &BTreeMap<_, _>, word| {
             selectors.get(&word).copied().or_else(|| {
-                plan.constants().iter().find_map(|constant| match constant.constant().data() {
-                    mech_core::ValueData::Bool(value) if constant.value().get() == word => Some(*value),
-                    _ => None,
-                })
+                plan.constants()
+                    .iter()
+                    .find_map(|constant| match constant.constant().data() {
+                        mech_core::ValueData::Bool(value) if constant.value().get() == word => {
+                            Some(*value)
+                        }
+                        _ => None,
+                    })
             })
         };
         for _ in 0..self.proof.sites.len() + 1 {
             sites.push(at);
-            if [self.solve.site, self.solve.write, self.tail.latch() as usize, self.tail.exit() as usize]
-                .contains(&at)
+            if [
+                self.solve.site,
+                self.solve.write,
+                self.tail.latch() as usize,
+                self.tail.exit() as usize,
+            ]
+            .contains(&at)
             {
                 return Some(sites);
             }
@@ -650,24 +728,42 @@ impl Trace<'_, '_> {
             }
             let block = plan.blocks().get(at)?;
             match block.action() {
-                Action::Structural { source, path, observation: Observation::EnumOrdinal { ordinal }, output }
-                    if *source == self.tail.carrier() && path.is_empty() =>
-                {
+                Action::Structural {
+                    source,
+                    path,
+                    observation: Observation::EnumOrdinal { ordinal },
+                    output,
+                } if *source == self.tail.carrier() && path.is_empty() => {
                     selectors.insert(output.get(), *ordinal == self.tag);
                 }
-                Action::Scalar(Scalar::Primitive { op, operands, output })
-                    if matches!(op, Op::U64Eq | Op::U64Ne | Op::U64Le | Op::U64Lt | Op::U64Ge | Op::U64Gt) =>
+                Action::Scalar(Scalar::Primitive {
+                    op,
+                    operands,
+                    output,
+                }) if matches!(
+                    op,
+                    Op::U64Eq | Op::U64Ne | Op::U64Le | Op::U64Lt | Op::U64Ge | Op::U64Gt
+                ) =>
                 {
-                    let [left, right] = operands.as_ref() else { return None };
+                    let [left, right] = operands.as_ref() else {
+                        return None;
+                    };
                     let (left, right) = (number(left.get())?, number(right.get())?);
                     let test = uniform_comparison(*op, left, right)?;
                     selectors.insert(output.get(), test);
                 }
                 Action::Scalar(Scalar::None | Scalar::Copy { .. }) => {}
-                Action::Scalar(Scalar::Primitive { .. }) if self.solve.scalar_sites.contains(&at) => {}
+                Action::Scalar(Scalar::Primitive { .. })
+                    if self.solve.scalar_sites.contains(&at) => {}
                 _ if self.proof.action(at).is_some_and(|op| {
-                    matches!(op, Operation::Frame | Operation::Aggregate | Operation::ArrayCopy
-                        | Operation::Read { .. } | Operation::CellRead { .. })
+                    matches!(
+                        op,
+                        Operation::Frame
+                            | Operation::Aggregate
+                            | Operation::ArrayCopy
+                            | Operation::Read { .. }
+                            | Operation::CellRead { .. }
+                    )
                 }) => {}
                 _ => return None,
             }
@@ -675,10 +771,23 @@ impl Trace<'_, '_> {
                 Term::TailHeader { body, .. } if at == self.tail.header() as usize => body,
                 Term::Scalar(Branch::Jump(next)) => next,
                 Term::Scalar(Branch::Branch { condition, yes, no }) => {
-                    if boolean(&selectors, condition.get())? { yes } else { no }
+                    if boolean(&selectors, condition.get())? {
+                        yes
+                    } else {
+                        no
+                    }
                 }
-                Term::Scalar(Branch::LiteralBranch { left, right, yes, no }) => {
-                    if boolean(&selectors, left.get())? == boolean(&selectors, right.get())? { yes } else { no }
+                Term::Scalar(Branch::LiteralBranch {
+                    left,
+                    right,
+                    yes,
+                    no,
+                }) => {
+                    if boolean(&selectors, left.get())? == boolean(&selectors, right.get())? {
+                        yes
+                    } else {
+                        no
+                    }
                 }
                 _ => return None,
             } as usize;
@@ -700,19 +809,29 @@ mod interval_tests {
                     for c in 0..=6 {
                         for d in c..=6 {
                             let compare = |x, y| match op {
-                                U64Eq => x == y, U64Ne => x != y, U64Lt => x < y,
-                                U64Le => x <= y, U64Gt => x > y, U64Ge => x >= y,
+                                U64Eq => x == y,
+                                U64Ne => x != y,
+                                U64Lt => x < y,
+                                U64Le => x <= y,
+                                U64Gt => x > y,
+                                U64Ge => x >= y,
                                 _ => unreachable!(),
                             };
                             let first = compare(a, c);
                             let uniform = (a..=b).all(|x| (c..=d).all(|y| compare(x, y) == first));
-                            assert_eq!(uniform_comparison(op, [a, b], [c, d]), uniform.then_some(first));
+                            assert_eq!(
+                                uniform_comparison(op, [a, b], [c, d]),
+                                uniform.then_some(first)
+                            );
                         }
                     }
                 }
             }
         }
         assert_eq!(uniform_comparison(U64Eq, [2, 4096], [129, 129]), None);
-        assert_eq!(uniform_comparison(U64Le, [2, 4096], [4096, 4096]), Some(true));
+        assert_eq!(
+            uniform_comparison(U64Le, [2, 4096], [4096, 4096]),
+            Some(true)
+        );
     }
 }

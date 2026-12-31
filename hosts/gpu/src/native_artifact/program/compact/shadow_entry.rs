@@ -53,7 +53,10 @@ impl<'a> ShadowEntry<'a> {
         let shadow = private.shadow.as_ref()?;
         if phase.observe
             || shadow.direct_result.is_some()
-                && phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()
+                && phase
+                    .compiler_inputs
+                    .var_os("MECH_COMPACT_SOURCE_WORK")
+                    .is_some()
             || !private.compact_packet()
             || private.reflected.is_some()
             || phase.vector.is_some()
@@ -151,20 +154,32 @@ impl<'a> ShadowEntry<'a> {
             })
             .collect();
         // Record every borrowed F64 descriptor in the raw input packet.
-        let borrowed_f64_fields = if phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none() {
-            flow.inputs.iter().try_fold(0u64, |fields, &value| {
-                match &layout.ty(value).kind {
+        let borrowed_f64_fields = if phase
+            .compiler_inputs
+            .var_os("MECH_COMPACT_SOURCE_WORK")
+            .is_none()
+        {
+            flow.inputs
+                .iter()
+                .try_fold(0u64, |fields, &value| match &layout.ty(value).kind {
                     LayoutKind::Scalar { .. } => Some(fields),
                     LayoutKind::Array { element }
-                        if matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. }) =>
+                        if matches!(
+                            element.kind,
+                            LayoutKind::Scalar {
+                                bytes: 8,
+                                float: true,
+                                ..
+                            }
+                        ) =>
                     {
                         let at = *input_offsets.get(&layout.slot(value))?;
                         let mask = 1u64.checked_shl(u32::try_from(at).ok()?)?;
                         Some(fields | mask)
                     }
                     _ => None,
-                }
-            }).filter(|&fields| fields != 0)
+                })
+                .filter(|&fields| fields != 0)
         } else {
             None
         };
@@ -192,18 +207,31 @@ impl<'a> ShadowEntry<'a> {
         let mut report = self.define_entry(module, symbol, signature, replay, None)?;
         if let Some(result) = self.direct_result() {
             let direct = caller_output::signature(signature);
-            report["direct_results"] = self.define_entry(
-                module, caller_output::SYMBOL, &direct, replay, Some(result),
-            )?;
+            report["direct_results"] =
+                self.define_entry(module, caller_output::SYMBOL, &direct, replay, Some(result))?;
             // The caller packs exactly the terminal's published field
             // order, including any permutation of the private bank order.
-            let shadow = self.phase.private.as_ref().and_then(|v| v.shadow.as_ref())
+            let shadow = self
+                .phase
+                .private
+                .as_ref()
+                .and_then(|v| v.shadow.as_ref())
                 .ok_or_else(|| backend("direct terminal lost its shadow"))?;
-            let shapes = self.terminal.banks().iter().map(|&base| {
-                shadow.banks.iter().find(|bank| bank.local_offset.is_none()
-                    && self.phase.arrays[bank.array].0 == base).map(|b| b.shape)
-                    .ok_or_else(|| backend("missing direct terminal bank"))
-            }).collect::<Result<Vec<_>,_>>()?;
+            let shapes = self
+                .terminal
+                .banks()
+                .iter()
+                .map(|&base| {
+                    shadow
+                        .banks
+                        .iter()
+                        .find(|bank| {
+                            bank.local_offset.is_none() && self.phase.arrays[bank.array].0 == base
+                        })
+                        .map(|b| b.shape)
+                        .ok_or_else(|| backend("missing direct terminal bank"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             report["direct_results"]["shapes"] = serde_json::json!(shapes);
             report["direct_results"]["cells"] = result.0.into();
         }
@@ -220,12 +248,16 @@ impl<'a> ShadowEntry<'a> {
             // view can escape. ShadowReturn proves a complete permutation
             // of the banks, including on a zero-iteration return.
             let loans = self.borrowed_f64_fields?;
-            if shadow.direct_result.is_some() || shadow.local_bytes != 0
+            if shadow.direct_result.is_some()
+                || shadow.local_bytes != 0
                 || self.terminal.banks().len() != shadow.banks.len()
             {
                 return None;
             }
-            let cells = shadow.banks.iter().try_fold(0u64, |sum, bank| sum.checked_add(bank.elements))?;
+            let cells = shadow
+                .banks
+                .iter()
+                .try_fold(0u64, |sum, bank| sum.checked_add(bank.elements))?;
             // Avoid another ABI entry if the destination alone exceeds
             // the caller budget. The public build checks the final frame
             // plus destination against the configured stack limit.
@@ -236,7 +268,8 @@ impl<'a> ShadowEntry<'a> {
             if shadow.direct_result != Some(stencil.returned)
                 || shadow.banks.len() != 2
                 || shadow.banks.iter().any(|bank| {
-                    bank.local_offset.is_some() || ![stencil.returned, stencil.temporary].contains(&bank.array)
+                    bank.local_offset.is_some()
+                        || ![stencil.returned, stencil.temporary].contains(&bank.array)
                 })
             {
                 return None;
@@ -244,17 +277,21 @@ impl<'a> ShadowEntry<'a> {
             // The destination disjointness check must cover every raw loan.
             let fields = shadow.banks.iter().try_fold(0u64, |fields, bank| {
                 let base = self.phase.arrays[bank.array].0;
-                let Source::Packet(at) = *self.bindings.get(&base)? else { return None };
-                let complete = (0..ARRAY_WORDS - 1).all(|i| {
-                    self.bindings.get(&(base + i)) == Some(&Source::Packet(at + i))
-                });
+                let Source::Packet(at) = *self.bindings.get(&base)? else {
+                    return None;
+                };
+                let complete = (0..ARRAY_WORDS - 1)
+                    .all(|i| self.bindings.get(&(base + i)) == Some(&Source::Packet(at + i)));
                 let bit = 1u64.checked_shl(u32::try_from(at).ok()?)?;
                 complete.then_some(fields | bit)
             })?;
             if Some(fields) != self.borrowed_f64_fields {
                 return None;
             }
-            let result = shadow.banks.iter().find(|bank| bank.array == stencil.returned)?;
+            let result = shadow
+                .banks
+                .iter()
+                .find(|bank| bank.array == stencil.returned)?;
             return (result.elements <= isize::MAX as u64 / 8)
                 .then_some((result.elements, DirectResult::VectorStencil(stencil)));
         }
@@ -265,8 +302,16 @@ impl<'a> ShadowEntry<'a> {
             return None;
         }
         let written = BTreeSet::from([seed.residual, seed.orthogonal, upper]);
-        let mut results = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
-        if results.clone().map(|bank| bank.array).collect::<BTreeSet<_>>() != written {
+        let mut results = shadow
+            .banks
+            .iter()
+            .filter(|bank| bank.local_offset.is_none());
+        if results
+            .clone()
+            .map(|bank| bank.array)
+            .collect::<BTreeSet<_>>()
+            != written
+        {
             return None;
         }
         results
@@ -338,14 +383,20 @@ impl<'a> ShadowEntry<'a> {
             shadow.guard_geometry(&mut b, read, &phase.arrays, fallback);
             let storage = Arrays::new(&phase.compiler_inputs, module, &mut b, heap, false)?;
             let inline_fields = self.borrowed_f64_fields.filter(|_| {
-                cfg!(all(target_arch = "aarch64", target_os = "macos")) && module.isa().name() == "aarch64"
+                cfg!(all(target_arch = "aarch64", target_os = "macos"))
+                    && module.isa().name() == "aarch64"
             });
             let checked_inline = inline_fields.is_some()
-                && shadow.checked_inline_result(phase.projection_seed.as_ref()).is_some();
+                && shadow
+                    .checked_inline_result(phase.projection_seed.as_ref())
+                    .is_some();
             let checked_pair = !phase.stencil_seeds.is_some_and(|plan| plan.borrowed_vector)
-                && shadow.private_pair(
-                phase.projection_seed.as_ref(), storage.observes_source_work(),
-            ).is_some();
+                && shadow
+                    .private_pair(
+                        phase.projection_seed.as_ref(),
+                        storage.observes_source_work(),
+                    )
+                    .is_some();
             // Both allocator paths refuse a bounded heap before any
             // reservation or numerical work. Their refusal replays the source.
             if !direct && shadow.direct_result.is_some() && !checked_inline && !checked_pair {
@@ -356,7 +407,8 @@ impl<'a> ShadowEntry<'a> {
             let stage = if let Some((data, cells)) = destination {
                 let (total, result) = direct_result.expect("proved direct result");
                 let complete = if let DirectResult::Projection(seed) = result {
-                    let (counter, limit, columns) = seed.complete.expect("complete projection binding");
+                    let (counter, limit, columns) =
+                        seed.complete.expect("complete projection binding");
                     let first = read(&mut b, counter);
                     let count = read(&mut b, limit);
                     let first = b.ins().icmp_imm(IntCC::Equal, first, 1);
@@ -365,7 +417,10 @@ impl<'a> ShadowEntry<'a> {
                 } else {
                     b.ins().iconst(types::I8, 1)
                 };
-                let banks = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
+                let banks = shadow
+                    .banks
+                    .iter()
+                    .filter(|bank| bank.local_offset.is_none());
                 let (end, good) = caller_output::extent_guard(&mut b, data, cells, total);
                 let mut good = b.ins().band(good, complete);
                 for bank in banks {
@@ -375,7 +430,8 @@ impl<'a> ShadowEntry<'a> {
                     let separate = caller_output::disjoint(&mut b, data, end, source, limit);
                     good = b.ins().band(good, separate);
                 }
-                let separate = caller_output::packet_disjoint(&mut b, data, end, input, self.input_words);
+                let separate =
+                    caller_output::packet_disjoint(&mut b, data, end, input, self.input_words);
                 good = b.ins().band(good, separate);
                 if let DirectResult::CopiedSeeds { mut loans } = result {
                     // Immutable captures can occur outside the returned
@@ -383,11 +439,23 @@ impl<'a> ShadowEntry<'a> {
                     while loans != 0 {
                         let at = loans.trailing_zeros() as usize;
                         loans &= loans - 1;
-                        let source = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
-                        let count = b.ins().load(types::I64, MemFlags::new(), input, offset(at + 1)?);
-                        let capacity = b.ins().load(types::I64, MemFlags::new(), input, offset(at + 2)?);
-                        let enough = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, count, capacity);
-                        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, capacity, i64::MAX / 8);
+                        let source = b
+                            .ins()
+                            .load(types::I64, MemFlags::new(), input, offset(at)?);
+                        let count =
+                            b.ins()
+                                .load(types::I64, MemFlags::new(), input, offset(at + 1)?);
+                        let capacity =
+                            b.ins()
+                                .load(types::I64, MemFlags::new(), input, offset(at + 2)?);
+                        let enough = b
+                            .ins()
+                            .icmp(IntCC::UnsignedLessThanOrEqual, count, capacity);
+                        let fits = b.ins().icmp_imm(
+                            IntCC::UnsignedLessThanOrEqual,
+                            capacity,
+                            i64::MAX / 8,
+                        );
                         let bytes = b.ins().ishl_imm(capacity, 3);
                         let (limit, overflow) = b.ins().uadd_overflow(source, bytes);
                         let span = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
@@ -405,15 +473,23 @@ impl<'a> ShadowEntry<'a> {
                             DirectResult::Projection(seed) => Some(seed),
                             _ => None,
                         };
-                        shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
+                        shadow.stage_into(
+                            &mut b,
+                            read,
+                            &storage,
+                            &phase.arrays,
+                            data,
+                            self.terminal.banks(),
+                            seed,
+                        )
                     }
                     DirectResult::VectorStencil(stencil) => {
                         shadow.stage_stencil_into(&mut b, read, &phase.arrays, data, stencil)
                     }
                 }
             } else {
-                let inline = inline_fields
-                    .map(|fields| [input, b.ins().iconst(types::I64, fields as i64)]);
+                let inline =
+                    inline_fields.map(|fields| [input, b.ins().iconst(types::I64, fields as i64)]);
                 shadow.stage(
                     module,
                     &mut b,
@@ -470,7 +546,10 @@ impl<'a> ShadowEntry<'a> {
 
             b.switch_to_block(fallback);
             if direct {
-                let refusal = b.ins().iconst(types::I64, crate::native_artifact::compact_runtime::INVALID as i64);
+                let refusal = b.ins().iconst(
+                    types::I64,
+                    crate::native_artifact::compact_runtime::INVALID as i64,
+                );
                 b.ins().return_(&[refusal, zero]);
             } else {
                 let replay = module.declare_func_in_func(replay, b.func);
@@ -488,23 +567,36 @@ impl<'a> ShadowEntry<'a> {
         }
         let inlined = if let Some(body) = phase.inline_body.as_deref() {
             let bodies = BTreeMap::from([(phase.function, body)]);
-            context.inline(super::super::inlining::OnceCalled(&bodies)).map_err(backend)?
+            context
+                .inline(super::super::inlining::OnceCalled(&bodies))
+                .map_err(backend)?
         } else {
             false
         };
         let forwarded = if inlined {
-            phase_storage::forward_inlined_input(&mut context, module.isa(), input_packet.0, input_packet.1)?
+            phase_storage::forward_inlined_input(
+                &mut context,
+                module.isa(),
+                input_packet.0,
+                input_packet.1,
+            )?
         } else {
             0
         };
         let threaded = if forwarded != 0 {
-            use crate::native_artifact::codegen::options::{CompilationControls, OptimizationOptions};
+            use crate::native_artifact::codegen::options::{
+                CompilationControls, OptimizationOptions,
+            };
             let controls = CompilationControls::with_inputs(
-                OptimizationOptions::default(), &phase.compiler_inputs,
+                OptimizationOptions::default(),
+                &phase.compiler_inputs,
             );
             crate::native_artifact::program::codegen::cfg_cleanup::thread_loop_edges(
-                &controls, &mut context, module.isa(),
-            )?.threaded_edges
+                &controls,
+                &mut context,
+                module.isa(),
+            )?
+            .threaded_edges
         } else {
             0
         };

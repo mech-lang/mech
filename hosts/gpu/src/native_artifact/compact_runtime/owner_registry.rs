@@ -242,7 +242,11 @@ impl SecondaryOwners {
     };
     pub(super) const INLINE_MASK: usize = (1 << Self::INLINE_SLOTS) - 1;
 
-    #[cfg(any(test, feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+    #[cfg(any(
+        test,
+        feature = "canonical-native-runtime",
+        feature = "compact-native-paired-outputs"
+    ))]
     pub(super) fn is_none(&self) -> bool {
         self.0.is_none()
     }
@@ -272,12 +276,18 @@ impl SecondaryOwners {
         Some(unsafe { base.as_ptr().add(offset) })
     }
 
-    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+    #[cfg(any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-paired-outputs"
+    ))]
     pub(super) fn set_inline(&mut self, owner: NonNull<Owner>) {
         self.set_inline_slots(owner, 1);
     }
 
-    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
+    #[cfg(any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-paired-outputs"
+    ))]
     pub(super) fn set_inline_slots(&mut self, owner: NonNull<Owner>, occupied: usize) {
         const {
             assert!(align_of::<Owner>() > Self::INLINE_MASK);

@@ -1,13 +1,12 @@
 //! Source-only masks for same-cell identity alternatives in numeric maps.
 //! These facts grant no loan, mutable owner, admission, or publication authority.
-use super::{matrix_maps::Replacement, reductions::constant};
 use super::super::numeric_maps::Region;
+use super::{matrix_maps::Replacement, reductions::constant};
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeCollectionSource as Source,
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar,
-    NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan, NativeScalarKind,
-    NativeScalarOp as Op,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeProgramArtifactPlan as Plan, NativeScalarKind, NativeScalarOp as Op,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -151,7 +150,14 @@ impl Mask {
         replacement: &Replacement,
     ) -> Option<Self> {
         let (extents, rectangular, tags) = source_tags(plan, proof, replacement)?;
-        Self::from_tags(plan, &replacement.source.region, &replacement.arrays, extents, rectangular, tags)
+        Self::from_tags(
+            plan,
+            &replacement.source.region,
+            &replacement.arrays,
+            extents,
+            rectangular,
+            tags,
+        )
     }
 
     /// Compact construction has its own private output and retains all the
@@ -164,7 +170,8 @@ impl Mask {
         let Source::U64Range(range) = outer.source() else {
             return None;
         };
-        let [Some(1), Some(last)] = range.operands().map(|value| constant(plan, value.get())) else {
+        let [Some(1), Some(last)] = range.operands().map(|value| constant(plan, value.get()))
+        else {
             return None;
         };
         let columns = match range.template().primitive() {
@@ -191,8 +198,12 @@ impl Mask {
         let recipe = CellProgram::derive(plan, region)?;
         let identity = |path: &CellPath| {
             let ([read], [CellValue::Read(0)]) = (path.reads.as_slice(), path.values.as_slice())
-            else { return None; };
-            let [row, column] = read.indices.as_slice() else { return None; };
+            else {
+                return None;
+            };
+            let [row, column] = read.indices.as_slice() else {
+                return None;
+            };
             (path.result == 0
                 && row.expr == Expr::Coordinate(1)
                 && column.expr == Expr::Coordinate(0)
@@ -201,18 +212,31 @@ impl Mask {
         };
         let bases: BTreeSet<_> = recipe.paths.iter().filter_map(identity).collect();
         for base in bases {
-            let mut changed = recipe.paths.iter().filter(|path| identity(path) != Some(base));
+            let mut changed = recipe
+                .paths
+                .iter()
+                .filter(|path| identity(path) != Some(base));
             let Some(first) = changed.next() else {
                 continue;
             };
             if let Some(predicate) = first.predicates.iter().find(|predicate| {
                 predicate.op == Op::U64Eq
                     && region.captures.contains(&predicate.bound)
-                    && changed.clone().all(|path| path.predicates.contains(predicate))
+                    && changed
+                        .clone()
+                        .all(|path| path.predicates.contains(predicate))
             }) {
-                let axis = if predicate.axis == 1 { Axis::Row } else { Axis::Column };
+                let axis = if predicate.axis == 1 {
+                    Axis::Row
+                } else {
+                    Axis::Column
+                };
                 return Some(Self {
-                    predicate: Predicate { axis, bound: predicate.bound, comparison: Comparison::Eq },
+                    predicate: Predicate {
+                        axis,
+                        bound: predicate.bound,
+                        comparison: Comparison::Eq,
+                    },
                     selector: region.header,
                     active: None,
                     rows,
@@ -327,8 +351,7 @@ fn map_tags(
     }
     let rectangular = if let Some(rectangle) = &region.rectangle {
         let [first, _, inner_rows] = rectangle.fixed()?;
-        if first != 1 || inner_rows != rows || count != columns || region.transpose.is_some()
-        {
+        if first != 1 || inner_rows != rows || count != columns || region.transpose.is_some() {
             return None;
         }
         tags.insert(rectangle.inner_element, Tag::Axis(Axis::Row));

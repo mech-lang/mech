@@ -315,9 +315,14 @@ pub(in crate::native_artifact) fn emit(
     };
     let bad = b.create_block();
     let root_index = indices[&region.iteration];
-    let final_pointwise = pairing.and_then(|proof| proof.final_pointwise).map(|proof| {
-        (proof, [b.declare_var(types::I64), b.declare_var(types::I64)])
-    });
+    let final_pointwise = pairing
+        .and_then(|proof| proof.final_pointwise)
+        .map(|proof| {
+            (
+                proof,
+                [b.declare_var(types::I64), b.declare_var(types::I64)],
+            )
+        });
     let active_lanes = |b: &mut FunctionBuilder<'_>| {
         pairing.map(|_| {
             let index = b.use_var(root_index);
@@ -648,9 +653,12 @@ pub(in crate::native_artifact) fn emit(
                         let data = view(b, &words.scalar, &layout, value.get());
                         let column = b.use_var(indices[&region.iteration]);
                         let lanes = active_lanes(b);
-                        let pointwise = final_pointwise.filter(|(proof, _)| proof.push == site)
+                        let pointwise = final_pointwise
+                            .filter(|(proof, _)| proof.push == site)
                             .map(|(proof, pointers)| {
-                                let operation = m.numeric_binary.at(proof.producer as usize)
+                                let operation = m
+                                    .numeric_binary
+                                    .at(proof.producer as usize)
                                     .expect("proved final pointwise producer");
                                 let numeric_binary::Kind::Elementwise(op) = operation.kind else {
                                     unreachable!("proved final pointwise operator");

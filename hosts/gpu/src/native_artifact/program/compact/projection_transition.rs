@@ -138,18 +138,19 @@ fn reserve_projections<'a>(
         remaining -= bytes;
         true
     };
-    let cores: Vec<_> = candidates
-        .map(|(core, map)| (reserve(core), map))
-        .collect();
-    cores.into_iter().map(|(admitted, map)| {
-        if !admitted {
-            Admission::Skip
-        } else if map.is_some_and(&mut reserve) {
-            Admission::ProjectionWithMap
-        } else {
-            Admission::Projection
-        }
-    }).collect()
+    let cores: Vec<_> = candidates.map(|(core, map)| (reserve(core), map)).collect();
+    cores
+        .into_iter()
+        .map(|(admitted, map)| {
+            if !admitted {
+                Admission::Skip
+            } else if map.is_some_and(&mut reserve) {
+                Admission::ProjectionWithMap
+            } else {
+                Admission::Projection
+            }
+        })
+        .collect()
 }
 
 impl<'a> Transition<'a> {
@@ -177,18 +178,25 @@ impl<'a> Transition<'a> {
             })
             .collect();
         let admissions = reserve_projections(candidates.iter().map(|t| {
-            let map = t.preceding.as_ref()
+            let map = t
+                .preceding
+                .as_ref()
                 .filter(|m| m.sites.iter().all(|&site| site_available(site)))
                 .map(|m| (&m.sites, m.bytes));
             ((&t.sites, t.scratch_bytes), map)
         }));
-        candidates.into_iter().zip(admissions).filter_map(|(mut t, admission)| {
-            match admission {
+        candidates
+            .into_iter()
+            .zip(admissions)
+            .filter_map(|(mut t, admission)| match admission {
                 Admission::Skip => None,
-                Admission::Projection => { t.preceding = None; Some(t) }
+                Admission::Projection => {
+                    t.preceding = None;
+                    Some(t)
+                }
                 Admission::ProjectionWithMap => Some(t),
-            }
-        }).collect()
+            })
+            .collect()
     }
 
     fn derive(
@@ -372,8 +380,17 @@ impl<'a> Transition<'a> {
             .map(|&id| layout.slot(id) + ARRAY_OWNER)
             .collect::<Vec<_>>();
         let retire = owners.retire_bypass(entry, exit, &output_owners);
-        let preceding = StackMap::derive(plan, flow, owners, layout, proof, &group, normalized?, &sites)
-            .filter(|map| map.bytes <= STACK_LIMIT - scratch_bytes);
+        let preceding = StackMap::derive(
+            plan,
+            flow,
+            owners,
+            layout,
+            proof,
+            &group,
+            normalized?,
+            &sites,
+        )
+        .filter(|map| map.bytes <= STACK_LIMIT - scratch_bytes);
 
         Some(Self {
             entry,
@@ -591,7 +608,8 @@ impl<'a> Transition<'a> {
                     let bytes = (self.group.rows * 8) as i64;
                     // Every overwritten cell was saved; a failed attempt also
                     // read the saved bits and restored its registered bank.
-                    b.ins().imul_imm(columns, if restored { bytes * 2 } else { bytes })
+                    b.ins()
+                        .imul_imm(columns, if restored { bytes * 2 } else { bytes })
                 });
             },
         );
@@ -764,9 +782,15 @@ mod tests {
             ((&c, STACK_LIMIT - 24), Some((&y, 8))),
             ((&a, 8), Some((&x, 8))),
         ];
-        assert_eq!(reserve_projections(claims.into_iter()), [
-            Admission::Projection, Admission::Projection, Admission::ProjectionWithMap, Admission::Skip,
-        ]);
+        assert_eq!(
+            reserve_projections(claims.into_iter()),
+            [
+                Admission::Projection,
+                Admission::Projection,
+                Admission::ProjectionWithMap,
+                Admission::Skip,
+            ]
+        );
     }
 
     #[test]

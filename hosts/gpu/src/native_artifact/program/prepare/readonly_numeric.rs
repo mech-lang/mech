@@ -731,7 +731,17 @@ pub(in crate::native_artifact) fn derive_with_facts(
     super::phase_numeric::derive(facts, tail, frames, aggregates, calls, visits)
         .and_then(|phase| from_phase(plan, tail, frames, aggregates, phase))
         .or_else(|_| derive_leaf(facts, tail, frames, aggregates, calls))
-        .or_else(|_| tagged::derive(facts, tail, frames, aggregates, calls, visits, private_banks))
+        .or_else(|_| {
+            tagged::derive(
+                facts,
+                tail,
+                frames,
+                aggregates,
+                calls,
+                visits,
+                private_banks,
+            )
+        })
 }
 
 #[cfg(test)]

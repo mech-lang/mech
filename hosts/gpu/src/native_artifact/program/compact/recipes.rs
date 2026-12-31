@@ -216,9 +216,14 @@ pub(in crate::native_artifact) fn derive(
                 }
                 let element = layout.ty(operands[0].get()).element()?;
                 check_width(layout, *output, element.words)?;
-                if cell && operands[1..].iter().any(|selector| {
-                    !matches!(layout.ty(selector.get()).kind, LayoutKind::Scalar { float: false, .. })
-                }) {
+                if cell
+                    && operands[1..].iter().any(|selector| {
+                        !matches!(
+                            layout.ty(selector.get()).kind,
+                            LayoutKind::Scalar { float: false, .. }
+                        )
+                    })
+                {
                     return Ok(Recipe::Pending(primitive));
                 }
                 Recipe::Read {
@@ -267,12 +272,19 @@ pub(in crate::native_artifact) fn derive(
                 }
             }
             primitive @ (Primitive::F64Power | Primitive::F64Math(_))
-                if operands.iter().chain(core::iter::once(output)).all(|value| {
-                    matches!(
-                        layout.ty(value.get()).kind,
-                        LayoutKind::Scalar { bytes: 8, float: true, .. }
-                    )
-                }) =>
+                if operands
+                    .iter()
+                    .chain(core::iter::once(output))
+                    .all(|value| {
+                        matches!(
+                            layout.ty(value.get()).kind,
+                            LayoutKind::Scalar {
+                                bytes: 8,
+                                float: true,
+                                ..
+                            }
+                        )
+                    }) =>
             {
                 let operation = match primitive {
                     Primitive::F64Power => NativeF64Math::Power,

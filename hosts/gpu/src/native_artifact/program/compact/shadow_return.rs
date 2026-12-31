@@ -44,10 +44,16 @@ impl ShadowReturn {
             return None;
         }
         let banks = if let Some(result) = shadow.direct_result {
-            let bank = shadow.banks.iter().find(|bank| bank.array == result && bank.local_offset.is_none())?;
+            let bank = shadow
+                .banks
+                .iter()
+                .find(|bank| bank.array == result && bank.local_offset.is_none())?;
             BTreeSet::from([phase.arrays[bank.array].0])
         } else {
-            let mut external = shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
+            let mut external = shadow
+                .banks
+                .iter()
+                .filter(|bank| bank.local_offset.is_none())
                 .map(|bank| phase.arrays[bank.array].0);
             let [Some(first), Some(second), Some(third), None] =
                 std::array::from_fn(|_| external.next())

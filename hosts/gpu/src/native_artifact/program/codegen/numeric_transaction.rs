@@ -333,9 +333,14 @@ pub(super) fn certify_with_context(
                 // Dominance and loop membership are defined on the graph
                 // reachable from the admitted entries. Detached emitted code
                 // can have an edge into a live body but cannot execute it.
-                if !graph.reachable[pred] { continue; }
+                if !graph.reachable[pred] {
+                    continue;
+                }
                 if !graph.dominates(header, pred) {
-                    *detail = Some(format!("transaction bounded loop is not single entry: header={}, body={}, predecessor={}, predecessor_reachable=true", graph.blocks[header], graph.blocks[block], graph.blocks[pred]));
+                    *detail = Some(format!(
+                        "transaction bounded loop is not single entry: header={}, body={}, predecessor={}, predecessor_reachable=true",
+                        graph.blocks[header], graph.blocks[block], graph.blocks[pred]
+                    ));
                     return Err("transaction bounded loop is not single entry");
                 }
                 if members.insert(pred) && pred != header {

@@ -51,7 +51,9 @@ impl MatrixMap {
 
     fn admitted_bound(&self, plan: &Plan, word: u32) -> Option<u64> {
         constant(plan, word).or_else(|| {
-            self.shape_guards.iter().find_map(|&(value, bound)| (value == word).then_some(bound))
+            self.shape_guards
+                .iter()
+                .find_map(|&(value, bound)| (value == word).then_some(bound))
         })
     }
 }
@@ -62,8 +64,10 @@ fn declared_rectangle(plan: &Plan, output: u32) -> Option<[u64; 2]> {
     else {
         return None;
     };
-    let [mech_core::DimensionExpr::Constant(rows), mech_core::DimensionExpr::Constant(columns)] =
-        dimensions.as_ref()
+    let [
+        mech_core::DimensionExpr::Constant(rows),
+        mech_core::DimensionExpr::Constant(columns),
+    ] = dimensions.as_ref()
     else {
         return None;
     };
@@ -84,7 +88,10 @@ fn range(
         end
     } else {
         let end = first.checked_add(expected?.checked_sub(adjustment)?)?;
-        if guards.insert(last, end).is_some_and(|previous| previous != end) {
+        if guards
+            .insert(last, end)
+            .is_some_and(|previous| previous != end)
+        {
             return None;
         }
         end
@@ -99,7 +106,12 @@ fn candidate(plan: &Plan, region: Region, guarded: bool) -> Option<MatrixMap> {
     inspect(plan, region, guarded, |_, _| {})
 }
 
-fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
+fn inspect(
+    plan: &Plan,
+    mut region: Region,
+    guarded: bool,
+    mut geometry: impl FnMut([u64; 2], u64),
+) -> Option<MatrixMap> {
     if !region.range || region.reduction.is_some() {
         return None;
     }
@@ -131,12 +143,19 @@ fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl Fn
         .flatten();
     let mut shape_guards = BTreeMap::new();
     let [_, _, count] = range(
-        plan, first.get(), last.get(), inclusive, declared.map(|shape| shape[1]), &mut shape_guards,
+        plan,
+        first.get(),
+        last.get(),
+        inclusive,
+        declared.map(|shape| shape[1]),
+        &mut shape_guards,
     )?;
     let rows = if let Some(rectangle) = &mut region.rectangle {
         match rectangle.bounds {
             RectangleBounds::Fixed { rows, .. } => rows,
-            RectangleBounds::Current { operands: [first, last] } => {
+            RectangleBounds::Current {
+                operands: [first, last],
+            } => {
                 let [expected_rows, _] = declared?;
                 let NativeControlLoop::Collection(inner) =
                     plan.iterations().get(rectangle.inner_iteration as usize)?
@@ -152,7 +171,12 @@ fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl Fn
                     _ => return None,
                 };
                 let [start, end, rows] = range(
-                    plan, first, last, inclusive, Some(expected_rows), &mut shape_guards,
+                    plan,
+                    first,
+                    last,
+                    inclusive,
+                    Some(expected_rows),
+                    &mut shape_guards,
                 )?;
                 // This is the private map's admitted geometry. The original
                 // region keeps its current endpoints for checked replay.
@@ -169,7 +193,9 @@ fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl Fn
     // Only a complete guarded tagged prefix can later obtain an exclusive
     // destination from the compact runtime. Ordinary maps retain their
     // original scratch contract. Native bank byte offsets must fit the ABI.
-    if count == 0 || rows == 0 || u32::try_from(bytes).is_err()
+    if count == 0
+        || rows == 0
+        || u32::try_from(bytes).is_err()
         || (bytes > SCRATCH_LIMIT && !guarded)
     {
         return None;
@@ -268,7 +294,10 @@ pub(in crate::native_artifact) fn inventory(plan: &Plan) -> Result<Vec<MatrixMap
     inventory_with_shapes(plan, false)
 }
 
-pub(super) fn inventory_with_shapes(plan: &Plan, guarded: bool) -> Result<Vec<MatrixMap>, &'static str> {
+pub(super) fn inventory_with_shapes(
+    plan: &Plan,
+    guarded: bool,
+) -> Result<Vec<MatrixMap>, &'static str> {
     Ok(Layout::derive(plan)?
         .regions
         .into_iter()
@@ -428,30 +457,41 @@ pub(in crate::native_artifact) struct Replacement {
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn diagnostics(plan: &Plan) -> serde_json::Value {
     use serde_json::json;
-    let Ok(layout) = Layout::derive(plan) else { return json!({"failure":"unproved map inventory"}); };
-    let candidates = layout.regions.into_iter().filter(|r| r.range && r.reduction.is_none()).map(|r| {
-        let mut row = json!({"candidate":"phase matrix map", "iteration": r.iteration,
+    let Ok(layout) = Layout::derive(plan) else {
+        return json!({"failure":"unproved map inventory"});
+    };
+    let candidates = layout
+        .regions
+        .into_iter()
+        .filter(|r| r.range && r.reduction.is_none())
+        .map(|r| {
+            let mut row = json!({"candidate":"phase matrix map", "iteration": r.iteration,
             "body_sites":r.body.len(), "nested":r.nested.len(), "scratch_limit":SCRATCH_LIMIT});
-        let mut geometry = None;
-        let proved = inspect(plan, r, true, |shape, bytes| geometry = Some((shape,bytes)));
-        if let Some((shape, bytes)) = geometry {
-            row["extents"] = json!(shape);
-            row["payload_bytes"] = json!(bytes);
-            row["passed"] = json!(["exact or guarded range", "checked extent product"]);
-            row["analysis"] = json!({"coordinate_upper_bound":shape[0] * shape[1]});
-        }
-        let (class, obligation) = match (proved, geometry) {
-            (Some(map), _) => {
-                row["site"] = json!(map.entry);
-                ("admitted", "range, output schema and control flow")
+            let mut geometry = None;
+            let proved = inspect(plan, r, true, |shape, bytes| {
+                geometry = Some((shape, bytes))
+            });
+            if let Some((shape, bytes)) = geometry {
+                row["extents"] = json!(shape);
+                row["payload_bytes"] = json!(bytes);
+                row["passed"] = json!(["exact or guarded range", "checked extent product"]);
+                row["analysis"] = json!({"coordinate_upper_bound":shape[0] * shape[1]});
             }
-            (_, Some((_, n))) if n > u64::from(u32::MAX) => ("unsupported", "bank byte offset width"),
-            (_, Some((_, 0))) => ("unsupported", "nonempty map implementation"),
-            _ => ("unproved", "range, output schema or control flow"),
-        };
-        row["class"] = class.into();
-        row["obligation"] = obligation.into();
-        row
-    }).collect::<Vec<_>>();
+            let (class, obligation) = match (proved, geometry) {
+                (Some(map), _) => {
+                    row["site"] = json!(map.entry);
+                    ("admitted", "range, output schema and control flow")
+                }
+                (_, Some((_, n))) if n > u64::from(u32::MAX) => {
+                    ("unsupported", "bank byte offset width")
+                }
+                (_, Some((_, 0))) => ("unsupported", "nonempty map implementation"),
+                _ => ("unproved", "range, output schema or control flow"),
+            };
+            row["class"] = class.into();
+            row["obligation"] = obligation.into();
+            row
+        })
+        .collect::<Vec<_>>();
     json!(candidates)
 }

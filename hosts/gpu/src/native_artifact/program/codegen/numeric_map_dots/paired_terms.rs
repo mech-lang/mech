@@ -138,7 +138,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
         count,
         branch_on_decrement,
         None,
-    ).0
+    )
+    .0
 }
 
 /// Advance four pairs per backedge on a longer forward contiguous prefix.
@@ -192,10 +193,16 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
         remaining,
         true,
         Some(sum),
-    ).0
+    )
+    .0
 }
 
-pub(in crate::native_artifact::program::codegen) fn add_pair(b: &mut FunctionBuilder<'_>, sum: Value, left: Value, right: Value) -> Value {
+pub(in crate::native_artifact::program::codegen) fn add_pair(
+    b: &mut FunctionBuilder<'_>,
+    sum: Value,
+    left: Value,
+    right: Value,
+) -> Value {
     let terms = f64_arithmetic(b, F64Mul, left, right);
     let low = b.ins().extractlane(terms, 0);
     let high = b.ins().extractlane(terms, 1);
@@ -235,7 +242,13 @@ fn contiguous_rows(
     shared_is_left: bool,
     blocked: bool,
 ) -> [Value; 2] {
-    let operands = |row, shared| if shared_is_left { (shared, row) } else { (row, shared) };
+    let operands = |row, shared| {
+        if shared_is_left {
+            (shared, row)
+        } else {
+            (row, shared)
+        }
+    };
     let groups = b.ins().ushr_imm(count, if blocked { 2 } else { 1 });
     let stride = if blocked { 32 } else { 16 };
     let add = |b: &mut FunctionBuilder<'_>, sums: [Value; 2], term: Value, rows: [Value; 2]| {
@@ -243,21 +256,32 @@ fn contiguous_rows(
         let [sum0, sum1] = sums;
         let (left0, right0) = operands(row0, term);
         let (left1, right1) = operands(row1, term);
-        [add_pair(b, sum0, left0, right0), add_pair(b, sum1, left1, right1)]
+        [
+            add_pair(b, sum0, left0, right0),
+            add_pair(b, sum1, left1, right1),
+        ]
     };
-    let add_one_pack = |b: &mut FunctionBuilder<'_>, [row0, row1, shared]: [Value; 3], sums: [Value; 2]| {
-        let term = load_pair(b, shared, Direction::Forward);
-        let part0 = load_pair(b, row0, Direction::Forward);
-        let part1 = load_pair(b, row1, Direction::Forward);
-        add(b, sums, term, [part0, part1])
-    };
+    let add_one_pack =
+        |b: &mut FunctionBuilder<'_>, [row0, row1, shared]: [Value; 3], sums: [Value; 2]| {
+            let term = load_pair(b, shared, Direction::Forward);
+            let part0 = load_pair(b, row0, Direction::Forward);
+            let part1 = load_pair(b, row1, Direction::Forward);
+            add(b, sums, term, [part0, part1])
+        };
     let odd = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
     let body = b.create_block();
     let remainder = b.create_block();
     let tail = b.create_block();
     let done = b.create_block();
-    for ty in [types::I64, types::I64, types::I64, types::I64, types::F64, types::F64] {
+    for ty in [
+        types::I64,
+        types::I64,
+        types::I64,
+        types::I64,
+        types::F64,
+        types::F64,
+    ] {
         b.append_block_param(body, ty);
     }
     for ty in [types::I64, types::I64, types::I64, types::F64, types::F64] {
@@ -269,16 +293,30 @@ fn contiguous_rows(
     b.ins().brif(
         groups,
         body,
-        &[row0.into(), row1.into(), shared.into(), groups.into(), zero.into(), zero.into()],
+        &[
+            row0.into(),
+            row1.into(),
+            shared.into(),
+            groups.into(),
+            zero.into(),
+            zero.into(),
+        ],
         remainder,
-        &[row0.into(), row1.into(), shared.into(), zero.into(), zero.into()],
+        &[
+            row0.into(),
+            row1.into(),
+            shared.into(),
+            zero.into(),
+            zero.into(),
+        ],
     );
     b.switch_to_block(body);
     let [row0, row1, shared, remaining, sum0, sum1] =
         <[Value; 6]>::try_from(b.block_params(body)).unwrap();
     let [sum0, sum1] = if blocked {
         let pair = |b: &mut FunctionBuilder<'_>, pointer| {
-            b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), pointer, 0)
+            b.ins()
+                .load_f64x2_pair(types::F64X2, MemFlags::new(), pointer, 0)
         };
         let (early, late) = pair(b, shared);
         let (first0, second0) = pair(b, row0);
@@ -288,16 +326,28 @@ fn contiguous_rows(
     } else {
         add_one_pack(b, [row0, row1, shared], [sum0, sum1])
     };
-    let [row0, row1, shared] = [row0, row1, shared].map(|pointer| {
-        b.ins().iadd_imm(pointer, stride)
-    });
+    let [row0, row1, shared] =
+        [row0, row1, shared].map(|pointer| b.ins().iadd_imm(pointer, stride));
     let remaining = b.ins().iadd_imm(remaining, -1);
     b.ins().brif(
         remaining,
         body,
-        &[row0.into(), row1.into(), shared.into(), remaining.into(), sum0.into(), sum1.into()],
+        &[
+            row0.into(),
+            row1.into(),
+            shared.into(),
+            remaining.into(),
+            sum0.into(),
+            sum1.into(),
+        ],
         remainder,
-        &[row0.into(), row1.into(), shared.into(), sum0.into(), sum1.into()],
+        &[
+            row0.into(),
+            row1.into(),
+            shared.into(),
+            sum0.into(),
+            sum1.into(),
+        ],
     );
     b.switch_to_block(remainder);
     let mut rest = <[Value; 5]>::try_from(b.block_params(remainder)).unwrap();
@@ -308,20 +358,21 @@ fn contiguous_rows(
         for ty in [types::I64, types::I64, types::I64, types::F64, types::F64] {
             b.append_block_param(final_tail, ty);
         }
-        b.ins().brif(extra_pack, pack, &[], final_tail, &rest.map(Into::into));
+        b.ins()
+            .brif(extra_pack, pack, &[], final_tail, &rest.map(Into::into));
         b.switch_to_block(pack);
         let [row0, row1, shared, sum0, sum1] = rest;
         let [sum0, sum1] = add_one_pack(b, [row0, row1, shared], [sum0, sum1]);
-        let [row0, row1, shared] = [row0, row1, shared].map(|pointer| {
-            b.ins().iadd_imm(pointer, 16)
-        });
+        let [row0, row1, shared] =
+            [row0, row1, shared].map(|pointer| b.ins().iadd_imm(pointer, 16));
         rest = [row0, row1, shared, sum0, sum1];
         b.ins().jump(final_tail, &rest.map(Into::into));
         b.switch_to_block(final_tail);
         rest = <[Value; 5]>::try_from(b.block_params(final_tail)).unwrap();
     }
     let [row0, row1, shared, sum0, sum1] = rest;
-    b.ins().brif(odd, tail, &[], done, &[sum0.into(), sum1.into()]);
+    b.ins()
+        .brif(odd, tail, &[], done, &[sum0.into(), sum1.into()]);
     b.switch_to_block(tail);
     let term = b.ins().load(types::F64, MemFlags::new(), shared, 0);
     let [sum0, sum1] = [(row0, sum0), (row1, sum1)].map(|(row, sum)| {
@@ -346,9 +397,14 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    packed_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
-        (moving, row as i32 * pitch)
-    })
+    packed_rows(
+        b,
+        moving,
+        shared,
+        count,
+        shared_is_left,
+        |_, moving, row| (moving, row as i32 * pitch),
+    )
 }
 
 /// Consume independent contiguous streams in pairs of SIMD lanes. Each
@@ -368,7 +424,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_streams<cons
 /// Each output is a different row of the right operand. Keep the
 /// common left operand first, including the final unpaired term.
 pub(in crate::native_artifact::program::codegen) fn emit_shared_left_rows(
-    b: &mut FunctionBuilder<'_>, rows: [Value; 4], shared: Value, count: Value,
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 4],
+    shared: Value,
+    count: Value,
 ) -> [Value; 4] {
     let zero = b.ins().iconst(types::I64, 0);
     packed_rows(b, zero, shared, count, true, |b, offset, row| {
@@ -388,7 +447,9 @@ fn packed_rows<const N: usize>(
     let packs = N / 2;
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
-        let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
+        let bytes = (first..first + 8)
+            .chain(second..second + 8)
+            .collect::<Vec<_>>();
         b.func.dfg.immediates.push(ConstantData::from(bytes))
     });
     let pairs = b.ins().ushr_imm(count, 1);
@@ -417,18 +478,23 @@ fn packed_rows<const N: usize>(
     b.ins().brif(pairs, body, &args, tail, &rest);
     b.switch_to_block(body);
 
-    let [moving, shared, remaining] =
-        <[Value; 3]>::try_from(&b.block_params(body)[..3]).unwrap();
+    let [moving, shared, remaining] = <[Value; 3]>::try_from(&b.block_params(body)[..3]).unwrap();
     let sums = b.block_params(body)[3..].to_vec();
     let common = load_pair(b, shared, Direction::Forward);
     let terms: [Value; N] = std::array::from_fn(|row| {
         let (base, offset) = address(b, moving, row);
         let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
-        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
+        let (left, right) = if shared_is_left {
+            (common, input)
+        } else {
+            (input, common)
+        };
         let products = f64_arithmetic(b, F64Mul, left, right);
         b.ins().bitcast(types::I8X16, flags, products)
     });
-    let sums = sums.into_iter().zip(terms.chunks_exact(2))
+    let sums = sums
+        .into_iter()
+        .zip(terms.chunks_exact(2))
         .map(|(sum, products)| {
             let [first, second] = [products[0], products[1]];
             let low = b.ins().shuffle(first, second, low_lanes);
@@ -437,7 +503,8 @@ fn packed_rows<const N: usize>(
             let high = b.ins().bitcast(types::F64X2, flags, high);
             let partial = f64_arithmetic(b, F64Add, sum, low);
             f64_arithmetic(b, F64Add, partial, high)
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
@@ -456,17 +523,25 @@ fn packed_rows<const N: usize>(
     b.switch_to_block(scalar);
     let common = b.ins().load(types::F64, MemFlags::new(), shared, 0);
     let common = b.ins().splat(types::F64X2, common);
-    let totals = sums.into_iter().enumerate().map(|(pair, sum)| {
-        let (first, off) = address(b, moving, 2 * pair);
-        let first = b.ins().load(types::F64, MemFlags::new(), first, off);
-        let (second, off) = address(b, moving, 2 * pair + 1);
-        let second = b.ins().load(types::F64, MemFlags::new(), second, off);
-        let input = b.ins().splat(types::F64X2, first);
-        let input = b.ins().insertlane(input, second, 1);
-        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        let term = f64_arithmetic(b, F64Mul, left, right);
-        f64_arithmetic(b, F64Add, sum, term).into()
-    }).collect::<Vec<_>>();
+    let totals = sums
+        .into_iter()
+        .enumerate()
+        .map(|(pair, sum)| {
+            let (first, off) = address(b, moving, 2 * pair);
+            let first = b.ins().load(types::F64, MemFlags::new(), first, off);
+            let (second, off) = address(b, moving, 2 * pair + 1);
+            let second = b.ins().load(types::F64, MemFlags::new(), second, off);
+            let input = b.ins().splat(types::F64X2, first);
+            let input = b.ins().insertlane(input, second, 1);
+            let (left, right) = if shared_is_left {
+                (common, input)
+            } else {
+                (input, common)
+            };
+            let term = f64_arithmetic(b, F64Mul, left, right);
+            f64_arithmetic(b, F64Add, sum, term).into()
+        })
+        .collect::<Vec<_>>();
     b.ins().jump(done, &totals);
     b.switch_to_block(done);
     std::array::from_fn(|row| {
@@ -514,7 +589,12 @@ fn emit_loop(
         b.append_block_param(remainder, ty);
     }
     b.append_block_param(done, types::F64);
-    let initial = [left.0.into(), right.0.into(), pairs.into(), initial_sum.into()];
+    let initial = [
+        left.0.into(),
+        right.0.into(),
+        pairs.into(),
+        initial_sum.into(),
+    ];
     let more = b.ins().icmp_imm(IntCC::NotEqual, pairs, 0);
     b.ins().brif(
         more,
@@ -567,12 +647,18 @@ fn ordered_products_preserve_all_strides_seeds_and_partial_tails() {
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_module::{Linkage, Module, default_libcall_names};
     let mut module = cranelift_jit::JITModule::new(
-        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
+            .unwrap(),
     );
     for (index, (a, c)) in [
-        (Direction::Forward, Direction::Forward), (Direction::Forward, Direction::Reverse),
-        (Direction::Reverse, Direction::Forward), (Direction::Reverse, Direction::Reverse),
-    ].into_iter().enumerate() {
+        (Direction::Forward, Direction::Forward),
+        (Direction::Forward, Direction::Reverse),
+        (Direction::Reverse, Direction::Forward),
+        (Direction::Reverse, Direction::Reverse),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut context = module.make_context();
         context.func.signature = module.make_signature();
         context.func.signature.params = vec![AbiParam::new(types::I64); 4];
@@ -589,23 +675,41 @@ fn ordered_products_preserve_all_strides_seeds_and_partial_tails() {
         b.ins().return_(&[result]);
         b.seal_all_blocks();
         b.finalize();
-        let id = module.declare_function(
-            &format!("ordered_stream_{index}"), Linkage::Local, &context.func.signature,
-        ).unwrap();
+        let id = module
+            .declare_function(
+                &format!("ordered_stream_{index}"),
+                Linkage::Local,
+                &context.func.signature,
+            )
+            .unwrap();
         module.define_function(id, &mut context).unwrap();
         module.finalize_definitions().unwrap();
         // SAFETY: the retained module takes two pointers, a count and seed bits.
         let dot = unsafe {
-            core::mem::transmute::<*const u8, unsafe extern "C" fn(*const f64, *const f64, u64, u64) -> u64>(
-                module.get_finalized_function(id))
+            core::mem::transmute::<
+                *const u8,
+                unsafe extern "C" fn(*const f64, *const f64, u64, u64) -> u64,
+            >(module.get_finalized_function(id))
         };
         for n in 0..=67usize {
-            let x: Vec<_> = (0..n).map(|i| match i % 7 {
-                0 => 1e16, 1 => -1e16, 2 => -0.0, _ => i as f64 / 11.0,
-            }).collect();
+            let x: Vec<_> = (0..n)
+                .map(|i| match i % 7 {
+                    0 => 1e16,
+                    1 => -1e16,
+                    2 => -0.0,
+                    _ => i as f64 / 11.0,
+                })
+                .collect();
             let y: Vec<_> = (0..n).map(|i| (i % 11) as f64 / 5.0 - 1.0).collect();
-            let at = |d: Direction, i| match d { Direction::Reverse => n - 1 - i, _ => i };
-            let start = |values: &[f64], d| values.as_ptr().wrapping_add(if n == 0 { 0 } else { at(d, 0) });
+            let at = |d: Direction, i| match d {
+                Direction::Reverse => n - 1 - i,
+                _ => i,
+            };
+            let start = |values: &[f64], d| {
+                values
+                    .as_ptr()
+                    .wrapping_add(if n == 0 { 0 } else { at(d, 0) })
+            };
             for seed in [0.0, -0.0, 1.0e16, -3.75, f64::from_bits(1)] {
                 let mut total = seed;
                 for i in 0..n {
@@ -613,7 +717,11 @@ fn ordered_products_preserve_all_strides_seeds_and_partial_tails() {
                 }
                 // SAFETY: each admitted directed span covers n initialized cells.
                 let actual = unsafe { dot(start(&x, a), start(&y, c), n as u64, seed.to_bits()) };
-                assert_eq!(actual, total.to_bits(), "directions {index}, length {n}, seed {seed}");
+                assert_eq!(
+                    actual,
+                    total.to_bits(),
+                    "directions {index}, length {n}, seed {seed}"
+                );
             }
         }
     }

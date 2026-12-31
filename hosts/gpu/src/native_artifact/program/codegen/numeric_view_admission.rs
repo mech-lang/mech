@@ -10,7 +10,11 @@ pub(in crate::native_artifact::program) fn span_fits(
     bytes: u64,
 ) -> Value {
     let before = b.ins().iadd_imm(base, -1);
-    b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, before, (u64::MAX - bytes - 1) as i64)
+    b.ins().icmp_imm(
+        IntCC::UnsignedLessThanOrEqual,
+        before,
+        (u64::MAX - bytes - 1) as i64,
+    )
 }
 
 pub(in crate::native_artifact::program) fn shape_difference(
@@ -18,9 +22,8 @@ pub(in crate::native_artifact::program) fn shape_difference(
     actual: [Value; 3],
     expected: [u64; 3],
 ) -> Value {
-    let [count, rows, columns] = core::array::from_fn(|i| {
-        b.ins().bxor_imm(actual[i], expected[i] as i64)
-    });
+    let [count, rows, columns] =
+        core::array::from_fn(|i| b.ins().bxor_imm(actual[i], expected[i] as i64));
     let difference = b.ins().bor(count, rows);
     b.ins().bor(difference, columns)
 }
@@ -37,7 +40,9 @@ pub(in crate::native_artifact::program) fn exact_f64_view(
         delta = b.ins().bor(delta, low);
     }
     let exact = b.ins().icmp_imm(IntCC::Equal, delta, 0);
-    let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, cells as i64);
+    let enough = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, cells as i64);
     let span = span_fits(b, base, cells * 8);
     let geometry = b.ins().band(exact, enough);
     b.ins().band(geometry, span)

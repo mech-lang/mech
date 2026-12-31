@@ -1,13 +1,17 @@
 //! Admit a fully overwritten ordered solve from its borrowed entry state.
 use super::{Arrays, OwnerFlow, Words, shadow_phase::require};
 use crate::native_artifact::{
-    NativeCompileError, compiler::{backend, compiled_stack_bytes, offset},
+    NativeCompileError,
+    compiler::{backend, compiled_stack_bytes, offset},
     program::{
         codegen::numeric_compact::CompleteSolve,
         compact::{arrays, layout::ARRAY_OWNER},
     },
 };
-use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    AbiParam, Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
+    types,
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 
@@ -31,15 +35,23 @@ impl SeedlessSolve {
         result: usize,
         header: usize,
     ) -> Result<Self, NativeCompileError> {
-        let matrix_views = source.input_shapes().map(|(array, shape)| (arrays[array].0, shape));
+        let matrix_views = source
+            .input_shapes()
+            .map(|(array, shape)| (arrays[array].0, shape));
         let mut context = module.make_context();
         let mut signature = module.make_signature();
         signature.params = [types::I64, types::I64, types::I64, types::F64]
-            .into_iter().map(AbiParam::new).collect();
+            .into_iter()
+            .map(AbiParam::new)
+            .collect();
         signature.returns.push(AbiParam::new(types::I64));
-        let function = module.declare_function(
-            &format!("mech_compact_complete_solve_{header}"), Linkage::Local, &signature,
-        ).map_err(backend)?;
+        let function = module
+            .declare_function(
+                &format!("mech_compact_complete_solve_{header}"),
+                Linkage::Local,
+                &signature,
+            )
+            .map_err(backend)?;
         context.func.signature = signature;
         let mut builder = FunctionBuilderContext::new();
         {
@@ -60,10 +72,22 @@ impl SeedlessSolve {
             b.seal_all_blocks();
             b.finalize();
         }
-        module.define_function(function, &mut context).map_err(backend)?;
-        let code = context.compiled_code().ok_or_else(|| backend("missing ordered prefix body"))?;
+        module
+            .define_function(function, &mut context)
+            .map_err(backend)?;
+        let code = context
+            .compiled_code()
+            .ok_or_else(|| backend("missing ordered prefix body"))?;
         let stack_bytes = compiled_stack_bytes(&code.buffer)?;
-        Ok(Self { source, function, row, limit, matrix_views, result, stack_bytes })
+        Ok(Self {
+            source,
+            function,
+            row,
+            limit,
+            matrix_views,
+            result,
+            stack_bytes,
+        })
     }
 
     pub fn cells(&self) -> u64 {
@@ -71,7 +95,9 @@ impl SeedlessSolve {
     }
 
     fn expanded_result(&self) -> Option<arrays::ResultReservation> {
-        let bytes = usize::try_from(self.cells()).ok()?.checked_mul(size_of::<f64>())?;
+        let bytes = usize::try_from(self.cells())
+            .ok()?
+            .checked_mul(size_of::<f64>())?;
         arrays::ResultReservation::for_bytes(bytes).filter(|r| r.expands_default())
     }
 
@@ -110,10 +136,13 @@ impl SeedlessSolve {
             let data = words.read(b, base);
             let length = words.read(b, base + 1);
             let capacity = words.read(b, base + 2);
-            let fits = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, length);
             valid = b.ins().band(valid, fits);
             for (value, expected) in [
-                (length, count), (words.read(b, base + 3), rows),
+                (length, count),
+                (words.read(b, base + 3), rows),
                 (words.read(b, base + 4), columns),
             ] {
                 let equal = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
@@ -144,7 +173,8 @@ impl SeedlessSolve {
         // Here a workspace must return to the original lazy source sequence
         // before any reservation. The small allocator does this internally.
         let allocator = if let Some(request) = self.expanded_result() {
-            let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+            let mode =
+                arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
             let mode = module.declare_func_in_func(mode, b.func);
             let call = b.ins().call(mode, &[storage.heap]);
             let bounded = b.inst_results(call)[0];
@@ -154,9 +184,8 @@ impl SeedlessSolve {
         } else {
             "mech_compact_allocate_checked_inline_f64_output"
         };
-        let packet = b.create_sized_stack_slot(StackSlotData::new(
-            StackSlotKind::ExplicitSlot, 6 * 8, 3,
-        ));
+        let packet =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 6 * 8, 3));
         for (i, (data, (_, shape))) in base.into_iter().zip(self.matrix_views).enumerate() {
             let length = b.ins().iconst(types::I64, shape[0] as i64);
             b.ins().stack_store(data, packet, offset(2 * i)?);
@@ -164,14 +193,22 @@ impl SeedlessSolve {
         }
         let matrix_fields = b.ins().iconst(types::I64, 0b010101);
         let input = b.ins().stack_addr(types::I64, packet, 0);
-        let [count, rows, columns] = self.matrix_views[2].1
+        let [count, rows, columns] = self.matrix_views[2]
+            .1
             .map(|n| b.ins().iconst(types::I64, n as i64));
         let denied = b.create_block();
         b.append_block_param(denied, types::I64);
         b.set_cold_block(denied);
         let result = arrays::allocate_checked_f64_output(
-            module, b, allocator,
-            storage.heap, count, rows, columns, [input, matrix_fields], denied,
+            module,
+            b,
+            allocator,
+            storage.heap,
+            count,
+            rows,
+            columns,
+            [input, matrix_fields],
+            denied,
         )?;
         let function = module.declare_func_in_func(self.function, b.func);
         let call = b.ins().call(function, &[matrix, rhs, result[0], first]);
@@ -189,12 +226,19 @@ impl SeedlessSolve {
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ready);
         let owner = self.result + ARRAY_OWNER;
-        let prior = owners.live_at_entry(header, owner).then(|| words.read(b, owner));
+        let prior = owners
+            .live_at_entry(header, owner)
+            .then(|| words.read(b, owner));
         arrays::write(words, b, self.result, &result);
         if let Some(prior) = prior {
             storage.release(b, prior, error);
         }
-        storage.retire(b, words, &owners.retire_bypass(header, exit, &[owner]), error);
+        storage.retire(
+            b,
+            words,
+            &owners.retire_bypass(header, exit, &[owner]),
+            error,
+        );
         b.ins().jump(destination, &[]);
         b.switch_to_block(ordinary);
         Ok(())

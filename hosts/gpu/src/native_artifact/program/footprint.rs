@@ -6,7 +6,12 @@ use cranelift_module::{FuncId, Module, ModuleReloc, ModuleRelocTarget};
 use cranelift_object::ObjectProduct;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+#[cfg(all(
+    test,
+    feature = "canonical-native-program",
+    target_arch = "aarch64",
+    target_os = "macos"
+))]
 #[path = "raw_frames.rs"]
 pub(super) mod raw_frames;
 
@@ -87,7 +92,12 @@ impl CompiledBody {
     ) -> Result<Self> {
         use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
         module.define_function(id, context).map_err(backend)?;
-        #[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(all(
+            test,
+            feature = "canonical-native-program",
+            target_arch = "aarch64",
+            target_os = "macos"
+        ))]
         raw_frames::record(module, id, context);
         let code = context
             .compiled_code()
@@ -161,7 +171,11 @@ impl MachineBodies {
         Ok(measured)
     }
 
-    pub fn retain(&mut self, body: CompiledBody, activation: Activation) -> Result<NativeCodeFootprint> {
+    pub fn retain(
+        &mut self,
+        body: CompiledBody,
+        activation: Activation,
+    ) -> Result<NativeCodeFootprint> {
         self.publish_aligned(body.id, body.usage, activation, body.calls, body.alignment)?;
         Ok(body.usage)
     }
@@ -246,10 +260,13 @@ impl MachineBodies {
         let mut text = ObjectText::default();
         for (id, alignment) in self.placement {
             let body = &self.bodies[&id];
-            text.bytes = text.bytes.checked_next_multiple_of(alignment)
+            text.bytes = text
+                .bytes
+                .checked_next_multiple_of(alignment)
                 .and_then(|offset| offset.checked_add(body.code))
                 .ok_or_else(|| invalid("aligned function size overflows"))?;
-            text.symbols = text.symbols
+            text.symbols = text
+                .symbols
                 .checked_add(body.code)
                 .ok_or_else(|| invalid("generated text size overflows"))?;
             remaining.insert(id, body.calls.targets.len());
@@ -311,7 +328,12 @@ impl MachineBodies {
 
 impl NativeCodeFootprint {
     pub(super) fn fits(self, limits: NativeCompileLimits) -> bool {
-        #[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(all(
+            test,
+            feature = "canonical-native-program",
+            target_arch = "aarch64",
+            target_os = "macos"
+        ))]
         raw_frames::observe_limit(self);
         self.stack_bytes <= limits.max_stack_bytes && self.code_bytes <= limits.max_code_bytes
     }

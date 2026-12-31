@@ -310,12 +310,16 @@ impl NativeBufferFrames {
             .max_by_key(|(ordinal, fields)| (fields.len(), std::cmp::Reverse(*ordinal)))?
             .0;
         let fields = &payloads[longest];
-        if !fields.iter().any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. })) {
+        if !fields
+            .iter()
+            .any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. }))
+        {
             return None;
         }
         let mut retired_managed_tags = 0;
         for (ordinal, payload) in payloads.iter().enumerate() {
-            if fields[payload.len()..].iter()
+            if fields[payload.len()..]
+                .iter()
                 .any(|f| matches!(f.lane(), NativeBufferFrameLane::Managed { .. }))
             {
                 let bit = 1u64.checked_shl(u32::try_from(ordinal).ok()?)?;

@@ -8,7 +8,9 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
-pub(in crate::native_artifact::program::codegen) fn split_product_lanes(b: &mut FunctionBuilder<'_>) -> [Immediate; 2] {
+pub(in crate::native_artifact::program::codegen) fn split_product_lanes(
+    b: &mut FunctionBuilder<'_>,
+) -> [Immediate; 2] {
     [0, 8].map(|part| {
         // Low lanes and high lanes of the two independent row products.
         let bytes: Vec<u8> = (part..part + 8).chain(part + 16..part + 24).collect();
@@ -19,7 +21,12 @@ pub(in crate::native_artifact::program::codegen) fn split_product_lanes(b: &mut 
 impl Products {
     /// Each ordered forward dot is complete within one band. The reverse
     /// dot continues in its own destination and resumes at the next row.
-    pub(super) fn bands<const PACKS: usize>(&self, b: &mut FunctionBuilder<'_>, rows: Value, height: usize) {
+    pub(super) fn bands<const PACKS: usize>(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        rows: Value,
+        height: usize,
+    ) {
         let zero = b.ins().iconst(types::I64, 0);
         let width = (PACKS * 2) as i64;
         let panels = b.ins().udiv_imm(self.columns, width);
@@ -64,7 +71,8 @@ impl Products {
         let weights = address(b, self.x, column);
         let reverse = address(b, self.reverse, column);
         let x: [Value; PACKS] = std::array::from_fn(|i| {
-            b.ins().load(types::F64X2, MemFlags::new(), weights, i as i32 * 16)
+            b.ins()
+                .load(types::F64X2, MemFlags::new(), weights, i as i32 * 16)
         });
         let zero = b.ins().f64const(0.0);
         let zero_pair = broadcast(b, zero, true);
@@ -93,18 +101,24 @@ impl Products {
             b.ins().brif(resume, reload, &[], initial, &[]);
             b.switch_to_block(reload);
             let mut prior: Vec<BlockArg> = [matrix, self.forward, self.y, pair_count]
-                .map(Into::into).to_vec();
+                .map(Into::into)
+                .to_vec();
             for i in 0..PACKS {
-                let sum = b.ins().load(types::F64X2, MemFlags::new(), reverse, i as i32 * 16);
+                let sum = b
+                    .ins()
+                    .load(types::F64X2, MemFlags::new(), reverse, i as i32 * 16);
                 prior.push(sum.into());
             }
             b.ins().jump(leading, &prior);
             b.switch_to_block(initial);
         }
         let state: Vec<BlockArg> = [matrix, self.forward, self.y]
-            .into_iter().map(BlockArg::from).chain([zero_pair; PACKS].map(BlockArg::from)).collect();
+            .into_iter()
+            .map(BlockArg::from)
+            .chain([zero_pair; PACKS].map(BlockArg::from))
+            .collect();
         let mut paired = state.clone();
-        paired.insert(3,pair_count.into());
+        paired.insert(3, pair_count.into());
         if let Some((tail, _)) = fringe {
             b.ins().brif(pair_count, leading, &paired, tail, &state);
         } else {
@@ -152,9 +166,12 @@ impl Products {
         let y = b.ins().iadd_imm(y, 16);
         let left = b.ins().iadd_imm(left, -1);
         let next: Vec<BlockArg> = [matrix, forward, y]
-            .into_iter().map(BlockArg::from).chain(sums).collect();
+            .into_iter()
+            .map(BlockArg::from)
+            .chain(sums)
+            .collect();
         let mut paired = next.clone();
-        paired.insert(3,left.into());
+        paired.insert(3, left.into());
         if let Some((tail, one)) = fringe {
             b.ins().brif(left, leading, &paired, tail, &next);
 
@@ -175,7 +192,9 @@ impl Products {
                 b.ins().load(types::F64, MemFlags::new(), forward, 0)
             };
             let sums: [BlockArg; PACKS] = std::array::from_fn(|pack| {
-                let cell = b.ins().load(types::F64X2, MemFlags::new(), matrix, pack as i32 * 16);
+                let cell = b
+                    .ins()
+                    .load(types::F64X2, MemFlags::new(), matrix, pack as i32 * 16);
                 let term = f64_arithmetic(b, F64Mul, cell, factor);
                 let sum = f64_arithmetic(b, F64Add, params[3 + pack], term);
                 let terms = f64_arithmetic(b, F64Mul, cell, x[pack]);
@@ -193,23 +212,21 @@ impl Products {
         b.switch_to_block(done);
         let result = b.block_params(done).to_vec();
         for (pack, value) in result.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), value, reverse, pack as i32 * 16);
+            b.ins()
+                .store(MemFlags::new(), value, reverse, pack as i32 * 16);
         }
     }
 
     /// Use a complete even-width tile only when six-row groups reduce the
     /// auxiliary traffic of the remaining column schedule. The exact wider
     /// column path has already had the opportunity to consume the rectangle.
-    pub(super) fn exact_row_groups(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        rows: Value,
-        done: Block,
-    ) {
+    pub(super) fn exact_row_groups(&self, b: &mut FunctionBuilder<'_>, rows: Value, done: Block) {
         let groups = b.ins().udiv_imm(rows, 6);
         let covered = b.ins().imul_imm(groups, 6);
         let full_rows = b.ins().icmp(IntCC::Equal, covered, rows);
-        let multiple = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, groups, 2);
+        let multiple = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, groups, 2);
         let odd_columns = b.ins().band_imm(self.columns, 1);
         let full_columns = b.ins().icmp_imm(IntCC::Equal, odd_columns, 0);
         let column_tiles = b.ins().ushr_imm(self.columns, 3);
@@ -228,7 +245,9 @@ impl Products {
         let row_words = b.ins().imul(self.columns, repeated_x);
         let fixed_rows = b.ins().imul_imm(rows, 2);
         let row_words = b.ins().iadd(row_words, fixed_rows);
-        let cheaper = b.ins().icmp(IntCC::UnsignedLessThan, row_words, column_words);
+        let cheaper = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThan, row_words, column_words);
         let exact = b.ins().band(full_rows, full_columns);
         let profitable = b.ins().band(multiple, cheaper);
         let selected = b.ins().band(exact, profitable);
@@ -258,11 +277,11 @@ impl Products {
         let forward = address(b, self.forward, row);
         let pairs = b.ins().ushr_imm(self.columns, 1);
         let factors: [Value; 3] = std::array::from_fn(|piece| {
-            b.ins().load(types::F64X2, MemFlags::new(), y, piece as i32 * 16)
+            b.ins()
+                .load(types::F64X2, MemFlags::new(), y, piece as i32 * 16)
         });
-        let row_offsets: [Value; 6] = std::array::from_fn(|row| {
-            b.ins().imul_imm(pitch, row as i64)
-        });
+        let row_offsets: [Value; 6] =
+            std::array::from_fn(|row| b.ins().imul_imm(pitch, row as i64));
         let flags = MemFlags::new().with_endianness(Endianness::Little);
         let masks = split_product_lanes(b);
         let zero = b.ins().f64const(0.0);
@@ -276,7 +295,10 @@ impl Products {
             b.append_block_param(body, types::F64X2);
             b.append_block_param(finished, types::F64X2);
         }
-        b.ins().jump(body, &[matrix, self.x, self.reverse, pairs, zero, zero, zero].map(Into::into));
+        b.ins().jump(
+            body,
+            &[matrix, self.x, self.reverse, pairs, zero, zero, zero].map(Into::into),
+        );
         b.switch_to_block(body);
         let [matrix, x, reverse, remaining, first, second, third] =
             <[Value; 7]>::try_from(b.block_params(body)).unwrap();
@@ -310,12 +332,18 @@ impl Products {
         let x = b.ins().iadd_imm(x, 16);
         let reverse = b.ins().iadd_imm(reverse, 16);
         let remaining = b.ins().iadd_imm(remaining, -1);
-        b.ins().brif(remaining, body, &[matrix, x, reverse, remaining, first, second, third].map(Into::into),
-            finished, &[first, second, third].map(Into::into));
+        b.ins().brif(
+            remaining,
+            body,
+            &[matrix, x, reverse, remaining, first, second, third].map(Into::into),
+            finished,
+            &[first, second, third].map(Into::into),
+        );
         b.switch_to_block(finished);
         let values = <[Value; 3]>::try_from(b.block_params(finished)).unwrap();
         for (index, sum) in values.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), sum, forward, index as i32 * 16);
+            b.ins()
+                .store(MemFlags::new(), sum, forward, index as i32 * 16);
         }
     }
 }

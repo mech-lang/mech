@@ -1,6 +1,10 @@
 //! Ordered vector dots over current views of a private compact phase.
-use super::{Context, Dot, Expr, paired_terms::{self, Direction}, require};
 use super::super::numeric_phase_reductions::{fold_count, source_geometry};
+use super::{
+    Context, Dot, Expr,
+    paired_terms::{self, Direction},
+    require,
+};
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::numeric_product_epilogues::finite,
@@ -90,9 +94,15 @@ impl ReflectedDotCarry {
 }
 
 impl ReflectedPrefix {
-    pub fn derive(plan: &NativeProgramArtifactPlan, proof: &Proof, post: &PostWrite) -> Option<Self> {
+    pub fn derive(
+        plan: &NativeProgramArtifactPlan,
+        proof: &Proof,
+        post: &PostWrite,
+    ) -> Option<Self> {
         proof.actions.iter().find_map(|(site, action)| {
-            let Operation::Reduce { fold } = action else { return None };
+            let Operation::Reduce { fold } = action else {
+                return None;
+            };
             if *site != fold.source.entry as usize || !fold.source.is_unit_prefix(plan) {
                 return None;
             }
@@ -100,12 +110,21 @@ impl ReflectedPrefix {
             let capture_first = matches!(dot.directions[0], Direction::Reverse);
             let forward = &dot.dot.operands[usize::from(capture_first)];
             let capture = &dot.dot.operands[usize::from(!capture_first)];
-            let [forward_index] = forward.indices.as_slice() else { return None };
-            let [capture_index] = capture.indices.as_slice() else { return None };
+            let [forward_index] = forward.indices.as_slice() else {
+                return None;
+            };
+            let [capture_index] = capture.indices.as_slice() else {
+                return None;
+            };
             if forward_index.expr != Expr::Coordinate(0) {
                 return None;
             }
-            let Expr::Binary { op: NativeScalarOp::U64Sub, left, right } = &capture_index.expr else {
+            let Expr::Binary {
+                op: NativeScalarOp::U64Sub,
+                left,
+                right,
+            } = &capture_index.expr
+            else {
                 return None;
             };
             if left.expr != Expr::Capture(fold.source.last) || right.expr != Expr::Coordinate(0) {
@@ -121,7 +140,11 @@ impl ReflectedPrefix {
             {
                 return None;
             }
-            let maximum = fold.source.maximum.min(forward_shape[0]).min(capture_shape[0]);
+            let maximum = fold
+                .source
+                .maximum
+                .min(forward_shape[0])
+                .min(capture_shape[0]);
             (maximum != 0).then_some(Self {
                 site: fold.source.entry,
                 cutoff: fold.source.last,
@@ -139,7 +162,13 @@ impl ReflectedPrefix {
     }
 
     pub fn continuation_span(&self) -> (usize, u32, usize, u64, u64) {
-        (self.site as usize, self.cutoff, self.capture, self.capture_shape[0], self.maximum)
+        (
+            self.site as usize,
+            self.cutoff,
+            self.capture,
+            self.capture_shape[0],
+            self.maximum,
+        )
     }
 
     pub fn require_cutoff(
@@ -151,7 +180,9 @@ impl ReflectedPrefix {
     ) -> Value {
         let cutoff = words.read(b, self.cutoff as usize);
         let ordinal = b.ins().iadd_imm(cutoff, -2);
-        let in_span = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, maximum as i64);
+        let in_span = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, ordinal, maximum as i64);
         require(b, in_span, miss);
         ordinal
     }
@@ -171,7 +202,11 @@ impl ReflectedPrefix {
         carry: &'a ReflectedDotCarry,
     ) -> ReflectedDotUpdate<'a> {
         let capture = words.read(b, shadow + proof.view(self.capture));
-        ReflectedDotUpdate { carry, capture, capture_first: self.capture_first }
+        ReflectedDotUpdate {
+            carry,
+            capture,
+            capture_first: self.capture_first,
+        }
     }
 
     fn emit(
@@ -187,8 +222,8 @@ impl ReflectedPrefix {
         let cutoff = words.read(b, self.cutoff as usize);
         // Excludes cutoff <= 1 and proves both one-based endpoints. The
         // reverse stream starts at index cutoff - 1, or byte (cutoff - 2)*8.
-        let ordinal = admitted_ordinal
-            .unwrap_or_else(|| self.require_cutoff(b, words, self.maximum, miss));
+        let ordinal =
+            admitted_ordinal.unwrap_or_else(|| self.require_cutoff(b, words, self.maximum, miss));
         let count = b.ins().iadd_imm(ordinal, 1);
         let forward = words.read(b, shadow + proof.view(self.forward));
         let capture = words.read(b, shadow + proof.view(self.capture));
@@ -204,7 +239,10 @@ impl ReflectedPrefix {
         };
         let offset = b.ins().imul_imm(ordinal, 8);
         let backward = b.ins().iadd(capture, offset);
-        let mut streams = [(forward, Direction::Forward), (backward, Direction::Reverse)];
+        let mut streams = [
+            (forward, Direction::Forward),
+            (backward, Direction::Reverse),
+        ];
         if self.capture_first {
             streams.swap(0, 1);
         }
@@ -227,21 +265,34 @@ impl OpposingDot {
             return None;
         }
         let dot = Dot::derive(plan, region, None)?;
-        let geometry = fold.arrays.iter().zip(&region.matrices).enumerate().map(|(at, (&root, child))| {
-            if child.width != 8 || !dot.operands.iter().any(|operand| operand.matrix == at) {
-                return None;
-            }
-            source_geometry(plan, proof.arrays.get(root)?, child)
-        }).collect::<Option<Vec<_>>>()?;
+        let geometry = fold
+            .arrays
+            .iter()
+            .zip(&region.matrices)
+            .enumerate()
+            .map(|(at, (&root, child))| {
+                if child.width != 8 || !dot.operands.iter().any(|operand| operand.matrix == at) {
+                    return None;
+                }
+                source_geometry(plan, proof.arrays.get(root)?, child)
+            })
+            .collect::<Option<Vec<_>>>()?;
         let [a, c] = &dot.operands;
         let directions = [
             Direction::unit(a, *geometry.get(a.matrix)?)?,
             Direction::unit(c, *geometry.get(c.matrix)?)?,
         ];
-        if !matches!(directions, [Direction::Reverse, Direction::Forward] | [Direction::Forward, Direction::Reverse]) {
+        if !matches!(
+            directions,
+            [Direction::Reverse, Direction::Forward] | [Direction::Forward, Direction::Reverse]
+        ) {
             return None;
         }
-        Some(Self { dot, geometry, directions })
+        Some(Self {
+            dot,
+            geometry,
+            directions,
+        })
     }
 
     pub(in crate::native_artifact::program::codegen) fn emit(
@@ -258,9 +309,15 @@ impl OpposingDot {
         miss: Block,
     ) -> Result<(), NativeCompileError> {
         let source = &fold.source;
-        let scalar = source.region.reduction.as_ref()
-            .ok_or_else(|| backend("paired phase fold lost its result"))?.scalar;
-        if let Some(prefix) = private.reflected.as_ref()
+        let scalar = source
+            .region
+            .reduction
+            .as_ref()
+            .ok_or_else(|| backend("paired phase fold lost its result"))?
+            .scalar;
+        if let Some(prefix) = private
+            .reflected
+            .as_ref()
             .and_then(|map| map.prefix.as_ref())
             .filter(|prefix| private.shadow.is_none() && prefix.site == source.entry)
         {
@@ -282,7 +339,8 @@ impl OpposingDot {
             // Other operands retain their own current descriptor checks.
             let reflected = private.shadow.is_none()
                 && private.reflected.as_ref().is_some_and(|map| {
-                    map.post.array == root && map.post.elements == cells
+                    map.post.array == root
+                        && map.post.elements == cells
                         && map.post.extents == [rows, columns]
                 });
             if !reflected && !private.admits_row_fold_span(proof, root, shape) {
@@ -301,7 +359,10 @@ impl OpposingDot {
             let cells = b.ins().iconst(types::I64, cells as i64);
             views.push((pointer, cells));
         }
-        let captures = source.region.captures.iter()
+        let captures = source
+            .region
+            .captures
+            .iter()
             .map(|&id| (id, words.read(b, id as usize)))
             .collect::<BTreeMap<_, _>>();
         let arithmetic = b.create_block();

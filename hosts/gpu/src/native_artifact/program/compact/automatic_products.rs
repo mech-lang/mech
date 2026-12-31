@@ -12,9 +12,10 @@ use crate::native_artifact::{
     compiler::{backend, compiled_stack_bytes, f64_arithmetic, guard, offset},
     program::{
         codegen::{
-            numeric_minimal::UNSUPPORTED, numeric_product,
+            numeric_minimal::UNSUPPORTED,
+            numeric_product,
             numeric_product_epilogues::{
-                CompactProductCell, emit_compact_product_column, emit_compact_panel, PANEL_COLUMNS,
+                CompactProductCell, PANEL_COLUMNS, emit_compact_panel, emit_compact_product_column,
             },
         },
         compact::{
@@ -51,7 +52,8 @@ pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
     "mech_compact_closed_dynamic";
 
 pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Option<&'static str> {
-    if plan.epilogues.is_empty() && plan.combined_vector.is_none()
+    if plan.epilogues.is_empty()
+        && plan.combined_vector.is_none()
         && (!plan.steps.iter().all(|s| matches!(s.op, Op::Product))
             || !plan.inputs.iter().all(|p| p.matrix))
     {
@@ -76,9 +78,18 @@ pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Opti
 fn terminal_epilogue(plan: &Plan) -> bool {
     plan.scratch_slots == 0
         && plan.epilogues.len() == 1
-        && plan.epilogues.get(&0).is_some_and(|tail| tail.last + 1 == plan.steps.len())
-        && plan.steps.first().is_some_and(|step| !step.transposed_left && step.transpose_checks.is_empty())
-        && plan.steps.last().is_some_and(|step| step.placement == Placement::Result)
+        && plan
+            .epilogues
+            .get(&0)
+            .is_some_and(|tail| tail.last + 1 == plan.steps.len())
+        && plan
+            .steps
+            .first()
+            .is_some_and(|step| !step.transposed_left && step.transpose_checks.is_empty())
+        && plan
+            .steps
+            .last()
+            .is_some_and(|step| step.placement == Placement::Result)
 }
 
 fn product_count(plan: &Plan) -> usize {
@@ -158,7 +169,11 @@ impl Operands {
         let data = load(b, input, at)?;
         let shape = if port.matrix {
             let count = load(b, input, at + 1)?;
-            let capacity = if borrowed_f64 { count } else { load(b, input, at + 2)? };
+            let capacity = if borrowed_f64 {
+                count
+            } else {
+                load(b, input, at + 2)?
+            };
             let rows = load(b, input, at + 3)?;
             let columns = load(b, input, at + 4)?;
             if borrowed_f64 {
@@ -179,10 +194,18 @@ impl Operands {
             let bytes = b.ins().imul_imm(count, 8);
             let end = b.ins().iadd(data, bytes);
             self.ranges.push((data, end));
-            Shape { rows, columns, count }
+            Shape {
+                rows,
+                columns,
+                count,
+            }
         } else {
             let one = b.ins().iconst(types::I64, 1);
-            Shape { rows: one, columns: one, count: one }
+            Shape {
+                rows: one,
+                columns: one,
+                count: one,
+            }
         };
         self.pointers.insert(source, data);
         self.shapes.insert(source, shape);
@@ -221,7 +244,8 @@ fn prepare(
         for view in &step.transpose_checks {
             let error = checked_site(b, errors, view.site);
             let shape = values.shape(b, plan, input, view.input, error, borrowed_f64)?;
-            view.operation.check_shape(b, [shape.columns, shape.rows], error);
+            view.operation
+                .check_shape(b, [shape.columns, shape.rows], error);
         }
         let error = checked_site(b, errors, step.site);
         let [left, right] = step.operands;
@@ -252,7 +276,9 @@ fn prepare(
                     lhs
                 };
                 let dimensions = b.ins().bor(shape.rows, shape.columns);
-                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, dimensions, u32::MAX as i64);
+                let fits =
+                    b.ins()
+                        .icmp_imm(IntCC::UnsignedLessThanOrEqual, dimensions, u32::MAX as i64);
                 guard(b, fits, error, INVALID);
                 (shape.rows, shape.columns, Some(shape.count))
             }
@@ -376,17 +402,24 @@ fn packed_left_edge(plan: &Plan) -> Option<(usize, usize)> {
     let consumer_at = plan.steps.len().checked_sub(1)?;
     let consumer = &plan.steps[consumer_at];
     if consumer.placement != Placement::Result
-        || plan.steps.iter().any(|step| {
-            !matches!(step.op, Op::Product) || !step.transpose_checks.is_empty()
-        })
+        || plan
+            .steps
+            .iter()
+            .any(|step| !matches!(step.op, Op::Product) || !step.transpose_checks.is_empty())
     {
         return None;
     }
     let left = consumer.operands[0];
-    let (producer_at, _) = plan.steps[..consumer_at].iter().enumerate().find(|(_, step)| {
-        step.output == left && matches!(step.placement, Placement::Scratch(_))
-    })?;
-    let uses = plan.steps.iter().flat_map(|step| step.operands).filter(|&word| word == left).count();
+    let (producer_at, _) = plan.steps[..consumer_at]
+        .iter()
+        .enumerate()
+        .find(|(_, step)| step.output == left && matches!(step.placement, Placement::Scratch(_)))?;
+    let uses = plan
+        .steps
+        .iter()
+        .flat_map(|step| step.operands)
+        .filter(|&word| word == left)
+        .count();
     (uses == 1).then_some((producer_at, consumer_at))
 }
 
@@ -397,20 +430,38 @@ fn emit_combined_vector(
     [rows, inner]: [Value; 2],
     output: Value,
 ) {
-    let combined = plan.combined_vector.as_ref().expect("proved shared-column plan");
+    let combined = plan
+        .combined_vector
+        .as_ref()
+        .expect("proved shared-column plan");
     let port_value = |value| {
-        let at = plan.inputs.iter().position(|port| port.value == value)
+        let at = plan
+            .inputs
+            .iter()
+            .position(|port| port.value == value)
             .expect("proved matrix input");
         inputs[at]
     };
     let matrices = combined.matrices.map(port_value);
     let column = port_value(combined.vector);
-    let scalars: Vec<_> = plan.inputs.iter().zip(inputs).map(|(port, &value)| {
-        (!port.matrix).then(|| b.ins().bitcast(types::F64, MemFlags::new(), value))
-    }).collect();
+    let scalars: Vec<_> = plan
+        .inputs
+        .iter()
+        .zip(inputs)
+        .map(|(port, &value)| {
+            (!port.matrix).then(|| b.ins().bitcast(types::F64, MemFlags::new(), value))
+        })
+        .collect();
     let done = b.create_block();
     numeric_product::emit_shared_column(
-        b, matrices, column, output, rows, inner, done, |b, sums| {
+        b,
+        matrices,
+        column,
+        output,
+        rows,
+        inner,
+        done,
+        |b, sums| {
             let mut values = Vec::from(sums);
             for &(op, sources) in &combined.ops {
                 let [left, right] = sources.map(|source| match source {
@@ -445,14 +496,21 @@ impl DenseProduct {
         scratch_bytes: usize,
     ) -> BTreeMap<usize, Self> {
         let mut stages = BTreeMap::new();
-        if !plan.epilogues.is_empty() || plan.combined_vector.is_some()
-            || plan.steps.iter().any(|s| s.transposed_left || !s.transpose_checks.is_empty())
+        if !plan.epilogues.is_empty()
+            || plan.combined_vector.is_some()
+            || plan
+                .steps
+                .iter()
+                .any(|s| s.transposed_left || !s.transpose_checks.is_empty())
         {
             return stages;
         }
         let mut shapes = BTreeMap::new();
         for port in plan.inputs.iter().filter(|p| p.matrix) {
-            let hint = source.inputs().iter().find(|p| p.value().get() == port.value)
+            let hint = source
+                .inputs()
+                .iter()
+                .find(|p| p.value().get() == port.value)
                 .and_then(|input| compiler.matrix_shape(input.name()));
             if let Some(shape) = port.fixed_shape.or(hint) {
                 shapes.insert(port.value, shape);
@@ -460,14 +518,20 @@ impl DenseProduct {
         }
         for (i, step) in plan.steps.iter().enumerate() {
             let [Some([rows, inner]), Some([shared, columns])] =
-                step.operands.map(|v| shapes.get(&v).copied()) else { continue };
-            if !matches!(step.op, Op::Product) || inner != shared
+                step.operands.map(|v| shapes.get(&v).copied())
+            else {
+                continue;
+            };
+            if !matches!(step.op, Op::Product)
+                || inner != shared
                 || !step.operation.admits_shape([rows, columns])
             {
                 continue;
             }
             if matches!(step.placement, Placement::Scratch(_))
-                && rows.checked_mul(columns).is_none_or(|cells| cells > (scratch_bytes / 8) as u64)
+                && rows
+                    .checked_mul(columns)
+                    .is_none_or(|cells| cells > (scratch_bytes / 8) as u64)
             {
                 // This hinted rectangle cannot use the automatic frame.
                 continue;
@@ -481,7 +545,9 @@ impl DenseProduct {
     }
 
     fn specialize(rows: u64, inner: u64, columns: u64) -> Option<Self> {
-        if rows == 0 || rows % 2 != 0 || inner == 0
+        if rows == 0
+            || rows % 2 != 0
+            || inner == 0
             || !(6..=numeric_product::MAX_PAIRED_COLUMNS as u64).contains(&columns)
             || columns % 2 != 0
         {
@@ -490,7 +556,9 @@ impl DenseProduct {
         // Each row group uses at most 24 vector accumulators. Bound each
         // matrix span before using its shape as a constant address stride.
         for (height, width) in [(rows, inner), (inner, columns), (rows, columns)] {
-            height.checked_mul(width).filter(|&cells| cells <= (isize::MAX / 8) as u64)?;
+            height
+                .checked_mul(width)
+                .filter(|&cells| cells <= (isize::MAX / 8) as u64)?;
         }
         let quartet = numeric_product::PRODUCT_TILE_ROWS;
         let height = if rows % quartet as u64 == 0
@@ -500,7 +568,12 @@ impl DenseProduct {
         } else {
             2
         };
-        Some(Self { rows: rows as i64, columns: columns as i64, inner: inner as i64, height })
+        Some(Self {
+            rows: rows as i64,
+            columns: columns as i64,
+            inner: inner as i64,
+            height,
+        })
     }
 
     fn emit(
@@ -512,7 +585,9 @@ impl DenseProduct {
         [count, columns, inner]: [Value; 3],
         done: Block,
     ) {
-        let cells_match = b.ins().icmp_imm(IntCC::Equal, count, self.rows * self.columns);
+        let cells_match = b
+            .ins()
+            .icmp_imm(IntCC::Equal, count, self.rows * self.columns);
         let width_matches = b.ins().icmp_imm(IntCC::Equal, columns, self.columns);
         let depth_matches = b.ins().icmp_imm(IntCC::Equal, inner, self.inner);
         let rectangle = b.ins().band(cells_match, width_matches);
@@ -522,7 +597,13 @@ impl DenseProduct {
         b.ins().brif(exact, fixed, &[], generic, &[]);
         b.switch_to_block(fixed);
         numeric_product::emit_fixed_dense_rows(
-            b, left, right, output, [self.rows, self.columns, self.inner], self.height, done,
+            b,
+            left,
+            right,
+            output,
+            [self.rows, self.columns, self.inner],
+            self.height,
+            done,
         );
         b.switch_to_block(generic);
     }
@@ -538,7 +619,11 @@ fn body<M: Module>(
     dense: &BTreeMap<usize, DenseProduct>,
     panels: &[(usize, Option<u64>)],
 ) -> Result<(FuncId, Json), NativeCompileError> {
-    let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
+    let signature = signature(
+        module,
+        2 + usize::from(row_tiling.is_some() || packed_edge.is_some()),
+        0,
+    );
     let symbol = if stream_column {
         STREAM_BODY
     } else if packed_edge.is_some() {
@@ -568,16 +653,31 @@ fn body<M: Module>(
             let at = plan.inputs.len();
             let rows = load(&mut b, packet, at)?;
             let inner = load(&mut b, packet, at + 2)?;
-            let inputs: Vec<_> = plan.inputs.iter().map(|port| pointers[&port.value]).collect();
+            let inputs: Vec<_> = plan
+                .inputs
+                .iter()
+                .map(|port| pointers[&port.value])
+                .collect();
             emit_combined_vector(&mut b, plan, &inputs, [rows, inner], out);
         } else if let Some(schedule) = row_tiling {
             let rows = b.block_params(entry)[2];
             let at = plan.inputs.len();
             let shape = [
-                load(&mut b, packet, at + 1)?, load(&mut b, packet, at + 2)?,
-                load(&mut b, packet, at + 4)?, load(&mut b, packet, at + 5)?,
+                load(&mut b, packet, at + 1)?,
+                load(&mut b, packet, at + 2)?,
+                load(&mut b, packet, at + 4)?,
+                load(&mut b, packet, at + 5)?,
             ];
-            schedule.emit(&mut b, plan, shape, out, rows, bytes, &pointers, allow_packed_rows)?;
+            schedule.emit(
+                &mut b,
+                plan,
+                shape,
+                out,
+                rows,
+                bytes,
+                &pointers,
+                allow_packed_rows,
+            )?;
         } else if stream_column {
             let [producer, consumer] = plan.steps.as_slice() else {
                 return Err(backend("streamed product requires two ordered products"));
@@ -615,13 +715,17 @@ fn body<M: Module>(
                 .collect();
             let wide_dense_tiles = plan.epilogues.is_empty()
                 && !plan.steps.iter().any(|step| step.transposed_left)
-                && (plan.steps.len() == 1
-                    || (plan.scratch_slots > 0 && product_count(plan) > 1));
+                && (plan.steps.len() == 1 || (plan.scratch_slots > 0 && product_count(plan) > 1));
             let private_right = packed_edge.and_then(|(left, consumer, _)| {
                 let right = plan.steps[consumer].operands[1];
-                plan.steps[..consumer].iter().enumerate().position(|(i, step)| {
-                    i != left && step.output == right && matches!(step.placement, Placement::Scratch(_))
-                })
+                plan.steps[..consumer]
+                    .iter()
+                    .enumerate()
+                    .position(|(i, step)| {
+                        i != left
+                            && step.output == right
+                            && matches!(step.placement, Placement::Scratch(_))
+                    })
             });
             let mut at = plan.inputs.len();
             for (i, step) in plan.steps.iter().enumerate() {
@@ -637,34 +741,67 @@ fn body<M: Module>(
                 let destination = match result.placement {
                     Placement::Scratch(s) => slots[s],
                     Placement::Result => out,
-                    Placement::Cell => return Err(backend("product group has no materialized output")),
+                    Placement::Cell => {
+                        return Err(backend("product group has no materialized output"));
+                    }
                 };
                 let done = b.create_block();
                 let left = pointers[&step.operands[0]];
                 let right = pointers[&step.operands[1]];
-                let packed_stage = packed_edge
-                    .filter(|&(producer, consumer, _)| i == producer || i == consumer);
+                let packed_stage =
+                    packed_edge.filter(|&(producer, consumer, _)| i == producer || i == consumer);
                 // Packed edges have a different physical layout. All other
                 // stages, including the private right operand, are row-major.
-                if packed_stage.is_none() && let Some(tile) = dense.get(&i) {
-                    tile.emit(&mut b, left, right, destination, [count, columns, inner], done);
+                if packed_stage.is_none()
+                    && let Some(tile) = dense.get(&i)
+                {
+                    tile.emit(
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        [count, columns, inner],
+                        done,
+                    );
                 }
                 if let Some((producer, _, scratch_offset)) = packed_stage {
                     let rows = b.block_params(entry)[2];
                     let packs_output = i == producer;
-                    let scratch = packs_output
-                        .then(|| b.ins().iadd_imm(slots[0], scratch_offset as i64));
+                    let scratch =
+                        packs_output.then(|| b.ins().iadd_imm(slots[0], scratch_offset as i64));
                     numeric_product::packed_rows::emit_admitted(
-                        &mut b, left, right, destination, rows, columns, inner,
-                        scratch, packs_output, done,
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        rows,
+                        columns,
+                        inner,
+                        scratch,
+                        packs_output,
+                        done,
                     );
                 } else if private_right == Some(i) {
                     numeric_product::emit_private_right_product(
-                        &mut b, left, right, destination, count, columns, inner, done,
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        count,
+                        columns,
+                        inner,
+                        done,
                     );
                 } else if wide_dense_tiles {
                     numeric_product::emit_wide_dense(
-                        &mut b, left, right, destination, count, columns, inner, done,
+                        &mut b,
+                        left,
+                        right,
+                        destination,
+                        count,
+                        columns,
+                        inner,
+                        done,
                     );
                 } else if let Some(epilogue) = epilogue {
                     let cell = CompactProductCell {
@@ -674,7 +811,16 @@ fn body<M: Module>(
                     };
                     if let Some(&(_, depth)) = panels.iter().find(|&&(index, _)| index == i) {
                         emit_compact_panel(
-                            &mut b, left, right, destination, count, columns, inner, &cell, depth, done,
+                            &mut b,
+                            left,
+                            right,
+                            destination,
+                            count,
+                            columns,
+                            inner,
+                            &cell,
+                            depth,
+                            done,
                         );
                     }
                     numeric_product::emit_epilogue(
@@ -735,10 +881,13 @@ fn disjoint(b: &mut FunctionBuilder<'_>, begin: Value, end: Value, a: Value, z: 
 }
 
 fn product_matrix_fields(plan: &Plan) -> Option<u64> {
-    plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
-        let shift = u32::try_from(port.packet_offset).ok()?;
-        Some(mask | 1u64.checked_shl(shift)?)
-    })
+    plan.inputs
+        .iter()
+        .filter(|port| port.matrix)
+        .try_fold(0u64, |mask, port| {
+            let shift = u32::try_from(port.packet_offset).ok()?;
+            Some(mask | 1u64.checked_shl(shift)?)
+        })
 }
 
 /// Start bringing the borrowed operands of a product chain into cache
@@ -753,13 +902,18 @@ fn prefetch_product_inputs(
 ) -> Result<(), NativeCompileError> {
     const PAGE_BYTES: usize = 16 * 1024;
     const LINE_BYTES: usize = 128;
-    let matrices = plan.inputs.iter().zip(&ready.arguments).filter(|(p, _)| {
-        p.matrix && plan.steps.iter().any(|s| s.operands.contains(&p.value))
-    }).collect::<Vec<_>>();
+    let matrices = plan
+        .inputs
+        .iter()
+        .zip(&ready.arguments)
+        .filter(|(p, _)| p.matrix && plan.steps.iter().any(|s| s.operands.contains(&p.value)))
+        .collect::<Vec<_>>();
     let Some(lines) = (PAGE_BYTES / LINE_BYTES).checked_div(matrices.len()) else {
         return Ok(());
     };
-    if lines == 0 { return Ok(()); }
+    if lines == 0 {
+        return Ok(());
+    }
     let zero = b.ins().iconst(types::I64, 0);
     let limit = b.ins().iconst(types::I64, (lines * LINE_BYTES / 8) as i64);
     for (port, &base) in matrices {
@@ -800,7 +954,11 @@ fn wrapper<M: Module>(
     prefetch: bool,
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 3, 2);
-    let linkage = if name == GENERIC_BORROWED_PRODUCT { Linkage::Local } else { Linkage::Export };
+    let linkage = if name == GENERIC_BORROWED_PRODUCT {
+        Linkage::Local
+    } else {
+        Linkage::Export
+    };
     let id = module
         .declare_function(name, linkage, &signature)
         .map_err(backend)?;
@@ -817,7 +975,9 @@ fn wrapper<M: Module>(
         let row_tiled = row_schedule.is_some();
         let combined = plan.combined_vector.is_some();
         // Each admitted schedule below fully overwrites the terminal product bank.
-        let terminal_product_inputs = if row_tiled || packed.is_some() || owned_dense_output
+        let terminal_product_inputs = if row_tiled
+            || packed.is_some()
+            || owned_dense_output
             || (borrowed_f64 && (terminal_epilogue(plan) || combined))
         {
             product_matrix_fields(plan)
@@ -830,12 +990,15 @@ fn wrapper<M: Module>(
             && cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64;
         let bounded_route = fallback
-            .filter(|_| combined || (!inline_result && plan.steps.iter().any(|s| s.transposed_left)))
+            .filter(|_| {
+                combined || (!inline_result && plan.steps.iter().any(|s| s.transposed_left))
+            })
             .map(|id| (b.create_block(), module.declare_func_in_func(id, b.func)));
         if let Some((target, _)) = bounded_route {
             // Preserve the order and failure origins of caller-funded source
             // allocations when the faster schedule omits intermediates.
-            let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+            let mode =
+                arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
             let mode = module.declare_func_in_func(mode, b.func);
             let call = b.ins().call(mode, &[args[0]]);
             let bounded = b.inst_results(call)[0];
@@ -854,8 +1017,14 @@ fn wrapper<M: Module>(
             exact.prepare(&mut b, plan, input, mismatch)?
         } else {
             prepare(
-                &mut b, plan, input, bytes, !normal, combined || (inline_result && row_tiled),
-                borrowed_f64, &mut errors,
+                &mut b,
+                plan,
+                input,
+                bytes,
+                !normal,
+                combined || (inline_result && row_tiled),
+                borrowed_f64,
+                &mut errors,
             )?
         };
         let origin = plan.steps.last().unwrap().site;
@@ -893,8 +1062,13 @@ fn wrapper<M: Module>(
                 // The shape proof admits a positive result and the borrowed
                 // packet contract keeps every input disjoint from the heap.
                 arrays::allocate_exact_borrowed_product_output(
-                    module, &mut b, args[0], ready.result.count, ready.result.rows,
-                    ready.result.columns, allocation_error,
+                    module,
+                    &mut b,
+                    args[0],
+                    ready.result.count,
+                    ready.result.rows,
+                    ready.result.columns,
+                    allocation_error,
                 )?
             } else if let Some(matrix_fields) = terminal_product_inputs {
                 // The typed packet borrows all initialized input spans
@@ -907,14 +1081,26 @@ fn wrapper<M: Module>(
                     "mech_compact_allocate_owned_row_product_output"
                 };
                 arrays::allocate_checked_f64_output(
-                    module, &mut b, allocator, args[0], ready.result.count, ready.result.rows,
-                    ready.result.columns, [input, fields], allocation_error,
+                    module,
+                    &mut b,
+                    allocator,
+                    args[0],
+                    ready.result.count,
+                    ready.result.rows,
+                    ready.result.columns,
+                    [input, fields],
+                    allocation_error,
                 )?
             } else {
                 // A declined streamed reservation replays the original source.
                 arrays::allocate_inline_f64_output(
-                    module, &mut b, args[0], ready.result.count, ready.result.rows,
-                    ready.result.columns, allocation_error,
+                    module,
+                    &mut b,
+                    args[0],
+                    ready.result.count,
+                    ready.result.rows,
+                    ready.result.columns,
+                    allocation_error,
                 )?
             };
             let pointer = view[0];
@@ -997,7 +1183,11 @@ fn wrapper<M: Module>(
             let producer_columns = ready.arguments[p + 1];
             let producer_inner = ready.arguments[p + 2];
             let mut eligible = numeric_product::packed_rows::admits(
-                &mut b, ready.result.rows, producer_columns, producer_inner, ready.result.columns,
+                &mut b,
+                ready.result.rows,
+                producer_columns,
+                producer_inner,
+                ready.result.columns,
             );
             let offsets = plan.inputs.len() + 3 * product_count(plan);
             for (i, step) in plan.steps.iter().enumerate() {
@@ -1010,7 +1200,9 @@ fn wrapper<M: Module>(
                     let extent = b.ins().imul_imm(ready.counts[i], 8);
                     let end = b.ins().iadd(offset, extent);
                     let fits = b.ins().icmp_imm(
-                        IntCC::UnsignedLessThanOrEqual, end, scratch_offset as i64,
+                        IntCC::UnsignedLessThanOrEqual,
+                        end,
+                        scratch_offset as i64,
                     );
                     eligible = b.ins().band(eligible, fits);
                 }
@@ -1020,7 +1212,13 @@ fn wrapper<M: Module>(
         if combined && inline_result {
             // The borrowed adapter already holds the checked pointers and extents.
             let inner = ready.arguments[plan.inputs.len() + 2];
-            emit_combined_vector(&mut b, plan, &ready.arguments, [ready.result.rows, inner], pointer);
+            emit_combined_vector(
+                &mut b,
+                plan,
+                &ready.arguments,
+                [ready.result.rows, inner],
+                pointer,
+            );
         } else if let Some((schedule, exact)) = row_schedule.zip(exact) {
             schedule.emit_exact(&mut b, plan, exact, &ready.arguments, pointer)?;
         } else if let Some(schedule) = row_schedule.filter(|_| inline_result) {
@@ -1029,12 +1227,22 @@ fn wrapper<M: Module>(
             let at = plan.inputs.len();
             let [producer_columns, producer_inner, columns, inner] =
                 [1, 2, 4, 5].map(|lane| ready.arguments[at + lane]);
-            let pointers = plan.inputs.iter().zip(&ready.arguments)
-                .map(|(port, &value)| (port.value, value)).collect();
+            let pointers = plan
+                .inputs
+                .iter()
+                .zip(&ready.arguments)
+                .map(|(port, &value)| (port.value, value))
+                .collect();
             let allow_packed = module.isa().name() == "aarch64" && cfg!(target_endian = "little");
             schedule.emit(
-                &mut b, plan, [producer_columns, producer_inner, columns, inner],
-                pointer, ready.result.rows, bytes, &pointers, allow_packed,
+                &mut b,
+                plan,
+                [producer_columns, producer_inner, columns, inner],
+                pointer,
+                ready.result.rows,
+                bytes,
+                &pointers,
+                allow_packed,
             )?;
         } else {
             let packet = frame(&mut b, ready.arguments.len() * 8)?;
@@ -1082,7 +1290,9 @@ fn wrapper<M: Module>(
                     }
                     storage.source(step.site);
                     storage.work(&mut b, arrays::work_events::CELLS, |b| {
-                        if ordinal == 0 && let Some(single) = ready.streamed_column {
+                        if ordinal == 0
+                            && let Some(single) = ready.streamed_column
+                        {
                             let zero = b.ins().iconst(types::I64, 0);
                             b.ins().select(single, zero, count)
                         } else {
@@ -1139,8 +1349,11 @@ fn wrapper<M: Module>(
     let compiled = context
         .compiled_code()
         .ok_or_else(|| backend("automatic product adapter missing native code"))?;
-    Ok((id, json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
-        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?})))
+    Ok((
+        id,
+        json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
+        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
+    ))
 }
 
 pub(in crate::native_artifact::program::compact) fn define<M: Module>(
@@ -1164,30 +1377,38 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     // wider schedule only if a full panel is reachable. The ordinary path
     // remains available when the admitted runtime width is smaller.
     let mut panels = Vec::new();
-    if module.isa().name() == "aarch64" && cfg!(target_endian = "little")
-        && row_tiling.is_none() && plan.combined_vector.is_none()
+    if module.isa().name() == "aarch64"
+        && cfg!(target_endian = "little")
+        && row_tiling.is_none()
+        && plan.combined_vector.is_none()
     {
         let hints = |value| {
             let port = plan.inputs.iter().find(|p| p.value == value && p.matrix)?;
             let id = source.inputs().iter().find(|p| p.value().get() == value)?;
-            port.fixed_shape.or_else(|| compiler_inputs.matrix_shape(id.name()))
+            port.fixed_shape
+                .or_else(|| compiler_inputs.matrix_shape(id.name()))
         };
         for &i in plan.epilogues.keys() {
             let step = &plan.steps[i];
             if !step.transposed_left
                 && let [Some([rows, inner]), Some([shared, columns])] = step.operands.map(hints)
-                && inner > 0 && inner == shared
+                && inner > 0
+                && inner == shared
                 && rows >= numeric_product::PRODUCT_TILE_ROWS as u64
                 && columns >= PANEL_COLUMNS as u64
             {
-                let depth = crate::native_artifact::program::codegen::numeric_schedule::product_term_band(
-                    [rows, inner, columns], numeric_product::PRODUCT_TILE_ROWS as u64,
-                );
+                let depth =
+                    crate::native_artifact::program::codegen::numeric_schedule::product_term_band(
+                        [rows, inner, columns],
+                        numeric_product::PRODUCT_TILE_ROWS as u64,
+                    );
                 panels.push((i, depth));
             }
         }
     }
-    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, &dense, &panels)?;
+    let (math, math_info) = body(
+        module, plan, bytes, false, row_tiling, None, &dense, &panels,
+    )?;
     let packed_edge = if module.isa().name() == "aarch64"
         && cfg!(target_endian = "little")
         && let Some((producer, consumer)) = packed_left_edge(plan)
@@ -1201,7 +1422,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .map(|edge| body(module, plan, bytes, false, None, Some(edge), &dense, &[]))
         .transpose()?;
     let packed_dispatch = packed.as_ref().map(|(id, _)| *id).zip(packed_edge);
-    let streamed = plan.streams_column_product()
+    let streamed = plan
+        .streams_column_product()
         .then(|| body(module, plan, 0, true, None, None, &BTreeMap::new(), &[]))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
@@ -1261,7 +1483,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             "row_tile": dense.height,
         });
     } else if !dense.is_empty() {
-        info["fixed_dense_stages"] = json!(dense.iter().map(|(&step, tile)| json!({
+        info["fixed_dense_stages"] =
+            json!(dense.iter().map(|(&step, tile)| json!({
             "step": step, "rows": tile.rows, "columns": tile.columns, "terms": tile.inner,
             "row_tile": tile.height,
             "packed_body": packed_edge.is_some_and(|(a, b, _)| step != a && step != b),
@@ -1277,17 +1500,32 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         || terminal_epilogue(plan)
         || plan.combined_vector.is_some()
         || (packed.is_some() && product_matrix_fields(plan).is_some());
-    if borrowable && !observe
+    if borrowable
+        && !observe
         && cfg!(all(target_arch = "aarch64", target_os = "macos"))
         && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
     {
-        let exact = row_tiling.filter(|_| product_matrix_fields(plan).is_some())
+        let exact = row_tiling
+            .filter(|_| product_matrix_fields(plan).is_some())
             .and_then(|schedule| schedule.specialize(plan, source, compiler_inputs, bytes));
         let replay = if exact.is_some() {
             let (id, generic) = wrapper(
-                module, compiler_inputs, plan, layout, bytes, false,
-                GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
-                row_tiling, false, Some(fallback), true, None, false,
+                module,
+                compiler_inputs,
+                plan,
+                layout,
+                bytes,
+                false,
+                GENERIC_BORROWED_PRODUCT,
+                math,
+                streamed_body,
+                packed_dispatch,
+                row_tiling,
+                false,
+                Some(fallback),
+                true,
+                None,
+                false,
             )?;
             info["generic_borrowed_product"] = generic;
             id
@@ -1297,12 +1535,26 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         // The compact input-panel schedules can consume most of their
         // inputs within a few row groups. Generic fallback and streaming
         // kernels keep their original entry and access pattern.
-        let prefetch = plan.scratch_slots > 0 && product_count(plan) > 1
+        let prefetch = plan.scratch_slots > 0
+            && product_count(plan) > 1
             && (exact.is_some() || !dense.is_empty());
         let (_, borrowed) = wrapper(
-            module, compiler_inputs, plan, layout, bytes, false,
-            BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
-            row_tiling, false, Some(replay), true, exact.as_ref(), prefetch,
+            module,
+            compiler_inputs,
+            plan,
+            layout,
+            bytes,
+            false,
+            BORROWED_F64_PACKET,
+            math,
+            streamed_body,
+            packed_dispatch,
+            row_tiling,
+            false,
+            Some(replay),
+            true,
+            exact.as_ref(),
+            prefetch,
         )?;
         if prefetch {
             info["prefetch_borrowed_operands"] = json!(true);
@@ -1330,9 +1582,10 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             "steps":panels.iter().map(|p| p.0).collect::<Vec<_>>(),
             "rows":numeric_product::PRODUCT_TILE_ROWS, "columns":PANEL_COLUMNS,
         });
-        let bands: Vec<_> = panels.iter().filter_map(|&(step, d)| {
-            d.map(|terms| json!({"step": step, "maximum_terms": terms}))
-        }).collect();
+        let bands: Vec<_> = panels
+            .iter()
+            .filter_map(|&(step, d)| d.map(|terms| json!({"step": step, "maximum_terms": terms})))
+            .collect();
         if !bands.is_empty() {
             info["ordered_epilogue_panels"]["term_bands"] = json!(bands);
         }

@@ -2,11 +2,11 @@
 //! Original join/map admissions fund the complete bounded leaf. A missing
 //! mapping records its first ordinal, then copies the remaining source raw;
 //! only the original later map boundary reports that source-level failure.
-use crate::native_artifact::program::footprint::{CompiledBody, MachineBodies};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::codegen::ascii_map as ascii_map_codegen;
 use crate::native_artifact::program::codegen::ascii_map::{ScalarTable, Tables};
+use crate::native_artifact::program::footprint::{CompiledBody, MachineBodies};
 use crate::native_artifact::program::runtime::maps::ascii::MappingKind;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, Endianness, InstBuilder, MemFlags, types};
@@ -36,7 +36,13 @@ fn define_impl<M: Module>(
 ) -> Result<(FuncId, u64), NativeCompileError> {
     let full = define_leaf(module, region, vectorized, MappingKind::Full)?;
     let projected = define_leaf(module, region, vectorized, MappingKind::Projected)?;
-    ascii_map_codegen::dispatch(module, bodies, &symbol(region.collection()), full, projected)
+    ascii_map_codegen::dispatch(
+        module,
+        bodies,
+        &symbol(region.collection()),
+        full,
+        projected,
+    )
 }
 
 fn define_leaf<M: Module>(

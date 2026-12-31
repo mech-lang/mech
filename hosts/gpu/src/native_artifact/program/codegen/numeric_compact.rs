@@ -79,7 +79,7 @@ pub(in crate::native_artifact) struct Report {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub row_runs: Vec<(usize, usize, usize, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub conditional_folds: Vec<(usize,u32)>,
+    pub conditional_folds: Vec<(usize, u32)>,
     /// Exact callback instructions for source-work Objects only. These are
     /// counted separately from arithmetic and storage-service calls.
     #[serde(skip)]
@@ -124,12 +124,16 @@ impl Report {
         proof: &Proof,
         sites: &[usize],
     ) -> Result<(), NativeCompileError> {
-        let envelope = sites.iter().try_fold(
-            OVERHEAD + self.register_words as u64 * 2,
-            |bound, &site| bound.checked_add(proof.action(site)?.summary_budget()?.native_step),
-        ).ok_or_else(|| backend("private map phase lacks a finite summary envelope"))?;
+        let envelope = sites
+            .iter()
+            .try_fold(OVERHEAD + self.register_words as u64 * 2, |bound, &site| {
+                bound.checked_add(proof.action(site)?.summary_budget()?.native_step)
+            })
+            .ok_or_else(|| backend("private map phase lacks a finite summary envelope"))?;
         crate::native_artifact::compiler::limit(
-            "private numeric summary instructions", instructions as u64, envelope,
+            "private numeric summary instructions",
+            instructions as u64,
+            envelope,
         )?;
         self.maximum_source_instructions = self.maximum_source_instructions.max(instructions);
         Ok(())
@@ -225,23 +229,35 @@ pub(in crate::native_artifact) fn emit(
         let metadata = program.metadata();
         let frames = &metadata.buffer_frames;
         for frame in &proof.frames {
-            let Some(fields) = frames.fields_at(frame.value as usize) else { continue };
+            let Some(fields) = frames.fields_at(frame.value as usize) else {
+                continue;
+            };
             for (path, word) in &frame.scalar_paths {
-                let Some((&leaf, parents)) = path.split_last() else { continue };
-                let fields = parents.iter().try_fold(fields, |fields, &at| {
-                    frames.children(*fields.get(at)?)
-                });
+                let Some((&leaf, parents)) = path.split_last() else {
+                    continue;
+                };
+                let fields = parents
+                    .iter()
+                    .try_fold(fields, |fields, &at| frames.children(*fields.get(at)?));
                 if let Some(field) = fields.and_then(|fields| fields.get(leaf))
-                    && matches!(field.lane(), NativeBufferFrameLane::Scalar { kind: NativeScalarKind::F64, .. })
+                    && matches!(
+                        field.lane(),
+                        NativeBufferFrameLane::Scalar {
+                            kind: NativeScalarKind::F64,
+                            ..
+                        }
+                    )
                 {
                     f64_slots.insert(shadow + *word);
                 }
             }
         }
         f64_slots.extend(slots.iter().copied().filter(|&word| {
-            metadata.plan.values().get(word).is_some_and(
-                |value| value.scalar_kind() == Some(NativeScalarKind::F64)
-            )
+            metadata
+                .plan
+                .values()
+                .get(word)
+                .is_some_and(|value| value.scalar_kind() == Some(NativeScalarKind::F64))
         }));
         f64_slots.retain(|word| slots.contains(word));
     }
@@ -269,15 +285,26 @@ pub(in crate::native_artifact) fn emit(
         .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
         .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
     use super::numeric_phase_maps::StencilPlan;
-    let stencil_plan = shadow_phase.filter(|phase| {
-        controls.enabled(OptimizationPass::AffineMapCells)
-            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
-            && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
-            && row_prefixes.is_empty()
-    }).and_then(|phase| StencilPlan::derive(
-        &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
-        proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
-    ));
+    let stencil_plan = shadow_phase
+        .filter(|phase| {
+            controls.enabled(OptimizationPass::AffineMapCells)
+                && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+                && phase.projection.is_none()
+                && phase.local_bytes == 0
+                && phase.banks.len() == 2
+                && row_prefixes.is_empty()
+        })
+        .and_then(|phase| {
+            StencilPlan::derive(
+                &program.metadata().plan,
+                &program.metadata().buffer_frames,
+                &region.tail,
+                proof,
+                phase.direct_result?,
+                phase.terminal,
+                private_bank_views.as_ref()?,
+            )
+        });
     // The initialized-bank case needs a replay on every selector miss.
     // Direct-only maps already guarantee that no generic writer can run.
     let stencil_seeds = match stencil_plan {
@@ -286,71 +313,119 @@ pub(in crate::native_artifact) fn emit(
     };
     let initialized_scan = match stencil_plan {
         Some(StencilPlan::Initialized { returned, elements })
-            if shadow_phase.is_some_and(|p| p.direct_only) => Some((returned, elements)),
+            if shadow_phase.is_some_and(|p| p.direct_only) =>
+        {
+            Some((returned, elements))
+        }
         _ => None,
     };
-    let vector_stencil = shadow_phase.filter(|phase| {
-        controls.enabled(OptimizationPass::AffineMapCells)
-            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
-            && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
-            && row_prefixes.is_empty()
-    }).and_then(|phase| super::numeric_phase_maps::BorrowedVectorStencil::derive(
-        &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
-        proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
-    ));
-    let stencil_inputs = stencil_seeds.map(|seed| {
-        let at = native.entry.len() + native.capture_count();
-        let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
-        let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
-        let current = b.declare_var(types::I64);
-        b.def_var(current, returned);
-        let owned = words.read(b, shadow + proof.view(seed.returned));
-        Ok::<_, NativeCompileError>((returned, temporary, current, owned))
-    }).transpose()?;
+    let vector_stencil = shadow_phase
+        .filter(|phase| {
+            controls.enabled(OptimizationPass::AffineMapCells)
+                && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+                && phase.projection.is_none()
+                && phase.local_bytes == 0
+                && phase.banks.len() == 2
+                && row_prefixes.is_empty()
+        })
+        .and_then(|phase| {
+            super::numeric_phase_maps::BorrowedVectorStencil::derive(
+                &program.metadata().plan,
+                &program.metadata().buffer_frames,
+                &region.tail,
+                proof,
+                phase.direct_result?,
+                phase.terminal,
+                private_bank_views.as_ref()?,
+            )
+        });
+    let stencil_inputs = stencil_seeds
+        .map(|seed| {
+            let at = native.entry.len() + native.capture_count();
+            let returned = b
+                .ins()
+                .load(types::I64, MemFlags::new(), native.input, offset(at)?);
+            let temporary =
+                b.ins()
+                    .load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
+            let current = b.declare_var(types::I64);
+            b.def_var(current, returned);
+            let owned = words.read(b, shadow + proof.view(seed.returned));
+            Ok::<_, NativeCompileError>((returned, temporary, current, owned))
+        })
+        .transpose()?;
     let mut alternating = None;
     if let Some(phase) = shadow_phase {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
-        let locals = (phase.local_bytes != 0).then(|| b.create_sized_stack_slot(
-            StackSlotData::new(StackSlotKind::ExplicitSlot, phase.local_bytes, 3)
-        ));
+        let locals = (phase.local_bytes != 0).then(|| {
+            b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                phase.local_bytes,
+                3,
+            ))
+        });
         for bank in &phase.banks {
             let view = shadow + proof.view(bank.array);
             let pointer = if let Some(offset) = bank.local_offset {
-                b.ins().stack_addr(types::I64, locals.expect("local map bank"), offset as i32)
+                b.ins()
+                    .stack_addr(types::I64, locals.expect("local map bank"), offset as i32)
             } else {
                 words.read(b, view)
             };
             words.write(b, view, pointer);
-            for (at, count) in [bank.elements, bank.shape[0], bank.shape[1]].into_iter().enumerate() {
+            for (at, count) in [bank.elements, bank.shape[0], bank.shape[1]]
+                .into_iter()
+                .enumerate()
+            {
                 let value = b.ins().iconst(types::I64, count as i64);
                 words.write(b, view + at + 1, value);
             }
             let result = phase.direct_result == Some(bank.array);
             let same_cell = controls.enabled(OptimizationPass::AffineMapCells)
                 && controls.enabled(OptimizationPass::TransactionalBankViews);
-            let retain = result && controls.enabled(OptimizationPass::MaskedMatrixMaps)
-                && proof.actions.iter().filter_map(|(_, action)| match action {
-                    Operation::Map { replacement } if replacement.target == bank.array =>
-                        Some(replacement.as_ref()),
-                    _ => None,
-                }).all(|replacement| super::numeric_phase_maps::retains_current_bank(
-                    &program.metadata().plan, proof, replacement,
-                    controls.enabled(OptimizationPass::CompoundMatrixMasks), same_cell,
-                ));
-            let retain = retain || phase.direct_only || stencil_seeds.is_some() || vector_stencil.is_some()
+            let retain = result
+                && controls.enabled(OptimizationPass::MaskedMatrixMaps)
+                && proof
+                    .actions
+                    .iter()
+                    .filter_map(|(_, action)| match action {
+                        Operation::Map { replacement } if replacement.target == bank.array => {
+                            Some(replacement.as_ref())
+                        }
+                        _ => None,
+                    })
+                    .all(|replacement| {
+                        super::numeric_phase_maps::retains_current_bank(
+                            &program.metadata().plan,
+                            proof,
+                            replacement,
+                            controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                            same_cell,
+                        )
+                    });
+            let retain = retain
+                || phase.direct_only
+                || stencil_seeds.is_some()
+                || vector_stencil.is_some()
                 || row_prefixes.values().any(|row| row.array == bank.array);
             let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
                     .map_err(|_| backend("alternating map exceeds its bank"))?;
-                let spare = b.create_sized_stack_slot(
-                    StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3),
-                );
+                let spare = b.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    bytes,
+                    3,
+                ));
                 alternating = Some((bank.array, pointer, bytes));
                 b.ins().stack_addr(types::I64, spare, 0)
             } else {
                 pointer
             };
-            words.write(b, shadow + proof.map_bank(bank.array).expect("proved fixed map bank"), destination);
+            words.write(
+                b,
+                shadow + proof.map_bank(bank.array).expect("proved fixed map bank"),
+                destination,
+            );
             let private = b.ins().iconst(types::I64, 1);
             words.write(b, shadow + proof.private_flag(bank.array), private);
         }
@@ -364,33 +439,62 @@ pub(in crate::native_artifact) fn emit(
             (bank, updated)
         });
     let magnitude_phase = shadow_phase.filter(|phase| {
-        phase.projection.is_none() && phase.local_bytes == 0
+        phase.projection.is_none()
+            && phase.local_bytes == 0
             && phase.banks.iter().all(|bank| bank.local_offset.is_none())
             && private_bank_views.is_some()
             && controls.enabled(OptimizationPass::AffineMapCells)
     });
-    let bounded_fixed_maps = magnitude_phase.filter(|phase| {
-        // Closed vector maps preserve the magnitude bound for arbitrarily
-        // many steps. The scan is counted, independent of unrolling or SSA
-        // placement. Keep its final scalar displacement representable.
-        vector_stencil.is_none() && phase.banks.iter().all(|bank| bank.elements <= i32::MAX as u64 / 8)
-    }).and_then(|phase| {
-        let staged = phase.banks.iter().map(|bank| bank.array).collect();
-        super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged).then(|| {
-            let banks = phase.banks.iter().map(|bank| {
-                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
-            }).collect::<Vec<_>>();
-            super::numeric_phase_magnitude::admit(b, &banks)
+    let bounded_fixed_maps = magnitude_phase
+        .filter(|phase| {
+            // Closed vector maps preserve the magnitude bound for arbitrarily
+            // many steps. The scan is counted, independent of unrolling or SSA
+            // placement. Keep its final scalar displacement representable.
+            vector_stencil.is_none()
+                && phase
+                    .banks
+                    .iter()
+                    .all(|bank| bank.elements <= i32::MAX as u64 / 8)
         })
-    });
+        .and_then(|phase| {
+            let staged = phase.banks.iter().map(|bank| bank.array).collect();
+            super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged)
+                .then(|| {
+                    let banks = phase
+                        .banks
+                        .iter()
+                        .map(|bank| {
+                            (
+                                words.read(b, shadow + proof.view(bank.array)),
+                                bank.elements,
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    super::numeric_phase_magnitude::admit(b, &banks)
+                })
+        });
     use super::numeric_phase_maps::VectorWindows;
-    let vector_windows = match (shadow_phase, bounded_fixed_maps, private_bank_views.as_ref()) {
+    let vector_windows = match (
+        shadow_phase,
+        bounded_fixed_maps,
+        private_bank_views.as_ref(),
+    ) {
         (Some(phase), Some(bounded), Some(banks)) if let Some(returned) = phase.direct_result => {
-            let pair_scope = compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+            let pair_scope = compiler_inputs
+                .var_os("MECH_COMPACT_SOURCE_WORK")
+                .is_none()
                 .then_some((&program.metadata().buffer_frames, phase.terminal));
             super::numeric_phase_maps::vector_windows(
-                b, &words, shadow, proof, &program.metadata().plan, &region.tail, banks,
-                returned, bounded, pair_scope,
+                b,
+                &words,
+                shadow,
+                proof,
+                &program.metadata().plan,
+                &region.tail,
+                banks,
+                returned,
+                bounded,
+                pair_scope,
             )?
         }
         _ => None,
@@ -399,25 +503,44 @@ pub(in crate::native_artifact) fn emit(
         Some(VectorWindows::Register(bank)) => Some(bank),
         _ => None,
     };
-    let validate_stencil_at_exit = initialized_scan.is_some()
-        || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
+    let validate_stencil_at_exit =
+        initialized_scan.is_some() || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
     // Only the initialized, direct-only maps have all banks available
     // for a renewed precision proof. Borrowed interiors can be unwritten.
     let exact_scales = initialized_scan.and_then(|_| {
         let phase = magnitude_phase?;
         super::numeric_phase_magnitude::ExactScales::start(
-            b, &program.metadata().plan, proof, |b| phase.banks.iter().map(|bank| {
-                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
-            }).collect(),
+            b,
+            &program.metadata().plan,
+            proof,
+            |b| {
+                phase
+                    .banks
+                    .iter()
+                    .map(|bank| {
+                        (
+                            words.read(b, shadow + proof.view(bank.array)),
+                            bank.elements,
+                        )
+                    })
+                    .collect()
+            },
         )
     });
     let rectangular_plan = magnitude_phase
-        .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
-            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
+        .filter(|_| {
+            vector_stencil.is_none()
+                && !validate_stencil_at_exit
+                && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+        })
         .and_then(|phase| {
             let staged = phase.banks.iter().map(|bank| bank.array).collect();
             let plan = super::numeric_phase_maps::FiniteRowPlan::derive(
-                &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged, phase.direct_only,
+                &program.metadata().plan,
+                proof,
+                private_bank_views.as_ref()?,
+                &staged,
+                phase.direct_only,
             )?;
             Some((phase, plan))
         });
@@ -427,12 +550,21 @@ pub(in crate::native_artifact) fn emit(
     let persistent_group = rectangular_plan.as_ref().and_then(|(phase, plan)| {
         (phase.direct_result.is_none() && plan.persistent_results).then_some(*phase)
     });
-    let row_bands = persistent_group.filter(|_| row_prefixes.is_empty()).and_then(|phase| {
-        super::numeric_map_dots::cells::RowBands::derive(
-            b, &words, shadow, &program.metadata().plan, &program.metadata().buffer_frames,
-            &region.tail, proof, phase.terminal, private_bank_views.as_ref()?,
-        )
-    });
+    let row_bands = persistent_group
+        .filter(|_| row_prefixes.is_empty())
+        .and_then(|phase| {
+            super::numeric_map_dots::cells::RowBands::derive(
+                b,
+                &words,
+                shadow,
+                &program.metadata().plan,
+                &program.metadata().buffer_frames,
+                &region.tail,
+                proof,
+                phase.terminal,
+                private_bank_views.as_ref()?,
+            )
+        });
     let copies_seed_group = cfg!(all(target_arch = "aarch64", target_endian = "little"))
         && stencil_seeds.is_none()
         && rectangular_plan.as_ref().is_some_and(|(phase, _)| {
@@ -444,7 +576,10 @@ pub(in crate::native_artifact) fn emit(
         let at = native.entry.len() + native.capture_count();
         let mut source = |at| {
             Ok::<_, NativeCompileError>(b.ins().load(
-                types::I64, MemFlags::new(), native.input, offset(at)?,
+                types::I64,
+                MemFlags::new(),
+                native.input,
+                offset(at)?,
             ))
         };
         let sources = [source(at)?, source(at + 1)?, source(at + 2)?];
@@ -455,15 +590,23 @@ pub(in crate::native_artifact) fn emit(
         None
     };
     let rectangular_finite = rectangular_plan.map(|(phase, plan)| {
-        let banks = phase.banks.iter().map(|bank| {
-            let source = match (stencil_seeds, stencil_inputs) {
-                (Some(seed), Some((returned, temporary, _, _))) => {
-                    if bank.array == seed.returned { returned } else { temporary }
-                }
-                _ => words.read(b, shadow + proof.view(bank.array)),
-            };
-            (source, bank.elements)
-        }).collect();
+        let banks = phase
+            .banks
+            .iter()
+            .map(|bank| {
+                let source = match (stencil_seeds, stencil_inputs) {
+                    (Some(seed), Some((returned, temporary, _, _))) => {
+                        if bank.array == seed.returned {
+                            returned
+                        } else {
+                            temporary
+                        }
+                    }
+                    _ => words.read(b, shadow + proof.view(bank.array)),
+                };
+                (source, bank.elements)
+            })
+            .collect();
         let spare = alternating.map(|(array, _, bytes)| {
             let home = proof.map_bank(array).expect("alternating private bank");
             (words.read(b, shadow + home), u64::from(bytes / 8))
@@ -472,16 +615,22 @@ pub(in crate::native_artifact) fn emit(
     });
     let exit = b.create_block();
     let bailout = seed_copies.map_or_else(|| b.create_block(), |(_, replay)| replay);
-    let vector_stencil = vector_stencil.map(|stencil| {
-        b.set_cold_block(bailout);
-        let at = native.entry.len() + native.capture_count();
-        let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
-        let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
-        let destination = words.read(b, shadow + proof.view(stencil.pair.returned));
-        let bases = [returned, temporary];
-        let state = stencil.bind(b, &words, bases, destination, bailout);
-        Ok::<_, NativeCompileError>((stencil, bases, destination, state))
-    }).transpose()?;
+    let vector_stencil = vector_stencil
+        .map(|stencil| {
+            b.set_cold_block(bailout);
+            let at = native.entry.len() + native.capture_count();
+            let returned = b
+                .ins()
+                .load(types::I64, MemFlags::new(), native.input, offset(at)?);
+            let temporary =
+                b.ins()
+                    .load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
+            let destination = words.read(b, shadow + proof.view(stencil.pair.returned));
+            let bases = [returned, temporary];
+            let state = stencil.bind(b, &words, bases, destination, bailout);
+            Ok::<_, NativeCompileError>((stencil, bases, destination, state))
+        })
+        .transpose()?;
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let failed = b.create_block();
     b.append_block_param(failed, types::I64);
@@ -522,9 +671,18 @@ pub(in crate::native_artifact) fn emit(
         (
             super::numeric_read_packs::derive(&facts, proof),
             super::numeric_branches::derive(&facts, proof),
-            if proof.actions.iter().filter(|(_, op)| matches!(op, Operation::CellRead { .. })).nth(1).is_some() {
-                super::numeric_cell_prefix::derive(&facts, proof).into_iter()
-                    .filter_map(|prefix| super::numeric_cell_prefix::windows::Window::derive(&facts, prefix))
+            if proof
+                .actions
+                .iter()
+                .filter(|(_, op)| matches!(op, Operation::CellRead { .. }))
+                .nth(1)
+                .is_some()
+            {
+                super::numeric_cell_prefix::derive(&facts, proof)
+                    .into_iter()
+                    .filter_map(|prefix| {
+                        super::numeric_cell_prefix::windows::Window::derive(&facts, prefix)
+                    })
                     .collect::<Vec<_>>()
             } else {
                 Vec::new()
@@ -533,31 +691,49 @@ pub(in crate::native_artifact) fn emit(
     };
     let facts = program.metadata().plan.facts();
     let conditional_folds = super::numeric_cell_prefix::row_runs::conditional_folds::Fold::derive(
-        &facts,&program.metadata().buffer_frames,proof,&region.tail,
+        &facts,
+        &program.metadata().buffer_frames,
+        proof,
+        &region.tail,
     );
-    let row_runs = cell_windows.iter().filter_map(|window| {
-        let mut run = super::numeric_cell_prefix::row_runs::RowRun::derive(
-            &facts, &program.metadata().buffer_frames, proof, &region.tail, window,
-        )?;
-        if compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some() {
-            run.pair = None;
-        }
-        Some((window.prefix.first, run))
-    }).collect::<BTreeMap<_, _>>();
+    let row_runs = cell_windows
+        .iter()
+        .filter_map(|window| {
+            let mut run = super::numeric_cell_prefix::row_runs::RowRun::derive(
+                &facts,
+                &program.metadata().buffer_frames,
+                proof,
+                &region.tail,
+                window,
+            )?;
+            if compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some() {
+                run.pair = None;
+            }
+            Some((window.prefix.first, run))
+        })
+        .collect::<BTreeMap<_, _>>();
     let paired_solve = if controls.enabled(OptimizationPass::OrderedMapDots)
         && shadow_phase.is_none()
         && row_runs.is_empty()
         && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
     {
-        private.filter(|phase| phase.permits(proof)).and_then(|private| {
-            paired_cells::solve::Solve::derive(
-                &facts, &program.metadata().buffer_frames, proof, &region.tail, private,
-            )
-        })
+        private
+            .filter(|phase| phase.permits(proof))
+            .and_then(|private| {
+                paired_cells::solve::Solve::derive(
+                    &facts,
+                    &program.metadata().buffer_frames,
+                    proof,
+                    &region.tail,
+                    private,
+                )
+            })
     } else {
         None
     };
-    let solve_views = paired_solve.as_ref().map(|solve| solve.bind(b, &words, shadow, proof));
+    let solve_views = paired_solve
+        .as_ref()
+        .map(|solve| solve.bind(b, &words, shadow, proof));
     // Packing can bypass every original scalar definition in these regions.
     // Source confinement does not account for uses introduced by read/operand
     // reuse. Do not publish fallback-only CLIF values into the snapshot cache:
@@ -566,20 +742,43 @@ pub(in crate::native_artifact) fn emit(
     // A row run also bypasses the writer and defines its column/result for the
     // last successful point. A snapshot taken on the original path cannot
     // substitute the first column for that last column in the source suffix.
-    let row_run_words: BTreeSet<_> = cell_windows.iter().filter_map(|window| {
-        let run = row_runs.get(&window.prefix.first)?;
-        Some([run.column as usize, window.prefix.exports[0] as usize])
-    }).flatten().chain(row_runs.values().filter_map(|run| {
-        run.pair.as_ref().map(|pair| pair.row as usize)
-    })).chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize]))
-        .chain(paired_solve.iter().flat_map(|solve| [solve.row as usize, solve.incoming as usize]))
+    let row_run_words: BTreeSet<_> = cell_windows
+        .iter()
+        .filter_map(|window| {
+            let run = row_runs.get(&window.prefix.first)?;
+            Some([run.column as usize, window.prefix.exports[0] as usize])
+        })
+        .flatten()
+        .chain(
+            row_runs
+                .values()
+                .filter_map(|run| run.pair.as_ref().map(|pair| pair.row as usize)),
+        )
+        .chain(
+            conditional_folds
+                .iter()
+                .flat_map(|f| [f.next_k as usize, f.selected as usize]),
+        )
+        .chain(
+            paired_solve
+                .iter()
+                .flat_map(|solve| [solve.row as usize, solve.incoming as usize]),
+        )
         .collect();
     let pack_snapshot_sites = read_packs
         .iter()
         .flat_map(|pack| pack.sites())
-        .chain(cell_windows.iter().flat_map(|window| window.prefix.sites.iter().copied()))
+        .chain(
+            cell_windows
+                .iter()
+                .flat_map(|window| window.prefix.sites.iter().copied()),
+        )
         .chain(row_runs.values().map(|run| run.write))
-        .chain(conditional_folds.iter().flat_map(|f| f.portable_steps.iter().copied()))
+        .chain(
+            conditional_folds
+                .iter()
+                .flat_map(|f| f.portable_steps.iter().copied()),
+        )
         .chain(paired_solve.iter().flat_map(|solve| solve.reads))
         .collect::<BTreeSet<_>>();
     let paired_cells = if controls.enabled(OptimizationPass::OrderedMapDots)
@@ -587,11 +786,17 @@ pub(in crate::native_artifact) fn emit(
         && row_runs.is_empty()
         && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
     {
-        private.filter(|phase| phase.permits(proof)).and_then(|private| {
-            paired_cells::Run::derive(
-                &facts, &program.metadata().buffer_frames, proof, &region.tail, private,
-            )
-        })
+        private
+            .filter(|phase| phase.permits(proof))
+            .and_then(|private| {
+                paired_cells::Run::derive(
+                    &facts,
+                    &program.metadata().buffer_frames,
+                    proof,
+                    &region.tail,
+                    private,
+                )
+            })
     } else {
         None
     };
@@ -603,7 +808,8 @@ pub(in crate::native_artifact) fn emit(
         &read_packs,
         false && controls.enabled(OptimizationPass::ChildFunding),
     );
-    let paired_projection = shadow_phase.and_then(|phase| phase.projection.as_ref())
+    let paired_projection = shadow_phase
+        .and_then(|phase| phase.projection.as_ref())
         .and_then(|group| group.paired(proof));
     let projection_column = shadow_phase
         .filter(|_| {
@@ -614,9 +820,14 @@ pub(in crate::native_artifact) fn emit(
                 && controls.enabled(OptimizationPass::MaskedMatrixMaps)
         })
         .and(paired_projection.as_ref())
-        .and_then(|group| super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
-            &program.metadata().plan, proof, group, region.tail.header() as usize,
-        ));
+        .and_then(|group| {
+            super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
+                &program.metadata().plan,
+                proof,
+                group,
+                region.tail.header() as usize,
+            )
+        });
     let complete_columns = (|| {
         let (column, phase) = projection_column.as_ref().zip(shadow_phase)?;
         let group = paired_projection.as_ref()?;
@@ -632,9 +843,10 @@ pub(in crate::native_artifact) fn emit(
         for (site, action) in &proof.actions {
             match action {
                 Operation::Reduce { fold } if fold.arrays.contains(&group.data) => {
-                    let square = super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
-                        plan, proof, fold, banks,
-                    )?;
+                    let square =
+                        super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
+                            plan, proof, fold, banks,
+                        )?;
                     if !square.reads_column(group.data, group.pivot) {
                         return None;
                     }
@@ -653,13 +865,23 @@ pub(in crate::native_artifact) fn emit(
             _ => None,
         };
         CompleteColumns::derive(
-            &facts, &program.metadata().buffer_frames, &program.metadata().scalar_aggregates,
-            &region.tail, proof, group, column.copy, column.output, phase.terminal, residual_fold,
+            &facts,
+            &program.metadata().buffer_frames,
+            &program.metadata().scalar_aggregates,
+            &region.tail,
+            proof,
+            group,
+            column.copy,
+            column.output,
+            phase.terminal,
+            residual_fold,
         )
     })();
     if let Some(coverage) = complete_columns {
         let at = native.entry.len() + native.capture_count();
-        let initial_residual = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
+        let initial_residual = b
+            .ins()
+            .load(types::I64, MemFlags::new(), native.input, offset(at)?);
         words.write(b, shadow + proof.view(coverage.residual), initial_residual);
     }
     let column_inputs = complete_columns
@@ -700,7 +922,8 @@ pub(in crate::native_artifact) fn emit(
     traversal
         .flat_arrays
         .extend(phase_entry_bounds.iter().map(|&(array, _)| array));
-    let reflected = private.filter(|contract| contract.permits(proof))
+    let reflected = private
+        .filter(|contract| contract.permits(proof))
         .and_then(|contract| contract.reflected.as_ref());
     let continuation = reflected.and_then(|map| map.continuation.as_ref());
     let carry_setup_start = b.func.dfg.num_insts();
@@ -710,7 +933,10 @@ pub(in crate::native_artifact) fn emit(
             let prefix = map.prefix.as_ref()?;
             prefix.can_forward(&map.post, map.recipe.cutoff).then(|| {
                 let carries_prefix = continuation.is_some_and(|facts| facts.carries_prefix);
-                (prefix, super::numeric_map_dots::ReflectedDotCarry::new(b, carries_prefix))
+                (
+                    prefix,
+                    super::numeric_map_dots::ReflectedDotCarry::new(b, carries_prefix),
+                )
             })
         });
     let setup_work = setup_work + b.func.dfg.num_insts() - carry_setup_start;
@@ -738,7 +964,11 @@ pub(in crate::native_artifact) fn emit(
         hoisted_pack_addresses: Vec::new(),
         proven_boolean_successors: boolean_successors
             .iter()
-            .chain(continuation.into_iter().flat_map(|proof| proof.successors.iter()))
+            .chain(
+                continuation
+                    .into_iter()
+                    .flat_map(|proof| proof.successors.iter()),
+            )
             .map(|(&site, &next)| (site, next))
             .collect(),
         proven_projection_guards: Vec::new(),
@@ -785,10 +1015,10 @@ pub(in crate::native_artifact) fn emit(
         persistent_bank_count: persistent_group.map_or(0, |phase| phase.banks.len()),
         copies_seed_group,
         complete_columns,
-        stencil_seeds: stencil_seeds.or_else(|| {
-            vector_stencil.as_ref().map(|(stencil, ..)| stencil.seeds())
-        }),
-        deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
+        stencil_seeds: stencil_seeds
+            .or_else(|| vector_stencil.as_ref().map(|(stencil, ..)| stencil.seeds())),
+        deferred_projection_residual: deferred_projection
+            .map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
         cold_exits: proof
@@ -885,7 +1115,9 @@ pub(in crate::native_artifact) fn emit(
             boundaries.insert(target(site as u32));
             if let (Some(phase), Some(budget)) = (persistent_group, rectangular_finite) {
                 if phase.terminal != site {
-                    return Err(backend("private map group acquired a second publication site"));
+                    return Err(backend(
+                        "private map group acquired a second publication site",
+                    ));
                 }
                 let before = b.func.dfg.num_insts();
                 let check = b.create_block();
@@ -893,10 +1125,14 @@ pub(in crate::native_artifact) fn emit(
                 let expired = budget.needs_final_check(b);
                 b.ins().brif(expired, check, &[], publish, &[]);
                 b.switch_to_block(check);
-                let banks = phase.banks.iter().map(|bank| {
-                    let base = words.read(b, shadow + proof.view(bank.array));
-                    (base, bank.elements)
-                }).collect::<Vec<_>>();
+                let banks = phase
+                    .banks
+                    .iter()
+                    .map(|bank| {
+                        let base = words.read(b, shadow + proof.view(bank.array));
+                        (base, bank.elements)
+                    })
+                    .collect::<Vec<_>>();
                 let finite = super::numeric_phase_magnitude::admit_finite_group(b, &banks);
                 b.ins().brif(finite, publish, &[], bailout, &[]);
                 b.switch_to_block(publish);
@@ -909,17 +1145,20 @@ pub(in crate::native_artifact) fn emit(
                 let check = b.create_block();
                 let publish = b.create_block();
                 let updated = b.use_var(updated);
-                let needs_validation = if complete_columns.is_some_and(|proof| proof.validates_residual) {
-                    // The caller admits the first pivot and the complete limit
-                    // before setting this immutable packet word. Any failed
-                    // column check has already left this unpublished phase.
-                    let at = native.entry.len() + native.capture_count() + 1;
-                    let complete = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
-                    let partial = b.ins().icmp_imm(IntCC::Equal, complete, 0);
-                    b.ins().band(updated, partial)
-                } else {
-                    updated
-                };
+                let needs_validation =
+                    if complete_columns.is_some_and(|proof| proof.validates_residual) {
+                        // The caller admits the first pivot and the complete limit
+                        // before setting this immutable packet word. Any failed
+                        // column check has already left this unpublished phase.
+                        let at = native.entry.len() + native.capture_count() + 1;
+                        let complete =
+                            b.ins()
+                                .load(types::I64, MemFlags::new(), native.input, offset(at)?);
+                        let partial = b.ins().icmp_imm(IntCC::Equal, complete, 0);
+                        b.ins().band(updated, partial)
+                    } else {
+                        updated
+                    };
                 b.ins().brif(needs_validation, check, &[], publish, &[]);
                 b.switch_to_block(check);
                 let home = proof.map_bank(bank.array).expect("staged residual bank");
@@ -953,25 +1192,43 @@ pub(in crate::native_artifact) fn emit(
             }
         }
 
-        if let Some(fold) = conditional_folds.iter().find(|f| f.first == site && version.is_none()) {
+        if let Some(fold) = conditional_folds
+            .iter()
+            .find(|f| f.first == site && version.is_none())
+        {
             let original = b.create_block();
             b.set_cold_block(original);
-            fold.emit(b,&words,proof,shadow,original,target(fold.pack));
-            report.conditional_folds.push((fold.first,fold.pack));
+            fold.emit(b, &words, proof, shadow, original, target(fold.pack));
+            report.conditional_folds.push((fold.first, fold.pack));
             b.switch_to_block(original);
         }
-        if let Some(window) = cell_windows.iter().find(|w| w.prefix.first == site && version.is_none()) {
+        if let Some(window) = cell_windows
+            .iter()
+            .find(|w| w.prefix.first == site && version.is_none())
+        {
             if let Some(run) = row_runs.get(&site) {
                 let ordinary_window = b.create_block();
                 b.set_cold_block(ordinary_window);
-                window.emit_row(b, &words, shadow, proof, run, ordinary_window, target(run.after_write));
-                report.row_runs.push((site, run.write, window.prefix.read_sites.len(), run.fresh));
+                window.emit_row(
+                    b,
+                    &words,
+                    shadow,
+                    proof,
+                    run,
+                    ordinary_window,
+                    target(run.after_write),
+                );
+                report
+                    .row_runs
+                    .push((site, run.write, window.prefix.read_sites.len(), run.fresh));
                 b.switch_to_block(ordinary_window);
             }
             let slow = b.create_block();
             b.set_cold_block(slow);
             window.emit(b, &words, shadow, proof, slow, target(window.prefix.next));
-            report.cell_windows.push((site, window.prefix.read_sites.len()));
+            report
+                .cell_windows
+                .push((site, window.prefix.read_sites.len()));
             b.switch_to_block(slow);
         }
         if let Some(pack) = read_packs.iter().find(|pack| pack.first == site) {
@@ -1008,11 +1265,10 @@ pub(in crate::native_artifact) fn emit(
         // Snapshot only an operand already read by its original scalar action.
         // Keep each copied version separate; no value crosses a source latch.
         if !matches!(proof.action(site), Some(Operation::Read { .. })) {
-            for snapshot in traversal
-                .snapshots_at(site)
-                .into_iter()
-                .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site) && !row_run_words.contains(&snapshot.word))
-            {
+            for snapshot in traversal.snapshots_at(site).into_iter().filter(|snapshot| {
+                !pack_snapshot_sites.contains(&snapshot.site)
+                    && !row_run_words.contains(&snapshot.word)
+            }) {
                 let value = traversal
                     .reused_operand(site, snapshot.word)
                     .and_then(|from| read_snapshots.get(&(version.map(|v| v.header), from)))
@@ -1030,8 +1286,11 @@ pub(in crate::native_artifact) fn emit(
                 if let Some(solve) = paired_solve.as_ref().filter(|solve| solve.site == site) {
                     let ordinary = b.create_block();
                     solve.emit(
-                        b, &words, solve_views.as_ref().expect("admitted solve views"),
-                        ordinary, target(solve.after_write),
+                        b,
+                        &words,
+                        solve_views.as_ref().expect("admitted solve views"),
+                        ordinary,
+                        target(solve.after_write),
                     );
                     b.switch_to_block(ordinary);
                 }
@@ -1048,8 +1307,11 @@ pub(in crate::native_artifact) fn emit(
                     boundaries.insert(miss);
                     miss
                 };
-                let admitted_ordinal = if let Some(bounds) = continuation.filter(|bounds| bounds.prefix_site == site) {
-                    let prefix = reflected.and_then(|map| map.prefix.as_ref())
+                let admitted_ordinal = if let Some(bounds) =
+                    continuation.filter(|bounds| bounds.prefix_site == site)
+                {
+                    let prefix = reflected
+                        .and_then(|map| map.prefix.as_ref())
                         .ok_or_else(|| backend("bounded reflected continuation lost its prefix"))?;
                     // The failed extent enters the original fold before any
                     // other operation in this recurrence step.
@@ -1057,18 +1319,30 @@ pub(in crate::native_artifact) fn emit(
                 } else {
                     None
                 };
-                let fixed_column = private_bank_views.as_ref()
+                let fixed_column = private_bank_views
+                    .as_ref()
                     .filter(|_| controls.enabled(OptimizationPass::OrderedMapDots))
-                    .and_then(|banks| super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
-                        &program.metadata().plan, proof, fold, banks,
-                    ));
-                if let Some(column) = fixed_column {
-                    let inputs = column_inputs.as_ref().and_then(|(at, values)| {
-                        (*at == site).then_some(values.as_slice())
+                    .and_then(|banks| {
+                        super::numeric_phase_reductions::column_fold::ColumnSquare::derive(
+                            &program.metadata().plan,
+                            proof,
+                            fold,
+                            banks,
+                        )
                     });
+                if let Some(column) = fixed_column {
+                    let inputs = column_inputs
+                        .as_ref()
+                        .and_then(|(at, values)| (*at == site).then_some(values.as_slice()));
                     column.emit(b, &words, shadow, proof, fold, inputs, miss);
-                } else if let Some(rows) = controls.enabled(OptimizationPass::OrderedMapDots)
-                    .then(|| super::numeric_phase_reductions::row_dots::Rows::derive(&program.metadata().plan, fold))
+                } else if let Some(rows) = controls
+                    .enabled(OptimizationPass::OrderedMapDots)
+                    .then(|| {
+                        super::numeric_phase_reductions::row_dots::Rows::derive(
+                            &program.metadata().plan,
+                            fold,
+                        )
+                    })
                     .flatten()
                 {
                     rows.emit(b, &words, shadow, proof, fold, private, miss);
@@ -1076,13 +1350,27 @@ pub(in crate::native_artifact) fn emit(
                 } else if controls.enabled(OptimizationPass::OrderedMapDots)
                     && let Some(banks) = private_bank_views.as_ref()
                     && let Some((output, value)) = super::numeric_map_dots::emit_private_mixed_fold(
-                        b, &words, shadow, &program.metadata().plan, proof, fold, banks, miss,
+                        b,
+                        &words,
+                        shadow,
+                        &program.metadata().plan,
+                        proof,
+                        fold,
+                        banks,
+                        miss,
                     )?
                 {
                     words.write(b, output, value);
                 } else {
-                    let paired = controls.enabled(OptimizationPass::OrderedMapDots)
-                        .then(|| super::numeric_map_dots::OpposingDot::derive(&program.metadata().plan, proof, fold))
+                    let paired = controls
+                        .enabled(OptimizationPass::OrderedMapDots)
+                        .then(|| {
+                            super::numeric_map_dots::OpposingDot::derive(
+                                &program.metadata().plan,
+                                proof,
+                                fold,
+                            )
+                        })
                         .flatten();
                     let complete = if let Some(dot) = paired {
                         // A rejected paired dot keeps the same checked fold
@@ -1092,8 +1380,16 @@ pub(in crate::native_artifact) fn emit(
                         let complete = b.create_block();
                         let carried = reflected_carry.as_ref().map(|(_, carry)| carry);
                         dot.emit(
-                            b, &words, shadow, &program.metadata().plan, proof, fold, private,
-                            admitted_ordinal, carried, ordinary,
+                            b,
+                            &words,
+                            shadow,
+                            &program.metadata().plan,
+                            proof,
+                            fold,
+                            private,
+                            admitted_ordinal,
+                            carried,
+                            ordinary,
                         )?;
                         b.ins().jump(complete, &[]);
                         b.switch_to_block(ordinary);
@@ -1103,11 +1399,17 @@ pub(in crate::native_artifact) fn emit(
                         None
                     };
                     super::numeric_phase_reductions::emit(
-                        b, &words, shadow, proof, fold, &program.metadata().plan,
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        fold,
+                        &program.metadata().plan,
                         controls.enabled(OptimizationPass::TypedMapFolds),
                         controls.enabled(OptimizationPass::OrderedMapDots),
                         controls.enabled(OptimizationPass::AffineMapCells),
-                        None, miss,
+                        None,
+                        miss,
                     )?;
                     if let Some(complete) = complete {
                         b.ins().jump(complete, &[]);
@@ -1117,11 +1419,16 @@ pub(in crate::native_artifact) fn emit(
                 b.ins().jump(target(fold.source.after), &[]);
                 if shadow_phase.is_none() {
                     b.switch_to_block(miss);
-                    let exported = native.handoff(b, &words, site)?
+                    let exported = native
+                        .handoff(b, &words, site)?
                         .ok_or_else(|| backend("compact fold lost its source continuation"))?;
-                    report.boundary_spill_words.push(("ordered-fold-miss", site, exported));
+                    report
+                        .boundary_spill_words
+                        .push(("ordered-fold-miss", site, exported));
                 }
-                report.ordered_folds.push((site, fold.source.region.header, fold.source.maximum));
+                report
+                    .ordered_folds
+                    .push((site, fold.source.region.header, fold.source.maximum));
                 let instructions = b.func.dfg.num_insts() - before;
                 if shadow_phase.is_some() {
                     report.summary_instructions(instructions, proof, &[site])?;
@@ -1138,25 +1445,44 @@ pub(in crate::native_artifact) fn emit(
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
                     let sites = [pair.producer, pair.consumer];
-                    let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
+                    let sites = if site == pair.consumer {
+                        &sites[..]
+                    } else {
+                        &sites[..1]
+                    };
                     report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
                     report.direct_private_maps.push((
-                        site, replacement.target, replacement.source.elements,
-                        if pair.tiled { "tiled-vector-pair" } else { "borrowed-vector-stencil" },
+                        site,
+                        replacement.target,
+                        replacement.source.elements,
+                        if pair.tiled {
+                            "tiled-vector-pair"
+                        } else {
+                            "borrowed-vector-stencil"
+                        },
                     ));
                     continue;
                 }
                 if let Some(phase) = shadow_phase {
                     super::numeric_phase_maps::guard_map_shape(
-                        b, &words, &replacement.source, bailout,
+                        b,
+                        &words,
+                        &replacement.source,
+                        bailout,
                     );
                     let magnitude = if validate_stencil_at_exit {
                         Some(b.ins().iconst(types::I8, 1))
                     } else {
-                        rectangular_finite.map(|budget| {
-                            let current = budget.visit(b);
-                            if persistent_group.is_some() { budget.admitted } else { current }
-                        }).or(bounded_fixed_maps)
+                        rectangular_finite
+                            .map(|budget| {
+                                let current = budget.visit(b);
+                                if persistent_group.is_some() {
+                                    budget.admitted
+                                } else {
+                                    current
+                                }
+                            })
+                            .or(bounded_fixed_maps)
                     };
                     if let Some(row) = row_prefixes.get(&site) {
                         let base = words.read(b, shadow + proof.view(row.array));
@@ -1166,62 +1492,103 @@ pub(in crate::native_artifact) fn emit(
                         let initialized = b.ins().iconst(types::I64, 1);
                         words.write(b, shadow + proof.private_flag(row.array), initialized);
                         report.direct_private_maps.push((
-                            site, row.array, replacement.source.elements, "ordered-prefix-row",
+                            site,
+                            row.array,
+                            replacement.source.elements,
+                            "ordered-prefix-row",
                         ));
                         b.ins().jump(target(replacement.source.after), &[]);
-                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
+                        report.summary_instructions(
+                            b.func.dfg.num_insts() - before,
+                            proof,
+                            &[site],
+                        )?;
                         continue;
                     }
-                    let before = if let Some(VectorWindows::Stream { pair, returned, split }) = &vector_windows
+                    let before = if let Some(VectorWindows::Stream {
+                        pair,
+                        returned,
+                        split,
+                    }) = &vector_windows
                         && (site == pair.producer || site == pair.consumer)
                     {
                         let selected = b.create_block();
                         let ordinary = b.create_block();
-                        b.ins().brif(returned.admitted, selected, &[], ordinary, &[]);
+                        b.ins()
+                            .brif(returned.admitted, selected, &[], ordinary, &[]);
                         b.switch_to_block(selected);
                         let kind = if site == pair.consumer {
                             let result = words.read(b, shadow + proof.view(pair.returned));
                             let temporary = words.read(b, shadow + proof.view(pair.temporary));
                             pair.emit(b, [result, temporary], returned, split.as_ref(), None)?;
-                            if pair.split_lanes() { "streamed-split-vector-pair" } else { "streamed-vector-pair" }
+                            if pair.split_lanes() {
+                                "streamed-split-vector-pair"
+                            } else {
+                                "streamed-vector-pair"
+                            }
                         } else {
                             "deferred-vector-map"
                         };
                         b.ins().jump(target(replacement.source.after), &[]);
                         let sites = [pair.producer, pair.consumer];
-                        let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
-                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
+                        let sites = if site == pair.consumer {
+                            &sites[..]
+                        } else {
+                            &sites[..1]
+                        };
+                        report.summary_instructions(
+                            b.func.dfg.num_insts() - before,
+                            proof,
+                            sites,
+                        )?;
                         report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, kind,
+                            site,
+                            replacement.target,
+                            replacement.source.elements,
+                            kind,
                         ));
                         b.switch_to_block(ordinary);
                         b.func.dfg.num_insts()
                     } else {
                         before
                     };
-                    let forwarded_column = projection_column.as_ref().filter(|column| {
-                        site == column.divide || site == column.copy
-                    });
-                    let projection = phase.projection.as_ref().filter(|group| {
-                        group.sites.contains(&site)
-                            || forwarded_column.is_some()
-                    });
-                    let stencil_source = stencil_seeds.zip(stencil_inputs).map(|(seed, (_, _, current, owned))| {
-                        let source = b.use_var(current);
-                        if site == seed.consumer {
-                            b.def_var(current, owned);
-                        }
-                        (seed.returned, source)
-                    });
+                    let forwarded_column = projection_column
+                        .as_ref()
+                        .filter(|column| site == column.divide || site == column.copy);
+                    let projection = phase
+                        .projection
+                        .as_ref()
+                        .filter(|group| group.sites.contains(&site) || forwarded_column.is_some());
+                    let stencil_source =
+                        stencil_seeds
+                            .zip(stencil_inputs)
+                            .map(|(seed, (_, _, current, owned))| {
+                                let source = b.use_var(current);
+                                if site == seed.consumer {
+                                    b.def_var(current, owned);
+                                }
+                                (seed.returned, source)
+                            });
                     let fixed = if phase.projection.is_none()
                         && controls.enabled(OptimizationPass::AffineMapCells)
                         && let Some(banks) = &private_bank_views
                     {
                         super::numeric_phase_maps::emit_fixed_windows(
-                            b, &words, shadow, proof, replacement, &program.metadata().plan, banks,
-                            magnitude, exact_scales.as_ref(), register_bank, stencil_source,
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement,
+                            &program.metadata().plan,
+                            banks,
+                            magnitude,
+                            exact_scales.as_ref(),
+                            register_bank,
+                            stencil_source,
                             row_bands.as_ref().map(|bands| (bands, site)),
-                            phase.direct_only, target(replacement.source.after), bailout,
+                            phase.direct_only,
+                            target(replacement.source.after),
+                            bailout,
                         )?
                     } else {
                         None
@@ -1229,9 +1596,12 @@ pub(in crate::native_artifact) fn emit(
                     if stencil_source.is_some() && fixed.is_none() {
                         return Err(backend("first-write stencil lost its fixed windows"));
                     }
-                    if (persistent_group.is_some() || exact_scales.is_some()) && !matches!(
-                        fixed, Some(super::numeric_phase_maps::FixedWindowEmission::Exact)
-                    ) {
+                    if (persistent_group.is_some() || exact_scales.is_some())
+                        && !matches!(
+                            fixed,
+                            Some(super::numeric_phase_maps::FixedWindowEmission::Exact)
+                        )
+                    {
                         return Err(backend("deferred group lost its fixed write partition"));
                     }
                     if let Some(fixed) = fixed {
@@ -1239,25 +1609,39 @@ pub(in crate::native_artifact) fn emit(
                         let name = match fixed {
                             FixedWindowEmission::Guarded => "guarded-fixed-windows",
                             FixedWindowEmission::Exact if let Some(bands) = &row_bands => {
-                                if bands.last(site) { "banded-fixed-windows" } else { "deferred-fixed-windows" }
+                                if bands.last(site) {
+                                    "banded-fixed-windows"
+                                } else {
+                                    "deferred-fixed-windows"
+                                }
                             }
                             FixedWindowEmission::Exact => "fixed-windows",
                         };
                         report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, name,
+                            site,
+                            replacement.target,
+                            replacement.source.elements,
+                            name,
                         ));
                         if matches!(fixed, FixedWindowEmission::Exact) {
                             let current = [site];
-                            let sites = row_bands.as_ref().filter(|bands| bands.last(site))
+                            let sites = row_bands
+                                .as_ref()
+                                .filter(|bands| bands.last(site))
                                 .map_or(&current[..], |bands| &bands.sites[..]);
-                            report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
+                            report.summary_instructions(
+                                b.func.dfg.num_insts() - before,
+                                proof,
+                                sites,
+                            )?;
                             continue;
                         }
                     }
                     if let Some(group) = projection {
                         if site == group.last {
                             if let Some((_, updated)) = deferred_projection {
-                                let group = paired_projection.as_ref().expect("deferred pair proof");
+                                let group =
+                                    paired_projection.as_ref().expect("deferred pair proof");
                                 let pivot = words.read(b, group.pivot as usize);
                                 let active = b.ins().icmp_imm(
                                     IntCC::UnsignedLessThan,
@@ -1270,7 +1654,12 @@ pub(in crate::native_artifact) fn emit(
                             }
                             if let Some(column) = &projection_column {
                                 column.emit(
-                                    b, &words, shadow, proof, bailout, complete_columns.is_some(),
+                                    b,
+                                    &words,
+                                    shadow,
+                                    proof,
+                                    bailout,
+                                    complete_columns.is_some(),
                                     column_inputs.as_ref().map(|(_, values)| values.as_slice()),
                                 );
                             } else {
@@ -1292,35 +1681,56 @@ pub(in crate::native_artifact) fn emit(
                                 "register-column-copy"
                             };
                             report.direct_private_maps.push((
-                                site, replacement.target, replacement.source.elements, placement,
+                                site,
+                                replacement.target,
+                                replacement.source.elements,
+                                placement,
                             ));
                         }
                     } else if alternating.is_some_and(|(array, _, _)| array == replacement.target) {
                         super::numeric_phase_maps::emit_alternating(
-                            b, &words, shadow, proof, replacement, &program.metadata().plan,
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement,
+                            &program.metadata().plan,
                             [
                                 controls.enabled(OptimizationPass::TypedMapFolds),
                                 controls.enabled(OptimizationPass::OrderedMapDots),
                                 controls.enabled(OptimizationPass::AffineMapCells),
                             ],
-                            private_bank_views.as_ref(), bailout,
+                            private_bank_views.as_ref(),
+                            bailout,
                         )?;
                         report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, "alternating",
+                            site,
+                            replacement.target,
+                            replacement.source.elements,
+                            "alternating",
                         ));
                     } else if let Some(banks) = &private_bank_views
                         && let Some(placement) = super::numeric_phase_maps::emit_private_bank(
-                        b, &words, shadow, proof, replacement, &program.metadata().plan,
-                        controls.enabled(OptimizationPass::MaskedMatrixMaps),
-                        controls.enabled(OptimizationPass::CompoundMatrixMasks),
-                        controls.enabled(OptimizationPass::TypedMapFolds),
-                        controls.enabled(OptimizationPass::OrderedMapDots),
-                        controls.enabled(OptimizationPass::AffineMapCells),
-                        banks,
-                        bailout,
-                    )? {
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement,
+                            &program.metadata().plan,
+                            controls.enabled(OptimizationPass::MaskedMatrixMaps),
+                            controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                            controls.enabled(OptimizationPass::TypedMapFolds),
+                            controls.enabled(OptimizationPass::OrderedMapDots),
+                            controls.enabled(OptimizationPass::AffineMapCells),
+                            banks,
+                            bailout,
+                        )?
+                    {
                         report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, placement.name(),
+                            site,
+                            replacement.target,
+                            replacement.source.elements,
+                            placement.name(),
                         ));
                     } else if phase.direct_only {
                         // Never allocate an unbudgeted spare if a direct writer was lost.
@@ -1328,25 +1738,32 @@ pub(in crate::native_artifact) fn emit(
                         continue;
                     } else {
                         super::numeric_phase_maps::emit(
-                            b, &words, shadow, proof, replacement, &program.metadata().plan,
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement,
+                            &program.metadata().plan,
                             controls.enabled(OptimizationPass::MaskedMatrixMaps),
                             controls.enabled(OptimizationPass::SelectiveScratchInitialization),
                             controls.enabled(OptimizationPass::CompoundMatrixMasks),
                             controls.enabled(OptimizationPass::TypedMapFolds),
                             controls.enabled(OptimizationPass::OrderedMapDots),
                             controls.enabled(OptimizationPass::AffineMapCells),
-                            false, None, bailout, None,
+                            false,
+                            None,
+                            bailout,
+                            None,
                         )?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
-                    let group_sites = projection.filter(|group| group.last == site)
-                        .map(|group| {
-                            let mut sites = group.sites.clone();
-                            if let Some(column) = &projection_column {
-                                sites.extend([column.divide, column.copy]);
-                            }
-                            sites
-                        });
+                    let group_sites = projection.filter(|group| group.last == site).map(|group| {
+                        let mut sites = group.sites.clone();
+                        if let Some(column) = &projection_column {
+                            sites.extend([column.divide, column.copy]);
+                        }
+                        sites
+                    });
                     report.summary_instructions(
                         b.func.dfg.num_insts() - before,
                         proof,
@@ -1361,24 +1778,40 @@ pub(in crate::native_artifact) fn emit(
                 let miss = b.create_block();
                 b.set_cold_block(miss);
                 boundaries.insert(miss);
-                let next_dot = reflected_carry.as_ref().map(|(prefix, carry)| {
-                    prefix.update(b, &words, shadow, proof, carry)
-                });
+                let next_dot = reflected_carry
+                    .as_ref()
+                    .map(|(prefix, carry)| prefix.update(b, &words, shadow, proof, carry));
                 super::numeric_paired_maps::emit_private(
-                    b, &words, &map.recipe, base, map.post.elements,
-                    continuation.is_some_and(|bounds| bounds.map_bounded), miss, next_dot,
+                    b,
+                    &words,
+                    &map.recipe,
+                    base,
+                    map.post.elements,
+                    continuation.is_some_and(|bounds| bounds.map_bounded),
+                    miss,
+                    next_dot,
                     |b, cells| {
-                        if let Some(call) = native.storage.and_then(|storage| storage.map_stores(b, site, cells)) {
+                        if let Some(call) = native
+                            .storage
+                            .and_then(|storage| storage.map_stores(b, site, cells))
+                        {
                             report.store_observers.insert(call);
                         }
                     },
                 )?;
                 b.ins().jump(target(replacement.source.after), &[]);
                 b.switch_to_block(miss);
-                let exported = native.handoff(b, &words, site)?
+                let exported = native
+                    .handoff(b, &words, site)?
                     .ok_or_else(|| backend("compact paired map lost its source continuation"))?;
-                report.boundary_spill_words.push(("reflected-map-miss", site, exported));
-                report.reflected_maps.push((site, replacement.source.region.header, map.post.elements));
+                report
+                    .boundary_spill_words
+                    .push(("reflected-map-miss", site, exported));
+                report.reflected_maps.push((
+                    site,
+                    replacement.source.region.header,
+                    map.post.elements,
+                ));
                 report.source_instructions(b.func.dfg.num_insts() - before)?;
                 continue;
             }
@@ -1695,10 +2128,11 @@ pub(in crate::native_artifact) fn emit(
                         };
                         words.write(b, *output as usize, value);
 
-                        for snapshot in traversal
-                            .snapshots_at(site)
-                            .into_iter()
-                            .filter(|snapshot| !pack_snapshot_sites.contains(&snapshot.site) && !row_run_words.contains(&snapshot.word))
+                        for snapshot in
+                            traversal.snapshots_at(site).into_iter().filter(|snapshot| {
+                                !pack_snapshot_sites.contains(&snapshot.site)
+                                    && !row_run_words.contains(&snapshot.word)
+                            })
                         {
                             read_snapshots.insert((version.map(|v| v.header), snapshot), value);
                         }
@@ -1799,7 +2233,8 @@ pub(in crate::native_artifact) fn emit(
                         .collect::<Vec<_>>();
                     let value = if let Some(&known) = traversal.predicates.get(&site) {
                         b.ins().iconst(types::I64, i64::from(known))
-                    } else if continuation.is_some_and(|bounds| bounds.bounded_increments.contains(&site))
+                    } else if continuation
+                        .is_some_and(|bounds| bounds.bounded_increments.contains(&site))
                         || (version.is_some_and(|v| !v.captures.is_empty())
                             && traversal.arithmetic(site, *op, operands))
                     {
@@ -1929,13 +2364,23 @@ pub(in crate::native_artifact) fn emit(
             }
             if let Some((seed, (_, _, current, owned))) = stencil_seeds.zip(stencil_inputs) {
                 let current = b.use_var(current);
-                let elements = proof.map_banks.iter().find(|bank| bank.array == seed.returned)
-                    .expect("admitted stencil result").elements;
+                let elements = proof
+                    .map_banks
+                    .iter()
+                    .find(|bank| bank.array == seed.returned)
+                    .expect("admitted stencil result")
+                    .elements;
                 // With no written sweep, the original seed is still the
                 // current value. Complete its owned image before publishing.
-                super::numeric_phase_maps::settle_alternating(b, current, owned, (elements * 8) as u32)?;
+                super::numeric_phase_maps::settle_alternating(
+                    b,
+                    current,
+                    owned,
+                    (elements * 8) as u32,
+                )?;
                 if seed.validate_at_exit {
-                    let finite = super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
+                    let finite =
+                        super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
                     let ready = b.create_block();
                     b.ins().brif(finite, ready, &[], bailout, &[]);
                     b.switch_to_block(ready);
@@ -1943,12 +2388,14 @@ pub(in crate::native_artifact) fn emit(
             }
             if let Some((returned, elements)) = initialized_scan {
                 let owned = words.read(b, native.shadow + proof.view(returned));
-                let finite = super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
+                let finite =
+                    super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
                 let ready = b.create_block();
                 b.ins().brif(finite, ready, &[], bailout, &[]);
                 b.switch_to_block(ready);
             }
-            native.handoff(b, &words, shadow.terminal)?
+            native
+                .handoff(b, &words, shadow.terminal)?
                 .ok_or_else(|| backend("staged array result lacks a terminal export"))?;
         } else {
             b.ins().jump(bailout, &[]);
@@ -1991,8 +2438,9 @@ pub(in crate::native_artifact) fn emit(
             .func
             .layout
             .block_insts(block)
-            .filter(|inst| b.func.dfg.insts[*inst].opcode().is_call()
-                && !report.store_observers.contains(inst))
+            .filter(|inst| {
+                b.func.dfg.insts[*inst].opcode().is_call() && !report.store_observers.contains(inst)
+            })
             .count();
         pending.extend(cfg.succ_iter(block));
     }
@@ -2019,7 +2467,9 @@ pub(in crate::native_artifact) fn direct_bank_plan(
     }
     let banks = super::numeric_phase_reductions::BankViews::derive(proof, None);
     proof.actions.iter().all(|(site, op)| {
-        let Operation::Map { replacement: map } = op else { return true };
+        let Operation::Map { replacement: map } = op else {
+            return true;
+        };
         // A consumed reduction writes into previously staged carriers. Its
         // source lifetime and all consumers are proved as one unit. The
         // emitted group checks each live span and separation before stores.
@@ -2028,25 +2478,44 @@ pub(in crate::native_artifact) fn direct_bank_plan(
         }
         let source = &map.source;
         if map.arrays.len() != source.region.matrices.len()
-            || !map.arrays.iter().zip(&source.region.matrices).all(|(&root, child)| {
-                banks.proved_geometry(plan, proof, root, child).is_some()
-                    || (source.region.rectangle.is_some()
-                        && super::numeric_phase_reductions::AdmittedView::capture_geometry(
-                            plan, &proof.arrays[root], child, true,
-                        ).is_some())
-            })
+            || !map
+                .arrays
+                .iter()
+                .zip(&source.region.matrices)
+                .all(|(&root, child)| {
+                    banks.proved_geometry(plan, proof, root, child).is_some()
+                        || (source.region.rectangle.is_some()
+                            && super::numeric_phase_reductions::AdmittedView::capture_geometry(
+                                plan,
+                                &proof.arrays[root],
+                                child,
+                                true,
+                            )
+                            .is_some())
+                })
         {
             return false;
         }
-        let private = || super::numeric_phase_maps::private_write(
-            plan, proof, map, controls.enabled(MaskedMatrixMaps),
-            controls.enabled(CompoundMatrixMasks), controls.enabled(AffineMapCells),
-        ).is_some();
+        let private = || {
+            super::numeric_phase_maps::private_write(
+                plan,
+                proof,
+                map,
+                controls.enabled(MaskedMatrixMaps),
+                controls.enabled(CompoundMatrixMasks),
+                controls.enabled(AffineMapCells),
+            )
+            .is_some()
+        };
         // A fused group owns its source sites. Independent maps in the
         // same phase use the general private writer, never a grid schedule.
-        if projection.is_some() { return private(); }
-        (cfg!(target_arch = "aarch64") && controls.enabled(OrderedMapDots)
-            && controls.enabled(MaskedMatrixMaps) && controls.enabled(CompoundMatrixMasks)
+        if projection.is_some() {
+            return private();
+        }
+        (cfg!(target_arch = "aarch64")
+            && controls.enabled(OrderedMapDots)
+            && controls.enabled(MaskedMatrixMaps)
+            && controls.enabled(CompoundMatrixMasks)
             && RowPrefix::derive(plan, proof, map).is_some())
             || (controls.enabled(AffineMapCells)
                 && super::numeric_phase_maps::fixed_grid(plan, map).is_some())

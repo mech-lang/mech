@@ -67,9 +67,10 @@ fn reduction_coefficients_stay_outside_the_row_loop() {
             .unwrap();
     let module = cranelift_jit::JITModule::new(builder);
     let mut ctx = module.make_context();
-    ctx.func.signature.params.extend(
-        [types::F64X2, types::F64, types::I64, types::I64].map(AbiParam::new),
-    );
+    ctx.func
+        .signature
+        .params
+        .extend([types::F64X2, types::F64, types::I64, types::I64].map(AbiParam::new));
     let mut fb = FunctionBuilderContext::new();
     let (entry, body);
     {

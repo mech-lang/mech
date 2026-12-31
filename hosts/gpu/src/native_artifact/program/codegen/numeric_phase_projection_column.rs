@@ -265,7 +265,11 @@ impl ProjectionColumn {
             q: bank(b, self.normalized),
             a: input,
             a_output: seed_residual.then_some(destination),
-            stores: vec![RowDestination { base: upper, row: column, diagonal: Some(norm) }],
+            stores: vec![RowDestination {
+                base: upper,
+                row: column,
+                diagonal: Some(norm),
+            }],
             pivot: column,
             rows: self.division.rows,
             columns: self.columns,

@@ -209,10 +209,17 @@ fn numeric_product_tiles_ordered_rectangles_empty_axes_aliases_and_restored_imag
                 if positive {
                     let &(site, tile, right) = seen.product_tree_storage.first().unwrap();
                     assert_eq!(seen.product_tree_storage.len(), 1);
-                    let working_rows = if rows.saturating_sub(4) <= columns { rows } else { 4 };
+                    let working_rows = if rows.saturating_sub(4) <= columns {
+                        rows
+                    } else {
+                        4
+                    };
                     assert_eq!(
                         (tile, right),
-                        ((working_rows * shared) as usize, (shared * columns) as usize)
+                        (
+                            (working_rows * shared) as usize,
+                            (shared * columns) as usize
+                        )
                     );
                     assert_eq!(
                         seen.product_epilogues,
@@ -347,9 +354,13 @@ fn numeric_product_tiles_uses_the_smaller_bank_when_one_more_byte_is_unavailable
             let mut limits = mode.execution();
             limits.library.max_temporary_bytes = Some(cap);
             let mut output = vec![None; artifact.outputs().len()];
-            let (result, seen) = observe::run_restored(&native, &args, &mut output, limits, &memory);
+            let (result, seen) =
+                observe::run_restored(&native, &args, &mut output, limits, &memory);
             let data = result.ok().map(|_| output_data(&output));
-            let cells = seen.product_tree_storage.first().map(|&(_, left, right)| (left, right));
+            let cells = seen
+                .product_tree_storage
+                .first()
+                .map(|&(_, left, right)| (left, right));
             drop(output);
             assert_eq!(contents(&args), caller);
             assert_eq!((memory.used_bytes(), memory.retained_nodes()), original);

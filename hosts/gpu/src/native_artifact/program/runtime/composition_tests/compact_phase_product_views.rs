@@ -144,9 +144,15 @@ fn compact_shared_matrix_vectors_require_an_ordered_closed_opposite_axis_pair() 
     let catalog = mech_stdlib::source_catalog();
     let config = NativeCompilerConfiguration::capture([]);
     for (program, expected) in [
-        ("(a<[f64]> ** x<[f64]>, a' ** y<[f64]>)", Some((0,0))),
-        ("a := A<[f64]>\n(a' ** y<[f64]>, a ** x<[f64]>)", Some((1,0))),
-        ("(p<[f64]> + a<[f64]> ** x<[f64]>, a' ** y<[f64]> + q<[f64]>)", Some((0,2))),
+        ("(a<[f64]> ** x<[f64]>, a' ** y<[f64]>)", Some((0, 0))),
+        (
+            "a := A<[f64]>\n(a' ** y<[f64]>, a ** x<[f64]>)",
+            Some((1, 0)),
+        ),
+        (
+            "(p<[f64]> + a<[f64]> ** x<[f64]>, a' ** y<[f64]> + q<[f64]>)",
+            Some((0, 2)),
+        ),
         ("(a<[f64]> ** x<[f64]>, b<[f64]>' ** y<[f64]>)", None),
         ("(a<[f64]> ** x<[f64]>, a ** y<[f64]>)", None),
         ("p := a<[f64]> ** x<[f64]>\n(p, a' ** y<[f64]>, p)", None),
@@ -155,14 +161,18 @@ fn compact_shared_matrix_vectors_require_an_ordered_closed_opposite_axis_pair() 
         for artifact in super::artifacts(&format!("{program}\n")) {
             let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
                 &artifact, &catalog, &config, false, None,
-            ).unwrap();
+            )
+            .unwrap();
             let route = &meta["shared_matrix_vector_products"];
-            let got=route["forward_field"].as_u64().map(|forward| {
-                let fields=route["fields"].as_array().unwrap();
-                assert_eq!(fields.len(),2);
-                (forward, fields.iter().filter(|f|!f["bias"].is_null()).count())
+            let got = route["forward_field"].as_u64().map(|forward| {
+                let fields = route["fields"].as_array().unwrap();
+                assert_eq!(fields.len(), 2);
+                (
+                    forward,
+                    fields.iter().filter(|f| !f["bias"].is_null()).count(),
+                )
             });
-            assert_eq!(got,expected,"{program}: {route}");
+            assert_eq!(got, expected, "{program}: {route}");
         }
     }
 }

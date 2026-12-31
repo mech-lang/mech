@@ -1,7 +1,7 @@
 //! Retain one definition for identical local direct-call numeric bodies.
-use crate::native_artifact::program::compact::object::ResourceModule;
 use super::body_relocations::matching_relocations;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{Context, control::ControlPlane, ir::Signature};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -102,7 +102,10 @@ pub(super) fn define_prepared_body<M: ResourceModule>(
     module
         .define_function_bytes(function, alignment.into(), bytes, &relocs)
         .map_err(backend)?;
-    module.published_frame(function, crate::native_artifact::compiler::compiled_stack_bytes(buffer));
+    module.published_frame(
+        function,
+        crate::native_artifact::compiler::compiled_stack_bytes(buffer),
+    );
     if let Some(candidates) = candidates {
         candidates.push(PhaseBody {
             signature: context.func.signature.clone(),

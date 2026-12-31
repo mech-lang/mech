@@ -43,7 +43,9 @@ pub(super) enum Histogram {
 
 pub(super) struct Compiled {
     pub function: FuncId,
-    pub complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
+    pub complete_columns: Option<
+        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
+    >,
     pub stencil_seeds: Option<numeric_compact::StencilSeeds>,
     pub copies_seed_group: bool,
     pub heap_independent: bool,
@@ -70,7 +72,9 @@ pub(super) struct Prepared {
 }
 struct Details {
     function: FuncId,
-    complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
+    complete_columns: Option<
+        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
+    >,
     stencil_seeds: Option<numeric_compact::StencilSeeds>,
     copies_seed_group: bool,
     entry_bounds: Vec<(usize, u64, bool)>,
@@ -348,7 +352,10 @@ impl Prepared {
     }
 }
 impl Pending {
-    pub(super) fn finish<M: ResourceModule>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
+    pub(super) fn finish<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<Compiled, NativeCompileError> {
         self.finish_with_context(module)
             .map(|(compiled, _)| compiled)
     }
@@ -379,14 +386,18 @@ impl Details {
             summary["input_words"] = serde_json::json!(words.len());
             summary["packed_input_words"] = serde_json::json!(words);
         }
-        let may_use_caller_output = self.complete_columns.is_some() || self.copies_seed_group
+        let may_use_caller_output = self.complete_columns.is_some()
+            || self.copies_seed_group
             || self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector);
         let heap_independent = may_use_caller_output
             && context.func.layout.entry_block().is_some_and(|entry| {
                 let heap = context.func.dfg.block_params(entry)[0];
                 context.func.layout.blocks().all(|block| {
                     context.func.layout.block_insts(block).all(|inst| {
-                        context.func.dfg.inst_values(inst)
+                        context
+                            .func
+                            .dfg
+                            .inst_values(inst)
                             .all(|value| context.func.dfg.resolve_aliases(value) != heap)
                     })
                 })
@@ -2904,17 +2915,22 @@ fn finish_preparation(
             summary["rectangular_finite_budget"] = serde_json::json!(steps);
         }
         if persistent_bank_count > 0 {
-            summary["finite_banks_checked_at_publication"] = serde_json::json!(persistent_bank_count);
+            summary["finite_banks_checked_at_publication"] =
+                serde_json::json!(persistent_bank_count);
         }
         if !direct_private_maps.is_empty() {
-            summary["direct_private_maps"] = serde_json::json!(direct_private_maps.iter().map(
-                |&(site, bank, cells, placement)| serde_json::json!({
-                    "site": site, "bank": bank, "cells": cells, "placement": placement,
-                })
-            ).collect::<Vec<_>>());
+            summary["direct_private_maps"] = serde_json::json!(
+                direct_private_maps
+                    .iter()
+                    .map(|&(site, bank, cells, placement)| serde_json::json!({
+                        "site": site, "bank": bank, "cells": cells, "placement": placement,
+                    }))
+                    .collect::<Vec<_>>()
+            );
         }
         if !ordered_folds.is_empty() {
-            summary["ordered_folds"] = serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
+            summary["ordered_folds"] =
+                serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
                 serde_json::json!({"site":site,"source_header":header,"maximum_terms":maximum})
             }).collect::<Vec<_>>());
         }

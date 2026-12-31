@@ -27,16 +27,16 @@ mod homes;
 mod intervals;
 pub(in crate::native_artifact) mod map_banks;
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod post_write;
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod pointwise;
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod projection_consumers;
+pub(in crate::native_artifact) mod masks;
+pub(in crate::native_artifact) mod matrix_maps;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod paired_maps;
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod masks;
-pub(in crate::native_artifact) mod matrix_maps;
+pub(in crate::native_artifact) mod pointwise;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod post_write;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod projection_consumers;
 mod reductions;
 mod schedule;
 pub(in crate::native_artifact) use reductions::{Fold, FoldBudget, Reduction};

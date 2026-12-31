@@ -138,7 +138,9 @@ impl Hooks {
     #[cfg(feature = "canonical-native-program")]
     pub fn require_argument_words(&self, b: &mut FunctionBuilder<'_>, count: usize, error: Block) {
         let capacity = self.library_capacity(b);
-        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, count as i64);
+        let enough = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, count as i64);
         guard(b, enough, error, crate::native_artifact::abi::STATUS_ABI);
     }
     #[cfg(feature = "canonical-native-program")]

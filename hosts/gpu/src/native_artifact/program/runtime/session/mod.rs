@@ -2,11 +2,11 @@
 //! are reconstructed from admitted owned backing for each synchronous entry;
 //! neither caller pointers nor self-referential borrowed state are retained.
 use crate::native_artifact::abi::STATUS_INTEGRITY;
+use crate::native_artifact::program::prepare::ProgramMetadata;
 use crate::native_artifact::program::protocol::abi::{
     PHASE_ACTIVATION, PHASE_CAPTURE_TAIL, PHASE_PREFIX, PHASE_TURN, PHASE_WORKER, STATUS_ACTIVATED,
     STATUS_INPUT_PENDING, STATUS_INPUT_SCANNED, STATUS_WORKER_RESULT,
 };
-use crate::native_artifact::program::prepare::ProgramMetadata;
 use crate::native_artifact::program::runtime::*;
 
 mod call_cache_allocation;
@@ -52,13 +52,13 @@ mod prefix_window_tests;
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod empty_activation_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod immutable_retirement_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod output_retirement_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod phase_state_tests;
-#[cfg(all(test, feature = "canonical-native-program"))]
-mod empty_activation_tests;
 
 /// Validate and fund retirement of the caller's existing output roots before
 /// native publication. The shared account remains available even if a failed
@@ -510,9 +510,7 @@ impl SetupGeometry {
         let bytes = bytes
             .checked_add(collection_bytes)
             .and_then(|n| {
-                n.checked_add(
-                    CallCacheLane::metadata_bytes(metadata.call_cache.len()).ok()?,
-                )
+                n.checked_add(CallCacheLane::metadata_bytes(metadata.call_cache.len()).ok()?)
             })
             .and_then(|n| {
                 n.checked_add(
@@ -1681,7 +1679,8 @@ impl<'a> Prepared<'a> {
                         !descriptor.metadata().visits[previous as usize]
                             .successors()
                             .contains(&Some(boundary))
-                            || (context.action_required(previous as usize) && !context.state.consumed)
+                            || (context.action_required(previous as usize)
+                                && !context.state.consumed)
                     })
                 {
                     return Err(invalid("native entry omitted exact activation checkpoint"));
@@ -1722,9 +1721,12 @@ impl<'a> Prepared<'a> {
                             .as_ref()
                             .and_then(|prefix| prefix.paused)
                             .ok_or_else(|| invalid("native entry forged an input checkpoint"))?;
-                        if f.error_node != u64::from(site) || prefix_input.is_none_or(|input| input.eof)
+                        if f.error_node != u64::from(site)
+                            || prefix_input.is_none_or(|input| input.eof)
                         {
-                            return Err(invalid("native entry returned the wrong input checkpoint"));
+                            return Err(invalid(
+                                "native entry returned the wrong input checkpoint",
+                            ));
                         }
                         // check_prefix_header deliberately rejects an already
                         // marked pause. Recheck its invariant without granting a visit.

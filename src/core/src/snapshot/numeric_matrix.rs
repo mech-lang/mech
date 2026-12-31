@@ -60,7 +60,8 @@ pub(super) fn checked_numeric_buffer(
     buffer: NumericMatrixBuffer,
     schemas: &SchemaTable,
 ) -> Result<(SchemaKey, ValueData, ValueFootprint), SnapshotValueError> {
-    let bytes = u64::try_from(buffer.capacity_bytes()).map_err(|_| snapshot_ownership_overflow())?;
+    let bytes =
+        u64::try_from(buffer.capacity_bytes()).map_err(|_| snapshot_ownership_overflow())?;
     let (kind, storage) = buffer.into_storage();
     let (key, data) = numeric_matrix_data(schema, shape, &kind, storage, schemas)?;
     let footprint = super::super::encoding::retained_flat_numeric_footprint(shape, 1, 1, bytes)

@@ -158,7 +158,11 @@ fn row_stop(
     inclusive: bool,
     row_axis: Option<(u32, &[Path])>,
 ) -> Option<RowRoute> {
-    let (before_limit, after_limit) = if inclusive { (Op::U64Le, Op::U64Gt) } else { (Op::U64Lt, Op::U64Ge) };
+    let (before_limit, after_limit) = if inclusive {
+        (Op::U64Le, Op::U64Gt)
+    } else {
+        (Op::U64Lt, Op::U64Ge)
+    };
     let carrier = tail.carrier().get();
     let row_path = |p: &[Path]| row_axis.is_some_and(|(_, path)| p == path);
     let axis = |path: &[Path]| {
@@ -263,7 +267,9 @@ fn row_stop(
                         other => other,
                     };
                     (b, a, reversed)
-                } else { (a, b, *op) };
+                } else {
+                    (a, b, *op)
+                };
                 if stable(a) && stable(b) {
                     predicates.insert(output.get(), (None, None));
                 } else if let Some(axis) = field(facts, carrier, changing).and_then(axis)
@@ -275,12 +281,17 @@ fn row_stop(
                     // The folded row arm repeats only above its source
                     // lower-edge test (for example an empty prefix at one).
                     let minimum = minimum_column?;
-                    let literal = |value| facts.plan().constants().iter().find_map(|c| {
-                        match c.constant().data() {
-                            mech_core::ValueData::U64(n) if c.value().get() == value => Some(*n),
-                            _ => None,
-                        }
-                    });
+                    let literal =
+                        |value| {
+                            facts.plan().constants().iter().find_map(|c| {
+                                match c.constant().data() {
+                                    mech_core::ValueData::U64(n) if c.value().get() == value => {
+                                        Some(*n)
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        };
                     let changing = |value| field(facts, carrier, value) == Some(column_path);
                     let below = |value| literal(value).is_some_and(|n| n < minimum);
                     if !matches!(op, Op::U64Eq | Op::U64Ne)
@@ -299,8 +310,17 @@ fn row_stop(
             Term::Scalar(branch @ (Branch::Branch { .. } | Branch::LiteralBranch { .. })) => {
                 let (condition, expected, yes, no) = match branch {
                     Branch::Branch { condition, yes, no } => (condition, true, yes, no),
-                    Branch::LiteralBranch { left, right, yes, no } if minimum_column.is_some() => {
-                        let literal = facts.plan().constants().iter().find(|c| c.value() == right)?;
+                    Branch::LiteralBranch {
+                        left,
+                        right,
+                        yes,
+                        no,
+                    } if minimum_column.is_some() => {
+                        let literal = facts
+                            .plan()
+                            .constants()
+                            .iter()
+                            .find(|c| c.value() == right)?;
                         let mech_core::ValueData::Bool(expected) = literal.constant().data() else {
                             return None;
                         };
@@ -320,7 +340,8 @@ fn row_stop(
                 if !reaches.contains(&chosen) {
                     return None;
                 }
-                if tag_predicates.contains(&condition.get()) && known == Some(true)
+                if tag_predicates.contains(&condition.get())
+                    && known == Some(true)
                     && facts.predecessors(chosen).ok()? == [at]
                     && (chosen == first || facts.strictly_dominates(chosen, first).ok()?)
                 {
@@ -345,7 +366,10 @@ fn row_stop(
         return None;
     }
     let [columns, rows] = limits;
-    Some(RowRoute { columns: columns?, rows })
+    Some(RowRoute {
+        columns: columns?,
+        rows,
+    })
 }
 
 impl RowRun {
@@ -441,15 +465,33 @@ impl RowRun {
             return None;
         }
         let after_write = carry_cell_step(
-            facts, frames, proof, tail, write, matrix.get(), written.get(), *column,
+            facts,
+            frames,
+            proof,
+            tail,
+            write,
+            matrix.get(),
+            written.get(),
+            *column,
         )?;
         let route = |row_axis| {
             row_stop(
-                facts, proof, tail, u32::try_from(prefix.first).ok()?,
-                prefix.inputs.iter()
+                facts,
+                proof,
+                tail,
+                u32::try_from(prefix.first).ok()?,
+                prefix
+                    .inputs
+                    .iter()
                     .filter_map(|(&id, &kind)| (kind == Kind::F64).then_some(id)),
-                *ordinal, column_path, matrix_path, Some(*column), prefix.next,
-                None, false, row_axis,
+                *ordinal,
+                column_path,
+                matrix_path,
+                Some(*column),
+                prefix.next,
+                None,
+                false,
+                row_axis,
             )
         };
         let stop = route(None)?.columns.stop;
@@ -458,9 +500,21 @@ impl RowRun {
             let route = route(Some((*row, row_path)))?;
             let stop = route.rows?.stop;
             let restart = prove_row_advance(
-                facts, frames, proof, tail, write, route.columns.exit, *row, *column,
+                facts,
+                frames,
+                proof,
+                tail,
+                write,
+                route.columns.exit,
+                *row,
+                *column,
             )?;
-            Some(RowPair { row: *row, stop, restart, lag })
+            Some(RowPair {
+                row: *row,
+                stop,
+                restart,
+                lag,
+            })
         })();
         Some(Self {
             stop,
@@ -472,7 +526,6 @@ impl RowRun {
         })
     }
 }
-
 
 /// The column limit's other edge must only advance the row and restore a
 /// stable starting column. All other carrier fields must be reconstructed
@@ -504,25 +557,44 @@ fn prove_row_advance(
             Action::Structural { output, .. } if field(facts, carrier, output.get()).is_some() => {
                 Some(*output)
             }
-            Action::Scalar(Scalar::Primitive { op: Op::U64Add, operands, output }) => {
-                let [left, right] = operands.as_ref() else { return None };
+            Action::Scalar(Scalar::Primitive {
+                op: Op::U64Add,
+                operands,
+                output,
+            }) => {
+                let [left, right] = operands.as_ref() else {
+                    return None;
+                };
                 let is_row = |id| field(facts, carrier, id) == Some(row_path);
-                let one = |id| facts.plan().constants().iter().any(|c| {
-                    c.value().get() == id && matches!(c.constant().data(), mech_core::ValueData::U64(1))
-                });
-                if !(is_row(left.get()) && one(right.get()) || is_row(right.get()) && one(left.get()))
+                let one = |id| {
+                    facts.plan().constants().iter().any(|c| {
+                        c.value().get() == id
+                            && matches!(c.constant().data(), mech_core::ValueData::U64(1))
+                    })
+                };
+                if !(is_row(left.get()) && one(right.get())
+                    || is_row(right.get()) && one(left.get()))
                     || next_row.replace(output.get()).is_some()
                 {
                     return None;
                 }
                 Some(*output)
             }
-            Action::LibraryCall { operands, output, .. } => {
+            Action::LibraryCall {
+                operands, output, ..
+            } => {
                 match frames.action(site)?.operation() {
-                    Frame::Pack { .. } => restarts.extend(operands.iter().copied().filter(|v| {
-                        external(facts, v.get())
-                            && facts.plan().values()[v.get() as usize].scalar_kind() == Some(Kind::U64)
-                    }).map(|v| v.get())),
+                    Frame::Pack { .. } => restarts.extend(
+                        operands
+                            .iter()
+                            .copied()
+                            .filter(|v| {
+                                external(facts, v.get())
+                                    && facts.plan().values()[v.get() as usize].scalar_kind()
+                                        == Some(Kind::U64)
+                            })
+                            .map(|v| v.get()),
+                    ),
                     Frame::EnumPack { .. } | Frame::Copy { .. } => {}
                     _ => return None,
                 }
@@ -531,7 +603,10 @@ fn prove_row_advance(
             _ => return None,
         };
         if let Some(output) = output {
-            if facts.old_value_has_future_reads(output, write as u32).ok()? {
+            if facts
+                .old_value_has_future_reads(output, write as u32)
+                .ok()?
+            {
                 return None;
             }
             // Direct projections are resolved by Carry's field query.
@@ -553,7 +628,9 @@ fn prove_row_advance(
     };
     restarts.into_iter().find(|&restart| {
         carry.replacements[1].1 = restart;
-        carry.unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256).is_some()
+        carry
+            .unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256)
+            .is_some()
     })
 }
 
@@ -646,12 +723,17 @@ pub(in crate::native_artifact::program::codegen) fn proved_folded_row(
     let Operation::CellWrite { row, column, .. } = proof.action(write)? else {
         return None;
     };
-    let Action::LibraryCall { operands, output: written, .. } =
-        facts.plan().blocks().get(write)?.action()
+    let Action::LibraryCall {
+        operands,
+        output: written,
+        ..
+    } = facts.plan().blocks().get(write)?.action()
     else {
         return None;
     };
-    let [matrix, _, y, x] = operands.as_ref() else { return None };
+    let [matrix, _, y, x] = operands.as_ref() else {
+        return None;
+    };
     if (y.get(), x.get()) != (*row, *column) {
         return None;
     }
@@ -659,19 +741,45 @@ pub(in crate::native_artifact::program::codegen) fn proved_folded_row(
     let matrix_path = field(facts, carrier, matrix.get())?;
     let row_path = field(facts, carrier, *row)?;
     let column_path = field(facts, carrier, *column)?;
-    let [Path::EnumPayload { ordinal }, _] = matrix_path else { return None };
-    if row_path == column_path || row_path.first() != matrix_path.first()
+    let [Path::EnumPayload { ordinal }, _] = matrix_path else {
+        return None;
+    };
+    if row_path == column_path
+        || row_path.first() != matrix_path.first()
         || column_path.first() != matrix_path.first()
-        || facts.old_value_has_future_reads(tail.carrier(), write as u32).ok()?
+        || facts
+            .old_value_has_future_reads(tail.carrier(), write as u32)
+            .ok()?
     {
         return None;
     }
-    carry_cell_step(facts, frames, proof, tail, write, matrix.get(), written.get(), *column)?;
+    carry_cell_step(
+        facts,
+        frames,
+        proof,
+        tail,
+        write,
+        matrix.get(),
+        written.get(),
+        *column,
+    )?;
     let stop = row_stop(
-        facts, proof, tail, u32::try_from(entry).ok()?, std::iter::empty(), *ordinal,
-        column_path, matrix_path, Some(*column), write as u32, Some(minimum_column), false,
+        facts,
+        proof,
+        tail,
+        u32::try_from(entry).ok()?,
+        std::iter::empty(),
+        *ordinal,
+        column_path,
+        matrix_path,
+        Some(*column),
+        write as u32,
+        Some(minimum_column),
+        false,
         None,
-    )?.columns.stop;
+    )?
+    .columns
+    .stop;
     // A separate projection of the stationary row has the same value.
     (field(facts, carrier, stop)? == row_path).then_some(*row)
 }
@@ -686,24 +794,60 @@ pub(in crate::native_artifact::program::codegen) fn proved_solve_step(
     entry: usize,
     write: usize,
 ) -> Option<u32> {
-    let Operation::Write { index: row, .. } = proof.action(write)? else { return None };
-    let Action::LibraryCall { operands, output: written, .. } =
-        facts.plan().blocks().get(write)?.action()
-    else { return None };
-    let [matrix, _, index] = operands.as_ref() else { return None };
-    if index.get() != *row || facts.old_value_has_future_reads(tail.carrier(), write as u32).ok()? {
+    let Operation::Write { index: row, .. } = proof.action(write)? else {
+        return None;
+    };
+    let Action::LibraryCall {
+        operands,
+        output: written,
+        ..
+    } = facts.plan().blocks().get(write)?.action()
+    else {
+        return None;
+    };
+    let [matrix, _, index] = operands.as_ref() else {
+        return None;
+    };
+    if index.get() != *row
+        || facts
+            .old_value_has_future_reads(tail.carrier(), write as u32)
+            .ok()?
+    {
         return None;
     }
     let carrier = tail.carrier().get();
     let matrix_path = field(facts, carrier, matrix.get())?;
     let row_path = field(facts, carrier, *row)?;
-    let [Path::EnumPayload { ordinal }, _] = matrix_path else { return None };
+    let [Path::EnumPayload { ordinal }, _] = matrix_path else {
+        return None;
+    };
     if row_path == matrix_path || row_path.first() != matrix_path.first() {
         return None;
     }
-    carry_cell_step(facts, frames, proof, tail, write, matrix.get(), written.get(), *row)?;
+    carry_cell_step(
+        facts,
+        frames,
+        proof,
+        tail,
+        write,
+        matrix.get(),
+        written.get(),
+        *row,
+    )?;
     row_stop(
-        facts, proof, tail, u32::try_from(entry).ok()?, std::iter::empty(), *ordinal,
-        row_path, matrix_path, Some(*row), write as u32, Some(2), true, None,
-    ).map(|route| route.columns.stop)
+        facts,
+        proof,
+        tail,
+        u32::try_from(entry).ok()?,
+        std::iter::empty(),
+        *ordinal,
+        row_path,
+        matrix_path,
+        Some(*row),
+        write as u32,
+        Some(2),
+        true,
+        None,
+    )
+    .map(|route| route.columns.stop)
 }

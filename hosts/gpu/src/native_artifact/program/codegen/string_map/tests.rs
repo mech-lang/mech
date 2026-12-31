@@ -31,7 +31,13 @@ impl Compiled {
         )
         .unwrap();
         let mut module = cranelift_jit::JITModule::new(builder);
-        let (id, _) = define_impl(&mut module, &mut Default::default(), &regions[0], vectorized).unwrap();
+        let (id, _) = define_impl(
+            &mut module,
+            &mut Default::default(),
+            &regions[0],
+            vectorized,
+        )
+        .unwrap();
         module.finalize_definitions().unwrap();
         // SAFETY: define_impl emits this exact private five-word signature;
         // this test owner retains the generated code for every call.

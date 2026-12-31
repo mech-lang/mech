@@ -126,11 +126,18 @@ pub(super) fn emit_rows(
 /// Broadcast one invariant factor across independent ordered streams.
 /// Keep the original operand order even when the shared stream is first.
 pub(super) fn emit_columns_recorded(
-    b: &mut FunctionBuilder<'_>, columns: &[Stream], shared: Stream, count: Value,
-    maximum: u64, shared_first: bool,
+    b: &mut FunctionBuilder<'_>,
+    columns: &[Stream],
+    shared: Stream,
+    count: Value,
+    maximum: u64,
+    shared_first: bool,
 ) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
-    let streams = if shared_first { LeftStreams::SharedFirst(columns) }
-        else { LeftStreams::Independent(columns) };
+    let streams = if shared_first {
+        LeftStreams::SharedFirst(columns)
+    } else {
+        LeftStreams::Independent(columns)
+    };
     emit_inner(b, streams, shared, count, true, Some(maximum))
 }
 pub(super) fn emit_recorded(
@@ -242,7 +249,13 @@ pub(super) fn emit_carried_dot(
     let rhs = b.ins().iadd(rhs, right.step);
     let remaining = b.ins().iadd_imm(remaining, -1);
     let next = [lhs, rhs, remaining, next_sum];
-    b.ins().brif(remaining, body, &next.map(Into::into), done, &[next_sum.into()]);
+    b.ins().brif(
+        remaining,
+        body,
+        &next.map(Into::into),
+        done,
+        &[next_sum.into()],
+    );
     b.switch_to_block(done);
 
     let audited = maximum.map(|maximum| super::numeric_transaction::LoopBound {
@@ -268,7 +281,16 @@ pub(super) fn emit_grouped_dot(
         mut sum: Value,
         count: usize,
     ) -> Value {
-        let streams = [Stream { pointer: pointers[0], ..left }, Stream { pointer: pointers[1], ..right }];
+        let streams = [
+            Stream {
+                pointer: pointers[0],
+                ..left
+            },
+            Stream {
+                pointer: pointers[1],
+                ..right
+            },
+        ];
         for at in 0..count {
             let at = b.ins().iconst(types::I64, at as i64);
             let lhs = streams[0].load(b, at, false);
@@ -297,8 +319,13 @@ pub(super) fn emit_grouped_dot(
     let groups = b.ins().ushr_imm(count, 2);
     let zero = b.ins().f64const(0.0);
     let [left, right] = streams.map(|stream| stream.pointer);
-    b.ins().brif(groups, body, &[left.into(), right.into(), groups.into(), zero.into()],
-        tail, &[left.into(), right.into(), zero.into()]);
+    b.ins().brif(
+        groups,
+        body,
+        &[left.into(), right.into(), groups.into(), zero.into()],
+        tail,
+        &[left.into(), right.into(), zero.into()],
+    );
     b.switch_to_block(body);
     let [left, right, groups, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     let sum = update(b, streams, [left, right], sum, 4);
@@ -307,13 +334,24 @@ pub(super) fn emit_grouped_dot(
     let left = b.ins().iadd(left, left_step);
     let right = b.ins().iadd(right, right_step);
     let groups = b.ins().iadd_imm(groups, -1);
-    b.ins().brif(groups, body, &[left.into(), right.into(), groups.into(), sum.into()],
-        tail, &[left.into(), right.into(), sum.into()]);
+    b.ins().brif(
+        groups,
+        body,
+        &[left.into(), right.into(), groups.into(), sum.into()],
+        tail,
+        &[left.into(), right.into(), sum.into()],
+    );
 
     b.switch_to_block(tail);
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
     let two = b.ins().band_imm(count, 2);
-    b.ins().brif(two, pair, &[], odd, &[left.into(), right.into(), sum.into()]);
+    b.ins().brif(
+        two,
+        pair,
+        &[],
+        odd,
+        &[left.into(), right.into(), sum.into()],
+    );
     b.switch_to_block(pair);
     let sum = update(b, streams, [left, right], sum, 2);
     let left_step = b.ins().imul_imm(streams[0].step, 2);
@@ -331,11 +369,14 @@ pub(super) fn emit_grouped_dot(
     b.ins().jump(done, &[sum.into()]);
     b.switch_to_block(done);
 
-    (result, maximum.map(|maximum| super::numeric_transaction::LoopBound {
-        header: body,
-        latches: std::collections::BTreeSet::from([body]),
-        maximum: maximum / 4,
-    }))
+    (
+        result,
+        maximum.map(|maximum| super::numeric_transaction::LoopBound {
+            header: body,
+            latches: std::collections::BTreeSet::from([body]),
+            maximum: maximum / 4,
+        }),
+    )
 }
 
 /// Four adjacent output columns share each broadcast in a dense row tile.
@@ -407,7 +448,23 @@ pub(super) fn emit_strided_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, PairLanes::Columns { indexed_left: false }, None)
+    emit_address_tile(
+        b,
+        first,
+        row_pitch,
+        rows,
+        right,
+        1,
+        count,
+        vector,
+        true,
+        false,
+        None,
+        PairLanes::Columns {
+            indexed_left: false,
+        },
+        None,
+    )
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -423,7 +480,23 @@ pub(super) fn emit_register_tile(
     count: Value,
     adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, PairLanes::Columns { indexed_left: false }, None)
+    emit_address_tile(
+        b,
+        left,
+        row_pitch,
+        height,
+        right,
+        packs,
+        count,
+        right.vector,
+        false,
+        adjacent_right_pairs,
+        None,
+        PairLanes::Columns {
+            indexed_left: false,
+        },
+        None,
+    )
 }
 
 /// A proved leading term has already seeded each independent column.
@@ -441,11 +514,24 @@ pub(super) fn emit_register_tile_from(
     let layout = if stream_packs {
         PairLanes::StreamedColumns
     } else {
-        PairLanes::Columns { indexed_left: false }
+        PairLanes::Columns {
+            indexed_left: false,
+        }
     };
     emit_address_tile(
-        b, left, row_pitch, height, right, seed.len() / height, count, right.vector,
-        false, true, None, layout, Some(seed),
+        b,
+        left,
+        row_pitch,
+        height,
+        right,
+        seed.len() / height,
+        count,
+        right.vector,
+        false,
+        true,
+        None,
+        layout,
+        Some(seed),
     )
 }
 
@@ -488,10 +574,18 @@ pub(super) fn emit_peeled_register_tile(
     let count = b.ins().iconst(types::I64, inner);
     emit_address_tile(
         b,
-        Stream { pointer: left, step, vector: false },
+        Stream {
+            pointer: left,
+            step,
+            vector: false,
+        },
         row_pitch,
         height,
-        Stream { pointer: right, step: right_pitch, vector: true },
+        Stream {
+            pointer: right,
+            step: right_pitch,
+            vector: true,
+        },
         (columns / 2) as usize,
         count,
         true,
@@ -517,10 +611,18 @@ pub(super) fn emit_unrolled_register_tile(
     let left_step = b.ins().iconst(types::I64, 8);
     let right_step = b.ins().iconst(types::I64, columns * 8);
     let tile = RowTile {
-        left: Stream { pointer: left, step: left_step, vector: false },
+        left: Stream {
+            pointer: left,
+            step: left_step,
+            vector: false,
+        },
         row_pitch,
         height,
-        right: Stream { pointer: right, step: right_step, vector: true },
+        right: Stream {
+            pointer: right,
+            step: right_step,
+            vector: true,
+        },
         packs: (columns / 2) as usize,
         vector: true,
         adjacent_right_pairs: true,
@@ -536,11 +638,16 @@ pub(super) fn emit_unrolled_register_tile(
         // separate strided lane insertions for each row pair.
         for pair in 0..terms / 2 {
             let offset = (pair * 16) as i32;
-            let mut factors = [Vec::with_capacity(height / 2), Vec::with_capacity(height / 2)];
+            let mut factors = [
+                Vec::with_capacity(height / 2),
+                Vec::with_capacity(height / 2),
+            ];
             for row in (0..height).step_by(2) {
                 let at = offset + row as i32 * stride_bytes;
                 let top = b.ins().load(types::F64X2, MemFlags::new(), left, at);
-                let bottom = b.ins().load(types::F64X2, MemFlags::new(), left, at + stride_bytes);
+                let bottom = b
+                    .ins()
+                    .load(types::F64X2, MemFlags::new(), left, at + stride_bytes);
                 let [first, second] = super::numeric_transpose::interleave(b, top, bottom);
                 factors[0].push(first);
                 factors[1].push(second);
@@ -577,9 +684,13 @@ pub(super) fn emit_unrolled_packed_tile(
     let max_pack_offset = 8 * (columns - 4);
     let terms_per_base = 1 + (1008 - max_pack_offset) / stride_bytes;
     for term in 0..terms {
-        let factors = b.ins().load(types::F64X2, MemFlags::new(), left, (term * 16) as i32);
+        let factors = b
+            .ins()
+            .load(types::F64X2, MemFlags::new(), left, (term * 16) as i32);
         let relative_term = term % terms_per_base;
-        let base = b.ins().iadd_imm(right, (term - relative_term) * stride_bytes);
+        let base = b
+            .ins()
+            .iadd_imm(right, (term - relative_term) * stride_bytes);
         let offset = (relative_term * stride_bytes) as i32;
         sums = RowTile::row_lane_updates(b, &[factors], base, offset, &sums);
     }
@@ -608,7 +719,9 @@ impl RowTile {
         stream_rows: bool,
     ) -> Vec<Value> {
         let (indexed_left, stream_packs) = match self.layout {
-            PairLanes::Columns { indexed_left } => (indexed_left, self.height > 1 && self.packs > 2),
+            PairLanes::Columns { indexed_left } => {
+                (indexed_left, self.height > 1 && self.packs > 2)
+            }
             PairLanes::StreamedColumns => (false, true),
             PairLanes::InterleavedRows | PairLanes::SeparateRows { .. } => {
                 return self.row_lane_term(b, lhs, rhs, previous);
@@ -660,7 +773,9 @@ impl RowTile {
             } else if self.adjacent_right_pairs && pack + 1 < self.packs {
                 // Both packs belong to the same admitted row. Load them
                 // together and keep just one additional vector live.
-                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
+                let (first, second) =
+                    b.ins()
+                        .load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
                 paired_right = Some(second);
                 first
             } else {
@@ -699,11 +814,16 @@ impl RowTile {
             PairLanes::InterleavedRows => vec![b.ins().load(types::F64X2, MemFlags::new(), lhs, 0)],
             PairLanes::SeparateRows { stride_bytes } => (0..self.height / 2)
                 .map(|pair| {
-                    let base = b.ins().iadd_imm(lhs, 2 * pair as i64 * i64::from(stride_bytes));
-                    b.ins().load_f64x2_strided(types::F64X2, MemFlags::new(), base, stride_bytes)
+                    let base = b
+                        .ins()
+                        .iadd_imm(lhs, 2 * pair as i64 * i64::from(stride_bytes));
+                    b.ins()
+                        .load_f64x2_strided(types::F64X2, MemFlags::new(), base, stride_bytes)
                 })
                 .collect(),
-            PairLanes::Columns { .. } | PairLanes::StreamedColumns => unreachable!("row-lane schedule required"),
+            PairLanes::Columns { .. } | PairLanes::StreamedColumns => {
+                unreachable!("row-lane schedule required")
+            }
         };
         Self::row_lane_updates(b, &factors, rhs, 0, previous)
     }
@@ -723,7 +843,9 @@ impl RowTile {
         for (group, accumulators) in previous.chunks(4 * lanes).enumerate() {
             let offset = base_offset + (group * 32) as i32;
             let weights = if accumulators.len() == 4 * lanes {
-                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
+                let (first, second) =
+                    b.ins()
+                        .load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
                 [first, second]
             } else {
                 let last = b.ins().load(types::F64X2, MemFlags::new(), rhs, offset);
@@ -742,7 +864,6 @@ impl RowTile {
         }
         sums
     }
-
 }
 
 /// Traverse the common reduction dimension once for a bounded output tile.
@@ -768,11 +889,18 @@ fn emit_address_tile(
     debug_assert!(packs == 1 || (right.vector && vector));
     debug_assert!(height * packs <= 24);
     let kind = if vector { types::F64X2 } else { types::F64 };
-    let initial = seed.map_or_else(|| {
-        let zero = b.ins().f64const(0.0);
-        let identity = if vector { b.ins().splat(kind, zero) } else { zero };
-        vec![identity; height * packs]
-    }, |values| values.to_vec());
+    let initial = seed.map_or_else(
+        || {
+            let zero = b.ins().f64const(0.0);
+            let identity = if vector {
+                b.ins().splat(kind, zero)
+            } else {
+                zero
+            };
+            vec![identity; height * packs]
+        },
+        |values| values.to_vec(),
+    );
     let body = b.create_block();
     let done = b.create_block();
     for _ in 0..3 {

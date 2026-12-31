@@ -173,14 +173,25 @@ pub(in crate::native_artifact) fn scalar_runs(
             .unwrap_or(constants.len());
         if end - start > 1
             && let Some(import) = ScalarSnapshotImportRun::prepare((start..end).map(|i| {
-                (constants[i].constant(), claims[i].as_ref().unwrap(), bounds[i])
+                (
+                    constants[i].constant(),
+                    claims[i].as_ref().unwrap(),
+                    bounds[i],
+                )
             }))
             && let Some(work) = bounds[start..end]
                 .iter()
-                .try_fold(0u64, |sum, bound| sum.checked_add(bound.checked_mul(8)?.checked_add(192)?))
+                .try_fold(0u64, |sum, bound| {
+                    sum.checked_add(bound.checked_mul(8)?.checked_add(192)?)
+                })
                 .and_then(|n| n.checked_add(import.retained_bytes().checked_mul(4)?))
         {
-            runs.push(ScalarRun { start, end, import, work });
+            runs.push(ScalarRun {
+                start,
+                end,
+                import,
+                work,
+            });
         }
         start = end;
     }

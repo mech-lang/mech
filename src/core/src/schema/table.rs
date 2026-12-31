@@ -257,7 +257,9 @@ mod tests {
         );
 
         let mut collision = extension.clone();
-        Arc::make_mut(&mut collision.entries)[0].schema.canonical_key = base.entries[0].key();
+        Arc::make_mut(&mut collision.entries)[0]
+            .schema
+            .canonical_key = base.entries[0].key();
         Arc::make_mut(&mut collision.entries)[0].canonical_bytes = Box::new([1]);
         assert!(matches!(
             base.extend_preserving_ids_preallocated(&collision),

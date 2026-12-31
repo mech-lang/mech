@@ -107,17 +107,14 @@ fn run() -> Result<Json, String> {
                 .into(),
         );
     }
-    if args
-        .get(4)
-        .is_some_and(|mode| {
-            !matches!(mode.as_str(), "resident-reference" | "compact-layout")
-                && !mode.starts_with("emit-object=")
-                && !mode.starts_with("emit-compact=")
-                && !mode.starts_with("emit-compact-decoded=")
-                && !mode.starts_with("emit-compact-work=")
-                && !mode.starts_with("emit-compact-work-decoded=")
-        })
-    {
+    if args.get(4).is_some_and(|mode| {
+        !matches!(mode.as_str(), "resident-reference" | "compact-layout")
+            && !mode.starts_with("emit-object=")
+            && !mode.starts_with("emit-compact=")
+            && !mode.starts_with("emit-compact-decoded=")
+            && !mode.starts_with("emit-compact-work=")
+            && !mode.starts_with("emit-compact-work-decoded=")
+    }) {
         return Err("unknown PolyBench qualification mode".into());
     }
     let source = std::fs::read_to_string(&args[1]).map_err(err)?;
@@ -157,9 +154,18 @@ fn run() -> Result<Json, String> {
     let compact = args.get(4).and_then(|mode| {
         mode.strip_prefix("emit-compact=")
             .map(|path| (path, false, false))
-            .or_else(|| mode.strip_prefix("emit-compact-decoded=").map(|path| (path, true, false)))
-            .or_else(|| mode.strip_prefix("emit-compact-work=").map(|path| (path, false, true)))
-            .or_else(|| mode.strip_prefix("emit-compact-work-decoded=").map(|path| (path, true, true)))
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-decoded=")
+                    .map(|path| (path, true, false))
+            })
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-work=")
+                    .map(|path| (path, false, true))
+            })
+            .or_else(|| {
+                mode.strip_prefix("emit-compact-work-decoded=")
+                    .map(|path| (path, true, true))
+            })
     });
     if let Some((path, decoded, work)) = compact {
         if path.is_empty() {
@@ -178,7 +184,8 @@ fn run() -> Result<Json, String> {
         let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
         let _validated = inputs(artifact, &config, &memory)?;
         let (bytes, mut metadata) = if work {
-            let environment = std::env::vars_os().filter(|(name,_)| name != "MECH_COMPACT_SOURCE_WORK");
+            let environment =
+                std::env::vars_os().filter(|(name, _)| name != "MECH_COMPACT_SOURCE_WORK");
             let config = mech_gpu::native_artifact::NativeCompilerConfiguration::capture(
                 environment.chain([("MECH_COMPACT_SOURCE_WORK".into(), "1".into())]),
             );
@@ -188,26 +195,37 @@ fn run() -> Result<Json, String> {
         } else {
             let shapes = artifact.inputs().iter().filter_map(|input| {
                 let label = mech_engine::decode_source_input_name(&input.name)?;
-                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice() else {
+                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice()
+                else {
                     return None;
                 };
                 Some((input.name.to_string(), [rows.as_u64()?, columns.as_u64()?]))
             });
-            let native = mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
-                .with_matrix_input_shapes(shapes);
+            let native =
+                mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
+                    .with_matrix_input_shapes(shapes);
             mech_gpu::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic(
                 artifact, &catalog, &native, false, None,
             )
-        }.map_err(err)?;
+        }
+        .map_err(err)?;
         use sha2::{Digest, Sha256};
-        let fingerprint = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let fingerprint = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         metadata["object_sha256"] = fingerprint.into();
         let path = std::path::Path::new(path);
         std::fs::write(path, bytes).map_err(err)?;
         let metadata_path = path.with_extension("metadata.json");
-        std::fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata).map_err(err)?)
-            .map_err(err)?;
-        return Ok(json!({"status":"ok","mode":if work {"emit-compact-work"} else {"emit-compact"},"path":path,"metadata":metadata_path}));
+        std::fs::write(
+            &metadata_path,
+            serde_json::to_vec_pretty(&metadata).map_err(err)?,
+        )
+        .map_err(err)?;
+        return Ok(
+            json!({"status":"ok","mode":if work {"emit-compact-work"} else {"emit-compact"},"path":path,"metadata":metadata_path}),
+        );
     }
     if let Some(path) = args
         .get(4)

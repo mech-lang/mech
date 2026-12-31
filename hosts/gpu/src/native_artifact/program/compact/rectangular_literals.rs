@@ -91,7 +91,8 @@ impl LiteralPatches {
                     UniformRectangle::emit_run(b, current, width, patch.bits);
                     let left = b.ins().iadd_imm(remaining, -1);
                     let next = b.ins().iadd_imm(current, (self.columns * 8) as i64);
-                    b.ins().brif(left, body, &[next.into(), left.into()], done, &[]);
+                    b.ins()
+                        .brif(left, body, &[next.into(), left.into()], done, &[]);
                     b.switch_to_block(done);
                 }
                 continue;

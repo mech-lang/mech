@@ -22,9 +22,19 @@ fn packed_factors_feed_the_lane_operand_in_both_source_orders() {
         let [q, a, r, pivot] = <[Value; 4]>::try_from(b.block_params(entry)).unwrap();
         let norm = b.ins().f64const(1.0);
         let region = AdmittedProjection {
-            update: Some(&update), q, a, a_output: None, pivot,
-            stores: vec![RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
-            rows: 4, columns: 8, q_is_left_operand: true,
+            update: Some(&update),
+            q,
+            a,
+            a_output: None,
+            pivot,
+            stores: vec![RowDestination {
+                base: r,
+                row: pivot,
+                diagonal: Some(norm),
+            }],
+            rows: 4,
+            columns: 8,
+            q_is_left_operand: true,
         };
         let factors = FixedFactors::load(&mut b, q, region.rows, true);
         region.fixed_group::<1>(&mut b, pivot, &[r], true, &factors, None, false, entry);
@@ -57,7 +67,12 @@ fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITMo
     compile_mode(rows, columns, separate, false)
 }
 
-fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (cranelift_jit::JITModule, Kernel) {
+fn compile_mode(
+    rows: usize,
+    columns: usize,
+    separate: bool,
+    journal: bool,
+) -> (cranelift_jit::JITModule, Kernel) {
     let mut function = Function::new();
     function.signature.params = vec![AbiParam::new(types::I64); 4];
     function.signature.params.push(AbiParam::new(types::F64));
@@ -78,7 +93,11 @@ fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (
             q,
             a,
             a_output: separate.then_some(output),
-            stores: vec![RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
+            stores: vec![RowDestination {
+                base: r,
+                row: pivot,
+                diagonal: Some(norm),
+            }],
             pivot,
             rows: rows as u64,
             columns: columns as u64,
@@ -285,7 +304,6 @@ fn staged_projection_reads_frozen_inputs_and_writes_only_selected_cells() {
     }
 }
 
-
 #[test]
 fn exclusive_projection_restores_completed_pairs_and_the_scalar_tail_before_replay() {
     let (rows, columns) = (4, 8);
@@ -296,35 +314,56 @@ fn exclusive_projection_restores_completed_pairs_and_the_scalar_tail_before_repl
     let raw = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     for (pivot, bad_column, value, fails) in [
         (1, 0, 1.0, false),
-        (1, 1, f64::INFINITY, true),       // no column has changed
-        (1, 4, f64::MAX / 8.0, true),     // overflow after current pair's stores
-        (1, 7, f64::INFINITY, true),       // dot miss after preceding pairs
-        (1, 7, f64::MAX / 8.0, true),     // overflow after the scalar tail's store
-        (8, 0, 1.0, false),                // empty suffix
+        (1, 1, f64::INFINITY, true),  // no column has changed
+        (1, 4, f64::MAX / 8.0, true), // overflow after current pair's stores
+        (1, 7, f64::INFINITY, true),  // dot miss after preceding pairs
+        (1, 7, f64::MAX / 8.0, true), // overflow after the scalar tail's store
+        (8, 0, 1.0, false),           // empty suffix
     ] {
-        let mut initial = (0..rows*columns).map(|i| i as f64 - 3.25).collect::<Vec<_>>();
+        let mut initial = (0..rows * columns)
+            .map(|i| i as f64 - 3.25)
+            .collect::<Vec<_>>();
         initial[columns] = -0.0;
         initial[bad_column] = value;
         let mut a = initial.clone();
-        let mut r = vec![poison;columns*columns];
-        let mut backup = vec![poison;rows*columns+2];
+        let mut r = vec![poison; columns * columns];
+        let mut backup = vec![poison; rows * columns + 2];
         // SAFETY: all input, destination and backup spans are disjoint, live,
         // aligned and have the exact fixed dimensions of the generated entry.
-        let status = unsafe { kernel(q.as_ptr(), a.as_mut_ptr(), r.as_mut_ptr(), pivot as u64,
-            5.0, backup.as_mut_ptr().add(1)) };
+        let status = unsafe {
+            kernel(
+                q.as_ptr(),
+                a.as_mut_ptr(),
+                r.as_mut_ptr(),
+                pivot as u64,
+                5.0,
+                backup.as_mut_ptr().add(1),
+            )
+        };
         assert_eq!(status, u64::from(!fails));
-        assert_eq!(backup[0].to_bits(),poison.to_bits());
-        assert_eq!(backup.last().unwrap().to_bits(),poison.to_bits());
+        assert_eq!(backup[0].to_bits(), poison.to_bits());
+        assert_eq!(backup.last().unwrap().to_bits(), poison.to_bits());
         if fails {
-            assert_eq!(raw(&a),raw(&initial));
+            assert_eq!(raw(&a), raw(&initial));
         } else {
             let mut expected = initial;
-            let mut expected_r = vec![poison;columns*columns];
+            let mut expected_r = vec![poison; columns * columns];
             // SAFETY: ordinary private in-place mode uses the two complete output spans.
-            assert_eq!(unsafe { reference(q.as_ptr(), expected.as_mut_ptr(),
-                expected_r.as_mut_ptr(), pivot as u64, 5.0, std::ptr::null_mut()) },1);
-            assert_eq!(raw(&a),raw(&expected));
-            assert_eq!(raw(&r),raw(&expected_r));
+            assert_eq!(
+                unsafe {
+                    reference(
+                        q.as_ptr(),
+                        expected.as_mut_ptr(),
+                        expected_r.as_mut_ptr(),
+                        pivot as u64,
+                        5.0,
+                        std::ptr::null_mut(),
+                    )
+                },
+                1
+            );
+            assert_eq!(raw(&a), raw(&expected));
+            assert_eq!(raw(&r), raw(&expected_r));
         }
     }
 }

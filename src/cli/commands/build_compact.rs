@@ -198,7 +198,8 @@ fn generate_host(
     if let Some(direct) = direct
         && (direct["input_layout"] == "borrowed_f64_inputs") == (word != "u64")
         && let Some(cells) = direct["cells"].as_u64().filter(|&n| n > 0)
-        && let Some(stack) = metadata["entry_stack_bytes"]["mech_compact_f64_group_into_v1"].as_u64()
+        && let Some(stack) =
+            metadata["entry_stack_bytes"]["mech_compact_f64_group_into_v1"].as_u64()
         && let Some(total) = cells.checked_mul(8).and_then(|b| b.checked_add(stack))
         && total <= limits.max_stack_bytes / 2
         && let Some(shapes) = direct["shapes"].as_array()
