@@ -165,7 +165,7 @@ mod platform {
 
     // The direct stack host only needs the heap on spill. Keep one
     // libSystem binding for both fresh and growing storage. Inlining
-    // would let LLVM turn realloc(null, size) back into a malloc import.
+    // would let the host compiler turn realloc(null, size) back into a malloc import.
     #[inline(never)]
     unsafe fn resize(address: *mut u8, size: usize) -> *mut u8 {
         unsafe { libc::realloc(address.cast(), size) }.cast()

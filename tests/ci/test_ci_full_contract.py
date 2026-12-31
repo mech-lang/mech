@@ -1736,6 +1736,12 @@ class FullWorkflowContractTests(unittest.TestCase):
                 "The compiler does not use L" "LVM or l" "lc.\n"
             )
             (repo / "architecture.md").write_text("Reject i" "nkwell manifests.\n")
+            fixtures = repo / "hosts/gpu/tests/fixtures/polybench/qualification"
+            fixtures.mkdir(parents=True)
+            (fixtures / "inspect.py").write_text('run(["xcrun", "l' 'lvm-objdump", "-d", obj])\n')
+            (fixtures / "report.json").write_text(
+                '"rustc": "rustc 1.96.0\\nL' 'LVM version: 22.1.0\\n"\n'
+            )
             subprocess.run(["git", "add", "."], cwd=repo, check=True)
             check = [sys.executable, str(repo / script)]
             self.assertEqual(subprocess.run(check, capture_output=True).returncode, 0)
@@ -1743,6 +1749,10 @@ class FullWorkflowContractTests(unittest.TestCase):
                 ("Cargo.toml", '[dependencies]\nl' 'lvm-sys = "=220.0.0"\n'),
                 ("build.rs", 'fn main() { std::process::Command::new("l' 'lc"); }\n'),
                 ("root.ll", ""),
+                ("hosts/gpu/tests/fixtures/polybench/qualification/build.py",
+                 'run(["l' 'lvm-objdump", "-d", obj]); run(["l' 'lc", file])\n'),
+                ("hosts/gpu/tests/fixtures/polybench/qualification/config.json",
+                 '"rustc": "rustc 1.96.0 l' 'lvm-sys\\nL' 'LVM version: 22.1.0\\n"\n'),
                 ("docs/examples/Cargo.toml", '[dependencies]\ni' 'nkwell = "=0.8.0"\n'),
                 ("docs/examples/build.rs", 'fn main() { std::process::Command::new("l' 'lc"); }\n'),
                 ("docs/examples/sample.ll", ""),
