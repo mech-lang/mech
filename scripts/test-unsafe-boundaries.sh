@@ -83,6 +83,16 @@ UNSAFE_BOUNDARY_ROOT="$fixture" \
 grep -Fq "unsafe boundary audit passed" "$output"
 
 reset_fixture
+printf 'struct Worker;\nunsafe impl Send for Worker {}\n' > "$fixture/src/allowed.rs"
+printf 'src/allowed.rs|ffi|owner|pointer validity|documented fixture\n' > "$allowlist"
+expect_rejection "allowlisted unsafe Send" "globally prohibited"
+
+reset_fixture
+printf 'fn main() {}\n' > "$fixture/src/ordinary.rs"
+printf 'static ACTIVE_RUNTIME_PROGRAM_HOST: u64 = 1;\n' > "$fixture/src/global only.rs"
+expect_rejection "global without unsafe syntax" "globally prohibited"
+
+reset_fixture
 mkdir -p "$fixture/src/core/src"
 printf '%s\n' \
   'pub struct OperationId(u64);' \
