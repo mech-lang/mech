@@ -138,9 +138,11 @@ impl<'e> Parts<'e> {
     }
 }
 
-/// A branch may forget an axis only when an arm already exposes the open
-/// view. Other fields keep their own evidence. In particular the element
-/// kind, record labels and fixed extents cannot be changed by the join.
+const RESULT_WIDTH_PREFIX: &str = "#result-";
+
+/// A branch keeps the common cell kind and all shared size evidence.
+/// An open arm may supply the result view. Distinct private iteration
+/// widths are existential at the join and cannot name the selected row.
 pub(super) fn alternative_result(items: &[Value]) -> Result<Kind> {
     fn view(kinds: &[&Kind]) -> Option<Kind> {
         let first = *kinds.first()?;
@@ -148,23 +150,32 @@ pub(super) fn alternative_result(items: &[Value]) -> Result<Kind> {
             return Some(kind);
         }
         match first {
-            Kind::Matrix(element, _) => {
-                let mut target = first;
-                for &kind in kinds {
-                    let Kind::Matrix(actual, _) = kind else {
+            Kind::Matrix(..) => {
+                let mut target = first.clone();
+                for &kind in &kinds[1..] {
+                    let (Kind::Matrix(cell, _), Kind::Matrix(actual, axes)) = (&mut target, kind)
+                    else {
                         return None;
                     };
-                    if actual != element {
-                        return None;
-                    }
-                    if !target.accepts(kind) {
-                        target = kind;
+                    **cell = uniform_kind([cell.as_ref(), actual.as_ref()].into_iter())?;
+                    if !target.accepts(kind)
+                        && let Kind::Matrix(_, selected) = &mut target
+                    {
+                        selected.clone_from(axes);
                     }
                 }
-                kinds
-                    .iter()
-                    .all(|k| target.accepts(k))
-                    .then(|| target.clone())
+                if kinds.iter().all(|k| target.accepts(k)) {
+                    return Some(target);
+                }
+                if kinds.iter().all(|k| {
+                    matches!(k, Kind::Matrix(_, axes)
+                        if matches!(axes.as_slice(), [Size::Fixed(1), Size::Name(n)]
+                            if n.starts_with(RESULT_WIDTH_PREFIX)))
+                }) && let Kind::Matrix(_, axes) = &mut target
+                {
+                    axes[1] = Size::Any;
+                }
+                kinds.iter().all(|k| target.accepts(k)).then_some(target)
             }
             Kind::Tuple(fields) => {
                 let tuples = kinds
@@ -2829,7 +2840,7 @@ impl Frame<'_> {
             // independent of any fixed upper bound of its source.
             let width = count.map(Size::Fixed).unwrap_or_else(|| {
                 Size::Name(format!(
-                    "#result-{}-{}-{}",
+                    "{RESULT_WIDTH_PREFIX}{}-{}-{}",
                     self.line,
                     site.source.as_ref().map_or(0, |s| s.range().start.0),
                     site.source.as_ref().map_or(0, |s| s.range().end.0)

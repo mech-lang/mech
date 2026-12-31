@@ -72,6 +72,40 @@ p
 }
 
 #[test]
+fn checked_match_shape_keeps_the_selected_iteration_width_after_decode() {
+    variable_matrix_turns(
+        r#"data := signal<[f64]:1,2>
+positive := [x | x <- data, x > 0]
+negative := [x | x <- data, x < 0]
+chosen := (data[1] > 0? | true => positive | false => negative)
+chosen
+"#,
+        &[
+            (Some([1., 2.]), (1, 2), &[1., 2.]),
+            (Some([-3., 4.]), (1, 1), &[-3.]),
+            (Some([5., -6.]), (1, 1), &[5.]),
+        ],
+    );
+}
+
+#[test]
+fn checked_match_shape_joins_iteration_cell_bounds_in_both_orders() {
+    for (a, b) in [(1, 2), (2, 1)] {
+        let source = format!(
+            "data := input<[u16]>\n\
+             first := [x + {a}u16 | x <- data]\n\
+             second := [x + {b}u16 | x <- data]\n\
+             chosen := (marker<bool>? | true => first | false => second)\n\
+             [x + chosen[1u64] | x <- data]\n"
+        );
+        let artifact = compiled(&source).compile_artifact().unwrap();
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        assert_eq!(artifact.revision(), decoded.revision());
+    }
+}
+
+#[test]
 fn checked_match_shape_keeps_conflicting_closed_shapes_and_elements_distinct() {
     for peer in ["[1u64 2u64]", "[1; 2]", "[1 2 3]"] {
         let source =
