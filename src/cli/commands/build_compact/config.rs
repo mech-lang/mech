@@ -718,13 +718,13 @@ mod tests {
             document(
                 r#"
           policy: {
-            workers: worker-count
-            final_cleanup: :disabled
-            cleanup_verification: :separate
-            function_alignment: :backend_default
-            phase_body_sharing: :identical_bodies
-            reuse_equivalent_vector_ir: false
-            direct_entry_literals: true
+            "workers": worker-count
+            "final_cleanup": :disabled
+            "cleanup_verification": :separate
+            "function_alignment": "backend_default"
+            "phase_body_sharing": "identical_bodies"
+            "reuse_equivalent_vector_ir": false
+            "direct_entry_literals": true
           }
           legacy: [
             { name: "MECH_ADJACENT_ADDRESSES" value: "" }
@@ -755,14 +755,14 @@ mod tests {
             "false"
         );
         let defaults = lower_text(
-            &document("policy: {workers: _ direct_entry_literals: _}\nlegacy: []\nprofiles: {:}"),
+            &document("policy: {\"workers\": _ \"direct_entry_literals\": _}\nlegacy: []\nprofiles: {:}"),
             &parent,
         )
         .unwrap();
         assert_eq!(defaults.policy, CompactCompilationPolicy::default());
         assert!(defaults.legacy.is_empty() && defaults.pins.is_empty());
         let serial = lower_text(
-            &document("policy: {workers: 0 function_alignment: 64}"),
+            &document("policy: {\"workers\": 0 \"function_alignment\": 64}"),
             &parent,
         )
         .unwrap();
@@ -789,9 +789,9 @@ mod tests {
             ("policy: {extra: false}", "unknown field"),
             (r#"policy: {workers: "two"}"#, "worker count"),
             ("policy: {workers: 5}", "worker count"),
-            ("policy: {function_alignment: 17}", "function_alignment"),
+            ("policy: {\"function_alignment\": 17}", "function_alignment"),
             (
-                r#"policy: {direct_entry_literals: "false"}"#,
+                r#"policy: {"direct_entry_literals": "false"}"#,
                 "expects true or false",
             ),
             ("legacy: {:}", "must be a list"),
@@ -800,8 +800,8 @@ mod tests {
                 "requires a string",
             ),
             ("profiles: _", "must be a map"),
-            ("profiles: {root_tail: _}", "must be a map"),
-            ("profiles: {phase_block_layout: [_]}", "must be a map"),
+            ("profiles: {\"root_tail\": _}", "must be a map"),
+            ("profiles: {\"phase_block_layout\": [_]}", "must be a map"),
         ] {
             let error = lower_text(&document(fields), &parent)
                 .unwrap_err()
@@ -860,11 +860,11 @@ mod tests {
         let digest = "a".repeat(64);
         let text = document(&format!(
             r#"profiles: {{
-            phase_block_layout: [
+            "phase_block_layout": [
               {{symbol: :first path: "profiles/first.json" sha256: "{digest}"}}
               {{symbol: :first path: "profiles/second.json" sha256: "{digest}"}}
             ]
-            root_tail: {{path: "profiles/first.json" sha256: "{digest}"}}
+            "root_tail": {{path: "profiles/first.json" sha256: "{digest}"}}
         }}"#
         ));
         let loaded = lower_text(&text, &parent).unwrap();

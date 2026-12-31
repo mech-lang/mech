@@ -1,10 +1,10 @@
 config := {
   schema: "mech.compact-compiler-config.v1"
   policy: {
-    final_cleanup: :batched_routes
-    cleanup_verification: :combined
-    function_alignment: 128
-    direct_entry_literals: true
+    "final_cleanup": "batched_routes"
+    "cleanup_verification": :combined
+    "function_alignment": 128
+    "direct_entry_literals": true
   }
   legacy: [
     { name: "MECH_COMPACT_NORMALIZE_INDEXED_ADDRESSES" value: "hoisted" }

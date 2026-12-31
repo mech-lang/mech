@@ -1274,13 +1274,13 @@ fn compact_artifact_cli_ignores_process_settings_and_replays_after_relocation() 
         format!(
             r#"config := {{
         schema: "mech.compact-compiler-config.v1"
-        policy: {{workers: 0 final_cleanup: :disabled direct_entry_literals: false}}
+        policy: {{"workers": 0 "final_cleanup": :disabled "direct_entry_literals": false}}
         legacy: [
             {{name: "MECH_COMPACT_BRANCH_ON_ZERO" value: ""}}
             {{name: "MECH_TERMINAL_BYTE_APPENDS" value: ""}}
         ]
         profiles: {{
-            phase_block_layout: [{{symbol: :unmatched path: "profiles/missing.json" sha256: "{unused}"}}]
+            "phase_block_layout": [{{symbol: :unmatched path: "profiles/missing.json" sha256: "{unused}"}}]
             {root_tail}
         }}
     }}"#
@@ -1312,7 +1312,7 @@ fn compact_artifact_cli_ignores_process_settings_and_replays_after_relocation() 
         fs::write(
             &config,
             text(&format!(
-                r#"root_tail: {{path: "profiles/tail.json" sha256: "{pin}"}}"#
+                r#""root_tail": {{path: "profiles/tail.json" sha256: "{pin}"}}"#
             )),
         )
         .unwrap();

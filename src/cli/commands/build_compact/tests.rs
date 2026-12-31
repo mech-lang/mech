@@ -76,7 +76,7 @@ fn source_and_decoded_bytecode_match_the_retained_artifact_and_explicit_rust_inp
         let saved = saved(
             root.path(),
             r#"
-            policy: {workers: 2 final_cleanup: :ordered reuse_equivalent_vector_ir: false}
+            policy: {"workers": 2 "final_cleanup": :ordered "reuse_equivalent_vector_ir": false}
             legacy: [{name: "MECH_ARM64_INSERT_MASKED_FIELDS" value: "0"}]
         "#,
         );
@@ -155,7 +155,7 @@ fn first_matching_selector_preserves_parse_and_missing_file_errors() {
         &format!(
             r#"
         profiles: {{
-            phase_register_weights: [
+            "phase_register_weights": [
               {{symbol: "{symbol}" path: "profiles/first.json" sha256: "{digest}"}}
               {{symbol: "{symbol}" path: "profiles/missing.json" sha256: "{digest}"}}
             ]
@@ -208,7 +208,7 @@ fn successful_compilation_still_requires_declared_successful_profile_reads() {
         root.path(),
         &format!(
             r#"
-        profiles: {{phase_block_layout: [
+        profiles: {{"phase_block_layout": [
             {{symbol: :unmatched path: "profiles/unused.json" sha256: "{pin}"}}
         ]}}
     "#
@@ -285,7 +285,7 @@ fn changing_a_compiler_read_before_packaging_rejects_the_package() {
     let fields = format!(
         r#"
         {branch_zero}
-        profiles: {{root_tail: {{path: "profiles/tail.json" sha256: "{pin}"}}}}
+        profiles: {{"root_tail": {{path: "profiles/tail.json" sha256: "{pin}"}}}}
     "#
     );
     let invalid = saved(root.path(), &fields.replace(&pin, &"0".repeat(64)));

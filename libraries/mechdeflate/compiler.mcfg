@@ -2,13 +2,13 @@ config := {
   schema: "mech.compact-compiler-config.v1"
 
   policy: {
-    workers: 2
-    final_cleanup: :batched_routes
-    cleanup_verification: :combined
-    function_alignment: 128
-    phase_body_sharing: :disabled
-    reuse_equivalent_vector_ir: false
-    direct_entry_literals: true
+    "workers": 2
+    "final_cleanup": "batched_routes"
+    "cleanup_verification": :combined
+    "function_alignment": 128
+    "phase_body_sharing": :disabled
+    "reuse_equivalent_vector_ir": false
+    "direct_entry_literals": true
   }
 
   legacy: [
@@ -243,31 +243,31 @@ config := {
   ]
 
   profiles: {
-    phase_block_layout: [
+    "phase_block_layout": [
       {
-        symbol: :mech_compact_numeric_3161_no_growth_composed
+        symbol: "mech_compact_numeric_3161_no_growth_composed"
         path: "profiles/3b898cc5b4a517f98c4bbc6369656705a53883fc2791e3144234fb2b6b2dc0a2.json"
         sha256: "3b898cc5b4a517f98c4bbc6369656705a53883fc2791e3144234fb2b6b2dc0a2"
       }
       {
-        symbol: :mech_compact_numeric_488_vector
+        symbol: "mech_compact_numeric_488_vector"
         path: "profiles/b5fc540ccc4086d0e70a6e22fa312a61c633c1eb6c8f5d619769e8c35c74f6f9.json"
         sha256: "b5fc540ccc4086d0e70a6e22fa312a61c633c1eb6c8f5d619769e8c35c74f6f9"
       }
     ]
-    phase_register_weights: [
+    "phase_register_weights": [
       {
-        symbol: :mech_compact_numeric_3161_no_growth_composed
+        symbol: "mech_compact_numeric_3161_no_growth_composed"
         path: "profiles/d3dc7ecf98c5ca0d0727826a6d0a18e643cbf097d7184bbe267ea624593f6db0.json"
         sha256: "d3dc7ecf98c5ca0d0727826a6d0a18e643cbf097d7184bbe267ea624593f6db0"
       }
       {
-        symbol: :mech_compact_numeric_488_vector
+        symbol: "mech_compact_numeric_488_vector"
         path: "profiles/eafbb74a39a9a3fb8394bb0720d88201790d788d779f0e1950bc583d55dcdf74.json"
         sha256: "eafbb74a39a9a3fb8394bb0720d88201790d788d779f0e1950bc583d55dcdf74"
       }
     ]
-    root_tail: {
+    "root_tail": {
       path: "profiles/61a0359f8933111daa36b7196a4d8f89768e86bc2528f23e8ad09de3d1369caa.json"
       sha256: "61a0359f8933111daa36b7196a4d8f89768e86bc2528f23e8ad09de3d1369caa"
     }
