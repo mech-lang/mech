@@ -59,14 +59,23 @@ pub(super) fn kirby(text: &str) -> Result<&str, String> {
     wrapped(text, '<', '>')?.ok_or_else(|| format!("expected <kind>, found '{text}'"))
 }
 
-fn split(text: &str, delimiter: char) -> Result<Vec<&str>, String> {
+fn split(text: &str) -> Result<Vec<&str>, String> {
     if text.trim().is_empty() {
         return Ok(vec![]);
     }
     let mut args = vec![];
     let mut from = 0;
+    let mut between_axes = false;
     for (i, c) in positions(text)? {
-        if c == delimiter {
+        // A matrix field owns the first comma after its axis marker.
+        // positions() hides nested annotations, calls and temporal sets.
+        if c == ':' && wrapped(text[from..i].trim(), '[', ']')?.is_some() {
+            between_axes = true;
+        }
+        if c == ',' {
+            if core::mem::take(&mut between_axes) {
+                continue;
+            }
             args.push(text[from..i].trim());
             from = i + 1;
         }
@@ -127,7 +136,7 @@ pub(super) fn application(text: &str) -> Result<(&str, Vec<&str>), String> {
     if let Some((i, _)) = positions(text)?.into_iter().find(|(_, c)| *c == '(') {
         let body = wrapped(&text[i..], '(', ')')?
             .ok_or_else(|| format!("invalid application '{text}'"))?;
-        Ok((text[..i].trim(), split(body, ',')?))
+        Ok((text[..i].trim(), split(body)?))
     } else {
         Ok((text, vec![]))
     }
@@ -223,7 +232,7 @@ impl Kinds {
             Some((text[..i].trim(), result.trim()))
         }) {
             let args = if let Some(group) = wrapped(left, '(', ')')? {
-                split(group, ',')?
+                split(group)?
             } else {
                 vec![left]
             };
@@ -256,7 +265,7 @@ impl Kinds {
                 if suffix.is_empty() {
                     return Err("expected a matrix extent after ':'".into());
                 }
-                return matrix(parse(element)?, &split(suffix, ',')?);
+                return matrix(parse(element)?, &split(suffix)?);
             }
             if !suffix.contains("..")
                 && let Kind::Set(key) = value(base)?
@@ -295,7 +304,7 @@ impl Kinds {
             return Ok(Kind::Meta(Box::new(value(inner)?)));
         }
         if let Some(inner) = wrapped(text, '(', ')')? {
-            let args = split(inner, ',')?;
+            let args = split(inner)?;
             if args.len() == 1 {
                 return parse(args[0]);
             }
@@ -322,7 +331,7 @@ impl Kinds {
         if let Some(context) = text.strip_prefix('@') {
             let inner =
                 wrapped(context, '{', '}')?.ok_or_else(|| format!("invalid context '{text}'"))?;
-            return self.context(&split(inner, ',')?, depth);
+            return self.context(&split(inner)?, depth);
         }
         if text == "*" {
             return Ok(Kind::Any);
