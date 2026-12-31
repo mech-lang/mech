@@ -153,6 +153,16 @@ impl RuntimeResourceProvider for Sensor {
 }
 
 fn deliver(runtime: &mut MechRuntime, sensor: &Sensor, sample: f64) -> MResult<()> {
+    assert!(submit_sample(runtime, sensor, sample)?);
+    Ok(())
+}
+
+fn sample_then_step(runtime: &mut MechRuntime, sensor: &Sensor, sample: f64) -> MResult<()> {
+    assert!(!submit_sample(runtime, sensor, sample)?);
+    runtime.step_active_program()
+}
+
+fn submit_sample(runtime: &mut MechRuntime, sensor: &Sensor, sample: f64) -> MResult<bool> {
     use crate::{
         RuntimeHostInput, RuntimeHostInputSource, RuntimeHostInputUpdate, RuntimeHostInputValue,
     };
@@ -172,8 +182,7 @@ fn deliver(runtime: &mut MechRuntime, sensor: &Sensor, sample: f64) -> MResult<(
         }])?)?;
     let turns = runtime.drain_host_inputs(1)?;
     assert_eq!(turns.len(), 1);
-    assert!(turns[0].resident_turn.is_some());
-    Ok(())
+    Ok(turns[0].resident_turn.is_some())
 }
 
 fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
@@ -2025,11 +2034,11 @@ fn finite_use_changes_block_observation_before_provider_access() {
             }))
             .unwrap();
             load(&mut rt).unwrap();
-            deliver(&mut rt, &sensor, 2.).unwrap();
+            sample_then_step(&mut rt, &sensor, 2.).unwrap();
             assert_eq!(value(&rt, "total"), 3.5);
             finite.store(true, SeqCst);
             for _ in 0..2 {
-                let error = deliver(&mut rt, &sensor, 1.).unwrap_err();
+                let error = sample_then_step(&mut rt, &sensor, 1.).unwrap_err();
                 assert!(
                     error.kind_message().contains("finite-use capabilities"),
                     "{error:?}"
@@ -2039,7 +2048,7 @@ fn finite_use_changes_block_observation_before_provider_access() {
                 assert_eq!(value(&rt, "total"), 3.5);
             }
             finite.store(false, SeqCst);
-            deliver(&mut rt, &sensor, 1.).unwrap();
+            sample_then_step(&mut rt, &sensor, 1.).unwrap();
             assert_eq!(sensor.reads.load(SeqCst), 2);
             assert_eq!(value(&rt, "total"), 4.5);
         }
@@ -2074,7 +2083,10 @@ fn lazy_samples_rollback_retry_and_admission() {
         .into_iter()
         .enumerate()
         {
-            assert_eq!(deliver(&mut runtime, &sensor, sample).is_ok(), success);
+            assert_eq!(
+                sample_then_step(&mut runtime, &sensor, sample).is_ok(),
+                success
+            );
             assert_eq!(sensor.reads.load(SeqCst), i + 1);
             assert_eq!(value(&runtime, "total"), expected);
         }
@@ -2195,7 +2207,7 @@ fn executable_rechecks_its_activating_hosts_grants() {
     allowed
         .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile)
         .unwrap();
-    deliver(&mut allowed, &sensor, 2.0).unwrap();
+    sample_then_step(&mut allowed, &sensor, 2.0).unwrap();
     assert_eq!(value(&allowed, "total"), 3.5);
     assert_eq!(sensor.reads.load(SeqCst), 1);
 }

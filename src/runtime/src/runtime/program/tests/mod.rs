@@ -5067,9 +5067,8 @@ fn check_capture_and_replay(prefix: &str) {
             r#"
 @slow := test://clock/slow{:read(delta-seconds)}
 observed := @slow/delta-seconds
-trigger := true
 ~selected := 0.0
-~> trigger { selected = observed }
+~> tick { selected = observed }
 selected
 "#,
         ]
@@ -5106,8 +5105,9 @@ selected
         .receipts()
         .map(|(_, record)| record.clone())
         .collect::<Vec<_>>();
-    assert_eq!(batches.len(), 2);
     assert_eq!(records.len(), 2);
+    assert!(records[0].header.input_range.is_none());
+    assert_eq!(batches.len(), 1);
     assert_eq!(
         records[1].body.mode,
         external::ResidentExternalTurnMode::ExplicitSnapshotStep
@@ -5129,9 +5129,9 @@ selected
         external::ResidentExternalLimits::default(),
     )
     .unwrap();
-    for (batch, record) in batches.iter().zip(&records) {
+    for (batch, record) in [None, Some(&batches[0])].into_iter().zip(&records) {
         assert!(matches!(
-            replay.execute_replay_batch(Some(batch), record).unwrap(),
+            replay.execute_replay_batch(batch, record).unwrap(),
             crate::ResidentExternalTurnOutcome::Accepted { .. }
         ));
     }
@@ -5149,9 +5149,8 @@ fn snapshot_step_replay_rejects_conflicting_values_from_one_host_packet() {
 @right := test://clock/slow{:read(delta-seconds)}
 left := @left/delta-seconds
 right := @right/delta-seconds
-trigger := true
 ~selected := 0.0
-~> trigger { selected = left + right }
+~> tick { selected = left + right }
 selected
 "#,
         |artifact| {
@@ -5232,16 +5231,18 @@ selected
         .receipts()
         .map(|(_, record)| record.clone())
         .collect::<Vec<_>>();
-    assert_eq!(batches.len(), 2);
-    assert_eq!(batches[1].facts.len(), 2);
-    assert_ne!(batches[1].facts[0].node, batches[1].facts[1].node);
+    assert_eq!(records.len(), 2);
+    assert!(records[0].header.input_range.is_none());
+    assert_eq!(batches.len(), 1);
+    assert_eq!(batches[0].facts.len(), 2);
+    assert_ne!(batches[0].facts[0].node, batches[0].facts[1].node);
     assert_eq!(
         records[1].body.mode,
         external::ResidentExternalTurnMode::ExplicitSnapshotStep
     );
     assert_eq!(
-        batches[1].facts[0].payload_hash,
-        batches[1].facts[1].payload_hash
+        batches[0].facts[0].payload_hash,
+        batches[0].facts[1].payload_hash
     );
 
     let replay_instance = mech_engine::__resident::activate_external(
@@ -5260,10 +5261,8 @@ selected
         external::ResidentExternalLimits::default(),
     )
     .unwrap();
-    replay
-        .execute_replay_batch(Some(&batches[0]), &records[0])
-        .unwrap();
-    let mut facts = batches[1].facts.to_vec();
+    replay.execute_replay_batch(None, &records[0]).unwrap();
+    let mut facts = batches[0].facts.to_vec();
     let original = facts[1].clone();
     let changed = crate::RuntimeHostInputValue::F64(10.0)
         .into_value()
@@ -5294,7 +5293,7 @@ selected
     );
     assert!(matches!(
         replay
-            .execute_replay_batch(Some(&batches[1]), &records[1])
+            .execute_replay_batch(Some(&batches[0]), &records[1])
             .unwrap(),
         crate::ResidentExternalTurnOutcome::Accepted { .. }
     ));
@@ -5306,9 +5305,8 @@ fn rejected_snapshot_step_keeps_the_pending_replay_mode() {
         r#"
 @slow := test://clock/slow{:read(delta-seconds)}
 slow := @slow/delta-seconds
-trigger := true
 ~selected := 0.0
-~> trigger { selected = slow }
+~> tick { selected = slow }
 selected
 "#,
     );
@@ -5343,6 +5341,8 @@ selected
         .map(|(_, batch)| batch.clone())
         .collect::<Vec<_>>();
     assert_eq!(records.len(), 2);
+    assert!(records[0].header.input_range.is_none());
+    assert_eq!(batches.len(), 1);
     assert_eq!(
         records[1].body.mode,
         external::ResidentExternalTurnMode::ExplicitSnapshotStep
@@ -5363,9 +5363,7 @@ selected
         external::ResidentExternalLimits::default(),
     )
     .unwrap();
-    replay
-        .execute_replay_batch(Some(&batches[0]), &records[0])
-        .unwrap();
+    replay.execute_replay_batch(None, &records[0]).unwrap();
     let mut rejected = records[1].clone();
     rejected.header.input_range = None;
     rejected.header.status = crate::turn_record::TurnRecordStatus::Rejected;
@@ -5393,7 +5391,7 @@ selected
     let mut forged = records[1].clone();
     forged.body.mode = external::ResidentExternalTurnMode::ExplicitStep;
     let error = replay
-        .execute_replay_batch(Some(&batches[1]), &forged)
+        .execute_replay_batch(Some(&batches[0]), &forged)
         .unwrap_err();
     assert!(
         error.display_message().contains("next activated turn"),
@@ -5404,9 +5402,8 @@ selected
 #[test]
 fn mixed_initial_publication_runs_ordinary_roots_and_defers_input_free_activation() {
     let source = r#"
-trigger := true
 ~count := 0
-~> trigger { count = count + 1 }
+~> tick { count = count + 1 }
 answer := 40 + 2
 answer
 "#;
@@ -5442,9 +5439,7 @@ answer
         .build_compiler()
         .unwrap();
     let artifact = compiler
-        .compile_canonical_source(
-            "trigger := true\n~count := 0\n~> trigger { count = count + 1 }\ncount\n",
-        )
+        .compile_canonical_source("~count := 0\n~> tick { count = count + 1 }\ncount\n")
         .unwrap()
         .into_parts()
         .0;
@@ -5477,9 +5472,7 @@ fn trailing_activation_preserves_the_previous_implicit_result() {
         .build_compiler()
         .unwrap();
     let artifact = compiler
-        .compile_canonical_source(
-            "trigger := true\n~count := 0\n~> trigger { count = count + 1 }\n",
-        )
+        .compile_canonical_source("~count := 0\n~> tick { count = count + 1 }\n")
         .unwrap()
         .into_parts()
         .0;
@@ -5513,9 +5506,8 @@ fn replay_explicit_steps_preserve_the_latest_observation_snapshot() {
     let source = r#"
 @clock := test://clock/tick{:read(delta-seconds)}
 observed := @clock/delta-seconds
-trigger := true
 ~count := 0.0
-~> trigger { count = count + 1.0 }
+~> tick { count = count + 1.0 }
 output := observed + count
 "#;
     let catalog = mech_stdlib::source_catalog();
@@ -7651,9 +7643,8 @@ fn effect_only_resident_program_executes_during_initial_publication_with_dormant
         .load_source_program(
             r#"
 @scene := scene://orbit/frame{:write(points)}
-trigger := true
 ~count := 0
-~> trigger { count = count + 1 }
+~> tick { count = count + 1 }
 points := [1.0 2.0]
 @scene/points <- points
 "#,
@@ -7683,7 +7674,7 @@ fn input_free_activation_in_external_program_advances_on_explicit_step() {
         .unwrap();
     let artifact = compiler
         .compile_canonical_source(
-            "@scene := scene://orbit/frame{:write(points)}\ntrigger := true\n~count := 0u64\n~> trigger { count = count + 1u64 }\n@scene/points <- [1.0 2.0]\ncount\n",
+            "@scene := scene://orbit/frame{:write(points)}\n~count := 0u64\n~> tick { count = count + 1u64 }\n@scene/points <- [1.0 2.0]\ncount\n",
         )
         .unwrap()
         .into_parts()
@@ -7729,7 +7720,7 @@ fn initial_publication_replays_with_activations_dormant() {
     let (mut runtime, scene) = product_nbody_runtime();
     runtime
         .load_source_program(
-            "@scene := scene://orbit/frame{:write(points)}\ntrigger := true\n~count := 0\n~> trigger { count = count + 1 }\npoints := [1.0 2.0]\n@scene/points <- points\n",
+            "@scene := scene://orbit/frame{:write(points)}\n~count := 0\n~> tick { count = count + 1 }\npoints := [1.0 2.0]\n@scene/points <- points\n",
             crate::ResidentDurabilityPolicy::Retained,
         )
         .unwrap();
@@ -7794,13 +7785,10 @@ fn initial_publication_replays_with_activations_dormant() {
 #[test]
 fn continuation_drain_replay_keeps_input_free_activations_dormant() {
     let (mut runtime, scene) = product_nbody_runtime();
-    let plans = Arc::new(AtomicUsize::new(0));
+    // A replay comparison needs a real initial snapshot to diverge from.
     let reads = Arc::new(AtomicUsize::new(0));
-    let value_bits = Arc::new(AtomicU64::new(1.0_f64.to_bits()));
-    let observation_provider = || PlanningObservationProvider {
-        plans: plans.clone(),
+    let observation_provider = || DriverlessObservationProvider {
         reads: reads.clone(),
-        value_bits: value_bits.clone(),
     };
     runtime
         .register_resource_provider(Box::new(observation_provider()))
@@ -7810,11 +7798,11 @@ fn continuation_drain_replay_keeps_input_free_activations_dormant() {
         .grant_capability(Arc::new(BasicCapability::from_keys(
             CapabilityId(9_107),
             subject,
-            "test://clock/tick/delta-seconds",
+            "snapshot://clock/tick/delta-seconds",
             ["read"],
         )))
         .unwrap();
-    let source = "@scene := scene://orbit/frame{:write(points)}\n@clock := test://clock/tick{:read(delta-seconds)}\nobserved := @clock/delta-seconds\n#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 41u64.\ntrigger := true\n~count := 0.0\n~> trigger { count = count + observed }\npoints := [1.0 2.0]\n@scene/points <- points\n#Deferred()\n";
+    let source = "@scene := scene://orbit/frame{:write(points)}\n@clock := snapshot://clock/tick{:read(delta-seconds)}\nobserved := @clock/delta-seconds\n#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 41u64.\n~count := 0.0\n~> tick { count = (observed? | true => count + 1.0 | false => count) }\npoints := [1.0 2.0]\n@scene/points <- points\n#Deferred()\n";
     let document = crate::SourceDocument::parse_resolved(
         "test://continuation-replay",
         mech_syntax::document::Revision(0),
@@ -7857,6 +7845,7 @@ fn continuation_drain_replay_keeps_input_free_activations_dormant() {
         .collect::<Vec<_>>();
     assert_eq!(records.len(), 2);
     assert_eq!(batches.len(), 2);
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
     assert_eq!(
         records[0].body.mode,
         external::ResidentExternalTurnMode::InitialPublication
@@ -7890,7 +7879,7 @@ fn continuation_drain_replay_keeps_input_free_activations_dormant() {
         crate::ResidentExternalTurnOutcome::Accepted { .. }
     ));
     let fact = &batches[1].facts[0];
-    let divergent = RuntimeHostInputValue::F64(9.0)
+    let divergent = RuntimeHostInputValue::Bool(false)
         .into_value()
         .unwrap()
         .rebind(fact.value.schema(), &fact.shape, artifact.schemas())
