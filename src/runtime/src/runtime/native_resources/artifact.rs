@@ -483,15 +483,9 @@ struct PendingNativeTransaction<'a> {
 }
 impl PendingNativeTransaction<'_> {
     fn commit(&mut self) -> Result<RuntimeCommitOutcome, CanonicalNativeResourceRunError> {
-        // Preserve the SAME public commit health/reentrancy/environment gate,
-        // then retain the internal resolution that its public wrapper flattens.
         let resolution = self
             .runtime
-            .ensure_runtime_mutation_allowed("commit_runtime_transaction")
-            .and_then(|()| {
-                self.runtime
-                    .commit_runtime_transaction_internal(&mut self.context)
-            });
+            .commit_runtime_transaction_checked(&mut self.context);
         match resolution {
             Ok(RuntimeCommitResolution::Committed(outcome)) => {
                 self.active = false;
@@ -945,6 +939,42 @@ mod tests {
             .into_value()
             .unwrap()
     }
+    #[test]
+    fn native_commit_rechecks_the_same_host_health_as_public_commit() {
+        let mut runtime = MechRuntime::builder().build().unwrap();
+        let mut context = runtime.runtime_context().unwrap();
+        let id = runtime.begin_transaction(&mut context).unwrap();
+        // The host can lose authority between the input read and publication.
+        let _ = runtime.poison_runtime_operation(
+            "failed host cleanup",
+            Some(id),
+            "cleanup failed".into(),
+            Vec::new(),
+        );
+        let public = runtime.commit_runtime_transaction_detailed(&mut context).unwrap_err();
+        let denial = public.kind_as::<crate::RuntimePoisoned>().unwrap();
+        assert_eq!(denial.operation, "commit_runtime_transaction");
+        assert_eq!(context.transaction_id(), Some(id));
+
+        let mut transaction = PendingNativeTransaction {
+            runtime: &mut runtime,
+            context,
+            active: true,
+        };
+        let failure = transaction.commit().unwrap_err();
+        let CanonicalNativeResourceRunError::Commit { error, cleanup } = failure else {
+            panic!("{failure:?}")
+        };
+        let host = error.kind_as::<crate::RuntimePoisoned>().unwrap();
+        assert_eq!(host.operation, denial.operation);
+        assert_eq!(host.poison.transaction_id, Some(id));
+        assert!(cleanup.is_none());
+        assert!(!transaction.active);
+        assert!(transaction.context.transaction_id().is_none());
+        assert!(!transaction.runtime.active_transactions.contains_key(&id));
+        assert!(transaction.runtime.is_poisoned());
+    }
+
     #[test]
     fn native_commit_preserves_precommit_failure_and_aborts_its_active_transaction() {
         let mut runtime = MechRuntime::builder().build().unwrap();

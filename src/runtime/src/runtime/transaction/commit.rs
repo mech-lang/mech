@@ -247,21 +247,23 @@ impl MechRuntime {
         &mut self,
         context: &mut RuntimeContext,
     ) -> MResult<RuntimeCommitOutcome> {
-        self.ensure_runtime_mutation_allowed("commit_runtime_transaction")?;
-        match self.commit_runtime_transaction_detailed_internal(context)? {
+        match self.commit_runtime_transaction_checked(context)? {
             RuntimeCommitResolution::Committed(outcome) => Ok(outcome),
             RuntimeCommitResolution::CommittedWithError(error) => Err(error),
         }
     }
 
-    pub(in crate::runtime) fn commit_runtime_transaction_internal(
+    /// Public commits and driverless hosts must pass the same admission
+    /// check. Hosts need the resolution to decide whether abort is legal.
+    pub(in crate::runtime) fn commit_runtime_transaction_checked(
         &mut self,
         context: &mut RuntimeContext,
     ) -> MResult<RuntimeCommitResolution> {
-        self.commit_runtime_transaction_detailed_internal(context)
+        self.ensure_runtime_mutation_allowed("commit_runtime_transaction")?;
+        self.commit_runtime_transaction_internal(context)
     }
 
-    fn commit_runtime_transaction_detailed_internal(
+    pub(in crate::runtime) fn commit_runtime_transaction_internal(
         &mut self,
         context: &mut RuntimeContext,
     ) -> MResult<RuntimeCommitResolution> {
