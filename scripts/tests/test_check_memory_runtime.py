@@ -149,6 +149,18 @@ class MemoryRuntimeCheckerTests(unittest.TestCase):
                 self.write(root, path, source[:offset] + "resident_token: SharedOwnershipCell::from(0)" + source[offset + len(anchor):])
                 self.assert_failure(root, "do not preserve shared frozen ownership")
 
+    def test_00f_each_value_constructor_must_forward_ownership(self):
+        path = "src/core/src/snapshot/validation.rs"
+        for old, new in (
+            ("new_frozen_value(schema, schema_key,", "independent_value(schema, schema_key,"),
+            ("Ok(new_frozen_value(", "Ok(independent_value("),
+            ("Some(schemas),\n        Some(owner),", "Some(schemas),\n        None,"),
+        ):
+            with self.subTest(constructor=old):
+                root = self.fixture()
+                self.replace(root, path, old, new)
+                self.assert_failure(root, "do not preserve shared frozen ownership")
+
     def test_01_runtime_receipt_serialization_fails(self):
         root = self.fixture()
         self.append(
