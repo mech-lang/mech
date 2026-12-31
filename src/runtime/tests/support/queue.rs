@@ -171,11 +171,12 @@ fn routes(
     source: &str,
     check: impl Fn(&mut MechRuntime, &Queue, Arc<mech_engine::ProgramArtifact>),
 ) {
-    on_routes(source, |rt, q, artifact, _| check(rt, q, artifact))
+    on_routes(source, builder, |rt, q, artifact, _| check(rt, q, artifact))
 }
 
 fn on_routes(
     source: &str,
+    source_host: impl Fn(&Queue) -> RuntimeBuilder,
     check: impl Fn(
         &mut MechRuntime,
         &Queue,
@@ -184,7 +185,7 @@ fn on_routes(
     ),
 ) {
     crate::each_recovery_executor(|executor, opt| {
-        let product = builder(&Queue::default())
+        let product = source_host(&Queue::default())
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(opt)
@@ -195,7 +196,13 @@ fn on_routes(
             executor.with(|| {
                 let q = Queue::default();
                 q.state.lock().unwrap().items = VecDeque::from([7, 0, 23, 45]);
-                let mut rt = builder(&q).build().unwrap();
+                // Compiled clients have no source resolver at load time.
+                let host = if route == "source" {
+                    source_host(&q)
+                } else {
+                    builder(&q)
+                };
+                let mut rt = host.build().unwrap();
                 rt.set_graph_optimizations(opt);
                 grant(&mut rt, "consume");
                 match route {
@@ -247,35 +254,63 @@ last"#;
 #[test]
 fn consumed_size_witness_precedes_the_call_and_commits_with_its_result() {
     use RuntimeParticipantDecision::{Abort, Commit};
-    let source = r#"@queue := feed://system/queue{:consume(next<u64>)}
+    use mech_engine::draft16::Program;
+    const MODULE: &str = r#"measure(n<u64>, xs<[cm_f64]:1,n>) => <m_f64> := xs[2].
+<+ measure"#;
+    const CLIENT: &str = r#"+> meter/measure
+@queue := feed://system/queue{:consume(next<u64>)}
 same(x<u64>) => <u64> := x.
 increment(x<u64>) => <u64> := x + 1u64.
-measure(n<u64>, xs<[cm_f64]:1,n>) => <m_f64> := xs[2].
+<ticket!> ::= <{serial<u64>, distance<m_f64>}>
+advance(v<ticket!>, d<m_f64>) => <ticket> :=
+  ticket({serial: v.serial + 1u64, distance: v.distance + d}).
+total(v<ticket>) => <m_f64> := v.distance.
+serial(v<ticket>) => <u64> := v.serial.
 <+ same
 <+ increment
 ~adjust<u64 => u64> := same
+~owner<ticket> := ticket({serial: 0u64, distance: 0<m>})
 ~last<u64> := 0
 ~distance<m_f64> := 0
+~steps<u64> := 0
 ~> tick {
   width := adjust(@queue/next)
   word<u32> := 5
   last += word / 2
-  distance += measure(xs: [50<cm> 125<cm>], n: width)
+  owner = advance(owner, measure(xs: [50<cm> 125<cm>], n: width))
+  distance = total(owner)
+  steps = serial(owner)
 }
 last"#;
+    // Independent callers see only the public size and conversion contract.
+    let producer = Module::compile("meter", MODULE, &[]).unwrap();
+    let decoded = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    for api in [producer.interface(), &decoded] {
+        let client = Module::compile("main", CLIENT, std::slice::from_ref(api)).unwrap();
+        let mut program = Program::default();
+        program.link(producer.clone()).unwrap();
+        program.link(client).unwrap();
+    }
+    let source_host = |q: &Queue| {
+        builder(q).source_resolver(
+            mech_runtime::InMemorySourceResolver::new().with_string("./meter.mec", MODULE),
+        )
+    };
     let q = Queue::default();
-    let mut denied = builder(&q).build().unwrap();
+    let mut denied = source_host(&q).build().unwrap();
     grant(&mut denied, "read");
-    let error = denied.load_source_program(source, Retained).unwrap_err();
+    let error = denied.load_source_program(CLIENT, Retained).unwrap_err();
     assert!(
         format!("{error:?}").contains("AuthorizationDenied"),
         "{error:?}"
     );
     assert!(q.state.lock().unwrap().prepared.is_empty());
 
-    routes(source, |rt, q, _| {
+    on_routes(CLIENT, source_host, |rt, q, _, _| {
         let published = |rt: &MechRuntime, turns: u64| {
             assert_eq!(last(rt), 2 * turns);
+            let steps = rt.root_symbol_value("steps").unwrap();
+            assert!(matches!(steps.value().data(), ValueData::U64(n) if *n == turns));
             let distance = rt.root_symbol_value("distance").unwrap();
             assert_eq!(
                 distance.value().canonical_data_draft().unwrap(),
@@ -499,7 +534,7 @@ fn a_reserved_quantity_feeds_the_selected_numeric_executor() {
   last += 1u64
 }
 last"#;
-    on_routes(program, |rt, q, _, executor| {
+    on_routes(program, builder, |rt, q, _, executor| {
         rt.step_active_program().unwrap();
         assert_eq!(last(rt), 1);
         assert_eq!(
@@ -538,7 +573,7 @@ fn nonfinite_reserved_samples_abort_before_arithmetic_and_recover() {
   last += 1u64
 }
 last"#;
-    on_routes(program, |rt, q, _, executor| {
+    on_routes(program, builder, |rt, q, _, executor| {
         let half = |rt: &MechRuntime| {
             let snapshot = rt.root_symbol_value("half").unwrap();
             let ValueData::F64(value) = snapshot.value().data() else {
