@@ -7,22 +7,22 @@
 **Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
 
 **Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
-The production Level 12 library has passed the selected matrix
-address checks at reads 3424, 2025 and 2015. The next refusal involved
-the quotient used to compute an address. The [current work](#checked-addresses-and-independent-clients)
-binds this division to the checked load and reuses validated program
-facts during Level 6 preparation. The [linked collection check](#linked-collection-and-recovery-rechecks)
-passed with both source and decoded inputs.
+The [unchanged Level 12 library](#first-checked-level-12-object) emitted
+a 173,776-byte AArch64 object under its shipping limits. All 67 focused
+native checks passed. The nested-row control now reaches the expected
+native refusal. Level 6 and the source and decoded production suites are
+running. The [linked collection check](#linked-collection-and-recovery-rechecks)
+passed both forms on an earlier build.
 
-**Current blockers** · Verify both production exports, including repeated
-calls, exhausted budgets and history reuse. A separate assembled encoder
-remains ineligible at site 162 for private row ownership. A nested-row
-negative test stops during frontend type checking before reaching native
-admission. All nine previously failing hosted cases passed in development.
-The two extended cases and full CI remain open.
+**Current blockers** · Verify both production exports with real callers,
+exact output bytes, exhausted budgets and history reuse. The separate
+assembled encoder still refuses private row ownership at site 162.
+The [resource and hardware controls](#admission-and-hardware-reproductions)
+also exposed undercounted generated frames and a zero-step FP32 overflow.
+Both extended hosted cases, CI and review remain open.
 
-**Next** · Recheck the selected quotient against control-flow mutations,
-then link the emitted objects to the public C consumer for both levels.
+**Next** · Compare both checked modules at their public C boundary. Repeat
+the full graph, hardware and hosted suites together after the repairs.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -150,6 +150,65 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### First checked Level 12 object
+
+December 31, 2026. These results describe development builds.
+
+- The production Mech source, default parser and shipping
+  `native-compile-limits.json` reached a single emitted object on
+  Apple Silicon with the route dump enabled. The compiler at
+  `65aa6edd7b` emitted 146,432 bytes of function bodies and 13,605 bytes
+  of constant data. The object was 173,776 bytes. The guarded quotient
+  now belongs to the exact general edge of the matrix read. The 67
+  focused tests include changing its divisor and moving it before the
+  guard. Both mutations lose that proof.
+- `4361710575` requires object emission in the source and decoded block
+  scan regression. The integrated negative test for dependent sources
+  and returned rows passed at this revision. The frontend admitted both
+  private comprehension widths and native planning rejected the ambiguous
+  reaching origin. The assembled inventory remains a separate control.
+- The 560 parser library tests, six incremental cases, 24 Draft 16 syntax
+  cases, 14 streaming complexity tests and five streaming resource tests
+  all passed after the bounded lookahead change.
+- Both older #1030 hosted jobs reported the same ten failures. All ten
+  ran and passed in the ordinary 74-pass development profile. The
+  resizable recursive word-sequence and direct-set test already passed
+  on the recovered baseline, leaving nine to repair. The new full
+  Windows workflow enables long paths before checkout and compiles the
+  portable iteration tests. All 102 local workflow contract tests passed.
+  The Windows job still needs to run.
+- The live source heads, PR bases and draft flags for 21 compiler PRs
+  matched the review snapshot. For #1031 the historical base
+  `ce6b77b561` and the live merge base `5f73cd70a4` differ by 256 commits
+  already shared with #1030. The first array commit after that common
+  history is `f991bb4e23`. Check the rehearsed resolutions before
+  promoting any layer. The target remains `b195551e26`.
+
+### Admission and hardware reproductions
+
+- On `4361710575` the automatic product of four F64 matrices admitted an
+  8,239-byte stack cap even though its arithmetic helper alone used
+  8,240 bytes. Both original and decoded builds reported only the
+  288-byte wrapper frame and its 2,104 code bytes. Check the peak live
+  frames and distinct retained symbols before admitting an object.
+- Isolated input-reader controls admitted all six nonfinite scalar and
+  matrix cases. After `93aa020904`, both reader tests passed including
+  signed zero and the smallest subnormal. Generated executables still
+  need the same comparison.
+- At zero iterations, the experimental checked FP32 ordered stream
+  accepted twice 1.8e38 and twice 2e38 on CPU and Apple M3 Metal.
+  Original and decoded resident execution rejected both at the first
+  arithmetic node. The 1.7e38 and zero-factor controls passed. The
+  local Metal driver needed SDK declarations for the precise math options.
+- `ff8e46126f` validates the complete graph and producer links at public
+  finalization. Previously a protected sample without its producer could
+  be finalized and encoded, then failed decoding. `177063c11d` preserves
+  derived payload units while a rendezvous is pending. Eleven isolated
+  activation tests passed, including refusal on a change from centimeters
+  to meters and reset with new inputs. Six focused graph checks passed
+  with the same changes, including lazy selection and the guarded wire
+  control. Repeat these cases in the full builds.
 
 ### Checked addresses and independent clients
 
