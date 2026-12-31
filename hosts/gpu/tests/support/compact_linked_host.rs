@@ -17,8 +17,21 @@ impl Host {
             .unwrap()
             .parent()
             .unwrap();
-        let temporary = tempfile::tempdir().unwrap();
+        let shared = std::env::var_os("MECH_TEST_COMPACT_LINK_TARGET");
+        // Cargo caches the link script's absolute object paths by package
+        // and publishes a single executable per binary name. Share compiled
+        // dependencies, but give each temporary project its own pair.
+        let temporary = tempfile::Builder::new()
+            .prefix(binary)
+            .rand_bytes(12)
+            .tempdir()
+            .unwrap();
         let project = temporary.path();
+        let binary = if shared.is_some() {
+            project.file_name().unwrap().to_str().unwrap()
+        } else {
+            binary
+        };
         let manifest = NativeProjectManifest::new(
             binary,
             binary,
@@ -60,7 +73,7 @@ impl Host {
             .with_current_dir(project)
             .command();
         capture(&mut resolve);
-        let target = std::env::var_os("MECH_TEST_COMPACT_LINK_TARGET")
+        let target = shared
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| project.join("target"));
         let mut build = CargoInvocation::build(&manifest_path, binary, None, target, true, true)
@@ -73,9 +86,9 @@ impl Host {
             .env_remove("MECH_INLINE_OWNER_RECORDS");
 
         Self {
+            binary: binary.into(),
             project: temporary,
             build,
-            binary: binary.into(),
         }
     }
     pub(super) fn library_transport(&mut self) {
