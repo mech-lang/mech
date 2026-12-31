@@ -200,10 +200,30 @@ the replacement passes the complete run.
   Conformance had 487 passes, six ignored cases and three turn
   duration failures in the orbit and temporal comparisons. Rerun
   those three with the original limits and the same executable.
-- The current work under [#1073](https://github.com/mech-lang/mech/issues/1073)
-  is to verify the checked library contract, thin exports and managed
-  entries against their respective emitted bodies. Both production
-  compressor levels still need independent inflation and refusal tests.
+- Checked entries (`31026c3eb0`), thin and hosted entries (`bcb207f4ed`)
+  and managed, scalar, match and iteration entries (`dfa6a4f307`) now
+  measure the live call chain from retained machine definitions. An
+  isolated build using dependencies from `4361710575` passed 87 of 96
+  focused tests. All 61 checked entry tests passed. The managed object
+  reader agreed on 272 stack bytes and 19,040 text bytes. The nine
+  remaining failures concern a missing numeric phase for a nested row.
+  An append refines the row to one by n before the caller opens it again.
+- On `6c399f9f30`, all 174 selected native tests passed. This run
+  precedes the shared frame changes. On `7a31ea289c`, the native codegen
+  contract, 102 CI contract tests and 22 progress tests passed.
+- The ordinary hosted process suite on `1d83dd8a6d` passed 73 tests
+  with one ignored. Selecting that case separately exposed a generated
+  launcher reading private schema metadata. Prebuilding the policy
+  launcher reproduced the same access error. Both launchers now share
+  the descriptor's schema arena (`7a31ea289c`). The isolated repair on
+  `d3f70c48f8` passed all nine generated library tests, including a
+  separate run of the exact eight hosted tests. The two long linked
+  cases and Windows CI remain open.
+- The current objective under [#1073](https://github.com/mech-lang/mech/issues/1073)
+  is to preserve the checked row and its owner through the append and
+  conversion, then rerun native admission on the combined build.
+  Both production compressor levels still need independent inflation
+  and refusal tests with the shared measurements.
 
 ### Production export and admission checks
 
