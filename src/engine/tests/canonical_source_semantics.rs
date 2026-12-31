@@ -10250,3 +10250,70 @@ fn document_compiler_options_are_local_and_preserve_compatibility() {
     assert_eq!(from_body.source_map(), from_draft.source_map());
     assert_eq!(from_body.program().inputs.len(), 1);
 }
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn standalone_temporal_definitions_keep_patterns_and_refuse_missing_producers() {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    let frontend = CanonicalSourceFrontend;
+    // Isolating a declaration cannot import a producer or change a match arm.
+    let choice = "false? | true => 7u64 | false => 60u64.";
+    let mut schema = None;
+    for bound in [None, Some(":constant"), Some(":fixed"), Some(":on(tick)")] {
+        let text = match bound {
+            Some(bound) => format!("rate<u64 ~ {bound}> := {choice}"),
+            None => choice.to_owned(),
+        };
+        for product in [
+            frontend.compile(&document(&text)),
+            if bound.is_some() {
+                frontend.compile_definition(&definition(&text))
+            } else {
+                frontend.compile_expression(&expression(&text))
+            },
+        ] {
+            let artifact = product.unwrap().compile_artifact().unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for program in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x540, 1),
+                    program,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                assert!(instance.plan.inputs.is_empty());
+                for _ in 0..2 {
+                    instance.turn(&[]).unwrap();
+                    let value = instance.copied_output(0).unwrap();
+                    assert_eq!(
+                        value.schema_key(),
+                        *schema.get_or_insert(value.schema_key())
+                    );
+                    assert_eq!(
+                        value.canonical_data_draft().unwrap(),
+                        ValueDataDraft::U64(60)
+                    );
+                }
+            }
+        }
+    }
+    for bound in [":fresh(gps)", ":on(gps)"] {
+        let text = format!("rate<u64 ~ {bound}> := 60u64");
+        let whole = frontend
+            .compile(&document(&text))
+            .err()
+            .expect("unbound event");
+        let isolated = frontend
+            .compile_definition(&definition(&text))
+            .err()
+            .expect("unbound event");
+        assert_eq!(isolated.code, whole.code);
+        assert_eq!(isolated.anchor.range, whole.anchor.range);
+        assert_eq!(isolated.message, whole.message);
+        assert!(isolated.message.contains("gps"), "{isolated}");
+    }
+}
