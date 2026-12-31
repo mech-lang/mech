@@ -201,6 +201,17 @@ fn intrinsic_upper_bound(function: &Function, value: Value, depth: usize) -> u64
     if !ty.is_int() || ty.bits() > 64 {
         return u64::MAX;
     }
+    // Scalar integer comparisons produce exactly zero or one, even
+    // when a select has become an extended comparison in selected IR.
+    // An arbitrary byte and a vector mask have different ranges.
+    if ty == types::I8
+        && matches!(
+            definition(function, value).map(|data| data.opcode()),
+            Some(O::Icmp | O::IcmpImm)
+        )
+    {
+        return 1;
+    }
     if ty.bits() < 64 {
         return (1u64 << ty.bits()) - 1;
     }

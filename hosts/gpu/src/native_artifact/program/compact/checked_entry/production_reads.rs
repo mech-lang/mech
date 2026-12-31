@@ -1216,6 +1216,7 @@ mod tests {
         Masked(bool),
         LoadedByte,
         JoinedIndex(i64, i64, i64),
+        WidenedByte(bool),
         ShiftedLength,
         TightBound(u64),
         InclusiveBound(u64),
@@ -1299,6 +1300,16 @@ mod tests {
             }
             Change::Nonempty(ordinal) => (b.ins().iconst(types::I64, ordinal as i64), length),
             Change::AffineLength => (selector, b.ins().iadd_imm(length, 2)),
+            Change::WidenedByte(comparison) => {
+                let byte = if comparison {
+                    b.ins()
+                        .icmp(IntCC::SignedGreaterThan, selector, other_selector)
+                } else {
+                    b.ins().ireduce(types::I8, selector)
+                };
+                let ordinal = b.ins().uextend(types::I64, byte);
+                (b.ins().iadd_imm(ordinal, 1), b.ins().iconst(types::I64, 2))
+            }
             Change::JoinedIndex(direct, first, second) => {
                 let other = b.create_block();
                 let joined = b.create_block();
@@ -1723,6 +1734,29 @@ mod tests {
             let length = cursor.ins().ishl(one, amount);
             body.func.dfg.inst_args_mut(compare)[1] = length;
             assert_eq!(witness.bind(&body, &ReadControl::new(&body.func), witness.access.load).is_some(), matches);
+        }
+    }
+
+    #[test]
+    fn only_a_proved_boolean_can_index_a_two_element_row_without_a_guard() {
+        for comparison in [true, false] {
+            let (context, anchor, _) = fixture(
+                true,
+                1,
+                Change::WidenedByte(comparison),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            let (mut context, witness) = observe(context, anchor).unwrap();
+            let guard = witness.access.guard;
+            let (_, [good, _]) = branch(&context.func, guard).unwrap();
+            context.func.dfg.replace(guard).jump(good, &[]);
+            let control = ReadControl::new(&context.func);
+            assert_eq!(
+                witness
+                    .bind(&context, &control, witness.access.load)
+                    .is_some(),
+                comparison
+            );
         }
     }
 

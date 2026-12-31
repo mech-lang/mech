@@ -498,7 +498,7 @@ mod tests {
                     )
                 };
                 let histogram = if classified {
-                    "tags"
+                    "observed"
                 } else {
                     "other-tags<[string]>"
                 };
@@ -508,7 +508,7 @@ mod tests {
                     "narrow-tag(changed{tag})"
                 };
                 let source = format!(
-                    "+> map\n{conversion}tags := tags<[string]>\nh := map/histogram({histogram})\nchanged := map/insert(h,key<string>,replacement<u64>)\nanswer := [{value} | tag <- tags]\nanswer\n"
+                    "+> map\n{conversion}observed := tags<[string]>\nh := map/histogram({histogram})\nchanged := map/insert(h,key<string>,replacement<u64>)\nanswer := [{value} | tag <- observed]\nanswer\n"
                 );
                 for artifact in artifacts(&source) {
                     let kernel = CompactKernel::new(&artifact, classified, width);
