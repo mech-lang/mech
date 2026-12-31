@@ -171,7 +171,9 @@ fn routes(
     source: &str,
     check: impl Fn(&mut MechRuntime, &Queue, Arc<mech_engine::ProgramArtifact>),
 ) {
-    on_routes(source, builder, |rt, q, artifact, _| check(rt, q, artifact))
+    on_routes(source, builder, |rt, q, artifact, _, _, _| {
+        check(rt, q, artifact)
+    })
 }
 
 fn on_routes(
@@ -182,6 +184,8 @@ fn on_routes(
         &Queue,
         Arc<mech_engine::ProgramArtifact>,
         &mech_engine::resident::GraphNumericBackend,
+        &str,
+        bool,
     ),
 ) {
     crate::each_recovery_executor(|executor, opt| {
@@ -214,7 +218,14 @@ fn on_routes(
                 assert_eq!(last(&rt), 0);
                 assert!(q.state.lock().unwrap().prepared.is_empty());
                 executor.reset_stats();
-                check(&mut rt, &q, product.artifact().clone().into(), executor);
+                check(
+                    &mut rt,
+                    &q,
+                    product.artifact().clone().into(),
+                    executor,
+                    route,
+                    opt.lanes,
+                );
             });
         }
     });
@@ -306,7 +317,7 @@ last"#;
     );
     assert!(q.state.lock().unwrap().prepared.is_empty());
 
-    on_routes(CLIENT, source_host, |rt, q, _, _| {
+    on_routes(CLIENT, source_host, |rt, q, _, executor, route, optimized| {
         let published = |rt: &MechRuntime, turns: u64| {
             assert_eq!(last(rt), 2 * turns);
             let steps = rt.root_symbol_value("steps").unwrap();
@@ -322,6 +333,8 @@ last"#;
         q.state.lock().unwrap().items = VecDeque::from([2, 1]);
         rt.step_active_program().unwrap();
         published(rt, 1);
+        let accepted = executor.stats();
+        assert_eq!(accepted.calls, [1, 0, 0, 0], "{accepted:?}");
         for _ in 0..2 {
             let error = rt.step_active_program().unwrap_err();
             assert!(
@@ -329,6 +342,8 @@ last"#;
                 "{error:?}"
             );
             published(rt, 1);
+            // An invalid width must stop before adding the measured distance.
+            assert_eq!(executor.stats(), accepted);
             let state = q.state.lock().unwrap();
             assert!(state.pending.is_empty());
             assert_eq!(state.items, VecDeque::from([1]));
@@ -336,6 +351,14 @@ last"#;
         rt.select_callback("adjust", "main", "increment").unwrap();
         rt.step_active_program().unwrap();
         published(rt, 2);
+        let work = executor.stats();
+        assert_eq!(work.calls, [2, 0, 0, 0], "{work:?}");
+        let lanes = if executor.name() == "interpreter" { (2, 0) } else { (0, 2) };
+        assert_eq!((work.host_lanes, work.dispatched_lanes), lanes, "{work:?}");
+        eprintln!(
+            "C-0603 {} opt={optimized} {route} host={} dispatched={} kernels={} readbacks={}",
+            executor.name(), work.host_lanes, work.dispatched_lanes, work.dispatched_kernels, work.device_readbacks
+        );
         let state = q.state.lock().unwrap();
         assert!(state.pending.is_empty() && state.items.is_empty());
         assert_eq!(
@@ -534,7 +557,7 @@ fn a_reserved_quantity_feeds_the_selected_numeric_executor() {
   last += 1u64
 }
 last"#;
-    on_routes(program, builder, |rt, q, _, executor| {
+    on_routes(program, builder, |rt, q, _, executor, _, _| {
         rt.step_active_program().unwrap();
         assert_eq!(last(rt), 1);
         assert_eq!(
@@ -573,7 +596,7 @@ fn nonfinite_reserved_samples_abort_before_arithmetic_and_recover() {
   last += 1u64
 }
 last"#;
-    on_routes(program, builder, |rt, q, _, executor| {
+    on_routes(program, builder, |rt, q, _, executor, _, _| {
         let half = |rt: &MechRuntime| {
             let snapshot = rt.root_symbol_value("half").unwrap();
             let ValueData::F64(value) = snapshot.value().data() else {
