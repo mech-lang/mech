@@ -9,33 +9,12 @@ use mech_syntax::document::{
     AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
     parse_canonical_document,
 };
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
+#[allow(dead_code)]
+#[path = "../../core/tests/support/allocation_probe.rs"]
+mod allocation_probe;
 
-struct Probe;
-thread_local! {
-    static REQUESTS: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
-}
 #[global_allocator]
-static ALLOCATOR: Probe = Probe;
-
-// SAFETY: all allocation and deallocation use the system allocator and
-// unchanged layouts. The counter has constant initialization and no Drop.
-unsafe impl GlobalAlloc for Probe {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = unsafe { System.alloc(layout) };
-        if !pointer.is_null() {
-            let _ = REQUESTS.try_with(|counter| {
-                let (n, bytes) = counter.get();
-                counter.set((n.saturating_add(1), bytes.saturating_add(layout.size())));
-            });
-        }
-        pointer
-    }
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
+static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
 
 #[test]
 fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
@@ -300,21 +279,22 @@ fn exercise_arrivals(migrate: bool) {
             (2, false, 30, 0),
         ] {
             let prior = engine.published_state_hash();
-            REQUESTS.set((0, 0));
-            let prepared = engine
-                .prepare_turn_values_with_activation_triggers(&captures, &[ports[input]])
-                .unwrap();
-            let candidate = prepared.summary().state_hash;
-            assert_ne!(
-                prior, candidate,
-                "a pending replacement changes the candidate state"
-            );
-            if abort {
-                prepared.abort()
-            } else {
-                prepared.publish().unwrap();
-            }
-            let (allocations, bytes) = REQUESTS.get();
+            let (candidate, allocations, bytes) = allocation_probe::measured_with_bytes(|| {
+                let prepared = engine
+                    .prepare_turn_values_with_activation_triggers(&captures, &[ports[input]])
+                    .unwrap();
+                let candidate = prepared.summary().state_hash;
+                assert_ne!(
+                    prior, candidate,
+                    "a pending replacement changes the candidate state"
+                );
+                if abort {
+                    prepared.abort()
+                } else {
+                    prepared.publish().unwrap();
+                }
+                candidate
+            });
             assert_eq!(
                 engine.published_state_hash(),
                 if abort { prior } else { candidate }
@@ -440,18 +420,20 @@ fn choice_source(n: usize) -> String {
 fn activation_trigger_review_choice_cost() {
     for n in [4, 8, 12, 16] {
         let source = choice_source(n);
-        REQUESTS.set((0, 0));
-        let start = std::time::Instant::now();
-        let parsed = parse_canonical_document(
-            TextSnapshot::new(DocumentId(0xC99), Revision(1), source).unwrap(),
-            ParseConfig::default(),
-        );
-        assert!(parsed.is_strictly_clean());
-        let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
-        let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
-        let artifact = product.compile_artifact().unwrap();
-        let elapsed = start.elapsed();
-        let (allocations, bytes) = REQUESTS.get();
+        let ((artifact, elapsed), allocations, bytes) =
+            allocation_probe::measured_with_bytes(|| {
+                let start = std::time::Instant::now();
+                let parsed = parse_canonical_document(
+                    TextSnapshot::new(DocumentId(0xC99), Revision(1), source).unwrap(),
+                    ParseConfig::default(),
+                );
+                assert!(parsed.is_strictly_clean());
+                let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+                let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
+                let artifact = product.compile_artifact().unwrap();
+                let elapsed = start.elapsed();
+                (artifact, elapsed)
+            });
         let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
         assert!(sections.schemas.len() <= 512 * n, "expanded schema section");
         let header: serde_json::Value = serde_json::from_slice(&sections.nodes).unwrap();
