@@ -56,30 +56,30 @@ impl Lift<'_> {
                 require(port.element == "f32", "row input must be f32")?;
                 self.emit("input", &[*i], [m, n], false)
             }
+            Expr::RequireFinite(source) => {
+                let x = self.value(g, *source)?;
+                // Both backends enforce the arithmetic obligations, even
+                // if several uses share this register. Never turn an
+                // assertion on an unexamined input into an identity.
+                require(
+                    matches!(
+                        self.nodes[x.reg].op,
+                        "matmul"
+                            | "add"
+                            | "sub"
+                            | "mul"
+                            | "div"
+                            | "exp"
+                            | "sqrt"
+                            | "sin"
+                            | "cos"
+                            | "sum"
+                    ),
+                    "no finite-result check for this operation",
+                )?;
+                x
+            }
             Expr::Call(name, args) => match (name.as_str(), args.as_slice()) {
-                ("core/require-finite", &[source]) => {
-                    let x = self.value(g, source)?;
-                    // Both backends enforce the arithmetic obligations, even
-                    // if several uses share this register. Never turn an
-                    // assertion on an unexamined input into an identity.
-                    require(
-                        matches!(
-                            self.nodes[x.reg].op,
-                            "matmul"
-                                | "add"
-                                | "sub"
-                                | "mul"
-                                | "div"
-                                | "exp"
-                                | "sqrt"
-                                | "sin"
-                                | "cos"
-                                | "sum"
-                        ),
-                        "no finite-result check for this operation",
-                    )?;
-                    x
-                }
                 ("access/rows", &[a, i]) => {
                     let x = self.value(g, a)?;
                     require(

@@ -63,6 +63,16 @@ impl<'a> Tile<'a> {
                 columns: 1,
                 values: vec![Operand::Constant(*x)],
             }],
+            Expr::RequireFinite(input) => {
+                let values = self.eval(*input)?;
+                if self.source_dependent.contains(input) {
+                    self.source_dependent.insert(id);
+                }
+                for value in &values {
+                    self.program.require_finite(value)?;
+                }
+                values
+            }
             Expr::Call(name, args) if name == "access/rows" => {
                 let Some((matrix, index, target)) = &self.destination else {
                     return Err("indexed update".into());
@@ -99,7 +109,7 @@ impl<'a> Tile<'a> {
                         }
                         vec![sum]
                     }
-                    ("core/require-finite" | "math/neg" | "math/sqrt", [values]) => values
+                    ("math/neg" | "math/sqrt", [values]) => values
                         .iter()
                         .map(|v| self.program.operation(name, std::slice::from_ref(v)))
                         .collect::<Result<_, _>>()?,
@@ -122,6 +132,51 @@ impl<'a> Tile<'a> {
         };
         self.values.insert(id, columns.clone());
         Ok(columns)
+    }
+}
+
+/// The initializer is a checked one-lane program, broadcast over the
+/// position matrix. Its result must itself be a finite root: checking the
+/// source position or the first update would not cover a zero-trip loop.
+pub(crate) struct InitialScale {
+    program: FusedProgram,
+    result: Operand,
+    factor: f64,
+}
+
+impl InitialScale {
+    pub(crate) fn lower(g: &Graph, source: Id, result: Id) -> Result<Self, String> {
+        let [factor, base] = g.args(g.finite_input(result)?, "math/mul")?;
+        let Expr::Float(factor) = *g.get(factor) else {
+            return Err("expected scaled matrix initializer".into());
+        };
+        if base != source || !factor.is_finite() {
+            return Err("invalid initial matrix".into());
+        }
+        let mut init = Tile::new(g);
+        init.values
+            .insert(source, inputs(&mut init.program, "position", 1, 1));
+        let velocity = init.eval(result)?;
+        let [value] = velocity.as_slice() else {
+            return Err("expected one initial lane".into());
+        };
+        let result = match (value.values.as_slice(), init.program.finite.as_deref()) {
+            ([Operand::Register(r)], Some([Operand::Register(check)]))
+                if r == check && *r >= init.program.initial.len() =>
+            {
+                Operand::Register(*r)
+            }
+            _ => return Err("missing finite check on initial velocity".into()),
+        };
+        Ok(Self {
+            program: init.program,
+            result,
+            factor,
+        })
+    }
+
+    pub(crate) fn factor(&self) -> f64 {
+        self.factor
     }
 }
 
@@ -193,7 +248,7 @@ pub(crate) fn lower(
         // A finite term cannot restore a nonfinite sum. The ordinary
         // stream checks each prefix. PairMap proves finite prefixes from
         // its guarded term range before it can replace that stream.
-        f.finite.as_mut().unwrap().extend_from_slice(&next.values);
+        f.require_finite(&next)?;
         f.updates.extend(next.values);
     }
 

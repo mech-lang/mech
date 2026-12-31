@@ -21,6 +21,9 @@ pub enum Expr {
     Tag(usize),
     Parameter,
     Call(String, Vec<Id>),
+    // The node's ID is the checked occurrence. Keep the exact producer
+    // through graph projection, including in branch and generator scopes.
+    RequireFinite(Id),
     Recur(Id),
     Match(Id, Vec<Arm>),
     Generate {
@@ -56,6 +59,8 @@ pub struct Graph<'a> {
     types: Vec<SchemaId>,
     live: Vec<bool>,
     scalar_maps: bool,
+    #[cfg(test)]
+    forbid_finite_lookup: Option<Id>,
 }
 
 impl<'a> Graph<'a> {
@@ -71,7 +76,21 @@ impl<'a> Graph<'a> {
             .get(self.types[id])
             .expect("validated schema")
     }
+    pub fn finite_input(&self, id: Id) -> Result<Id> {
+        match self.get(id) {
+            Expr::RequireFinite(producer) => Ok(*producer),
+            _ => Err(format!("missing finite obligation at array node {id}")),
+        }
+    }
     pub fn args<const N: usize>(&self, id: Id, name: &str) -> Result<[Id; N]> {
+        #[cfg(test)]
+        if name == "core/require-finite" {
+            assert_ne!(
+                self.forbid_finite_lookup,
+                Some(id),
+                "late finite lookup at {id}"
+            );
+        }
         if let Expr::Call(op, values) = self.get(id)
             && op == name
             && let Ok(args) = values.as_slice().try_into()
@@ -193,6 +212,8 @@ impl<'a> Graph<'a> {
             types: vec![],
             live: vec![],
             scalar_maps,
+            #[cfg(test)]
+            forbid_finite_lookup: None,
         };
         let mut slots = BTreeMap::new();
         for (i, x) in art.inputs().iter().enumerate() {
@@ -243,7 +264,16 @@ impl<'a> Graph<'a> {
         for &v in &inputs {
             self.used(v);
         }
-        self.push(Expr::Call(op.canonical_name(), inputs), ty)
+        let name = op.canonical_name();
+        let node = if name == "core/require-finite" {
+            let [producer] = inputs[..] else {
+                return Err("expected one producer for core/require-finite".into());
+            };
+            Expr::RequireFinite(producer)
+        } else {
+            Expr::Call(name, inputs)
+        };
+        self.push(node, ty)
     }
     fn control(&mut self, b: &ControlOperationBody, args: Vec<Id>, ty: SchemaId) -> Result<Id> {
         match b {
@@ -420,3 +450,7 @@ impl<'a> Graph<'a> {
         Ok(self.used(result))
     }
 }
+
+#[cfg(test)]
+#[path = "finite_tests.rs"]
+mod finite_tests;

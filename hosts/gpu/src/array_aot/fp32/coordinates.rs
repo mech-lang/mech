@@ -81,7 +81,14 @@ impl Frame<'_, '_> {
         value: Id,
     ) -> Result<Val> {
         let g = self.g;
-        let value = bare(g, value);
+        // A stack read or expansion copies finite storage. A neighbor
+        // sum instead creates a new obligation on every mapped lane.
+        let checked = matches!(g.get(value), Expr::RequireFinite(_));
+        let value = if checked {
+            g.finite_input(value)?
+        } else {
+            value
+        };
         if let Ok([lo, hi]) = g.args(range, "range/inclusive") {
             let [a, j] = g.args(value, "access/scalar")?;
             require(
@@ -148,6 +155,7 @@ impl Frame<'_, '_> {
             )?;
             return Ok(Val::Array(self.arena.value(Field::Expand(a), len, 0)?));
         }
+        require(checked, "missing checked neighbor sum")?;
         let [left, right] = g.args(value, "math/add")?;
         let [a, l] = g.args(left, "access/scalar")?;
         let [b, r] = g.args(right, "access/scalar")?;
@@ -163,7 +171,9 @@ impl Frame<'_, '_> {
             if l == base.clone() + ((lane.clone() + N(n) - N(1)) % N(n)) * N(s)
                 && r == base + ((lane + N(1)) % N(n)) * N(s)
             {
-                return Ok(Val::Array(self.arena.pair(a, axis)?));
+                let sum = self.arena.pair(a, axis)?;
+                self.arena.require_finite(sum)?;
+                return Ok(Val::Array(sum));
             }
         }
         Err("unverified periodic address".into())

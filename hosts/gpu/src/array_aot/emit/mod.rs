@@ -239,7 +239,7 @@ impl Code<'_> {
         let fault = self.buffer(1);
         let clear = self.f.ins().iconst(I32, 0);
         self.store(clear, fault, 0);
-        let factor = self.f.ins().f64const(p.initial);
+        let factor = self.f.ins().f64const(p.initial.factor());
         self.range(lo, hi, |c, i| {
             let src = c.at(c.input, i, 8 * w);
             let dst = c.at(first, i, 8 * (w + 1));

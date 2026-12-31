@@ -29,11 +29,24 @@ struct Job {
 pub(super) struct Arena {
     nodes: Vec<Node>,
     jobs: Vec<Job>,
+    pending: BTreeSet<usize>,
 }
 
 impl Arena {
     pub(super) fn len(&self, x: usize) -> usize {
         self.nodes[x].len
+    }
+
+    pub(super) fn require_finite(&mut self, id: usize) -> Result<()> {
+        match self.nodes[id].field {
+            // Host input validation and earlier checked stores cover buffers.
+            Buffer(_) => (),
+            Constant(value) => require(value.is_finite(), "nonfinite grid constant")?,
+            _ => {
+                self.pending.insert(id);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn value(&mut self, field: Field, len: usize, axes: u8) -> Result<usize> {
@@ -100,8 +113,10 @@ impl Arena {
                 self.cut(a, code, seen)?;
                 self.cut(b, code, seen)?;
             }
-            Pair(a, _) | Select(a) => self.cut(a, code, seen)?,
-            Expand(a) => {
+            Pair(a, _) => self.cut(a, code, seen)?,
+            // A selection can hide a failing unselected cell. Check all
+            // lanes of the producer before narrowing its iteration space.
+            Select(a) | Expand(a) => {
                 self.materialize(a, code)?;
             }
             _ => (),
@@ -140,7 +155,16 @@ impl Arena {
             memo: BTreeMap::new(),
         };
         let v = e.emit(a, [0; 3])?;
-        let Emitter { src, reads, .. } = e;
+        let Emitter {
+            src, reads, memo, ..
+        } = e;
+        // Strict +, - and * propagate every nonfinite operand. A periodic
+        // shift permutes all cells. Only those operations can fuse here.
+        // Select and expand already materialized their complete inputs.
+        for (id, _) in memo.keys() {
+            self.pending.remove(id);
+        }
+        self.pending.remove(&x);
         let cpu = format!(
             "for(unsigned i=lo;i<hi;++i){{\n{src}if(!sane({v}))return false; p0[i]={v};\n}}"
         );
@@ -163,6 +187,7 @@ impl Arena {
     }
 
     pub(super) fn finish(&self, result: usize, code: &mut Code) -> Result<usize> {
+        require(self.pending.is_empty(), "uncovered grid finite check")?;
         let mut last = vec![0; self.jobs.len() + 1];
         for (t, job) in self.jobs.iter().enumerate() {
             for &a in &job.reads {

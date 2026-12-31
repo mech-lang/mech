@@ -12,7 +12,7 @@ pub(super) struct Stream {
     pub scale: usize,
     pub count: usize,
     pub turns: usize,
-    pub initial: f64,
+    pub initial: tile::InitialScale,
     pub pairs: Option<Pairs>,
 }
 fn unpack(g: &Graph, id: Id, tag: usize) -> Result<Id> {
@@ -94,14 +94,7 @@ pub(super) fn resolve_typed(
     require(test == i, "wrong visit guard")?;
     g.integer(zero, 0)?;
     let [x, y, t] = g.args(unpack(g, init, 0)?, "core/composite-pack")?;
-    // The entry checks all lanes of the initializer. The reduction
-    // below checks the sum itself in addition to every guarded term.
-    let [y] = g.args(y, "core/require-finite").unwrap_or([y]);
-    let [factor, base] = g.args(y, "math/mul")?;
-    let Expr::Float(initial) = *g.get(factor) else {
-        return Err("expected scaled matrix initializer".into());
-    };
-    require(base == x, "invalid initial matrix")?;
+    let initial = tile::InitialScale::lower(g, x, y)?;
     let [next_p, next_v, next_i] =
         g.args(unpack(g, g.recur(step.result)?, 0)?, "core/composite-pack")?;
     let [previous, one] = g.args(next_i, "math/sub")?;
@@ -126,6 +119,7 @@ pub(super) fn resolve_typed(
         match g.get(id) {
             Expr::Call(name, _) if name == "matrix/transpose" => maps.push(id),
             Expr::Call(_, args) => stack.extend(args),
+            Expr::RequireFinite(input) => stack.push(*input),
             Expr::Input(_) => {
                 scalars.insert(id);
             }
@@ -139,8 +133,9 @@ pub(super) fn resolve_typed(
     require(scalars.len() == 1, "expected one broadcast input")?;
     let dt = *scalars.first().unwrap();
     let (bound, index, sum) = g.row_map(reduce, width)?;
-    let [sum] = g.args(sum, "core/require-finite").unwrap_or([sum]);
-    let [terms] = g.args(sum, "stats/sum/row")?;
+    // Each emitted prefix checks this exact row reduction. The pair
+    // schedule can replace it only with a proof covering every prefix.
+    let [terms] = g.args(g.finite_input(sum)?, "stats/sum/row")?;
     let mut sources = std::collections::BTreeSet::new();
     stack.push(terms);
     while let Some(id) = stack.pop() {
@@ -149,6 +144,7 @@ pub(super) fn resolve_typed(
         }
         match g.get(id) {
             Expr::Call(_, args) => stack.extend(args),
+            Expr::RequireFinite(input) => stack.push(*input),
             Expr::Input(_) => {
                 sources.insert(id);
             }

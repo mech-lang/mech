@@ -73,6 +73,14 @@ fn instructions(program: &FusedProgram, args: &[String], vector: bool) -> Result
     Ok(body)
 }
 
+impl InitialScale {
+    pub(crate) fn single(&self) -> Result<String, String> {
+        let mut out = instructions(&self.program, &["x".into()], false)?;
+        writeln!(out, "const float velocity={};", operand(self.result)?).unwrap();
+        Ok(out)
+    }
+}
+
 impl Expressions {
     pub(crate) fn single_stream(
         &self,

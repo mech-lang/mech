@@ -1,0 +1,14 @@
++> math
++> stats
+
+#Cycle(p<[f32]:1,_>, n<u64>) => <[f32]:1,_>
+  | :Step(grid<[f32]:1,_>, left<u64>)
+  | :Done(grid<[f32]:1,_>).
+#Cycle(p, n) -> :Step(p, n)
+  :Step(grid, left)
+    | left > 0u64 -> :Step(2.0<f32> * grid, left - 1u64)
+    | * -> :Done(grid)
+  :Done(grid) => grid.
+
+field := #Cycle(X<[f32]:1,_>, steps<u64>)
+math/sqrt(stats/sum/column(field * field)[1u64] / 8.0<f32>)

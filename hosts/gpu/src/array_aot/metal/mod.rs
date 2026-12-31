@@ -125,7 +125,7 @@ impl crate::ComputeLowerer {
             plan.source / 8,
             plan.column / 8,
             plan.scale / 8,
-            plan.initial,
+            plan.initial.factor(),
             pair_block,
         )?;
         Ok(Binary64Plan {

@@ -1338,11 +1338,19 @@ impl FusedProgram {
         }
     }
 
+    fn require_finite(&mut self, value: &Tensor) -> Result<(), String> {
+        let checks = self
+            .finite
+            .as_mut()
+            .ok_or("finite check needs a checked entry")?;
+        checks.extend_from_slice(&value.values);
+        Ok(())
+    }
+
     fn operation(&mut self, name: &str, inputs: &[Tensor]) -> Result<Tensor, String> {
         match name {
             "core/require-finite" if inputs.len() == 1 => {
-                let checks = self.finite.as_mut().ok_or("finite check needs a checked entry")?;
-                checks.extend_from_slice(&inputs[0].values);
+                self.require_finite(&inputs[0])?;
                 Ok(inputs[0].clone())
             }
             "core/assign" if inputs.len() == 1 => Ok(inputs[0].clone()),

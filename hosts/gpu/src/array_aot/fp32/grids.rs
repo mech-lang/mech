@@ -26,10 +26,6 @@ struct Frame<'g, 'a> {
     memo: BTreeMap<Id, Val>,
 }
 
-fn bare(g: &Graph, id: Id) -> Id {
-    g.args(id, "core/require-finite").map_or(id, |[x]| x)
-}
-
 impl Frame<'_, '_> {
     fn number(&mut self, id: Id) -> Result<u64> {
         match self.eval(id)? {
@@ -75,8 +71,21 @@ impl Frame<'_, '_> {
                 filter,
                 value,
             } => self.generator(*range, *index, *filter, *value)?,
+            Expr::RequireFinite(input) => {
+                let value = self.eval(*input)?;
+                match &value {
+                    Float(x) => require(x.is_finite(), "nonfinite coefficient")?,
+                    Array(x) => self.arena.require_finite(*x)?,
+                    Stack(xs) => {
+                        for &x in xs {
+                            self.arena.require_finite(x)?;
+                        }
+                    }
+                    _ => return Err("unsupported grid finite check".into()),
+                }
+                value
+            }
             Expr::Call(op, args) => match (op.as_str(), args.as_slice()) {
-                ("core/require-finite", [x]) => self.eval(*x)?,
                 ("core/composite-pack", xs) => {
                     Tuple(xs.iter().map(|&x| self.eval(x)).collect::<Result<_>>()?)
                 }
@@ -185,13 +194,15 @@ pub(super) fn lower(
     let &[1, len] = port.shape.as_slice() else {
         return Err("expected a row matrix".into());
     };
-    // Recognize a complete RMS publication, including the denominator.
-    let [mean] = g.args(bare(g, root), "math/sqrt")?;
-    let [total, count] = g.args(bare(g, mean), "math/div")?;
+    // The host checks the RMS. A nonfinite square or partial sum cannot
+    // become finite through addition, division by the proved positive
+    // finite element count, or sqrt. Bind all four checks to that chain.
+    let [mean] = g.args(g.finite_input(root)?, "math/sqrt")?;
+    let [total, count] = g.args(g.finite_input(mean)?, "math/div")?;
     let [sum, first] = g.args(total, "access/scalar")?;
     g.integer(first, 1)?;
-    let [square] = g.args(bare(g, sum), "stats/sum/column")?;
-    let [x, y] = g.args(bare(g, square), "math/mul")?;
+    let [square] = g.args(g.finite_input(sum)?, "stats/sum/column")?;
+    let [x, y] = g.args(g.finite_input(square)?, "math/mul")?;
     require(
         x == y && matches!(g.ty(root), SchemaBody::FloatingPoint(FloatWidth::W32)),
         "expected FP32 RMS",
