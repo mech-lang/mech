@@ -48,7 +48,8 @@ fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str
         if metadata["symbol"] != symbol {
             return None;
         }
-        let frames = metadata["stack_bytes"].as_u64()?
+        let frames = metadata["stack_bytes"]
+            .as_u64()?
             .checked_add(request["kernel_stack_bytes"].as_u64()?)?;
         (request, frames)
     } else {
@@ -76,7 +77,8 @@ fn product_reservation<'a>(metadata: &'a Json, symbol: &str) -> Option<(&'a Json
     if let Some(adapter) = plan.get("generic_borrowed_product") {
         stack = stack.checked_add(adapter["stack_bytes"].as_u64()?)?;
     }
-    let mut body = plan["arithmetic"]["stack_bytes"].as_u64()?
+    let mut body = plan["arithmetic"]["stack_bytes"]
+        .as_u64()?
         .max(plan["dynamic_fallback"]["stack_bytes"].as_u64()?);
     for key in ["packed_intermediate", "streamed_column_product"] {
         if let Some(alternative) = plan.get(key) {

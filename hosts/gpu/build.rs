@@ -51,7 +51,10 @@ fn main() {
     }
     for (module, source) in [
         ("process", format!("{templates}/thin_process.rs.in")),
-        ("decimal_lines", format!("{templates}/thin_decimal_lines.rs.in")),
+        (
+            "decimal_lines",
+            format!("{templates}/thin_decimal_lines.rs.in"),
+        ),
         ("small_table", format!("{templates}/thin_small_table.rs.in")),
         (
             "dense_solve",
