@@ -124,18 +124,7 @@ pub(super) fn derive(shape: &Shape<'_, '_>, scan: u32, plan: u32) -> Option<Proo
         }
         let initial = *outer_seed.get(outer_lane as usize)?;
         let initial = shape.packed_source(initial, outer.initialize());
-        let initializer = shape
-            .plan()
-            .collections()
-            .iter()
-            .position(|builder| builder.output() == initial)?;
-        let zero = shape.zero_row(
-            initializer,
-            kind,
-            outer.parent(),
-            outer.initialize(),
-            initialized_elements,
-        )?;
+        let zero = shape.zero_initializer(initial, outer, kind).ok()?;
         if zero.yields != initialized_elements {
             return None;
         }
