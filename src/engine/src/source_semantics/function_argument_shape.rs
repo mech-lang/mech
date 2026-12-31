@@ -62,6 +62,7 @@ fn shape_error(syntax: &SyntaxNode, message: impl Into<String>) -> SourceSemanti
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SchemaSite {
     Payload,
+    Declaration,
     Frame,
 }
 
@@ -99,6 +100,15 @@ impl SemanticBuilder {
         Self::checked_schema(k, syntax, SchemaSite::Payload)
     }
 
+    /// A source alias has the storage of its expansion. The catalog's
+    /// free cardinality parameters describe calls, not extra input axes.
+    pub(super) fn checked_declaration_schema(
+        kind: &Kind,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<SchemaDraft> {
+        Self::checked_schema(kind, syntax, SchemaSite::Declaration)
+    }
+
     pub(super) fn checked_frame_schema(
         kind: &Kind,
         syntax: &SyntaxNode,
@@ -117,28 +127,26 @@ impl SemanticBuilder {
         if let Some(schema) = k.tag_schema() {
             return Ok(schema);
         }
+        let child = |kind| {
+            if site == SchemaSite::Declaration {
+                Self::checked_declaration_schema(kind, syntax)
+            } else {
+                Self::checked_payload_schema(kind, syntax)
+            }
+        };
         let schema = match k {
             Kind::Option(payload) => {
-                let mut schema = Self::checked_payload_schema(payload, syntax)?;
+                let mut schema = child(payload)?;
                 schema.body = SchemaBody::Option(Box::new(schema.body));
                 return Ok(schema);
             }
             Kind::Matrix(element, axes) => {
-                return checked_matrix_schema(
-                    &Self::checked_payload_schema(element, syntax)?,
-                    axes,
-                    2,
-                    site,
-                    syntax,
-                );
+                return checked_matrix_schema(&child(element)?, axes, 2, site, syntax);
             }
             Kind::Record(fields) | Kind::Table(fields, _) => {
-                let members = fields.iter().map(|(name, kind)| {
-                    Ok((
-                        name.clone(),
-                        Self::checked_payload_schema(kind, syntax)?.into(),
-                    ))
-                });
+                let members = fields
+                    .iter()
+                    .map(|(name, kind)| Ok((name.clone(), child(kind)?.into())));
                 let rows = match k {
                     Kind::Table(_, Size::Fixed(n)) => {
                         CardinalitySpec::Exact(DimensionExpr::Constant(*n))
@@ -168,7 +176,7 @@ impl SemanticBuilder {
                 let mut parameters = Vec::new();
                 let mut field = |kind| {
                     embed(
-                        &Self::checked_payload_schema(kind, syntax)?,
+                        &child(kind)?,
                         &mut parameters,
                         SourceSemanticAnchor::for_node(syntax),
                     )
@@ -184,7 +192,7 @@ impl SemanticBuilder {
                 });
             }
             Kind::Set(element) | Kind::ExactSet(element, _) => {
-                let mut schema = Self::checked_payload_schema(element, syntax)?;
+                let mut schema = child(element)?;
                 schema.body = SchemaBody::Set {
                     element: Box::new(schema.body),
                     cardinality: match k {
@@ -193,6 +201,17 @@ impl SemanticBuilder {
                     },
                 };
                 return Ok(schema);
+            }
+            // Retain intervals on declared leaves and reject scalar
+            // projections that would erase a unit or private identity.
+            _ if site == SchemaSite::Declaration => {
+                let ty =
+                    crate::draft16::declared_type(k).map_err(|error| shape_error(syntax, error))?;
+                return schema_draft_from_resolved::<SchemaDraft>(
+                    &ty,
+                    SourceSemanticAnchor::for_node(syntax),
+                    &[],
+                );
             }
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
@@ -416,6 +435,25 @@ mod tests {
             range: TextRange::empty(mech_syntax::document::TextSize::ZERO),
         }
     }
+    #[test]
+    fn aliases_keep_dynamic_collection_sizes_separate_from_matrix_axes() {
+        let doc = mech_syntax::draft16::parse_document("sample").unwrap();
+        let syntax = doc.syntax();
+        let row = Kind::Matrix(Box::new(Kind::Bool), vec![Size::Fixed(1), Size::Any]);
+        let index = Kind::Map(Box::new(Kind::String), Box::new(Kind::Bool));
+        let kind = Kind::Record(vec![
+            ("index".into(), index),
+            ("row".into(), row),
+            ("keys".into(), Kind::Set(Box::new(Kind::String))),
+            ("pair".into(), Kind::ExactSet(Box::new(Kind::String), 2)),
+        ]);
+        let alias = SemanticBuilder::checked_declaration_schema(&kind, syntax).unwrap();
+        let inline = SemanticBuilder::checked_payload_schema(&kind, syntax).unwrap();
+        assert_eq!(alias, inline);
+        assert_eq!(alias.dimension_parameters.len(), 1);
+        assert!(alias.finalize().is_ok());
+    }
+
     #[test]
     fn frame_axes_are_local_and_cannot_authorize_unresolved_storage() {
         let doc = mech_syntax::draft16::parse_document("sample").unwrap();

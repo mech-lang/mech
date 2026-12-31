@@ -879,11 +879,19 @@ impl Verify<'_> {
         symbol: Option<catalog::CatalogOperator>,
     ) -> Result<()> {
         call.verify(count)?;
-        let binding = match &call.target {
-            Dispatch::Catalog(c) => Some(&c.binding),
+        let selected = match &call.target {
+            Dispatch::Catalog(c) => Some(c),
             _ => None,
         };
-        let deferred = matches!(binding, Some(catalog::CatalogBinding::Operator(_)));
+        let binding = selected.map(|c| &c.binding);
+        let negation = selected.and_then(|c| c.negation.as_deref());
+        let map_membership = match (symbol, count) {
+            (Some(op), 2) => op.map_membership(&call.inputs[call.order.parameter(1)]),
+            _ => None,
+        };
+        if negation.is_some() != (map_membership == Some(catalog::MapMembership::Absent)) {
+            return Err("inconsistent map membership negation".into());
+        }
         let membership = symbol.and_then(|op| op.membership(call.inputs.get(1)?));
         if let Dispatch::IntervalMembership(test) = &call.target {
             if membership.as_ref() != Some(test.as_ref())
@@ -905,19 +913,41 @@ impl Verify<'_> {
         } else if membership.is_some() {
             return Err("missing interval membership".into());
         } else if let Some(operator) = symbol {
-            let expected = catalog::operator_name(operator, call.inputs.iter());
+            let expected = if map_membership.is_some() {
+                if call.order.parameter(0) != 1
+                    || call.order.parameter(1) != 0
+                    || *call.signature.result != Kind::Bool
+                {
+                    return Err("misbound membership key".into());
+                }
+                "map/contains-key"
+            } else {
+                catalog::operator_name(operator, call.inputs.iter())
+            };
             let module = self
                 .linked
                 .module(self.module)
                 .ok_or("missing operator module")?;
             let host = module.catalog.distribution.as_deref();
-            if deferred != crate::source_semantics::operator_catalog(host, expected).is_none()
-                || !binding.is_some_and(|b| b.name() == expected && b.available(host))
+            if let Some(not) = negation
+                && (not.negation.is_some()
+                    || !not.binding.matches_operator("logic/not", host)
+                    || not.overload.candidate_ids.is_empty()
+                    || not.contract.interaction != mech_core::ExternalInteraction::Pure
+                    || !matches!(not.overload.conversions.as_ref(), [input] if catalog::platform_kind(input.target.kind())? == Kind::Bool)
+                    || !matches!(not.overload.outputs.as_ref(), [output] if catalog::platform_kind(output.kind())? == Kind::Bool))
             {
+                return Err("misbound map membership negation".into());
+            }
+            if !binding.is_some_and(|b| b.matches_operator(expected, host)) {
                 return Err("misbound catalog operator".into());
             }
-        } else if deferred || matches!(binding, Some(catalog::CatalogBinding::InternalOperator(_)))
-        {
+        } else if matches!(
+            binding,
+            Some(
+                catalog::CatalogBinding::Operator(_) | catalog::CatalogBinding::InternalOperator(_)
+            )
+        ) {
             return Err("missing catalog export for named call".into());
         }
         if call.summary.checks_before_return && !self.checks_before_return {
@@ -3196,6 +3226,50 @@ fix"#
     }
 
     #[test]
+    fn map_absence_requires_the_checked_operand_order_and_negation() {
+        for damage in ["order", "missing", "replacement"] {
+            let mut module = Module::compile("app", r#"x := "b" ∉ {"a": 1u64}"#, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let node = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            assert_eq!(call.order.parameter(0), 1);
+            assert_eq!(call.order.parameter(1), 0);
+            let Dispatch::Catalog(selected) = &mut call.target else {
+                panic!()
+            };
+            let not = &mut Arc::make_mut(selected).negation;
+            assert_eq!(not.as_ref().unwrap().binding.name(), "logic/not");
+            match damage {
+                "order" => call.order = Default::default(),
+                "missing" => *not = None,
+                _ => {
+                    Arc::make_mut(not.as_mut().unwrap()).binding =
+                        catalog::CatalogBinding::Operator("logic/or")
+                }
+            }
+            *site = Site::at(&node);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (at, reason) = program
+                .verify_checked(|n, reason| (n.unwrap().range(), reason))
+                .err()
+                .expect("a damaged lookup cannot be emitted");
+            assert_eq!(at, node.range());
+            assert!(
+                reason.contains("membership") || reason.contains("operator"),
+                "{damage}: {reason}"
+            );
+        }
+    }
+
+    #[test]
     fn logical_operators_keep_the_selected_export_at_their_own_site() {
         for (source, expected) in [
             ("true ∨ false", "logic/or"),
@@ -3207,6 +3281,8 @@ fix"#
             ("1u64 ^^ 2u64", "bits/xor"),
             ("1u64 ∈ {1u64}", "set/element-of"),
             ("2u64 ∉ {1u64}", "set/not-element-of"),
+            (r#""a" ∈ {"a": 1u64}"#, "map/contains-key"),
+            (r#""b" ∉ {"a": 1u64}"#, "map/contains-key"),
             ("[1u64 2u64] === [1u64 2u64]", "compare/seq"),
             ("1u64 !== 2u64", "compare/sneq"),
             ("[1u64 2u64]'", "matrix/transpose"),

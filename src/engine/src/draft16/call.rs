@@ -1022,6 +1022,7 @@ impl Frame<'_> {
         layout: &instruction::CallLayout,
         site: Option<&instruction::Site<CheckedCall>>,
         receiver: Option<(Value, Option<super::catalog::Selection>)>,
+        expected: Option<&Kind>,
     ) -> Result<Value> {
         let labels = &layout.names;
         let mut order = crate::source_semantics::ArgumentOrder::default();
@@ -1272,6 +1273,10 @@ impl Frame<'_> {
             }
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
+            let map_membership = match (symbol, raw.as_slice()) {
+                (Some(operator), [_, rhs]) => operator.map_membership(&rhs.kind),
+                _ => None,
+            };
             let op = if let Some(operator) = symbol {
                 if let [left, right] = raw.as_mut_slice()
                     && let Some(test) = operator.membership(&right.kind)
@@ -1303,7 +1308,11 @@ impl Frame<'_> {
                         }
                     }
                 }
-                let target = super::catalog::operator_name(operator, raw.iter().map(Value::kind));
+                let target = if map_membership.is_some() {
+                    "map/contains-key"
+                } else {
+                    super::catalog::operator_name(operator, raw.iter().map(Value::kind))
+                };
                 self.module
                     .declared_operation(catalog::CatalogBinding::operator(
                         target,
@@ -1324,18 +1333,41 @@ impl Frame<'_> {
             }
             // Catalog overloads see arguments in parameter order. Keep the
             // evaluated values in source order for conversions and failures.
-            let (signature, checked, selected_order, ordinal) = self
+            let map_layout = instruction::CallLayout {
+                first: 1,
+                ..Default::default()
+            };
+            let layout = if map_membership.is_some() {
+                &map_layout
+            } else {
+                layout
+            };
+            let (signature, mut checked, selected_order, ordinal) = self
                 .module
                 .select_catalog_call(
                     op,
                     &raw,
                     selected,
+                    expected,
                     site.and_then(|site| site.source.as_ref()),
                     layout,
                     |index| args[index].constant(self),
                     |index| self.integer_grid(&args[index]),
                 )
                 .map_err(|error| error.operator(symbol))?;
+            if map_membership == Some(catalog::MapMembership::Absent) {
+                let op = catalog::CatalogBinding::operator(
+                    "logic/not",
+                    self.module.catalog.distribution.as_deref(),
+                )?;
+                let (_, negation) = self.module.select_call(
+                    op,
+                    &[Value::unknown(&signature.result)],
+                    None,
+                    site.and_then(|site| site.source.as_ref()),
+                )?;
+                Arc::make_mut(&mut checked).negation = Some(negation);
+            }
             order = selected_order;
             ordinal_input = ordinal;
             catalog = Some(checked);
