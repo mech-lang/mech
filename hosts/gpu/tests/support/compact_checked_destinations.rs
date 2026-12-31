@@ -75,12 +75,15 @@ fn stored() -> String {
     );
     src
 }
-fn programs() -> Vec<(&'static str, String)> {
-    let ordinary = framing(BYPASS);
-    let plain = ordinary.replace("2u8)", "0u8)").replace(
+fn plain_frame(ordinary: &str) -> String {
+    ordinary.replace("2u8)", "0u8)").replace(
         "  header := sequence/append-le-bytes(bytes,",
         "  room := sequence/reserve(bytes, 0u64)\n  header := sequence/append-le-bytes(room,",
-    );
+    )
+}
+fn programs() -> Vec<(&'static str, String)> {
+    let ordinary = framing(BYPASS);
+    let plain = plain_frame(&ordinary);
     let epilogue = BYPASS.replace("((n == 0u64)?", "framed := ((n == 0u64)?");
     let reordered = BYPASS
         .replace(
@@ -171,6 +174,34 @@ fn port_roles(a: &ProgramArtifact) -> Vec<u8> {
         })
         .collect()
 }
+#[test]
+fn payload_invariance_survives_reserve_but_not_a_substituted_backedge() {
+    let plain = plain_frame(&framing(BYPASS));
+    let swapped = plain.replace(
+        "frame-chunks-at(payload, input,",
+        "frame-chunks-at(payload, bytes,",
+    );
+    assert_ne!(swapped, plain);
+    for artifact in artifacts(&plain).0 {
+        emit(&artifact, "plain", None).unwrap();
+    }
+    for artifact in artifacts(&swapped).0 {
+        let err = emit(&artifact, "substituted", None)
+            .err()
+            .expect("changed payload was admitted");
+        assert!(
+            matches!(
+                err,
+                NativeCompileError::InvalidPlan {
+                    node: Some(_),
+                    reason: "payload source must be the invariant public input",
+                }
+            ),
+            "{err}"
+        );
+    }
+}
+
 #[test]
 fn public_roles_and_growth_come_from_the_program() {
     let renamed = framing(BYPASS)

@@ -83,7 +83,8 @@ impl Resolver<'_, '_> {
         result
     }
     pub(super) fn at(&self, site: usize, value: u32, field: Option<usize>) -> Option<Atom> {
-        if let Some(action) = self.aggregates.action(site) {
+        let aggregate = self.aggregates.action(site);
+        if let Some(action) = aggregate {
             match (action, field) {
                 (Aggregate::Pack { output, words }, Some(f)) if output.get() == value => {
                     return words.get(f).map(|word| match word {
@@ -119,28 +120,34 @@ impl Resolver<'_, '_> {
                 _ => {}
             }
         }
-        if let Some(action) = self.frames.action(site) {
-            match (action.operation(), field) {
-                (Frame::Pack { output }, Some(f)) if output.get() == value => {
-                    let Action::LibraryCall { operands, .. } = self.plan.blocks()[site].action()
-                    else {
-                        return None;
-                    };
-                    return Some(Atom::Scalar(operands.get(f)?.get()));
+        // A buffer frame is a private storage decision. Data still flows
+        // through ordinary aggregate fields when that layout is absent.
+        // The scalar aggregate above uses flattened word offsets instead.
+        if aggregate.is_none() {
+            let action = self.plan.blocks()[site].action();
+            match (action, field) {
+                (Action::LibraryCall { template, operands, output }, Some(ordinal))
+                    if output.get() == value
+                        && template.primitive()
+                            == mech_engine::native_artifact::NativeCollectionPrimitive::CompositePack(operands.len()) =>
+                {
+                    return Some(Atom::Scalar(operands.get(ordinal)?.get()));
                 }
-                (Frame::Copy { source, output }, Some(f)) if output.get() == value => {
-                    return Some(Atom::Field(source.get(), f));
+                (Action::Structural { output, .. } | Action::LibraryCall { output, .. }, None)
+                    if output.get() == value =>
+                {
+                    let (source, ordinal) = self.facts.unique_data_projection(*output)?;
+                    return Some(Atom::Field(source.get(), ordinal));
                 }
-                (
-                    Frame::Project {
-                        source,
-                        ordinal,
-                        output,
-                    },
-                    None,
-                ) if output.get() == value => return Some(Atom::Field(source.get(), *ordinal)),
                 _ => {}
             }
+        }
+        if let Some(f) = field
+            && let Some(Frame::Copy { source, output }) =
+                self.frames.action(site).map(|a| a.operation())
+            && output.get() == value
+        {
+            return Some(Atom::Field(source.get(), f));
         }
         if let Action::Scalar(Scalar::Copy { source, output }) = self.plan.blocks()[site].action()
             && output.get() == value
