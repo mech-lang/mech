@@ -2,7 +2,7 @@ use super::super::{flow::Flow, layout::Layout, recipes::Recipe};
 use super::{bounded::refuse, provenance::LoopSites};
 use crate::native_artifact::NativeCompileError;
 use mech_engine::native_artifact::{
-    NativeAggregateWord as Word, NativeIterationAction as Action,
+    NativeAggregateWord as Word, NativeCollectionPrimitive as Op, NativeIterationAction as Action,
     NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate, NativeTailLoop,
 };
 use std::collections::{BTreeSet, VecDeque};
@@ -124,6 +124,20 @@ pub(super) fn check(
             }) => st.transport(output.get(), lanes(output.get()), |l| {
                 Some((source.get(), offset + l))
             }),
+            // The bounded classifier checked the element kind and the two
+            // open axes. Preserve both a loan and a stale alias as such.
+            Recipe::Buffer {
+                operation: Op::MatrixConversion,
+                operands,
+                output,
+            } => {
+                let [source] = operands.as_ref() else {
+                    return Err(err("bounded row view requires one source"));
+                };
+                st.transport(output.get(), lanes(output.get()), |l| {
+                    Some((source.get(), l))
+                });
+            }
             Recipe::Buffer {
                 operands,
                 output,
@@ -144,9 +158,7 @@ pub(super) fn check(
                     {
                         return Err(err("mutation must extend the current owned accumulator"));
                     }
-                    if *operation
-                        == mech_engine::native_artifact::NativeCollectionPrimitive::SequenceReserve
-                    {
+                    if *operation == Op::SequenceReserve {
                         owned = st.owned.contains(&src);
                     }
                 }

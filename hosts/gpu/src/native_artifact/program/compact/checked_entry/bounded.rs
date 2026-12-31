@@ -164,6 +164,29 @@ pub(super) fn classify_in(
             Operation::Read
         }
         (
+            Action::LibraryCall {
+                template,
+                operands: inputs,
+                output: result,
+            },
+            Recipe::Buffer {
+                operation: Op::MatrixConversion,
+                operands,
+                output,
+            },
+        ) if operands.len() == 1
+            && inputs.as_ref() == operands.as_ref()
+            && result == output
+            && bytes(body(*output))
+            && crate::native_artifact::program::opens_row(
+                template,
+                plan.values()[operands[0].get() as usize].definition(),
+                plan.values()[output.get() as usize].definition(),
+            ) =>
+        {
+            Operation::Transport
+        }
+        (
             _,
             Recipe::Buffer {
                 operation,
@@ -283,6 +306,10 @@ impl Bounded {
             let Recipe::Buffer { operands, .. } = recipe else {
                 continue;
             };
+            if op == Operation::Transport {
+                // A checked row view carries the current descriptor unchanged.
+                continue;
+            }
             if op == Operation::Seed {
                 if borrowed
                     || seed.replace(s).is_some()

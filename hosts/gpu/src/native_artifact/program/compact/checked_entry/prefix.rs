@@ -99,7 +99,8 @@ pub(super) fn role(
                 ) if output.get() == value
                     && matches!(
                         classify(plan, site, &actions[site]),
-                        Ok(Operation::Reserve
+                        Ok(Operation::Transport
+                            | Operation::Reserve
                             | Operation::Byte
                             | Operation::LittleEndian
                             | Operation::Span)

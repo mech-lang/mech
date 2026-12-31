@@ -707,16 +707,25 @@ fn proves_bound(
     let (condition, destinations) = branch(f, candidate)?;
     let zero = Operand::Constant(0);
     let starts_at_zero = equivalent(index, &zero);
+    // Recheck the success edge against the current initialized row. A
+    // selected limit can be the join of several smaller literal bounds.
+    let maximum = |bound: &Operand| {
+        let Operand::Constant(extent) = length else {
+            return None;
+        };
+        let block = f.layout.inst_block(candidate)?;
+        let (_, high) = unsigned_ordinal_range(f, control, block, bound)?;
+        Some((high, *extent as u64))
+    };
     let within_length = |bound: &Operand| {
-        equivalent(bound, length) || matches!((bound, length),
-            (Operand::Constant(bound), Operand::Constant(length)) if (*bound as u64) <= (*length as u64))
+        equivalent(bound, length) || maximum(bound).is_some_and(|(high, extent)| high <= extent)
     };
     let covers_index = |bound: &Operand| {
         equivalent(bound, index) || matches!((bound, index),
             (Operand::Constant(bound), Operand::Constant(index)) if (*bound as u64) >= (*index as u64))
     };
-    let strictly_within_length = |bound: &Operand| matches!((bound, length),
-        (Operand::Constant(bound), Operand::Constant(length)) if (*bound as u64) < (*length as u64));
+    let strictly_within_length =
+        |bound: &Operand| maximum(bound).is_some_and(|(high, extent)| high < extent);
     let success = if let Some((test, lhs, rhs)) = operands.bound_comparison(condition) {
         let exactly_nonempty = starts_at_zero
             && (equivalent(&lhs, length) && equivalent(&rhs, &zero)
@@ -724,13 +733,17 @@ fn proves_bound(
         match test {
             IntCC::UnsignedLessThan if covers_index(&lhs) && within_length(&rhs) => 0,
             IntCC::UnsignedGreaterThanOrEqual if covers_index(&lhs) && within_length(&rhs) => 1,
-            IntCC::UnsignedGreaterThan if within_length(&lhs) && covers_index(&rhs) => 0,
-            IntCC::UnsignedLessThanOrEqual if within_length(&lhs) && covers_index(&rhs) => 1,
+            IntCC::UnsignedGreaterThan if covers_index(&rhs) && within_length(&lhs) => 0,
+            IntCC::UnsignedLessThanOrEqual if covers_index(&rhs) && within_length(&lhs) => 1,
             // The inclusive limit must leave one initialized element.
             IntCC::UnsignedLessThanOrEqual if covers_index(&lhs) && strictly_within_length(&rhs) => 0,
             IntCC::UnsignedGreaterThan if covers_index(&lhs) && strictly_within_length(&rhs) => 1,
-            IntCC::UnsignedGreaterThanOrEqual if strictly_within_length(&lhs) && covers_index(&rhs) => 0,
-            IntCC::UnsignedLessThan if strictly_within_length(&lhs) && covers_index(&rhs) => 1,
+            IntCC::UnsignedGreaterThanOrEqual
+                if covers_index(&rhs) && strictly_within_length(&lhs) =>
+            {
+                0
+            }
+            IntCC::UnsignedLessThan if covers_index(&rhs) && strictly_within_length(&lhs) => 1,
             IntCC::NotEqual if exactly_nonempty => 0,
             IntCC::Equal if exactly_nonempty => 1,
             _ => return None,
@@ -1220,6 +1233,7 @@ mod tests {
         ShiftedLength,
         TightBound(u64),
         InclusiveBound(u64),
+        InclusiveChoice(i64),
         MinimumLength(u64),
     }
 
@@ -1329,6 +1343,10 @@ mod tests {
                 (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
             }
             Change::TightBound(_) => (selector, b.ins().iconst(types::I64, 256)),
+            Change::InclusiveChoice(_) => (
+                b.ins().iadd_imm(selector, 1),
+                b.ins().iconst(types::I64, 17),
+            ),
             Change::InclusiveBound(_) => (
                 b.ins().iadd_imm(selector, 1),
                 b.ins().iconst(types::I64, 259),
@@ -1358,6 +1376,12 @@ mod tests {
             let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, ordinal, bound as i64);
             let carried = b.ins().uextend(types::I64, bounded);
             b.ins().icmp_imm(IntCC::Equal, carried, 1)
+        } else if let Change::InclusiveChoice(high) = change {
+            let low = b.ins().iconst(types::I64, 7);
+            let high = b.ins().iconst(types::I64, high);
+            let upper = b.ins().select(other_selector, low, high);
+            let ordinal = b.block_params(entry)[2];
+            b.ins().icmp(IntCC::UnsignedLessThanOrEqual, ordinal, upper)
         } else if let Change::MinimumLength(bound) = change {
             b.ins().icmp_imm(IntCC::UnsignedGreaterThan, length, bound as i64)
         } else if matches!(change, Change::Nonempty(_)) {
@@ -1653,6 +1677,23 @@ mod tests {
         for insufficient in [None, Some(131_071), Some(u64::MAX)] {
             witness.access.source.fixed_initialized = insufficient;
             assert!(witness.bind(&context, &control, load).is_none());
+        }
+    }
+
+    #[test]
+    fn selected_inclusive_limits_must_all_fall_below_the_initialized_length() {
+        for (bound, safe) in [(15, true), (16, true), (17, false), (-1, false)] {
+            let (context, anchor, _) = fixture(
+                true,
+                4,
+                Change::InclusiveChoice(bound),
+                cranelift_codegen::isa::CallConv::SystemV,
+            );
+            assert_eq!(
+                observe(context, anchor).is_ok(),
+                safe,
+                "inclusive maximum {bound}"
+            );
         }
     }
 
