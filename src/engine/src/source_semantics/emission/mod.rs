@@ -1088,7 +1088,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     syntax,
                 )?;
                 // Timing requirements cannot add or remove a trigger.
-                let trigger = self.activation_trigger(handler, contract, &frame, inputs)?;
+                let trigger = self.activation_trigger(module, handler, contract, &frame, inputs)?;
                 if let Some(kind) = &contract.payload {
                     frame.bind_edge(crate::draft16::ACTIVATION_PAYLOAD, trigger, kind);
                 }
@@ -1588,6 +1588,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
 
     fn activation_trigger(
         &mut self,
+        module: &Module,
         handler: &crate::draft16::Handler,
         contract: &crate::draft16::HandlerContract,
         env: &Bindings<'_>,
@@ -1657,22 +1658,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
             // A direct ingress already carries its admitted occurrence. Keep
             // the original edge so that an absent sibling observation stays
             // optional. Derived values still need their resolved input roots.
-            if let ([Op::Input { .. }], [edge]) = (ops.as_slice(), edges.as_slice()) {
-                match *edge {
-                    PendingValue::Input(_) => return Ok(*edge),
-                    PendingValue::Node(id)
-                        if matches!(
-                            &self.builder.nodes[id as usize].body,
-                            PendingNodeBody::Operation {
-                                requirement: Some(mech_core::ApplicationRequirement::Resource(read)),
-                                ..
-                            } if read.intent == mech_core::ResourceIntent::Read
-                        ) =>
-                    {
-                        return Ok(*edge);
-                    }
-                    _ => {}
-                }
+            if let ([Op::Input { .. }], [edge]) = (ops.as_slice(), edges.as_slice())
+                && (matches!(edge, PendingValue::Input(_)) || module.direct_observation(handler))
+            {
+                return Ok(*edge);
             }
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
             let index = self.builder.nodes.len() as u32;

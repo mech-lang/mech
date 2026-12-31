@@ -114,6 +114,14 @@ impl Module {
     // A named activation over a direct, immutable observation can require
     // its linked provider to attest that exact payload. The handler name
     // alone, a provider path, and a derived guard supply no such relation.
+    pub(crate) fn direct_observation(&self, handler: &Handler) -> bool {
+        handler
+            .trigger
+            .single()
+            .and_then(|name| self.sample_source(name, handler.position))
+            .is_some()
+    }
+
     fn sample_source(&self, event: &str, position: usize) -> Option<&str> {
         self.sample_origin(event, position).map(|(_, port)| port)
     }
