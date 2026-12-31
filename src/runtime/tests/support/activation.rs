@@ -737,6 +737,173 @@ fn activation_tree_restores_each_committed_yield_without_replaying_the_joint_sam
 
 #[cfg(all(feature = "resident-recovery", unix))]
 #[test]
+fn activation_tree_journal_binds_same_schema_captures_and_queue_ranks() {
+    use crate::writer_parity::Sink;
+    use mech_core::snapshot::F64Bits;
+    use mech_runtime::{
+        BasicCapability, CapabilityId, ResidentDurabilityPolicy::SynchronousDurable,
+    };
+    use std::{fs, sync::Arc};
+
+    let source = format!(
+        r#"+> @out := cli/stdout
+#Pending(value<f64>) => <f64>
+  | :Start
+  | :Saved
+  | :Done.
+#Pending(value) -> :Start
+  :Start ~> :Saved
+  :Saved ~> :Done
+  :Done => value.
+{}
+left := #Pending(answer)
+right := #Pending(answer + 1.0)
+(left, right)"#,
+        DUAL.strip_suffix("answer").unwrap().replace(
+            "total = fuse(x + y) }",
+            "total = fuse(x + y)\n    @out/line <- \"joint\" }",
+        )
+    );
+    let document = declared_document(&source);
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let joint = [("row", 10., Some(1)), ("accel", 2., Some(1))];
+    let build = |sink| {
+        feed.install(builder())
+            .resource_provider(Box::new(mech_terminal::CliResourceProvider::new(sink)))
+    };
+    activation_restarts("ranked-roots", |opt, path, limit| {
+        let open = |sink: &Sink, max_steps| {
+            let mut config = mech_runtime::RuntimeConfig::default();
+            config.limits.max_steps_per_turn = max_steps;
+            let mut rt = build(sink.clone()).config(config).build().unwrap();
+            rt.set_graph_optimizations(opt);
+            feed.grant(&mut rt);
+            let subject = rt.runtime_context().unwrap().subject().to_owned();
+            rt.grant_capability(Arc::new(BasicCapability::from_keys(
+                CapabilityId(90),
+                subject,
+                "cli://cli/stdout/line",
+                ["write"],
+            )))
+            .unwrap();
+            rt
+        };
+        let product = build(Sink::default())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_document_artifact(&document)
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+
+        let uninterrupted = Sink::default();
+        let mut original = open(&uninterrupted, None);
+        original.create_resident_journal(path, limit).unwrap();
+        original
+            .load_document_program(&document, SynchronousDurable)
+            .unwrap();
+        versioned(&mut original, &joint).unwrap();
+        let expected = output(&original);
+        assert_eq!(
+            expected,
+            Data::Tuple([12., 13.].map(|v| Data::F64(F64Bits::from_f64(v))).into())
+        );
+        let emitted = uninterrupted.0.lock().unwrap().clone();
+        assert_eq!(emitted.len(), 1);
+        let trace = original.resident_production_probe();
+        assert_eq!(trace.activation_firings, 1);
+        assert_eq!(trace.live_sample_checks, 2);
+        drop(original);
+
+        let path = path.join("interrupted");
+        let sink = Sink::default();
+        let mut interrupted = open(&sink, Some(1));
+        interrupted.create_resident_journal(&path, limit).unwrap();
+        interrupted
+            .load_compiled_program(product.artifact().clone(), SynchronousDurable)
+            .unwrap();
+        let error = versioned(&mut interrupted, &joint).unwrap_err();
+        assert!(
+            format!("{error:?}").contains("continuation wakeup limit exhausted"),
+            "{error:?}"
+        );
+        let before = interrupted.resident_production_probe();
+        assert_eq!(before.activation_firings, trace.activation_firings);
+        assert_eq!(before.live_sample_checks, trace.live_sample_checks);
+        assert_eq!(*sink.0.lock().unwrap(), emitted);
+        drop(interrupted);
+
+        // Change only the two serialized fields, retaining the original
+        // envelope. Both arrangements satisfy the per-root type and order
+        // checks. The coordinator checks the whole committed image first.
+        let current = path.join("current");
+        let saved = fs::read(&current).unwrap();
+        let header = b"MECHTX01".len() + 32;
+        assert!(saved.starts_with(b"MECHTX01"));
+        let body = std::str::from_utf8(&saved[header..]).unwrap();
+        let roots = body.find("\"continuations\":[").unwrap();
+        let fields = |key: &str| {
+            let mut pairs = body[roots..].match_indices(key).map(|(at, _)| {
+                let start = roots + at + key.len();
+                let mut stream = serde_json::Deserializer::from_str(&body[start..])
+                    .into_iter::<serde_json::Value>();
+                let value = stream.next().unwrap().unwrap();
+                (header + start..header + start + stream.byte_offset(), value)
+            });
+            [pairs.next().unwrap(), pairs.next().unwrap()]
+        };
+        let ranks = fields("\"pending\":{\"order\":");
+        assert_eq!(ranks[0].1, 1);
+        assert_eq!(ranks[1].1, 0);
+        let captures = fields("\"captures\":[");
+        assert!(captures[0].1["schema"].is_number(), "{captures:?}");
+        assert_eq!(captures[0].1["schema"], captures[1].1["schema"]);
+        assert_ne!(captures[0].1["data"], captures[1].1["data"]);
+        for [(a, _), (b, _)] in [ranks, captures] {
+            let mut changed = saved.clone();
+            changed.splice(b.clone(), saved[a.clone()].iter().copied());
+            changed.splice(a, saved[b].iter().copied());
+            assert_ne!(changed, saved);
+            serde_json::from_slice::<serde_json::Value>(&changed[header..]).unwrap();
+            fs::write(&current, changed).unwrap();
+            let mut denied = open(&sink, None);
+            denied.resume_resident_journal(&path, limit).unwrap();
+            let error = denied
+                .load_bytecode_program(&bytes, SynchronousDurable)
+                .unwrap_err();
+            assert!(error.kind_message().contains("checksum"), "{error:?}");
+            assert_eq!(denied.resident_production_probe().resident_turns, 0);
+            assert_eq!(*sink.0.lock().unwrap(), emitted);
+        }
+        fs::write(&current, saved).unwrap();
+        for pending in [true, false] {
+            let mut restarted = open(&sink, None);
+            restarted.resume_resident_journal(&path, limit).unwrap();
+            restarted
+                .load_bytecode_program(&bytes, SynchronousDurable)
+                .unwrap();
+            assert_eq!(output(&restarted), expected);
+            let after = restarted.resident_production_probe();
+            assert_eq!(
+                after.resident_turns,
+                if pending {
+                    trace.resident_turns - before.resident_turns
+                } else {
+                    0
+                }
+            );
+            assert_eq!(after.activation_firings, 0);
+            assert_eq!(after.live_sample_checks, 0);
+            assert_eq!(*sink.0.lock().unwrap(), emitted);
+        }
+    });
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[test]
 fn activation_tree_restart_keeps_last_complete_tag() {
     use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
     let feed = SampleFeed {
