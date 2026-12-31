@@ -326,7 +326,7 @@ impl<'g> Emitter<'g> {
         let Operand::Context { provider, name } = self.context(module, &write.context)? else {
             unreachable!()
         };
-        self.stage_write(
+        let edge = self.stage_write(
             provider,
             name,
             &write.path,
@@ -334,8 +334,18 @@ impl<'g> Emitter<'g> {
             write.intent,
             &checked.kind,
             payload,
-        )
-        .map(Some)
+        )?;
+        #[cfg(test)]
+        {
+            // A deferred send returns the unit constant. Trace the ordered
+            // effect itself, including the guard and payload assembled above.
+            let index = self.builder.nodes.len() - 1;
+            crate::draft16::decision_probes::received(
+                &statement.checked,
+                crate::draft16::decision_probes::Phase::Emit(Some(index.try_into().unwrap())),
+            );
+        }
+        Ok(Some(edge))
     }
 
     pub(super) fn stage_write(

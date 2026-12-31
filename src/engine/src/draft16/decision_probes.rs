@@ -160,6 +160,11 @@ pub(crate) fn received(site: &Site<CheckedValue>, phase: Phase) {
 pub(super) fn request_call(site: &Site<CheckedCall>) {
     request(site, "call", |plan| Evidence::Call(plan.clone()));
 }
+pub(super) fn request_write(site: &Site<CheckedValue>) {
+    request(site, "provider write", |plan| {
+        Evidence::Receiver(plan.clone())
+    });
+}
 pub(super) fn request_operation(site: &Site<CheckedBinary>) {
     request(site, "operation", |plan| Evidence::Operation(plan.clone()));
 }
@@ -559,5 +564,113 @@ fn same_size_live_axes_survive_direct_and_function_arithmetic() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn ordered_provider_writes_use_the_checked_occurrence_and_authority() {
+    const SOURCE: &str = "@p := sensor://panel/main{:write(level), :write(other)}\n\
+        ~> tick { @p/level <- 1u64 }\n~> tick { @p/other <- true }\ntrue";
+    for damage in ["none", "missing", "intent", "operation", "grant", "late"] {
+        TRACE.set(Some(Trace::default()));
+        let document = syntax::parse_document(SOURCE).unwrap();
+        let frontend = CanonicalSourceFrontend;
+        let mut module = frontend
+            .check_module_with_read_schemas(&document, "app", &[], None, |_, _| Ok(None))
+            .unwrap();
+        assert_eq!(module.handler_writes("tick"), Some(Bound::Finite(2)));
+        let anchors = module
+            .handlers
+            .iter()
+            .map(|h| Anchor::for_node(h.body[0].checked.source.as_ref().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(anchors.len(), 2);
+        assert_ne!(anchors[0], anchors[1]);
+        if damage == "late" {
+            use std::panic::{AssertUnwindSafe, catch_unwind};
+            let _guard = lowering();
+            let error = catch_unwind(AssertUnwindSafe(|| {
+                let _ = Frame::new(&module, 0).statement(&module.handlers[0].body[0], None);
+            }))
+            .expect_err("handler write resolved twice");
+            assert!(
+                error
+                    .downcast_ref::<String>()
+                    .is_some_and(|e| e.contains("late provider write resolution"))
+            );
+            TRACE.take();
+            continue;
+        }
+        if damage == "grant" {
+            module.handler_contracts.swap(0, 1);
+        } else if damage != "none" {
+            let site = &mut module.handlers[0].body[0].checked;
+            let mut plan = site.get().unwrap().clone();
+            *site = Site::at(site.source.as_ref().unwrap());
+            if damage != "missing" {
+                let write = plan.write.as_mut().unwrap();
+                match damage {
+                    "intent" => write.intent = mech_core::ResourceIntent::Assign,
+                    "operation" => write.operation.push_str("-stale"),
+                    _ => unreachable!(),
+                }
+                site.set(plan).unwrap();
+            }
+        }
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let before = crate::source_semantics::TEST_EMISSIONS.get();
+        let result = frontend.compile_resolved_sources(
+            &[(0, "app", document)],
+            1,
+            &program,
+            Arc::new(mech_core::FunctionCatalog::empty()),
+            Default::default(),
+        );
+        let trace = TRACE.take().unwrap();
+        if damage != "none" {
+            let err = result.err().expect("unchecked write reached emission");
+            let expected = if damage == "missing" {
+                "missing checked provider payload"
+            } else {
+                "inconsistent provider write evidence"
+            };
+            assert!(err.message.contains(expected), "{damage}: {err:?}");
+            assert_eq!(err.anchor, anchors[0]);
+            assert_eq!(crate::source_semantics::TEST_EMISSIONS.get(), before);
+            assert!(trace.uses.is_empty());
+            continue;
+        }
+        let artifact = result.unwrap().compile_artifact().unwrap();
+        let mut paths = Vec::new();
+        for (i, edge) in &trace.uses {
+            let Decision(source, Evidence::Receiver(checked)) = &trace.checked[*i] else {
+                continue;
+            };
+            let Some(write) = &checked.write else {
+                continue;
+            };
+            assert_eq!(source, &anchors[paths.len()]);
+            assert_eq!(checked.site, Destination::Argument);
+            assert_eq!(write.intent, mech_core::ResourceIntent::Send);
+            let node = &artifact.nodes()[edge.expect("provider write edge") as usize];
+            let binding = node
+                .as_operation()
+                .expect("resource send")
+                .requirement
+                .unwrap();
+            let Some(mech_core::ApplicationRequirement::Resource(request)) =
+                artifact.requirements().get(binding)
+            else {
+                panic!("emitted node lost its resource requirement");
+            };
+            assert_eq!(request.intent, write.intent);
+            assert_eq!(request.path, write.path);
+            assert_eq!(write.operation, ":write");
+            assert_eq!(request.operation, "write");
+            eprintln!("write {source:?} {write:?} {:?} => {edge:?}", checked.kind);
+            paths.push(write.path.as_str());
+        }
+        assert_eq!(paths, ["level", "other"]);
     }
 }

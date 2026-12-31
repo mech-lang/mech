@@ -930,6 +930,8 @@ impl<'a> Frame<'a> {
                         "<-" => ProviderAction::Send,
                         _ => return Err("unsupported provider update".into()),
                     };
+                    #[cfg(test)]
+                    super::decision_probes::request_write(&stmt.checked);
                     let assignment = action == ProviderAction::Assign;
                     let intent = action.intent();
                     let (resource, mut access, _) = self.access(path, Some(action))?;
@@ -955,6 +957,13 @@ impl<'a> Frame<'a> {
                         Destination::Argument,
                         Some(Box::new(write)),
                     );
+                    #[cfg(test)]
+                    if self.recording && self.checking() && !self.module.solving {
+                        super::decision_probes::received(
+                            &stmt.checked,
+                            super::decision_probes::Phase::Check,
+                        );
+                    }
                     self.flow.add_write(
                         Bound::Finite(1),
                         if assignment { "assign" } else { "send" },
