@@ -55,14 +55,23 @@ pub(super) fn lower(
     )?;
     code.buffers.extend([2 * n * w, 2 * n * w, n * w]);
     let start = format!(
-        "unsigned k=i%{w}*{n}+i/{w}; float x=p1[{}+i]; p0[k]=x; p0[{}+k]={}*x;",
+        "unsigned k=i%{w}*{n}+i/{w}; float x=p1[{}+i]; float velocity={}*x; p0[k]=x; p0[{}+k]=velocity;",
         p.source / 4,
+        literal(p.initial as f32)?,
         n * w,
-        literal(p.initial as f32)?
     );
     let stop = format!("p0[i]=p1[i%{w}*{n}+i/{w}];");
     let simple = |s: &str| format!("for(unsigned i=lo;i<hi;++i){{{s}}}");
-    let init = code.kernel(2, simple(&start), start)?;
+    // The initial multiply is checked even when no step consumes velocity.
+    // Finish writing each shard before reporting its fault to the host.
+    let init_loop = simple(&format!("{start} bad |= !sane(velocity);"));
+    let init = code.kernel(
+        2,
+        format!("bool bad=false; {init_loop} if(bad) return false;"),
+        format!(
+            "{start} if(!sane(velocity))atomic_fetch_or_explicit(fault,1u,memory_order_relaxed);"
+        ),
+    )?;
     let scalar = expr.single_stream(n, w, p.column / 4, p.scale / 4, false)?;
     let vector = expr.single_stream(n, w, p.column / 4, p.scale / 4, true)?;
     let cpu = format!(

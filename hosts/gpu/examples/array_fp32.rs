@@ -26,3 +26,35 @@ fn main() -> Result<(), String> {
     std::fs::write(dir.join("kernels.metal"), plan.metal).map_err(err)?;
     Ok(())
 }
+
+#[test]
+fn checked_stream_checks_scaled_velocity_before_any_step() {
+    let source = include_str!("../tests/fixtures/fp32-stream.mec");
+    let original =
+        qualification::source_artifact(false, source, mech_stdlib::source_catalog()).unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let shapes = [("P".into(), [1, 3]), ("M".into(), [1, 1])].into();
+    for iterations in [0, 1] {
+        let controls = [("iterations".into(), iterations), ("count".into(), 1)].into();
+        let [plan, restored] = [&original, &decoded].map(|artifact| {
+            mech_gpu::ComputeLowerer
+                .array_fp32(artifact, &shapes, &controls)
+                .unwrap()
+        });
+        assert_eq!(plan.schedule, "ordered-stream");
+        assert_eq!(plan.cpu, restored.cpu);
+        assert_eq!(plan.metal, restored.metal);
+        // Isolate the initializer. A check in the step alone misses zero turns.
+        let cpu = plan.cpu.split_once("static bool k1(").unwrap().0;
+        let metal = plan.metal.split_once("kernel void k1(").unwrap().0;
+        assert!(
+            cpu.contains("!sane(velocity)") && cpu.contains("return false;"),
+            "{cpu}"
+        );
+        assert!(
+            metal.contains("!sane(velocity)") && metal.contains("atomic_fetch_or_explicit(fault,"),
+            "{metal}"
+        );
+    }
+}

@@ -1,0 +1,24 @@
++> math
++> stats
+
+-- The original 2⁻⁵³ term cubed underflows in FP32. Add the smallest
+-- normal FP32 value to keep zero displacement contributions zero.
+acceleration(p<[f32]:_,3>, m<[f32]:_,1>, i<u64>) => (a<[f32]>) :=
+  r := p - p[i,:]
+  distance := math/sqrt(stats/sum/column(r * r)) + 0.00000000000000011102230246251565<f32>
+  norm := distance * distance * distance + 1.17549435e-38<f32>
+  a := stats/sum/row((r * m) / norm).
+
+#Advance(pos<[f32]:_,3>, vel<[f32]:_,3>, m<[f32]:_,1>, dt<f32>, n<u64>, steps<u64>) => <[f32]:_,3>
+  | :Step(p<[f32]:_,3>, v<[f32]:_,3>, left<u64>)
+  | :Done(p<[f32]:_,3>).
+#Advance(pos, vel, m, dt, n, steps) -> :Step(pos, vel, steps)
+  :Step(p, v, left)
+    | left > 0u64 -> {
+        a := [acceleration(p, m, i)' | i <- 1u64..=n]'
+      } -> :Step(p + dt * (v + dt * a), v + dt * a, left - 1u64)
+    | * -> :Done(p)
+  :Done(p) => p.
+
+positions := P<[f32]:_,3>
+#Advance(positions, 2.0<f32> * positions, M<[f32]:_,1>, delta<f32>, count<u64>, iterations<u64>)
