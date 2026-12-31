@@ -659,9 +659,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     let expected_dots = dot_calls.iter().map(|dot| (dot.instruction(), dot)).collect::<BTreeMap<_, _>>();
     let mut phase_markers = BTreeMap::new();
-    let mut phase_divisions = BTreeSet::new();
+    let mut covered_divisions = BTreeSet::new();
+    let mut pending_divisions = Vec::new();
     for effect in phase_accesses {
-        phase_divisions.extend(effect.division(context)?);
+        covered_divisions.extend(effect.division(context)?);
         for (at, marker) in effect.bind_selected(context)? {
             let natural = f.layout.inst_block(at).and_then(|block| scopes.get(&block)).copied()
                 .map(|scope| production.scope_origins.get(&scope).copied().unwrap_or(scope));
@@ -1008,11 +1009,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             }
                             if let Some(read) = expected_reads.get(&marker) {
                                 let control = read_control.get_or_init(|| ReadControl::new(f));
-                                let read = read.bind(context, control, inst)
+                                let (read, division) = read.bind(context, control, inst)
                                     .ok_or_else(|| {
                                         eprintln!("compact-stage: indexed read {marker:#x} in {block}: {}", f.dfg.display_inst(inst));
                                         invalid("selected indexed read changed its current row, width or bound")
                                     })?;
+                                covered_divisions.extend(division);
                                 if production.indexed_reads.insert(marker, read).is_some() {
                                     return Err(invalid("selected indexed read was duplicated"));
                                 }
@@ -1079,10 +1081,15 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         // A Cranelift write prefetch can neither access source
                         // memory nor trap. It is already charged as an instruction.
                         && opcode != Opcode::PrefetchWrite
-                        && !phase_divisions.contains(&inst)
                         && (!matches!(opcode, Opcode::Udiv | Opcode::Urem)
                             || !defined_unsigned_division(f, owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f)), inst))
                     {
+                        // A translating block can precede its validating load
+                        // in layout order. Resolve only exact instruction claims.
+                        if opcode == Opcode::Udiv {
+                            pending_divisions.push(inst);
+                            continue;
+                        }
                         if phase_packet.is_some() && unmodeled_effect.is_none() {
                             eprintln!("compact-stage: unmatched selected instruction in {block}: {}", f.dfg.display_inst(inst));
                         }
@@ -1146,6 +1153,15 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if production.allocation_counts.len() != allocation_counts.map_or(0, BTreeMap::len) {
         return Err(invalid("selected body lost a certified collection allocation"));
+    }
+    for inst in pending_divisions {
+        if !covered_divisions.contains(&inst) {
+            if context.want_disasm || phase_packet.is_some() {
+                eprintln!("compact-stage: unmatched selected division {}", f.dfg.display_inst(inst));
+            }
+            unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), Opcode::Udiv));
+            break;
+        }
     }
     for (&marker, read) in &expected_reads {
         if production.indexed_reads.contains_key(&marker) {

@@ -271,7 +271,7 @@ impl CompactedRead {
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
         let f = &context.func;
-        let (address, guard, selector) =
+        let VerifiedRead { address, guard, selector, .. } =
             verify(f, control, self.access, ReadOperands::from_words(words), None)
                 .map_err(|reason| {
                     eprintln!(
@@ -413,7 +413,7 @@ impl CapturedRead {
             leaves.insert(key, context.observe_scoped_value(access.load, local));
         }
         let index = IndexFormula { expression: self.selector.clone(), words: leaves };
-        let (address, guard, _) = verify(&context.func, control, access, words, Some((context, &index)))
+        let VerifiedRead { address, guard, .. } = verify(&context.func, control, access, words, Some((context, &index)))
             .map_err(|reason| {
                 eprintln!("compact-stage: outlined indexed read at source site {}: {reason}", access.source.site);
                 invalid("outlined read changed its current row, width or bound")
@@ -502,7 +502,7 @@ impl ObservedRead {
         self.access.marker.bits()
     }
 
-    pub fn bind(&self, context: &Context, control: &ReadControl, load: ir::Inst) -> Option<SourceRead> {
+    pub fn bind(&self, context: &Context, control: &ReadControl, load: ir::Inst) -> Option<(SourceRead, Option<ir::Inst>)> {
         if load != self.access.load {
             return None;
         }
@@ -523,7 +523,7 @@ impl ObservedRead {
             return None;
         };
         let words = ReadOperands { data, selector, length, rows, columns, physical };
-        let (address, guard, _) = match verify(f, control, self.access, words, Some((context, &self.index))) {
+        let VerifiedRead { address, guard, division, .. } = match verify(f, control, self.access, words, Some((context, &self.index))) {
             Ok(proof) => proof,
             Err(reason) => {
                 if context.want_disasm {
@@ -554,8 +554,15 @@ impl ObservedRead {
             }
             return None;
         }
-        Some(self.access.source)
+        Some((self.access.source, division))
     }
+}
+
+struct VerifiedRead {
+    address: ir::Value,
+    guard: Option<Guard>,
+    selector: Operand,
+    division: Option<ir::Inst>,
 }
 
 fn verify(
@@ -564,7 +571,7 @@ fn verify(
     access: Access,
     words: ReadOperands,
     selected: Option<(&Context, &IndexFormula)>,
-) -> Result<(ir::Value, Option<Guard>, Operand), &'static str> {
+) -> Result<VerifiedRead, &'static str> {
     let load_block = f.layout.inst_block(access.load).ok_or("lost its selected load")?;
     if !control.dom.is_reachable(load_block) || f.srcloc(access.load) != access.marker {
         return Err("lost its selected load or marker");
@@ -625,14 +632,15 @@ fn verify(
         operands.selected(words.physical).is_some_and(|word| equivalent(&word, &zero_based))
             || actual_address(&mut operands) == Some(direct_address())
     );
-    let physical = if access.source.linear || contiguous {
+    let (physical, division) = if access.source.linear || contiguous {
         // Recheck the actual address below even when the original matrix
         // translation has disappeared from the selected body.
-        zero_based.clone()
+        (zero_based.clone(), None)
     } else {
         verify_matrix_index(
             &mut operands,
             cfg,
+            load_block,
             words.physical,
             zero_based.clone(),
             rows,
@@ -662,7 +670,7 @@ fn verify(
 
     let guard = proves_bound(&mut operands, control, access.guard, access.load, &zero_based, &length);
     if let Some(guard) = guard {
-        return Ok((address, Some(guard), selector));
+        return Ok(VerifiedRead { address, guard: Some(guard), selector, division });
     }
 
     // Recheck both sides of an elided comparison. An uncertain row
@@ -682,7 +690,7 @@ fn verify(
         if initialized
             .is_some_and(|(min, max)| high < min && max.checked_mul(u64::from(width)).is_some())
         {
-            return Ok((address, None, selector));
+            return Ok(VerifiedRead { address, guard: None, selector, division });
         }
     }
 
@@ -695,7 +703,7 @@ fn verify(
             _ => true,
         };
         if compatible && source.maximum.checked_mul(u64::from(width)).is_some() {
-            return Ok((address, None, selector));
+            return Ok(VerifiedRead { address, guard: None, selector, division });
         }
     }
 
@@ -709,7 +717,7 @@ fn verify(
             && let Some(guard) =
                 proves_bound(&mut operands, control, edge.inst, access.load, &zero_based, &length)
         {
-            return Ok((address, Some(guard), selector));
+            return Ok(VerifiedRead { address, guard: Some(guard), selector, division });
         }
         let Some(parent) = control.dom.idom(block) else { break };
         block = parent;
@@ -1198,11 +1206,12 @@ fn masking_word(f: &ir::Function, current: ir::Value, masked: ir::Value) -> Opti
 fn verify_matrix_index(
     operands: &mut Operands<'_>,
     cfg: &ControlFlowGraph,
+    load_block: ir::Block,
     physical: ir::Value,
     zero_based: Operand,
     rows: Operand,
     columns: Operand,
-) -> Option<Operand> {
+) -> Option<(Operand, Option<ir::Inst>)> {
     let f = operands.f;
     let physical = f.dfg.try_resolve_aliases(physical)?;
     let ValueDef::Param(join, lane) = f.dfg.value_def(physical) else {
@@ -1255,6 +1264,13 @@ fn verify_matrix_index(
             f.dfg.insts[producer(f, value)?] else { return None };
         (current_index(n) && operands.selected(d) == Some(rows.clone())).then_some((value, n))
     })?;
+    // An in-bounds ordinal implies a nonempty matrix and hence nonzero
+    // rows. Only the exact quotient on the edge into this load shares
+    // that proof. Hoisted divisions need an independent nonzero guard.
+    let division = producer(f, column).filter(|&inst| {
+        join == load_block && f.layout.inst_block(inst) == Some(general)
+            && rows != Operand::Constant(0)
+    });
     let ordinal = operands.selected(ordinal)?;
     let column = operands.root(column)?;
     let row = Operand::difference(ordinal, Operand::product(column.clone(), rows));
@@ -1262,7 +1278,7 @@ fn verify_matrix_index(
     if !equivalent(&operands.selected(translated)?, &expected) {
         return None;
     }
-    operands.root(physical)
+    Some((operands.root(physical)?, division))
 }
 
 fn producer(f: &ir::Function, value: ir::Value) -> Option<ir::Inst> {
@@ -2290,6 +2306,26 @@ mod tests {
             let (context, anchor, _) = fixture(true, 4, Change::Masked(changed), cc);
             assert_eq!(observe(context, anchor).is_ok(), !changed);
         }
+    }
+
+    #[test]
+    fn only_the_current_bounded_matrix_translation_covers_a_division() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(false, 4, Change::None, cc);
+        let (mut context, read) = observe(context, anchor).unwrap();
+        let bind = |context: &Context| {
+            read.bind(context, &ReadControl::new(&context.func), read.selected_load())
+        };
+        let (_, Some(division)) = bind(&context).unwrap() else { panic!("missing matrix quotient") };
+        let original = context.func.dfg.inst_args(division)[1];
+        let stale = context.func.dfg.block_params(entry)[7];
+        context.func.dfg.inst_args_mut(division)[1] = stale;
+        assert!(bind(&context).is_none());
+        context.func.dfg.inst_args_mut(division)[1] = original;
+        let guard = context.func.layout.last_inst(entry).unwrap();
+        context.func.layout.remove_inst(division);
+        context.func.layout.insert_inst(division, guard);
+        assert!(bind(&context).unwrap().1.is_none());
     }
 
     #[test]
