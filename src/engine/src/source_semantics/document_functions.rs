@@ -543,6 +543,16 @@ fn references_free_variable(
             shadowed,
         );
     }
+    // A slice owns its identifier directly, without a Variable child.
+    // A free stem needs the current recursive argument just like a bare
+    // read. Keep walking the selectors when a different stem is used.
+    if !shadowed
+        && let Some(slice) = SliceSyntax::cast(node.clone())
+        && let Some(SliceStemSyntax::Identifier(stem)) = slice.stem()
+        && node_text(stem.syntax())? == name
+    {
+        return Ok(true);
+    }
     if let Some(variable) = VariableSyntax::cast(node.clone())
         && let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
     {
@@ -924,6 +934,12 @@ mod recursive_capture_tests {
             ("[n | n <- [1]]", false),
             ("[n | x <- [1]]", true),
             ("[x | x <- n]", true),
+            ("n[1]", true),
+            ("n.1", true),
+            ("x[n]", true),
+            ("x.n", false),
+            ("(1 ? | n => n[1])", false),
+            ("[n[1] | n <- [1]]", false),
         ] {
             assert_eq!(
                 references_variable(expression(source).syntax(), "n").unwrap(),

@@ -6044,6 +6044,44 @@ fn temporal_host_input_cannot_use_its_constant_initializer_as_a_bound() {
 }
 
 #[test]
+fn temporal_stale_client_rechecks_both_the_hidden_input_and_the_value_producer() {
+    use mech_engine::draft16::{Interface, Module, Program};
+    let source =
+        "echo(x<u64>) => <u64> := x.\n~count := 0u64\n~> tick { count += 1u64 }\n<+ count\n<+ echo";
+    let compile = |text| Module::compile("rates", text, &[]).unwrap();
+    let producer = compile(source);
+    let decoded = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    for api in [producer.interface(), &decoded] {
+        let client = Module::compile(
+            "app",
+            "+> rates\nresult<u64 ~ :on(tick)> := rates/echo(rates/count)\nresult",
+            std::slice::from_ref(api),
+        )
+        .unwrap();
+        for replacement in [
+            source.replace("x<u64>", "x<u64 ~ :fixed>"),
+            source.replace("~> tick", "~> gps"),
+        ] {
+            let mut program = Program::default();
+            program.link(compile(&replacement)).unwrap();
+            let error = program.link(client.clone()).unwrap_err().to_string();
+            assert!(
+                error.contains("incompatible implementation of rates"),
+                "{replacement}: {error}"
+            );
+            // A failed link must leave the client name available for a
+            // compatible replacement without restarting the linker.
+            program
+                .link(Module::compile("app", "result := 1u64", &[]).unwrap())
+                .unwrap();
+        }
+        let mut program = Program::default();
+        program.link(compile(source)).unwrap();
+        program.link(client).unwrap();
+    }
+}
+
+#[test]
 fn temporal_outputs_and_unrestricted_formals_need_independent_proof() {
     for source in [
         include_str!("fixtures/temporal/05-strong-output.mec"),
