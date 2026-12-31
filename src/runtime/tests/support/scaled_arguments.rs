@@ -139,7 +139,7 @@ fn live_scaling_fails_before_an_affine_call_and_the_owner_can_be_retried() {
 }
 
 pub fn owned_argument(ex: &GraphNumericBackend, opt: Optimizations) {
-    use super::super::sample_feed::{SampleFeed, one};
+    use super::super::sample_feed::{SampleFeed, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -179,21 +179,21 @@ seen"#,
                         assert_eq!(rt.resident_staged_effect_count(), Some(0));
                     };
                     ex.reset_stats();
-                    one(feed, rt, 1.25).unwrap();
+                    sample_and_step(feed, rt, 1.25).unwrap();
                     verify(rt, increment);
                     assert_eq!(ex.stats().calls[3], 1);
                     for sign in [1., -1.] {
                         for _ in 0..2 {
                             ex.reset_stats();
-                            let failure =
-                                one(feed, rt, sign * f64::MAX).expect_err("scale before transfer");
+                            let failure = sample_and_step(feed, rt, sign * f64::MAX)
+                                .expect_err("scale before transfer");
                             assert!(format!("{failure:?}").contains("Arithmetic"), "{failure:?}");
                             assert_eq!(ex.stats().calls, [0; 4]);
                             verify(rt, increment);
                         }
                     }
                     ex.reset_stats();
-                    one(feed, rt, 1.25).unwrap();
+                    sample_and_step(feed, rt, 1.25).unwrap();
                     verify(rt, increment * 2.);
                     assert_eq!(ex.stats().calls[3], 1);
                 },
@@ -208,7 +208,7 @@ fn whole_is_entered_once_per_integral_sample_and_never_on_a_fraction() {
 }
 
 pub fn whole_entries(ex: &GraphNumericBackend, opt: Optimizations) {
-    use super::super::sample_feed::{SampleFeed, one};
+    use super::super::sample_feed::{SampleFeed, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -242,7 +242,7 @@ d"#;
                 (200., true, 2),
             ] {
                 ex.reset_stats();
-                let turn = one(feed, rt, centimeters);
+                let turn = sample_and_step(feed, rt, centimeters);
                 if succeeded {
                     turn.unwrap();
                 } else {

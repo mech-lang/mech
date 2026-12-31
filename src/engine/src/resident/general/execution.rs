@@ -1440,7 +1440,7 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.prepare_reductions(None, true);
+        self.select_activation_roots(None, true);
         self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
@@ -1617,14 +1617,16 @@ impl ReactiveInstance {
             return Err(error);
         }
         match roots {
-            ResidentTurnRoots::All => self.prepare_reductions(None, true),
+            ResidentTurnRoots::All => self.select_activation_roots(None, true),
             ResidentTurnRoots::Initial => {
                 self.clear_activation_roots();
                 self.seed_initial_state_readers();
             }
             ResidentTurnRoots::Continuation => self.clear_activation_roots(),
-            ResidentTurnRoots::Triggers(triggers) => self.select_activation_roots(triggers, false),
-            ResidentTurnRoots::ExplicitStep => self.select_activation_roots(&[], true),
+            ResidentTurnRoots::Triggers(triggers) => {
+                self.select_activation_roots(Some(triggers), false)
+            }
+            ResidentTurnRoots::ExplicitStep => self.select_activation_roots(Some(&[]), true),
         }
         self.prepare_installed_turn(before_epoch, working_epoch, replies)
     }
@@ -2232,20 +2234,20 @@ impl ReactiveInstance {
 
     fn select_activation_roots(
         &mut self,
-        trigger_inputs: &[mech_core::CellSlotId],
+        trigger_inputs: Option<&[mech_core::CellSlotId]>,
         explicit_tick: bool,
     ) {
-        self.prepare_reductions(Some(trigger_inputs), explicit_tick);
+        self.prepare_reductions(trigger_inputs, explicit_tick);
         self.suppress_activation_paths();
         for (node, inputs, sampled, updates) in &self.plan.activation_turn_inputs {
-            // An input-free scope has no host fact that can name its trigger.
-            // Every explicit turn therefore admits it; initial publication uses
-            // the dedicated preparation path above to keep it dormant.
+            // A dense batch admits all supplied inputs. A trigger reduction
+            // still decides whether its body and projections may run.
             let active = match self.plan.reductions.handlers.get(&node.get()) {
                 Some(&root) => self.workspace.trigger_attempt.emitted[root],
                 None => {
                     (explicit_tick && inputs.is_empty())
-                        || inputs.iter().any(|input| trigger_inputs.contains(input))
+                        || trigger_inputs
+                            .is_none_or(|batch| inputs.iter().any(|input| batch.contains(input)))
                 }
             };
             if active {
@@ -7688,10 +7690,21 @@ mod tests {
     #[cfg(feature = "semantic-compiler")]
     #[test]
     fn projection_refresh_does_not_trigger_a_dormant_activation_output() {
+        check_dormant_projection(
+            "trigger := true\n~count := 0.0\n~> trigger { count = count + 1.0 }\ncount\n",
+            false,
+        );
+        check_dormant_projection(
+            "~count := 0.0\n~> tick { count = count + 1.0 }\ncount\n",
+            true,
+        );
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    fn check_dormant_projection(source: &str, fires_on_step: bool) {
         use mech_syntax::document::{
             AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
         };
-        let source = "trigger := true\n~count := 0.0\n~> trigger { count = count + 1.0 }\ncount\n";
         let parsed = mech_syntax::document::parse_canonical_document(
             TextSnapshot::new(DocumentId(824), Revision(1), source).unwrap(),
             ParseConfig::default(),
@@ -7827,15 +7840,25 @@ mod tests {
                     if output == output_index
             ));
             instance.turn(&[]).unwrap();
-            assert_eq!(
-                instance
-                    .copied_output(0)
-                    .unwrap()
-                    .canonical_data_draft()
-                    .unwrap(),
-                mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(1.0))
-            );
-            assert!(instance.copied_output(output_index).is_ok());
+            let value = instance
+                .copied_output(0)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap();
+            if fires_on_step {
+                assert_eq!(
+                    value,
+                    mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(1.0))
+                );
+                assert!(instance.copied_output(output_index).is_ok());
+            } else {
+                assert_eq!(value, count.canonical_data_draft().unwrap());
+                assert!(matches!(
+                    instance.copied_output(output_index),
+                    Err(ResidentActivationError::OutputUnavailable { output })
+                        if output == output_index
+                ));
+            }
         }
     }
 

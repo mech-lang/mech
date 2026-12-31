@@ -115,8 +115,8 @@ fn step(rt: &mut MechRuntime, row: [f64; 4], landmark: [f64; 2]) -> MResult<()> 
     FEED.submit(rt, FIELDS.into_iter().zip(row.into_iter().chain(landmark)))?;
     let turns = rt.drain_host_inputs(1)?;
     assert_eq!(turns.len(), 1);
-    assert!(turns[0].resident_turn.is_some());
-    Ok(())
+    assert!(turns[0].resident_turn.is_none());
+    rt.step_active_program()
 }
 
 pub(super) fn state(rt: &MechRuntime, n: u64) -> [f64; 12] {

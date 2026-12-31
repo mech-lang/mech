@@ -36,7 +36,19 @@ fn four_handlers_keep_separate_local_and_retained_bindings() {
 
 pub fn many_clocks(ex: &GraphNumericBackend, opt: Optimizations) {
     let source = "a := 0u64\nb := 1u64\nc := 2u64\n~x<m_u32> := 0\n~y<m_u32> := 0\n~z<m_u32> := 0\n~w<m_u32> := 0\n~> b { n := 3<m_u32>\n y += n }\n~> a { n := 2<m_u32>\n x += n }\n~> tick { n := 1<m_u32>\n w += n }\n~> c { n := 5<m_u32>\n z += n }\ntotal := x + y + z + w\ntotal";
+    // The three literal producers never arrive. Only the fourth handler
+    // runs on an explicit step. Then exercise all four as tick observers.
     on_routes(ex, opt, source, |rt| {
+        for expected in [1, 2] {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U32(expected));
+        }
+    });
+    let all = source
+        .replace("~> a ", "~> tick ")
+        .replace("~> b ", "~> tick ")
+        .replace("~> c ", "~> tick ");
+    on_routes(ex, opt, &all, |rt| {
         assert_eq!(output(rt), Data::U32(0));
         for expected in [11, 22] {
             rt.step_active_program().unwrap();
@@ -170,7 +182,7 @@ pub fn document_observation(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 fn observations(ex: &GraphNumericBackend, opt: Optimizations, handler: bool) {
-    use super::super::sample_feed::{SampleFeed, one};
+    use super::super::sample_feed::{SampleFeed, one, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -205,7 +217,11 @@ through(f<silent>, @source<reader>) => <m> := f(@source)."#;
             Some(feed),
             |rt| {
                 for (value, expected) in [(1.25, 125.), (2.5, 250.)] {
-                    one(feed, rt, value).unwrap();
+                    if handler {
+                        sample_and_step(feed, rt, value).unwrap();
+                    } else {
+                        one(feed, rt, value).unwrap();
+                    }
                     assert_eq!(
                         output(rt),
                         Data::F64(F64Bits::from_f64(expected)),
@@ -225,7 +241,7 @@ fn recursive_observations_follow_the_current_sample() {
 }
 
 pub fn recursive_observation(ex: &GraphNumericBackend, opt: Optimizations) {
-    use super::super::sample_feed::{SampleFeed, one};
+    use super::super::sample_feed::{SampleFeed, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -252,7 +268,7 @@ relay(f<read-only>, @source<reader>, n<u64>) => <m> := f(n, @source)."#;
             Some(feed),
             |rt| {
                 for (value, expected) in [(1.25, 225.), (2.5, 450.), (0.25, 325.)] {
-                    one(feed, rt, value).unwrap();
+                    sample_and_step(feed, rt, value).unwrap();
                     assert_eq!(
                         output(rt),
                         Data::F64(F64Bits::from_f64(expected)),

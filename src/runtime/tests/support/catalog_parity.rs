@@ -295,7 +295,7 @@ fn unit_suffixes_and_resource_segments_are_not_members() {
 }
 
 pub fn suffixes(ex: &GraphNumericBackend, opt: Optimizations) {
-    use super::super::sample_feed::{SampleFeed, one};
+    use super::super::sample_feed::{SampleFeed, sample_and_step};
     on_routes(ex, opt, "v<m_f64> := 1_000\nv", |rt| {
         assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1000.0)));
     });
@@ -330,7 +330,7 @@ pub fn suffixes(ex: &GraphNumericBackend, opt: Optimizations) {
         Some(feed),
         |rt| {
             for value in [1.25, 2.5] {
-                one(feed, rt, value).unwrap();
+                sample_and_step(feed, rt, value).unwrap();
                 assert_eq!(output(rt), Data::F64(F64Bits::from_f64(value)));
             }
         },
