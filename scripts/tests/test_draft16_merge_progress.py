@@ -53,6 +53,9 @@ class MergeProgress(unittest.TestCase):
         completed = subprocess.run(command + ["--status"], capture_output=True, text=True, check=True)
         self.assertIn("Finish line", completed.stdout)
         self.assertIn("Next", completed.stdout)
+        self.assertIn("Remaining work", completed.stdout)
+        self.assertIn("#1073", completed.stdout)
+        self.assertNotIn("](https://github.com/", completed.stdout)
         for args in [["--status", "old", "new"], ["--status", "--json"],
                      ["--status", "--standalone"], ["old"]]:
             with self.subTest(args=args):
