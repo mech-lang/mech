@@ -2806,7 +2806,7 @@ fn declared_fsm_runs_through_canonical_recursive_control() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn activation_scope_owns_triggered_register_updates_without_running_at_load() {
-    let source = "tick := 0\n~x := 0\n~> tick {\n  next := x + 1\n  x = next\n}\nx\n";
+    let source = "~x := 0\n~> tick {\n  next := x + 1\n  x = next\n}\nx\n";
     let compiled = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap_or_else(|error| panic!("canonical activation did not compile: {error:?}"));
@@ -3815,7 +3815,7 @@ fn retained_state_stops_activation_continuation_dependency_checks() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn continuation_turn_keeps_input_free_activations_dormant() {
-    let source = "#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 41u64.\ntrigger := true\n~count := 0u64\n~> trigger { count = count + 1u64 }\n#Deferred()\n";
+    let source = "#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 41u64.\n~count := 0u64\n~> tick { count = count + 1u64 }\n#Deferred()\n";
     let artifact = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap()
@@ -3886,7 +3886,8 @@ fn continuation_turn_keeps_input_free_activations_dormant() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn dormant_activation_suppresses_direct_integrity_descendants() {
-    let source = "trigger := true\n~count := 0u64\n~> trigger { count = count + 1u64 }\nvalid! := count > 0u64\ncount\n";
+    let source =
+        "~count := 0u64\n~> tick { count = count + 1u64 }\nvalid! := count > 0u64\ncount\n";
     let base = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap()
@@ -4333,76 +4334,116 @@ fn activation_with_computed_trigger_stays_dormant_during_initial_publication() {
             .unwrap()
             .canonical_data_draft()
             .unwrap(),
-        ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(1.0))
+        ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(0.0))
     );
 }
 
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn activation_structural_patterns_and_computed_samples_are_canonical_and_stable() {
+    let number = |x| ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(x));
+    let row = |xs: &[f64]| ValueDataDraft::Matrix(xs.iter().copied().map(number).collect());
     let cases = [
         (
-            "event := ((1, 2), 3)\n~selected := 0\n~> event\n  | ((x, y), z) => { selected = x * 100 + y * 10 + z }\nselected\n",
-            123.0,
+            "event := pulse<((f64,f64),f64)>\n~selected := 0\n~> event\n  | ((x, y), z) => { selected = x * 100 + y * 10 + z }\nselected\n",
+            ValueDataDraft::Tuple(Box::new([
+                ValueDataDraft::Tuple(Box::new([number(1.0), number(2.0)])),
+                number(3.0),
+            ])),
+            number(123.0),
         ),
         (
-            "event := [1 2]\n~selected := 0\n~> event\n  | [left, right] => { selected = left * 10 + right }\nselected\n",
-            12.0,
+            "event := pulse<[f64]:1,2>\n~selected := 0\n~> event\n  | [left, right] => { selected = left * 10 + right }\nselected\n",
+            row(&[1.0, 2.0]),
+            number(12.0),
         ),
         (
-            "event := [1 2 3 4]\n~selected := 0\n~> event\n  | [head | rest] => { selected = head + rest[1] + rest[3] }\nselected\n",
-            7.0,
+            "event := pulse<[f64]:1,4>\n~selected := 0\n~> event\n  | [head | rest] => { selected = head + rest[1] + rest[3] }\nselected\n",
+            row(&[1.0, 2.0, 3.0, 4.0]),
+            number(7.0),
         ),
         (
-            "event := [1 2 3 1]\n~selected := 0\n~> event\n  | [x, ..., x] => { selected = x + 10 }\n  | * => { selected = -1 }\nselected\n",
-            11.0,
+            "event := pulse<[f64]:1,4>\n~selected := 0\n~> event\n  | [x, ..., x] => { selected = x + 10 }\n  | * => { selected = -1 }\nselected\n",
+            row(&[1.0, 2.0, 3.0, 1.0]),
+            number(11.0),
         ),
         (
-            "expected := 2\nevent := [1 2]\n~selected := 0\n~> event\n  | [head, expected + 0] => { selected = head }\n  | * => { selected = -1 }\nselected\n",
-            1.0,
+            "expected := 2\nevent := pulse<[f64]:1,2>\n~selected := 0\n~> event\n  | [head, expected + 0] => { selected = head }\n  | * => { selected = -1 }\nselected\n",
+            row(&[1.0, 2.0]),
+            number(1.0),
         ),
         (
-            "sample(value<f64>) => <f64>\n  | value + 0.\nexpected := 2\nevent := [1 2]\n~selected := 0\n~> event\n  | [head, sample(expected)] => { selected = head }\n  | * => { selected = -1 }\nselected\n",
-            1.0,
+            "sample(value<f64>) => <f64>\n  | value + 0.\nexpected := 2\nevent := pulse<[f64]:1,2>\n~selected := 0\n~> event\n  | [head, sample(expected)] => { selected = head }\n  | * => { selected = -1 }\nselected\n",
+            row(&[1.0, 2.0]),
+            number(1.0),
         ),
     ];
+    for (source, data, expected) in cases {
+        check_activation_pattern(source, data, expected);
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_activation_pattern(case: &str, data: ValueDataDraft, expected: ValueDataDraft) {
+    use mech_engine::__resident::CapturedValueInput;
     let mut catalog = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = catalog.build().unwrap();
 
-    for (case, expected) in cases {
-        let compiled = CanonicalSourceFrontend
-            .compile_document(&document(case))
-            .unwrap_or_else(|error| {
-                panic!("canonical activation pattern did not compile: {case}\n{error:?}")
-            });
-        let artifact = compiled.compile_artifact().unwrap_or_else(|error| {
-            panic!("canonical activation artifact did not validate: {case}\n{error:?}")
+    let compiled = CanonicalSourceFrontend
+        .compile_document(&document(case))
+        .unwrap_or_else(|error| {
+            panic!("canonical activation pattern did not compile: {case}\n{error:?}")
         });
-        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
-        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
-        for (ordinal, program) in [&artifact, &decoded].into_iter().enumerate() {
-            let mut instance = activate(
-                ReactiveInstanceId::new(0x540, 80 + ordinal as u32),
-                program,
-                &catalog,
-                &ActivationFacts::default(),
-            )
-            .unwrap();
-            let topology = instance.structural_probe();
-            for _ in 0..2 {
-                instance.turn(&[]).unwrap();
-                assert_eq!(
-                    instance
-                        .copied_output(0)
-                        .unwrap()
-                        .canonical_data_draft()
-                        .unwrap(),
-                    ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(expected)),
-                    "{case}"
-                );
-                assert_eq!(instance.structural_probe(), topology, "{case}");
-            }
+    let artifact = compiled.compile_artifact().unwrap_or_else(|error| {
+        panic!("canonical activation artifact did not validate: {case}\n{error:?}")
+    });
+    let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+    for (ordinal, program) in [&artifact, &decoded].into_iter().enumerate() {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x540, 80 + ordinal as u32),
+            program,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let topology = instance.structural_probe();
+        let input = &instance.plan.inputs[0];
+        let slot = input.slot;
+        let artifact_slot = input.artifact_slot;
+        let value = mech_core::ValueDraft {
+            schema: program.inputs()[0].schema,
+            shape_values: Box::new([]),
+            data: data.clone(),
+        }
+        .finalize(&mech_core::snapshot::SnapshotValidationContext::new(
+            program.schemas(),
+        ))
+        .unwrap();
+        // Equal data on two distinct admitted turns must fire twice.
+        for _ in 0..2 {
+            instance
+                .prepare_turn_values_with_activation_triggers(
+                    &[CapturedValueInput {
+                        slot,
+                        value: &value,
+                    }],
+                    &[artifact_slot],
+                )
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(
+                instance
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                expected,
+                "{case}"
+            );
+            assert_eq!(instance.structural_probe(), topology, "{case}");
         }
     }
 }
@@ -4468,7 +4509,7 @@ fn activation_bytecode_rejects_payload_literals_as_exhaustive_variants() {
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn activation_register_commit_is_atomic_and_retryable() {
-    let source = "tick := 0\n~x := 0\n~y := 0\n~> tick {\n  next-x := x + 1\n  next-y := y + 2\n  x = next-x\n  y = next-y\n}\n(x, y)\n";
+    let source = "~x := 0\n~y := 0\n~> tick {\n  next-x := x + 1\n  next-y := y + 2\n  x = next-x\n  y = next-y\n}\n(x, y)\n";
     let compiled = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap();
@@ -7630,11 +7671,17 @@ fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &Schema
 ))]
 #[test]
 fn activation_comparisons_keep_binding_slots_dense() {
-    let source = "expected := 2\nevent := [1 2 3 2]\n~selected := false\n\
+    let source = "expected := 2\nevent := pulse<[f64]:1,4>\n~selected := false\n\
                   ~> event\n\
                     | [expected - 1, center, expected + 1, center] => { selected = center == 2 }\n\
                     | * => { selected = false }\nselected\n";
-    check_typed_expression(source, ValueDataDraft::Bool(true), &SchemaBody::Bool);
+    let data = [1.0, 2.0, 3.0, 2.0]
+        .map(|x| ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(x)));
+    check_activation_pattern(
+        source,
+        ValueDataDraft::Matrix(Box::new(data)),
+        ValueDataDraft::Bool(true),
+    );
 }
 
 #[cfg(all(

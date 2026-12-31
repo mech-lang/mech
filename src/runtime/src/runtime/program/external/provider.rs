@@ -130,13 +130,15 @@ pub fn bind_external_requirements(
             context_name: request.context_name.clone(),
         };
         let offered = provider_binding.versioned_event(&read)?;
-        if offered.is_some() && !provider_binding.observation_requires_input_driver(&read)? {
+        // Delivery is a property of the bound provider. An unversioned
+        // packet is still unavailable until the host supplies it.
+        observation.packet_only = provider_binding.observation_requires_input_driver(&read)?;
+        if offered.is_some() && !observation.packet_only {
             return invalid_binding(
                 observation.node,
                 "a versioned observation requires an input driver",
             );
         }
-        observation.packet_only = offered.is_some();
         if let Some(required) = artifact.sample_producer(slot)
             && (!plan.turn_trigger_inputs.contains(&slot) || offered != Some(required))
         {

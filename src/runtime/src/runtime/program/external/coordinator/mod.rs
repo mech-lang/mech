@@ -778,18 +778,10 @@ impl ResidentExternalCoordinator {
             if !triggers.contains(&observation.input.artifact_slot) {
                 continue;
             }
-            let binding = observation.provider_binding.as_ref().ok_or_else(|| {
-                invalid_value("live observation has no provider binding".to_owned())
-            })?;
-            let request = RuntimeResourceReadRequest {
-                base_uri: observation.request.base_uri.clone(),
-                path: observation.request.path.clone(),
-                context_name: observation.request.context_name.clone(),
-            };
-            if binding.observation_requires_input_driver(&request)? {
+            if observation.packet_only {
                 sources.insert(crate::RuntimeHostInputSource::new(
-                    request.base_uri,
-                    request.path,
+                    observation.request.base_uri.clone(),
+                    observation.request.path.clone(),
                 )?);
             }
         }
@@ -809,15 +801,7 @@ impl ResidentExternalCoordinator {
             if !triggers.contains(&observation.input.artifact_slot) {
                 continue;
             }
-            let binding = observation.provider_binding.as_ref().ok_or_else(|| {
-                invalid_value("live observation has no provider binding".to_owned())
-            })?;
-            let request = RuntimeResourceReadRequest {
-                base_uri: observation.request.base_uri.clone(),
-                path: observation.request.path.clone(),
-                context_name: observation.request.context_name.clone(),
-            };
-            if !binding.observation_requires_input_driver(&request)? {
+            if !observation.packet_only {
                 driverless.insert(observation.input.artifact_slot);
             }
         }
@@ -969,12 +953,9 @@ impl ResidentExternalCoordinator {
     pub fn execute_turn(&mut self) -> MResult<ResidentExternalTurnOutcome> {
         self.ensure_live_bindings()?;
         let admission = self.reserve_live_turn()?;
-        self.execute_live_turn(
-            None,
-            admission,
-            ResidentExternalTurnMode::Ordinary,
-            |_| Ok(()),
-        )
+        self.execute_live_turn(None, admission, ResidentExternalTurnMode::Ordinary, |_| {
+            Ok(())
+        })
     }
 
     /// Executes one live turn while using owned ingress values for matching
@@ -1088,12 +1069,7 @@ impl ResidentExternalCoordinator {
         } else {
             ResidentExternalTurnMode::ExplicitStep
         };
-        self.execute_live_turn(
-            Some(&[]),
-            admission,
-            mode,
-            prepublication,
-        )
+        self.execute_live_turn(Some(&[]), admission, mode, prepublication)
     }
 
     #[cfg(feature = "resident-routing")]
@@ -2723,22 +2699,9 @@ impl ResidentExternalCoordinator {
                             ))
                         })?
                 };
-                let eligible_provider_trigger =
-                    if mode == ResidentExternalTurnMode::DriverlessBootstrap {
-                        let provider_binding =
-                            observation.provider_binding.as_ref().ok_or_else(|| {
-                                invalid_value("live observation has no provider binding".to_owned())
-                            })?;
-                        !provider_binding.observation_requires_input_driver(
-                            &RuntimeResourceReadRequest {
-                                base_uri: observation.request.base_uri.clone(),
-                                path: observation.request.path.clone(),
-                                context_name: observation.request.context_name.clone(),
-                            },
-                        )?
-                    } else {
-                        true
-                    };
+                let eligible_provider_trigger = mode
+                    != ResidentExternalTurnMode::DriverlessBootstrap
+                    || !observation.packet_only;
                 let trigger = mode.admits_trigger_facts()
                     && eligible_provider_trigger
                     && self

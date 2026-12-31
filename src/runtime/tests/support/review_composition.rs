@@ -1853,7 +1853,7 @@ fn host_scaling_at_binary64_limits() {
 }
 
 pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
-    use super::sample_feed::{SampleFeed, one};
+    use super::sample_feed::{SampleFeed, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -1913,16 +1913,16 @@ pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
                 |rt| {
                     assert_eq!(read(rt), 0);
                     for sign in [0, 1u64 << 63] {
-                        one(feed, rt, f64::from_bits(last | sign)).unwrap();
+                        sample_and_step(feed, rt, f64::from_bits(last | sign)).unwrap();
                         assert_eq!(read(rt), result | sign, "{source}");
                         for _ in 0..2 {
-                            let err = one(feed, rt, f64::from_bits((last + 1) | sign))
+                            let err = sample_and_step(feed, rt, f64::from_bits((last + 1) | sign))
                                 .expect_err("live scale overflow");
                             assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
                             assert_eq!(read(rt), result | sign, "{source}");
                             assert_eq!(rt.resident_staged_effect_count(), Some(0));
                         }
-                        one(feed, rt, 1.25).unwrap();
+                        sample_and_step(feed, rt, 1.25).unwrap();
                         assert_eq!(read(rt), (1.25f64 * factor).to_bits());
                     }
                 },
@@ -1943,14 +1943,14 @@ pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
             Some(feed),
             |rt| {
                 ex.reset_stats();
-                one(feed, rt, -f64::MAX).unwrap();
+                sample_and_step(feed, rt, -f64::MAX).unwrap();
                 assert_eq!(read(rt), 0);
                 assert_eq!(ex.stats().calls[3], 0);
-                let err = one(feed, rt, f64::MAX).expect_err("fail before body");
+                let err = sample_and_step(feed, rt, f64::MAX).expect_err("fail before body");
                 assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
                 assert_eq!(read(rt), 0);
                 assert_eq!(ex.stats().calls[3], 0);
-                one(feed, rt, 1.25).unwrap();
+                sample_and_step(feed, rt, 1.25).unwrap();
                 assert_eq!(read(rt), (0.625f64 * factor).to_bits());
                 assert_eq!(ex.stats().calls[3], 1);
             },
@@ -1968,9 +1968,9 @@ pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
             Some(feed),
             |rt| {
                 for sign in [0, 1u64 << 63] {
-                    one(feed, rt, f64::from_bits(f64::MAX.to_bits() | sign)).unwrap();
+                    sample_and_step(feed, rt, f64::from_bits(f64::MAX.to_bits() | sign)).unwrap();
                     assert_eq!(read(rt), last | sign);
-                    one(feed, rt, f64::from_bits(1 | sign)).unwrap();
+                    sample_and_step(feed, rt, f64::from_bits(1 | sign)).unwrap();
                     assert_eq!(read(rt), sign);
                 }
             },
@@ -1989,14 +1989,14 @@ pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
         &[],
         Some(feed),
         |rt| {
-            one(feed, rt, 2.).unwrap();
+            sample_and_step(feed, rt, 2.).unwrap();
             for zero in [0., -0.] {
-                let err = one(feed, rt, zero).expect_err("live zero divisor");
+                let err = sample_and_step(feed, rt, zero).expect_err("live zero divisor");
                 assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
                 assert_eq!(read(rt), 0.5f64.to_bits());
                 assert_eq!(rt.resident_staged_effect_count(), Some(0));
             }
-            one(feed, rt, -4.).unwrap();
+            sample_and_step(feed, rt, -4.).unwrap();
             assert_eq!(read(rt), (-0.25f64).to_bits());
         },
     );
@@ -2257,7 +2257,7 @@ pub fn check_float_stores(ex: &GraphNumericBackend, opt: Optimizations) {
         "take(x<m_r64>) => <m_r64> := x.\ny<m_f64> := 1.25\ntake(y)",
         "cannot be passed losslessly",
     );
-    use super::sample_feed::{SampleFeed, one};
+    use super::sample_feed::{SampleFeed, sample_and_step};
     let feed = SampleFeed {
         base: "sensor://measurement/sample",
         fields: &["value"],
@@ -2280,16 +2280,17 @@ pub fn check_float_stores(ex: &GraphNumericBackend, opt: Optimizations) {
             &[],
             Some(feed),
             |rt| {
-                one(feed, rt, 1.25).unwrap();
+                sample_and_step(feed, rt, 1.25).unwrap();
                 assert_eq!(output(rt), first);
                 for _ in 0..2 {
-                    let err = one(feed, rt, bad).expect_err("bad scale or destination range");
+                    let err =
+                        sample_and_step(feed, rt, bad).expect_err("bad scale or destination range");
                     let message = format!("{err:?}");
                     assert!(message.contains("Arithmetic"), "{source}: {message}");
                     assert_eq!(output(rt), first);
                     assert_eq!(rt.resident_staged_effect_count(), Some(0));
                 }
-                one(feed, rt, 2.5).unwrap();
+                sample_and_step(feed, rt, 2.5).unwrap();
                 assert_eq!(output(rt), next);
             },
         );

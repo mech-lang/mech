@@ -185,6 +185,18 @@ impl RuntimeResourceProvider for SampleFeed {
     }
 }
 
+/// A capture updates the next explicit step. It cannot trigger the handler.
+pub(crate) fn sample_and_step(feed: SampleFeed, rt: &mut MechRuntime, value: f64) -> MResult<()> {
+    let [field] = feed.fields else {
+        panic!("expected a scalar feed")
+    };
+    feed.submit(rt, [(*field, value)])?;
+    let turns = rt.drain_host_inputs(1)?;
+    assert_eq!(turns.len(), 1);
+    assert!(turns[0].resident_turn.is_none());
+    rt.step_active_program()
+}
+
 pub(crate) fn one(feed: SampleFeed, rt: &mut MechRuntime, value: f64) -> MResult<()> {
     let [field] = feed.fields else {
         panic!("expected a scalar feed")
