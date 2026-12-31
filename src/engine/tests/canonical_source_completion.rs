@@ -147,6 +147,15 @@ fn matrix(values: &[f64]) -> Data {
 }
 
 #[test]
+fn literal_cells_consume_operands_without_unrolling_call_sites() {
+    let count = 5000;
+    let source = format!("[{}2]\n", "1 ".repeat(count - 1));
+    let mut expected = vec![1.0; count];
+    expected[count - 1] = 2.0;
+    execute_document(&source, matrix(&expected));
+}
+
+#[test]
 fn recursive_pattern_functions_use_bounded_call_local_frames() {
     execute_document(
         "factorial(n<f64>) => <f64>\n  | 0 => 1\n  | n => n * factorial(n - 1).\nfactorial(5)\n",
@@ -517,6 +526,7 @@ fn checked_pattern_arms_own_the_recursive_frame() {
     for source in [
         "countdown(n<f64>) => <f64>\n  | 0 => 0\n  | n => 1 + countdown(n - 1).\ncountdown(signal<f64>)\n",
         "countdown(n<f64>, step<f64>) => <f64>\n  | (0, *) => 0\n  | (n, step) => 1 + countdown(n - step, step).\ncountdown(signal<f64>, 1)\n",
+        "countdown(n<f64>, row<[f64]>) => <f64>\n  | (0, *) => 0\n  | (n, row) => row[1] + countdown(n - 1, row).\ncountdown(signal<f64>, [1 2])\n",
     ] {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x558), Revision(1), source).unwrap(),

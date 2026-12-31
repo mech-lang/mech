@@ -211,10 +211,9 @@ impl Emitter<'_> {
         let Kind::Tuple(fields) = kind else {
             return Err(self.error("missing tuple fields"));
         };
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(names.len())
+        self.emission
+            .budget
+            .charge(Expansion::Sites(names.len()))
             .ok_or_else(|| self.error("excessive tuple specialization"))?;
         let mut bindings = Vec::with_capacity(names.len());
         for (ordinal, (name, site)) in names.iter().enumerate() {

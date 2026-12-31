@@ -181,7 +181,7 @@ impl<'g> Emitter<'g> {
                     seed,
                     count,
                     parameter,
-                    repeat.ordered.then_some(self.emission.remaining),
+                    repeat.ordered.then_some(self.emission.budget.sites),
                     syntax,
                     |builder, edge| {
                         scope.insert(
@@ -196,6 +196,12 @@ impl<'g> Emitter<'g> {
                             scope: &scope,
                             emission: self.emission,
                         };
+                        if repeat.ordered {
+                            body.emission
+                                .budget
+                                .charge(Expansion::Sites(1))
+                                .ok_or_else(|| body.error("excessive ordered specialization"))?;
+                        }
                         body.value(module, step, carrier, Destination::Return)
                     },
                 )?;
@@ -786,7 +792,7 @@ impl<'g> Emitter<'g> {
                 self.frame_schema(kind)?,
             ));
         }
-        let (bindings, arguments) = self.recursive_arguments(inputs)?;
+        let (bindings, mut arguments) = self.recursive_arguments(inputs)?;
         if arguments.len() != fields.len() || inputs.values.len() != params.len() {
             return Err(self.error("inconsistent recursive arguments"));
         }
@@ -797,17 +803,47 @@ impl<'g> Emitter<'g> {
             message,
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
-        // A closed match re-enters at its subject, so only the current
-        // arm's bindings are available. Only data parameters occupy subject
-        // positions. Context and callback bindings stay outside the payload,
-        // so a mixed signature needs the separate argument frame refreshed
-        // on every visit, just like sampled reads and varying shapes.
+        // The seed and back edges share the declared carrier. Materialize
+        // only genuine changes of layout. Parameter names or local numbering
+        // can differ between drafts of the same canonical schema.
+        let mut direct = true;
+        let mut open = false;
+        for (edge, (_, declared)) in arguments.iter_mut().zip(&fields) {
+            if !function_argument_shape::keeps_recursive_declaration(declared) {
+                continue;
+            }
+            open = true;
+            let actual = self.builder.schema_draft_of(*edge)?;
+            if actual.as_ref() == declared
+                || actual
+                    .finalize_ref()
+                    .is_ok_and(|a| declared.finalize_ref().is_ok_and(|b| a == b))
+            {
+                continue;
+            }
+            if matches!(actual.body, SchemaBody::Matrix { .. })
+                && selected_matrix_result::admits(&actual, declared)
+            {
+                *edge = self.builder.emit_with_schema_draft(
+                    "convert/kind",
+                    vec![*edge],
+                    declared.clone(),
+                    syntax,
+                    "implicit-conversion",
+                    None,
+                );
+            } else {
+                direct = false;
+            }
+        }
+        // An open carrier is a tuple, even for one parameter. Only a
+        // multi-argument match already packs it in that form. Observations,
+        // contexts and captures still need their own lexical bindings.
         if let Body::Match(arms) = &body.body
             && inputs.reads.is_empty()
             && fields.len() == params.len()
-            && !fields
-                .iter()
-                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema))
+            && direct
+            && (!open || (fields.len() > 1 && arms.iter().all(|arm| arm.capture.is_none())))
         {
             for arm in arms {
                 if let Some(parameter) = &arm.capture {
@@ -822,6 +858,11 @@ impl<'g> Emitter<'g> {
                 }
             }
             let packed = arguments.len() != 1;
+            let parameters = arguments
+                .iter()
+                .zip(params)
+                .map(|(&edge, p)| Operand::Value(edge, &p.kind, None))
+                .collect::<Vec<_>>();
             let subject = self.builder.pack_tuple(arguments, syntax)?;
             return self.builder.with_pattern_frame(
                 id,
@@ -841,7 +882,10 @@ impl<'g> Emitter<'g> {
                     .inline_body(
                         home,
                         body,
-                        inputs,
+                        CallInputs {
+                            values: &parameters,
+                            reads: &[],
+                        },
                         self.depth + 1,
                         None,
                         None,
@@ -947,10 +991,9 @@ impl<'g> Emitter<'g> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
         }
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(1)
+        self.emission
+            .budget
+            .charge(Expansion::Call)
             .ok_or_else(|| self.error("excessive call specialization"))?;
         let args = inputs.values;
         let empty = crate::draft16::SizeChecks::default();
