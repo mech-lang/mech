@@ -4208,12 +4208,16 @@ fn define_entry<M: ResourceModule>(
                     .is_some();
             let modular =
                 diagnostic_ranges || controls.enabled(OptimizationPass::ModularUnsignedRanges);
+            let extents = checked_reads.iter()
+                .filter_map(|read| read.guard_extent(&context))
+                .collect::<Vec<_>>();
             let removed =
                 crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges(
                     &mut context,
                     &[],
                     modular,
                     extrema,
+                    &extents,
                 );
             if removed != 0 {
                 context

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    codegen::common::unsigned_guard_facts::GuardRanges,
+    codegen::common::unsigned_guard_facts::{GuardRanges, ReadExtent},
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
@@ -439,6 +439,19 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
 
 
 impl ObservedRead {
+    pub fn guard_extent(&self, context: &Context) -> Option<ReadExtent> {
+        let source = self.access.source;
+        if source.width == 1 || source.fixed_initialized.is_some() || source.initialized_selector.is_some() {
+            return None;
+        }
+        let [_, _, length, ..] = self.operands;
+        Some(ReadExtent {
+            guard: self.bound_use?.0,
+            length: context.observed_value(length)?,
+            width: source.width,
+        })
+    }
+
     pub fn selected_load(&self) -> ir::Inst {
         self.access.load
     }
@@ -1283,6 +1296,7 @@ mod tests {
         SelectedBit(bool, i64, i64),
         SelectedLength(i64),
         GuardedOffset(i64, bool),
+        GuardedExtent(bool),
         Static(i64, i64),
         Reused,
         Nonempty(u64),
@@ -1375,6 +1389,21 @@ mod tests {
                 let extent = b.ins().select(other_selector, short, long);
                 let initialized = b.ins().iadd_imm(extent, 2);
                 (b.ins().iconst(types::I64, 2), initialized)
+            }
+            Change::GuardedExtent(bounded) => {
+                let read = b.create_block();
+                let minimum = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, 547);
+                let admit = if bounded {
+                    let fits = b.ins().icmp_imm(
+                        IntCC::UnsignedLessThanOrEqual, length, (u64::MAX / 4) as i64,
+                    );
+                    b.ins().band(minimum, fits)
+                } else {
+                    minimum
+                };
+                b.ins().brif(admit, read, &[], bad, &[]);
+                b.switch_to_block(read);
+                (b.ins().iconst(types::I64, 259), length)
             }
             Change::GuardedOffset(minimum, bypass) => {
                 let start = b.create_block();
@@ -1906,6 +1935,20 @@ mod tests {
                 safe,
                 "other length {other}"
             );
+        }
+    }
+
+    #[test]
+    fn read_guard_elision_also_requires_a_representable_byte_extent() {
+        use crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges;
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for (width, bounded, removed) in [(4, false, 0), (4, true, 1), (1, false, 1)] {
+            let (context, anchor, _) = fixture(true, width, Change::GuardedExtent(bounded), cc);
+            let (mut context, read) = observe(context, anchor).unwrap();
+            let extents = read.guard_extent(&context).into_iter().collect::<Vec<_>>();
+            assert_eq!(optimize_with_ranges(&mut context, &[], true, true, &extents), removed);
+            let control = ReadControl::new(&context.func);
+            assert!(read.bind(&context, &control, read.selected_load()).is_some());
         }
     }
 

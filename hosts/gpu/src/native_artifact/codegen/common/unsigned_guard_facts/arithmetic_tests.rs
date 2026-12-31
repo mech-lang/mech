@@ -56,7 +56,7 @@ fn checked_products_use_the_union_of_incoming_coordinate_bounds() {
         b.seal_all_blocks();
         b.finalize();
         assert_eq!(
-            optimize_with_ranges(&mut context, &[], true, true),
+            optimize_with_ranges(&mut context, &[], true, true, &[]),
             usize::from(bounded_seed)
         );
         context.verify(module.isa()).unwrap();
@@ -143,7 +143,7 @@ fn extrema_only_refine_unsigned_selected_operands() {
         b.seal_all_blocks();
         b.finalize();
         assert_eq!(
-            optimize_with_ranges(&mut context, &[], true, true),
+            optimize_with_ranges(&mut context, &[], true, true, &[]),
             usize::from(mode < 4)
         );
         context.verify(module.isa()).unwrap();
@@ -667,7 +667,7 @@ fn compound_edges_must_imply_every_reused_coordinate_bound() {
         b.seal_all_blocks();
         b.finalize();
         assert_eq!(
-            optimize_with_ranges(&mut context, &[], true, true),
+            optimize_with_ranges(&mut context, &[], true, true, &[]),
             if and == truth && !bypass { 3 } else { 0 },
             "case {mode}"
         );

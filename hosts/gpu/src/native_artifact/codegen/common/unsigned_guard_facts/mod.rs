@@ -6,7 +6,7 @@ use cranelift_codegen::ir::{
     Block, Function, InstBuilder, InstructionData as D, Opcode as O, Value, ValueDef, types,
 };
 use cranelift_codegen::{Context, dominator_tree::DominatorTree, flowgraph::ControlFlowGraph};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod intervals;
 
@@ -427,7 +427,7 @@ pub(in crate::native_artifact) fn optimize_with_options(
     known: &[(Value, u64)],
     modular_addition: bool,
 ) -> usize {
-    optimize_with_ranges(context, known, modular_addition, false)
+    optimize_with_ranges(context, known, modular_addition, false, &[])
 }
 
 fn solve_ranges(
@@ -605,11 +605,20 @@ fn solve_ranges(
     solved
 }
 
+/// A checked read needs either its live guard or a representable byte
+/// extent in addition to a proof of the logical index comparison.
+pub(in crate::native_artifact) struct ReadExtent {
+    pub guard: cranelift_codegen::ir::Inst,
+    pub length: Value,
+    pub width: u8,
+}
+
 pub(in crate::native_artifact) fn optimize_with_ranges(
     context: &mut Context,
     known: &[(Value, u64)],
     modular_addition: bool,
     extrema: bool,
+    extents: &[ReadExtent],
 ) -> usize {
     context.compute_cfg();
     context.compute_domtree();
@@ -622,6 +631,21 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         modular_addition,
         extrema,
     );
+    // The minimum initialized count may prove every ordinal is in
+    // bounds even when a larger reaching count could overflow in bytes.
+    // Keep the live check for every such consumer of a shared guard.
+    let retained: BTreeSet<_> = extents
+        .iter()
+        .filter_map(|read| {
+            let at = function.layout.inst_block(read.guard)?;
+            let (_, maximum) =
+                solved.range_at(function, &context.cfg, &context.domtree, at, read.length);
+            maximum
+                .checked_mul(u64::from(read.width))
+                .is_none()
+                .then_some(read.guard)
+        })
+        .collect();
     let mut changes = Vec::new();
     for block in function.layout.blocks() {
         let Some(inst) = function.layout.last_inst(block) else {
@@ -630,6 +654,9 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let D::Brif { arg, blocks, .. } = function.dfg.insts[inst] else {
             continue;
         };
+        if retained.contains(&inst) {
+            continue;
+        }
         let Some((cond, a, b)) = comparison(function, arg, true, 8) else {
             continue;
         };

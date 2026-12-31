@@ -2187,6 +2187,7 @@ fn prepare_impl<M: ResourceModule>(
             &[],
             controls.enabled(OptimizationPass::ModularUnsignedRanges),
             extrema,
+            &[],
         );
         if removed != 0 {
             let isa = module.isa();
