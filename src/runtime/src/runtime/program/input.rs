@@ -147,7 +147,7 @@ pub(crate) fn resident_host_turn_error(
 pub struct ResidentProductionProbe {
     /// Attempted version checks, including rejected samples.
     pub live_sample_checks: u64,
-    /// Executed compound activation controls and evaluated arm guards.
+    /// Executed activation controls and evaluated arm guards.
     pub activation_firings: u64,
     pub activation_guards: u64,
     /// Materialized trigger payloads, split from guard and arm execution.
@@ -162,26 +162,31 @@ pub struct ResidentProductionProbe {
 }
 
 impl ResidentProductionProbe {
+    pub(crate) fn observe_activations(
+        &mut self,
+        (firings, guards, snapshots): (usize, usize, usize),
+    ) {
+        self.activation_firings = self.activation_firings.saturating_add(firings as u64);
+        self.activation_guards = self.activation_guards.saturating_add(guards as u64);
+        self.activation_snapshots = self.activation_snapshots.saturating_add(snapshots as u64);
+    }
+
     pub(crate) fn observe_structural_delta(
         &mut self,
         before: super::external::ResidentExternalStructuralProbe,
         after: super::external::ResidentExternalStructuralProbe,
     ) {
-        self.activation_firings = self.activation_firings.saturating_add(
+        self.observe_activations((
             after
                 .activation_firings
-                .saturating_sub(before.activation_firings) as u64,
-        );
-        self.activation_snapshots = self.activation_snapshots.saturating_add(
-            after
-                .activation_snapshots
-                .saturating_sub(before.activation_snapshots) as u64,
-        );
-        self.activation_guards = self.activation_guards.saturating_add(
+                .saturating_sub(before.activation_firings),
             after
                 .activation_guards
-                .saturating_sub(before.activation_guards) as u64,
-        );
+                .saturating_sub(before.activation_guards),
+            after
+                .activation_snapshots
+                .saturating_sub(before.activation_snapshots),
+        ));
         self.live_sample_checks = self.live_sample_checks.saturating_add(
             after
                 .live_sample_checks
