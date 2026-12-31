@@ -27,8 +27,11 @@ unsafe_syntax='unsafe[[:space:]]*(\{|fn|impl|trait|extern)|#\[unsafe[[:space:]]*
 prohibited_syntax='(^|[^[:alnum:]_])(transmute(_copy)?|from_raw|from_raw_parts(_mut)?|ptr::(read|write|copy|copy_nonoverlapping)|NonNull::new_unchecked|get_unchecked(_mut)?|unwrap_unchecked|unreachable_unchecked|assume_init)[[:space:]]*[:<(]|Value::as_unchecked|\.as_unchecked[[:space:]]*[(<]'
 raw_pointer_syntax='(\*|as[[:space:]]+\*)[[:space:]]*(const|mut)[[:space:]]+[[:alnum:]_:(<\[]'
 
+global_prohibited='ACTIVE_RUNTIME_PROGRAM_HOST|RuntimeProgramHostTarget|ActiveRuntimeProgramHostGuard|CURRENT_RUNTIME_(PTR|TARGET)|RUNTIME_(PTR|TARGET)_TLS|unsafe[[:space:]]+impl[[:space:]]+(Send|Sync)|journal[^[:space:](]*_unchecked|_unchecked[^[:space:](]*journal'
+
 code_matches() {
-  matches=$(grep -En -- "$1" "$2" 2>/dev/null || true)
+  matches=$(grep -En -- "$1" "$2" || [ "$?" -eq 1 ]) || fail "cannot inspect $2"
+  [ -n "$matches" ] || return 0
   matches=$(printf '%s\n' "$matches" |
     grep -Ev '^[0-9]+:[[:space:]]*(//|/\*|\*)' || true)
 
@@ -95,11 +98,17 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$allowlist"
 
 cd "$repository_root"
+# Check all Rust files in batches before filtering individual lines. Keep
+# global prohibitions in this first pass even for an allowlisted file.
+patterns="$unsafe_syntax|$prohibited_syntax|$raw_pointer_syntax|$global_prohibited"
 find . \
   \( -path './.git' -o -path './target' -o -path './vendor' \) -prune \
-  -o -type f -name '*.rs' -print |
-  sed 's#^\./##' |
-  sort > "$rust_files"
+  -o -type f -name '*.rs' -exec sh -c '
+    pattern=$1
+    shift
+    grep -El -- "$pattern" "$@" || [ "$?" -eq 1 ]
+  ' sh "$patterns" {} + > "$temporary_directory/candidates" || fail "cannot inspect Rust sources"
+sed 's#^\./##' "$temporary_directory/candidates" | sort > "$rust_files"
 
 while IFS= read -r path; do
   if grep -Fqx -- "$path" "$allowlisted_paths"; then
@@ -115,7 +124,6 @@ while IFS= read -r path; do
   fi
 done < "$rust_files"
 
-global_prohibited='ACTIVE_RUNTIME_PROGRAM_HOST|RuntimeProgramHostTarget|ActiveRuntimeProgramHostGuard|CURRENT_RUNTIME_(PTR|TARGET)|RUNTIME_(PTR|TARGET)_TLS|unsafe[[:space:]]+impl[[:space:]]+(Send|Sync)|journal[^[:space:](]*_unchecked|_unchecked[^[:space:](]*journal'
 while IFS= read -r path; do
   global_matches=$(code_matches "$global_prohibited" "$path")
   if [ -n "$global_matches" ]; then
