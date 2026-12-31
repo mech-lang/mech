@@ -46,6 +46,10 @@ fn typed_definition_permission_is_explicit() {
 }
 #[test]
 fn full_encoder_canonical_admission_inventory() {
+    crate::with_compiler_stack(encoder_inventory);
+}
+
+fn encoder_inventory() {
     let src = format!(
         "{}deflate-compress-into(input<[u8]>, output<[u8]>)\n",
         assembly::COMPONENTS

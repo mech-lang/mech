@@ -46,19 +46,9 @@ fn policy() -> NativeProgramExecutionLimits {
     policy
 }
 
-fn on_compiler_stack(run: fn()) {
-    std::thread::Builder::new()
-        .name("mechdeflate-level6".into())
-        .stack_size(32 * 1024 * 1024)
-        .spawn(run)
-        .unwrap()
-        .join()
-        .unwrap();
-}
-
 #[test]
 fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
-    on_compiler_stack(|| {
+    with_compiler_stack(|| {
         // The linked history admits distances below 32,768. Test the last
         // admitted distance and the first excluded one with the same bytes.
         let stored_span = 128 * 1024;
@@ -170,7 +160,7 @@ fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
 
 #[test]
 fn mechdeflate_level6_prefers_a_longer_match_one_byte_ahead() {
-    on_compiler_stack(|| {
+    with_compiler_stack(|| {
         let program = "
 test-tokens(input<[u8]>) => (out<[u64]>) :=
   length := sequence/length(input)

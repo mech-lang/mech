@@ -1,5 +1,5 @@
 //! Complete level-12 compression, using only Mech for compression.
-use super::{allocation_probe, inputs};
+use super::{allocation_probe, inputs, with_compiler_stack};
 use mech_core::ValueDataDraft as Data;
 use mech_engine::{CanonicalSourceFrontend, ProgramArtifact};
 use mech_gpu::native_artifact::{JitProgramArtifact, NativeProgramLimitMode};
@@ -139,19 +139,6 @@ fn complete_level12_compression_crosses_block_and_window_boundaries() {
             &cases,
         );
     });
-}
-
-// The source frontend traverses the entire assembled compressor. Reserve the
-// same host-thread stack used by its release qualification instead of relying
-// on the test runner's smaller platform default. This is outside evaluation.
-fn with_compiler_stack(run: fn()) {
-    std::thread::Builder::new()
-        .name("complete-compressor".into())
-        .stack_size(32 * 1024 * 1024)
-        .spawn(run)
-        .unwrap()
-        .join()
-        .unwrap();
 }
 
 fn complete_source() -> String {
