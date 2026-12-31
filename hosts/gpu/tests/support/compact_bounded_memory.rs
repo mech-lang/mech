@@ -301,3 +301,57 @@ fn main() {
     println!("filtered={FILTERED}, eight range lengths, repeated budget checks passed");
 }
 "#;
+
+#[test]
+fn linked_block_return_checks_completed_width_before_publication() {
+    let source = r#"columns(width<u64>) => <[f64]:2,2> :=
+  [[1.0; 2.0] | j <- 1u64..=width].
+columns(len<u64>)
+"#;
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    let mut host = Host::new("compact-block-width", BLOCK_WIDTH_DRIVER, LINK);
+    for (kind, artifact) in ["source", "bytecode"].into_iter().zip(artifacts(source).0) {
+        let (object, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
+            &artifact, &catalog, &config, false, None,
+        )
+        .unwrap();
+        assert_eq!(metadata["symbol"], "mech_compact_closed_v2");
+        assert_eq!(metadata["input_words"], 1);
+        assert_eq!(metadata["output_words"], 6);
+        fs::write(host.project().join("program.o"), object).unwrap();
+        host.run(kind);
+    }
+}
+
+const BLOCK_WIDTH_DRIVER: &str = r#"
+use mech_core::ManagedMemoryBudget;
+use mech_gpu::native_artifact::compact_runtime::{Heap, INVALID, NativeStatus, OwnerStorage};
+use std::ffi::c_void;
+unsafe extern "C" {
+    fn mech_compact_closed_v2(heap: *mut c_void, input: *const u64, output: *mut u64)
+        -> NativeStatus;
+}
+fn main() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let mut records = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut records, &budget).unwrap();
+    let base = budget.used_bytes();
+    for width in [2u64, 1, 3, 0, 2] {
+        let mut output = [0u64; 6];
+        // SAFETY: the linked entry has one U64 argument and one six-word matrix
+        // result. Both packets and the exclusive heap live through the call.
+        let status = unsafe {
+            mech_compact_closed_v2(((&mut heap) as *mut Heap).cast(), &width, output.as_mut_ptr())
+        };
+        if width == 2 {
+            assert_eq!(status.status, 0);
+            assert_eq!([output[1], output[3], output[4]], [4, 2, 2]);
+        } else {
+            assert_eq!(status.status, INVALID, "width {width}");
+        }
+        heap.discard_private();
+        assert_eq!(budget.used_bytes(), base);
+    }
+}
+"#;

@@ -5687,6 +5687,72 @@ fn checked_matrix_places_accumulate_in_the_immediate_view_after_decode() {
 }
 
 #[test]
+fn checked_block_return_keeps_fixed_width_through_machine_state() {
+    use mech_core::{
+        ValueDataDraft,
+        snapshot::{SnapshotValidationContext, ValueDraft},
+    };
+    use mech_engine::resident::CapturedValueInput;
+    let source = r#"columns(width<u64>) => <[f64]:2,2> :=
+  [[1.0; 2.0] | j <- 1u64..=width].
+#Pass(n<u64>) => <[f64]:2,2>
+  | :Start
+  | :End(a<[f64]:2,2>).
+#Pass(n) -> :Start
+  :Start -> :End(columns(n))
+  :End(a) => a.
+#Pass(len<u64>)
+"#;
+    let graph = compiled(source);
+    let output = graph
+        .document_outputs()
+        .iter()
+        .find(|item| item.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
+    let original = graph.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for artifact in [&original, &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x59f, 0),
+            artifact,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        for width in [2, 1, 3, 0, 2] {
+            let value = ValueDraft {
+                schema: artifact.inputs()[0].schema,
+                shape_values: Box::new([]),
+                data: ValueDataDraft::U64(width),
+            }
+            .finalize(&SnapshotValidationContext::new(artifact.schemas()))
+            .unwrap();
+            let prior = instance.published_state_hash();
+            let result = instance
+                .prepare_turn_values(&[CapturedValueInput {
+                    slot: instance.plan.inputs[0].slot,
+                    value: &value,
+                }])
+                .and_then(|prepared| prepared.publish());
+            if width == 2 {
+                result.unwrap();
+            } else {
+                assert!(result.is_err(), "accepted width {width}");
+                assert_eq!(instance.published_state_hash(), prior);
+            }
+            let row = instance.copied_output(output).unwrap();
+            assert_eq!(matrix_shape(&row), (2, 2));
+            assert_eq!(matrix_values(&row), [1.0, 1.0, 2.0, 2.0]);
+        }
+    }
+}
+
+#[test]
 fn checked_comprehensions_join_matrix_blocks_in_snapshot_order_after_decode() {
     use mech_engine::draft16::Optimizations;
     let mut catalog = FunctionCatalogBuilder::new();

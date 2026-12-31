@@ -397,7 +397,13 @@ impl Emitter<'_> {
                 };
                 let return_columns = match expected {
                     Some(Kind::Matrix(_, axes)) => match axes.as_slice() {
-                        [Size::Fixed(1), Size::Fixed(columns)] => Some(*columns),
+                        // Horizontal blocks construct a full matrix. Its
+                        // completed geometry must satisfy both return axes.
+                        [Size::Fixed(rows), Size::Fixed(columns)]
+                            if *rows == 1 || plan.blocks.is_some() =>
+                        {
+                            Some(*columns)
+                        }
                         _ => None,
                     },
                     _ => None,

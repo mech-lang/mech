@@ -1250,6 +1250,12 @@ impl Collections {
                     view[3] = source[3];
                     view[4] = source[4];
                 } else if let ComprehensionKind::MatrixHorizontalBlocks { rows: row_spec } = definition.kind() {
+                    // Each appended block has already matched the row count.
+                    // Only the completed sequence determines the total width.
+                    if let Some([_, columns]) = fixed_input_shape(plan, definition.output().get()) {
+                        let exact = b.ins().icmp_imm(IntCC::Equal, view[4], columns as i64);
+                        guard(b, exact, error, INVALID);
+                    }
                     if row_spec != MatrixBlockRows::Fixed(1) {
                         // Publication and every subsequent consumer require
                         // canonical row-major cells, including non-square
