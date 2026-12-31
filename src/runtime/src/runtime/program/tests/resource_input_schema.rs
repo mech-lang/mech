@@ -951,10 +951,11 @@ fn nested_provider_values_are_checked_before_public_read() {
             NominalKind::Enum,
             &CanonicalNominalPath::new(vec!["reading".into()]).unwrap(),
         ),
-        variants: Box::new([EnumVariantSchema {
+        variants: [EnumVariantSchema {
             name: "value".into(),
             payload: Some(f.clone()),
-        }]),
+        }]
+        .into(),
     };
     let one = DimensionExpr::Constant(1);
     let body = S::Tuple(Box::new([
