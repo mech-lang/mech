@@ -163,6 +163,9 @@ impl CheckedPattern {
         // The physical binding remains authoritative for graph layout.
         for i in 0..checked.bindings.len() {
             if let Some(path) = checked.binding_path(i)
+                // Direct binders include the implicit present case of an
+                // option. Keep their checked, already unwrapped subject.
+                && !path.is_empty()
                 && let Some(field) = path
                     .into_iter()
                     .try_fold(subject, |kind, index| match kind {
