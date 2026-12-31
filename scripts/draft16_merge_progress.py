@@ -109,7 +109,7 @@ def source_status(revision):
     except (OSError, subprocess.CalledProcessError):
         return "Unable to compare this checkout with the tested revision."
     if tracked.returncode or added:
-        return "Source changes since " + revision + ". Results below describe the last tested revision."
+        return "Source changes relative to " + revision + ". The results below apply to that tested revision."
     return "Compiler sources match " + revision + "."
 
 

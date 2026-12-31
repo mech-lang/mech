@@ -4,29 +4,25 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `f4f1cb518e` · December 30, 2026 · focused engine tests
+**Tested compiler** · `2fbe259a35` · December 30, 2026 · native engine and map tests
 
-**Now** · Checked native execution and compression (#1073). All six
-layers are on `codex/v0.4-compiler-integration`. The common checker now
-preserves the selected matrix width in records and tuples. Independent
-native buffers keep their own layouts when another match has varying widths.
+**Now** · Checked native execution and compression (#1073). The six
+compiler layers are together on `codex/v0.4-compiler-integration`.
+All 20 previously failing map tests passed on this candidate. The nine
+backend failures from #1055 have a separate test suite.
 
-Three failures remain in a local compression experiment based on
-`0a74bdc5d0`. These results include unpublished native changes.
+**Local compression work** · The experiment started at `756721fcb6`.
+Its recursive frame and native changes are still outside the tested
+candidate. Source and decoded block scans agreed on the full block
+(12) and rewind (8, 7, 2, 1) within the existing execution limits.
+The Huffman tree and code-length test passed, including six negative
+controls. The packed header still needs a proof for the paired code
+rows. Level 6 built an artifact with experimental compiler limits.
+Its round trip remains unverified.
 
-- **Block scan** · Five initial cases, cache reuse and the boundary case
-  agree between source and decoded execution. The full block requests
-  1,008,039,688 compute units against a limit of 1,000,000,000.
-- **Huffman** · The checker proves tree construction on the original source.
-  It still needs to prove the code-length loop. The test stops before
-  the decoded program and the negative controls.
-- **Level 6** · The compiler gets past the record shape mismatch, then
-  exhausts its call specialization budget. The round trip remains unverified.
-
-**Next** · Trace the repeated work in the block scan, verify how the
-code-length loop gets its initial counts and bound Level 6 expansion.
-Keep the existing limits. Rerun both compressors with the public compiler
-and decoded programs, including refusal before publication.
+**Next** · Prove the packed header, check compiler expansion against
+its limits and verify the Level 6 round trip. Repeat both compressors
+on the combined build with unchanged execution budgets.
 
 ### Remaining work
 
@@ -37,7 +33,7 @@ and decoded programs, including refusal before publication.
 2. **Native backend and CI** · #1055. Resolve the nine failures recorded on
    #1030. Run all 76 cases on the combined build. Check native code
    generation policy, formatting, checkout and distribution in hosted CI.
-   Resolve the 20 map test failures in the native engine profile separately.
+   Keep all 20 recovered map cases passing when the native changes land.
 3. **Core type system** · #1034. Finish C-0603 by checking conversions,
    witnesses, ownership and provider access together before use. Verify
    the same decisions through the public clients.
@@ -56,6 +52,13 @@ and decoded programs, including refusal before publication.
    land the combined compiler on `integration/v0.4`.
 
 ### Evidence by milestone
+
+On [`2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847),
+1,607 engine library tests, 413 tests in five engine integration suites
+and three public map tests passed. The run included all 2,018 prior
+engine tests and two new regressions. All 20 previously failing tests
+passed. The additions check alias storage and map membership.
+See the [commands and counts](#checked-map-calls-and-aliases).
 
 At `f4f1cb518e`, all 413 tests in five engine integration suites
 passed. These covered activations (10), document state (171), collections
@@ -89,6 +92,7 @@ The original 283 groups measure the language requirements in item 3 only.
 | Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
 | Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
+| Native engine library | 1,585 passed, 20 failed | 1,607 passed, 0 failed | Repeat on the final combined build |
 | Native backend | 11 failures | 9 failures on #1030 | Resolve the remaining failures and repeat all 76 cases on the candidate |
 | Integration | Draft | Published for review, draft | Qualify the combined tree and complete review |
 
@@ -116,6 +120,42 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Checked map calls and aliases
+
+[Combined compiler `2fbe259a35`](https://github.com/mech-lang/mech/tree/2fbe259a356b89e50bf1ba507f92aa3866802847)
+has tree `155decc7090bad9844f1be40c1c1c74e7f7cde52`.
+All 11 engine files changed in [#1030 at `301afb9ac2`](https://github.com/mech-lang/mech/commit/301afb9ac268abad65ffdcc4fa35f4680e69684b)
+match the combined copy. The source checker evaluates the key before
+the map, binds both to `map/contains-key` in formal order and checks
+the extra `logic/not` for `∉`. An annotated destination supplies the
+types of an empty `map/new()`. Named and inline records agree on
+dynamic map sizes and retain independent array dimensions.
+
+| Suite | At `f4f1cb518e` | At `2fbe259a35` |
+| --- | --- | --- |
+| Engine library, native profile | 1,585 passed, 20 failed | 1,607 passed |
+| Activation, document, collection, source and type integration | 413 passed | 413 passed |
+| Standard library map lookup with decoded execution | Outside the comparison | 3 passed |
+
+Comparing the 2,018 prior engine tests by suite and name found zero
+missing, ignored or newly failing cases. The two added tests check
+that an alias retains collection cardinality and that the verifier
+rejects changed argument order, missing negation and the wrong operator.
+The public cases include empty maps, a wrong key type, signed zeros and
+a state machine that counts substrings at seven widths.
+
+Use the [engine command below](#checked-shapes-and-native-buffers) at
+`2fbe259a35`, followed by the standard library test in the same checkout.
+
+```sh
+cargo test --offline --locked -p mech-stdlib \
+  --features full_compiler,native-artifact --test source_map_lookup_contract \
+  --no-fail-fast -- --test-threads=2
+```
+
+These tests leave #1055, C-0603, both reactive ledgers, hardware
+qualification and review open.
 
 ### Checked shapes and native buffers
 
