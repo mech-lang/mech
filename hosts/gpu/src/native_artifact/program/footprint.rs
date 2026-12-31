@@ -2,9 +2,13 @@
 //! formula, runtime heap and caller-owned storage have separate contracts.
 use super::image::NativeCodeFootprint;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, compiler::limit};
-use cranelift_module::FuncId;
+use cranelift_module::{FuncId, Module, ModuleReloc, ModuleRelocTarget};
 use cranelift_object::ObjectProduct;
 use std::collections::{BTreeMap, BTreeSet};
+
+#[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+#[path = "raw_frames.rs"]
+pub(super) mod raw_frames;
 
 type Result<T> = std::result::Result<T, NativeCompileError>;
 
@@ -18,6 +22,7 @@ pub(in crate::native_artifact) enum Activation {
     Ordinary,
     // Includes the first invocation of this body. The caller has already
     // verified that each nested self call decrements the depth argument.
+    #[cfg(any(test, feature = "canonical-native-program"))]
     Recursive(u64),
     // The address is handed to a scoped thread, never invoked by the parent.
     Worker,
@@ -37,10 +42,12 @@ impl Calls {
         *current = (*current).max(overhead);
     }
 
+    #[cfg(feature = "canonical-native-program")]
     pub fn contains(&self, callee: FuncId) -> bool {
         self.targets.contains_key(&callee)
     }
 
+    #[cfg(any(test, feature = "canonical-native-program"))]
     pub fn reserve(&mut self, bytes: u64) {
         self.service = self.service.max(bytes);
     }
@@ -54,16 +61,98 @@ struct Body {
 }
 
 #[derive(Default)]
-pub(super) struct MachineBodies {
+pub(in crate::native_artifact) struct MachineBodies {
+    // The native backend places definitions in publication order, which
+    // can differ from both declaration order and call order.
+    placement: Vec<(FuncId, u64)>,
     bodies: BTreeMap<FuncId, Body>,
 }
 
-pub(super) struct Measured {
+pub(in crate::native_artifact) struct Measured {
+    pub text: ObjectText,
     pub footprint: NativeCodeFootprint,
+    #[cfg(any(test, feature = "canonical-native-program"))]
     pub peaks: BTreeMap<FuncId, u64>,
 }
 
+/// A definition at publication, before the enclosing ABI has chosen its
+/// retained roots. Shared leaf emitters also return this to compact callers.
+pub(in crate::native_artifact) struct CompiledBody {
+    pub id: FuncId,
+    pub usage: NativeCodeFootprint,
+    alignment: u64,
+    calls: Calls,
+}
+
+impl CompiledBody {
+    pub fn compile(
+        module: &mut dyn Module,
+        id: FuncId,
+        context: &mut cranelift_codegen::Context,
+    ) -> Result<Self> {
+        use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
+        module.define_function(id, context).map_err(backend)?;
+        #[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+        raw_frames::record(module, id, context);
+        let code = context
+            .compiled_code()
+            .ok_or_else(|| invalid("generated function has no machine code"))?;
+        let mut calls = Calls::default();
+        for reloc in code.buffer.relocs() {
+            match ModuleReloc::from_mach_reloc(reloc, &context.func, id).name {
+                ModuleRelocTarget::User {
+                    namespace: 0,
+                    index,
+                } => {
+                    let callee = FuncId::from_u32(index);
+                    if module
+                        .declarations()
+                        .get_function_decl(callee)
+                        .linkage
+                        .is_definable()
+                    {
+                        calls.invoke(callee, 0);
+                    }
+                }
+                // Local data and intra-function addresses are not call edges.
+                // Imported helpers belong to the host's separate ABI budget.
+                ModuleRelocTarget::User { namespace: 1, .. }
+                | ModuleRelocTarget::LibCall(_)
+                | ModuleRelocTarget::KnownSymbol(_) => {}
+                ModuleRelocTarget::FunctionOffset(owner, _) if owner == id => {}
+                _ => return Err(invalid("unknown generated function relocation")),
+            }
+        }
+        Ok(Self {
+            id,
+            usage: NativeCodeFootprint {
+                stack_bytes: compiled_stack_bytes(&code.buffer)?,
+                code_bytes: code.code_buffer().len() as u64,
+            },
+            alignment: u64::from(code.buffer.alignment).max(module.isa().symbol_alignment()),
+            calls,
+        })
+    }
+}
+
 impl MachineBodies {
+    /// Managed and thin entries use actual relocations. Eliminated calls
+    /// do not extend the generated call path.
+    pub fn compile(
+        &mut self,
+        module: &mut dyn Module,
+        id: FuncId,
+        context: &mut cranelift_codegen::Context,
+        activation: Activation,
+    ) -> Result<NativeCodeFootprint> {
+        self.retain(CompiledBody::compile(module, id, context)?, activation)
+    }
+
+    pub fn retain(&mut self, body: CompiledBody, activation: Activation) -> Result<NativeCodeFootprint> {
+        self.publish_aligned(body.id, body.usage, activation, body.calls, body.alignment)?;
+        Ok(body.usage)
+    }
+
     #[cfg(test)]
     pub fn define(
         &mut self,
@@ -79,19 +168,38 @@ impl MachineBodies {
         self.publish(id, body, activation, sites)
     }
 
-    pub fn publish(
+    #[cfg(any(test, feature = "canonical-native-program"))]
+    pub(super) fn publish(
+        &mut self,
+        id: FuncId,
+        body: NativeCodeFootprint,
+        activation: Activation,
+        calls: Calls,
+    ) -> Result<()> {
+        // Compact placement can be reordered after lowering. Its actual
+        // object supplies alignment when the retained product is finalized.
+        self.publish_aligned(id, body, activation, calls, 1)
+    }
+
+    fn publish_aligned(
         &mut self,
         id: FuncId,
         body: NativeCodeFootprint,
         activation: Activation,
         mut calls: Calls,
+        alignment: u64,
     ) -> Result<()> {
+        if !alignment.is_power_of_two() {
+            return Err(invalid("invalid generated function alignment"));
+        }
+        self.placement.push((id, alignment));
         let frame = if let Some(overhead) = calls.targets.remove(&id) {
-            let Activation::Recursive(depth) = activation else {
-                return Err(invalid(
-                    "generated self call lacks a decreasing depth bound",
-                ));
-            };
+            let depth: u64 = match activation {
+                #[cfg(any(test, feature = "canonical-native-program"))]
+                Activation::Recursive(depth) => Some(depth),
+                _ => None,
+            }
+            .ok_or_else(|| invalid("generated self call lacks a decreasing depth bound"))?;
             if depth == 0 {
                 return Err(invalid("recursive body has no admitted activation"));
             }
@@ -122,9 +230,13 @@ impl MachineBodies {
         let mut remaining = BTreeMap::new();
         let mut ready = Vec::new();
         let mut peaks = BTreeMap::<FuncId, u64>::new();
-        let mut code_bytes = 0u64;
-        for (&id, body) in &self.bodies {
-            code_bytes = code_bytes
+        let mut text = ObjectText::default();
+        for (id, alignment) in self.placement {
+            let body = &self.bodies[&id];
+            text.bytes = text.bytes.checked_next_multiple_of(alignment)
+                .and_then(|offset| offset.checked_add(body.code))
+                .ok_or_else(|| invalid("aligned function size overflows"))?;
+            text.symbols = text.symbols
                 .checked_add(body.code)
                 .ok_or_else(|| invalid("generated text size overflows"))?;
             remaining.insert(id, body.calls.targets.len());
@@ -175,8 +287,10 @@ impl MachineBodies {
         Ok(Measured {
             footprint: NativeCodeFootprint {
                 stack_bytes,
-                code_bytes,
+                code_bytes: text.bytes,
             },
+            text,
+            #[cfg(any(test, feature = "canonical-native-program"))]
             peaks,
         })
     }
@@ -184,10 +298,12 @@ impl MachineBodies {
 
 impl NativeCodeFootprint {
     pub(super) fn fits(self, limits: NativeCompileLimits) -> bool {
+        #[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
+        raw_frames::observe_limit(self);
         self.stack_bytes <= limits.max_stack_bytes && self.code_bytes <= limits.max_code_bytes
     }
 
-    pub(super) fn admit(
+    pub(in crate::native_artifact) fn admit(
         self,
         limits: NativeCompileLimits,
         stack: &'static str,
@@ -203,13 +319,20 @@ impl NativeCodeFootprint {
 
 /// An object may share a section between several entries and insert
 /// alignment between them. Account for each executable section once.
-#[derive(Clone, Copy)]
-pub(super) struct ObjectText {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::native_artifact) struct ObjectText {
     pub symbols: u64,
     pub bytes: u64,
 }
 
 impl ObjectText {
+    pub fn verify(self, product: &ObjectProduct) -> Result<()> {
+        if self != Self::read(product)? {
+            return Err(invalid("emitted text disagrees with machine publication"));
+        }
+        Ok(())
+    }
+
     pub fn read(product: &ObjectProduct) -> Result<Self> {
         let mut sections = BTreeSet::new();
         let mut symbols = 0u64;
@@ -246,6 +369,7 @@ impl ObjectText {
         Ok(Self { symbols, bytes })
     }
 
+    #[cfg(any(test, feature = "canonical-native-program"))]
     pub fn finalize(self, body: NativeCodeFootprint) -> Result<NativeCodeFootprint> {
         if self.symbols != body.code_bytes {
             return Err(invalid(

@@ -1,14 +1,15 @@
 //! Emit a context-free entry for checked byte projections with one word output.
 use super::range::ADJACENT_POSITION_LIMIT;
 use super::{Arg, Body, Helper, Result, Step};
-use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
+use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::thin::{AdjacentByteTable, ThinByteEntry};
 use cranelift_codegen::{
     ir::{AbiParam, InstBuilder, StackSlotData, StackSlotKind, condcodes::IntCC, types},
     isa::CallConv,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{Linkage, Module};
+use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
 use mech_engine::native_artifact::NativeScalarOp;
 use mech_engine::resident::collection_reductions::WordComparison;
@@ -86,7 +87,7 @@ fn packed_probe_order(probes: &[u8]) -> Option<[u8; 33]> {
 }
 
 #[derive(Clone, Copy)]
-pub(in crate::native_artifact::program::thin) enum Scan {
+enum Scan {
     Fast { read_only: bool },
     JoinedLines,
 }
@@ -106,7 +107,7 @@ impl<'a> WordProgram<'a> {
         )
     }
 
-    pub(in crate::native_artifact::program::thin) fn needs_joined_retry(&self) -> bool {
+    fn needs_joined_retry(&self) -> bool {
         matches!(self.projection, Projection::Adjacent { .. })
     }
 
@@ -442,49 +443,44 @@ impl<'a> WordProgram<'a> {
         Ok(id)
     }
 
-    pub(in crate::native_artifact::program::thin) fn define(
+    /// The fast path and retry run on separate invocations. Both remain
+    /// callable so the module owns both bodies, without a nested call.
+    pub(in crate::native_artifact::program::thin) fn define_entries(
         &self,
         module: &mut dyn Module,
-        scan: Scan,
-    ) -> Result<(cranelift_module::FuncId, u64, u64)> {
-        let mut ctx = module.make_context();
-        let id = self.emit(module, &mut ctx, scan)?;
-        module.define_function(id, &mut ctx).map_err(backend)?;
-        let code = ctx
-            .compiled_code()
-            .ok_or_else(|| backend("thin byte entry has no machine code"))?;
-        Ok((
-            id,
-            compiled_stack_bytes(&code.buffer)?,
-            u64::from(code.code_info().total_size),
-        ))
+        bodies: &mut MachineBodies,
+        read_only: bool,
+    ) -> Result<(FuncId, Option<FuncId>)> {
+        let mut define = |scan| -> Result<FuncId> {
+            let mut ctx = module.make_context();
+            let id = self.emit(module, &mut ctx, scan)?;
+            bodies.compile(module, id, &mut ctx, Activation::Ordinary)?;
+            Ok(id)
+        };
+        let fast = define(Scan::Fast { read_only })?;
+        let retry = self
+            .needs_joined_retry()
+            .then(|| define(Scan::JoinedLines))
+            .transpose()?;
+        Ok((fast, retry))
     }
 }
 
 pub(in crate::native_artifact::program::thin) fn define(
     module: &mut ObjectModule,
     steps: &[Step],
-) -> Result<Option<(ThinByteEntry, u64, u64)>> {
+    bodies: &mut MachineBodies,
+) -> Result<Option<ThinByteEntry>> {
     if !WordProgram::supports_abi(module) {
         return Ok(None);
     }
     let Some(program) = WordProgram::derive(steps) else {
         return Ok(None);
     };
-    let (_, stack, code) = program.define(module, Scan::Fast { read_only: false })?;
-    if program.needs_joined_retry() {
-        // These entries run separately, with their own frames. Keep the
-        // single-line scan free from the retry's register and layout costs.
-        let (_, retry_stack, retry_code) = program.define(module, Scan::JoinedLines)?;
-        let total_code = code
-            .checked_add(retry_code)
-            .ok_or_else(|| backend("thin byte entry code size overflows"))?;
-        Ok(Some((
-            ThinByteEntry::CanMiss,
-            stack.max(retry_stack),
-            total_code,
-        )))
+    let (_, retry) = program.define_entries(module, bodies, false)?;
+    Ok(Some(if retry.is_some() {
+        ThinByteEntry::CanMiss
     } else {
-        Ok(Some((ThinByteEntry::Complete, stack, code)))
-    }
+        ThinByteEntry::Complete
+    }))
 }

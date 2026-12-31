@@ -49,23 +49,7 @@ fn assert_inventory_layout(
     assert_eq!(object.output_lines, lines);
 }
 
-const INVENTORY: &str = "\
-+> sequence
-+> table
-+> text
-+> @stream := cli/stdin
-+> @out := cli/stdout
-parsed<[u64?]> := text/lines(@stream/text)
-items := [value | value<u64> <- parsed]
-distinct<{u64}> := items
-labels<[u64]> := distinct
-frequencies := [sequence/length([item | item <- items, item == label]) | label <- labels]
-records := | label<u64> frequency<u64> | labels frequencies |
-positions := records_sort-indices([(.frequency, :asc), (.label, :desc)])
-selected := labels[positions[1..=2]]
-product := selected[1] * selected[2] + 7u64
-@out/line <- product<string>
-";
+const INVENTORY: &str = include_str!("../fixtures/native/thin-inventory.mec");
 
 #[test]
 fn standalone_accepts_typed_count_sort_and_checked_arithmetic_on_original_and_decoded_artifacts() {
@@ -430,14 +414,7 @@ answer := #Total(values)
 
 #[test]
 fn standalone_compiles_scalar_recursion_with_operations_after_the_call() {
-    let source = r#"+> @input := cli/stdin
-+> @output := cli/stdout
-octal-digits(value<u64>) => digits<u64> :=
-  digits := (value < 8)? | true => value | false => octal-digits(value / 8) * 10 + value % 8.
-input := @input/text
-value := octal-digits(input_length)
-@output/line <- value<string>
-"#;
+    let source = include_str!("../fixtures/native/thin-recursive-scalar.mec");
     let (variants, catalog) = artifacts(source);
     for artifact in variants {
         let object = emit_thin_program_object_with_limits(

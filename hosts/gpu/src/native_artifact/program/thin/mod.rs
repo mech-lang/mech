@@ -1,8 +1,11 @@
 //! Unmetered native computation with statically selected stdin and stdout.
+use super::footprint::{Activation, MachineBodies};
+use super::image::NativeCodeFootprint;
 use crate::native_artifact::codegen::backend::object;
-use crate::native_artifact::compiler::{backend, compiled_stack_bytes, host_supported, limit};
+use crate::native_artifact::compiler::{backend, host_supported};
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits};
 use cranelift_module::Module;
+use cranelift_object::{ObjectModule, ObjectProduct};
 use mech_core::FunctionCatalog;
 use mech_engine::ProgramArtifact;
 use mech_engine::native_artifact::lower_native_program_artifact_with_definition_table_limit;
@@ -62,6 +65,16 @@ pub fn emit_thin_program_object_with_limits(
     emit_thin_object(&plan, limits, true, true)
 }
 
+fn finish(
+    module: ObjectModule,
+    bodies: MachineBodies,
+) -> Result<(ObjectProduct, NativeCodeFootprint), NativeCompileError> {
+    let product = module.finish();
+    let measured = bodies.measure()?;
+    measured.text.verify(&product)?;
+    Ok((product, measured.footprint))
+}
+
 fn emit_thin_object(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     limits: NativeCompileLimits,
@@ -73,7 +86,8 @@ fn emit_thin_object(
     plan.validate_current_visits().map_err(backend)?;
     let mut context = module.make_context();
     let mut index_column = None;
-    let (emission, child_stack, child_code) = match lower::derive(plan) {
+    let mut bodies = MachineBodies::default();
+    let emission = match lower::derive(plan) {
         Ok(mut steps) => {
             // The restricted profile keeps ordinary text, arithmetic, range,
             // table and collection operations. Never combine a whole chain
@@ -91,13 +105,14 @@ fn emit_thin_object(
             }
             if !cfg!(feature = "thin-general")
                 && allow_byte_entry
-                && let Some((entry, stack, code)) = emit::borrowed::define(&mut module, &steps)?
+                && let Some(entry) = emit::borrowed::define(&mut module, &steps, &mut bodies)?
             {
-                if stack > limits.max_stack_bytes || code > limits.max_code_bytes {
+                let (product, usage) = finish(module, bodies)?;
+                if !usage.fits(limits) {
                     return emit_thin_object(plan, limits, false, allow_inline_scratch);
                 }
                 return Ok(ThinProgramObject {
-                    object: module.finish().emit().map_err(backend)?,
+                    object: product.emit().map_err(backend)?,
                     value_slots: 0,
                     output_lines: 1,
                     inline_text_slots: 0,
@@ -105,20 +120,20 @@ fn emit_thin_object(
                     direct_line: false,
                 });
             }
-            let emission = emit::define(
+            emit::define(
                 &mut module,
                 &mut context,
                 emit::Program::Linear {
                     steps: &steps,
                     index_column,
                 },
-            )?;
-            (emission, 0, 0)
+            )?
         }
         Err(_) => {
             let input = lower::stdin_observation(plan)?;
-            let functions = emit::recursive_scalar::compile(&mut module, plan, limits)?;
-            let emission = emit::define(
+            let functions =
+                emit::recursive_scalar::compile(&mut module, plan, limits, &mut bodies)?;
+            emit::define(
                 &mut module,
                 &mut context,
                 emit::Program::Control {
@@ -126,41 +141,35 @@ fn emit_thin_object(
                     input,
                     result: None,
                     max_stack_bytes: limits.max_stack_bytes,
-                    recursive_entries: &functions.entries,
+                    recursive_entries: &functions,
                 },
-            )?;
-            (emission, functions.stack_bytes, functions.code_bytes)
+            )?
         }
     };
-    module
-        .define_function(emission.entry, &mut context)
-        .map_err(backend)?;
-    let code = context
-        .compiled_code()
-        .ok_or_else(|| backend("thin entry has no machine code"))?;
-    let stack = compiled_stack_bytes(&code.buffer)?
-        .checked_add(child_stack)
-        .ok_or_else(|| backend("thin entry stack bound overflows"))?;
-    let code_bytes = u64::from(code.code_info().total_size)
-        .checked_add(child_code)
-        .ok_or_else(|| backend("thin entry code size overflows"))?;
-    if index_column.is_some()
-        && (stack > limits.max_stack_bytes || code_bytes > limits.max_code_bytes)
-    {
+    bodies.compile(
+        &mut module,
+        emission.entry,
+        &mut context,
+        Activation::Ordinary,
+    )?;
+    let (product, usage) = finish(module, bodies)?;
+    if index_column.is_some() && !usage.fits(limits) {
         // Register spills and the actual frame layout are known after
         // codegen. Retry using the ordinary collection operations and heap counters.
         return emit_thin_object(plan, limits, allow_byte_entry, false);
     }
-    limit("compiled entry stack bytes", stack, limits.max_stack_bytes)?;
-    limit("code bytes", code_bytes, limits.max_code_bytes)?;
+    usage.admit(limits, "compiled entry stack bytes", "code bytes")?;
     Ok(ThinProgramObject {
-        object: module.finish().emit().map_err(backend)?,
+        object: product.emit().map_err(backend)?,
         value_slots: emission.value_slots,
         output_lines: emission.output_lines,
         // Leave room for the stdin prefix and other helper frames.
         inline_text_slots: emission.text_builders.min(
-            usize::try_from((limits.max_stack_bytes - stack).saturating_sub(32 * 1024) / ThinProgramObject::INLINE_TEXT_BYTES as u64)
-                .unwrap_or(usize::MAX),
+            usize::try_from(
+                (limits.max_stack_bytes - usage.stack_bytes).saturating_sub(32 * 1024)
+                    / ThinProgramObject::INLINE_TEXT_BYTES as u64,
+            )
+            .unwrap_or(usize::MAX),
         ),
         byte_entry: None,
         direct_line: emission.direct_line,
@@ -383,3 +392,6 @@ struct WordRange {
     steps: Vec<LoopStep>,
     yielded: LoopArg,
 }
+
+#[cfg(all(test, feature = "canonical-native-program-host"))]
+mod footprint_tests;

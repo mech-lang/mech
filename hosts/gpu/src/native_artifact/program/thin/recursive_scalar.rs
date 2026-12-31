@@ -2,8 +2,9 @@
 use crate::native_artifact::{
     NativeCompileLimits,
     abi::{STATUS_ABI, STATUS_ADMISSION, STATUS_INTEGRITY, STATUS_OK},
-    compiler::{backend, compiled_stack_bytes, limit, primitive},
+    compiler::{backend, limit, primitive},
     control_compiler::literal_equal,
+    program::footprint::{Activation, MachineBodies},
 };
 use cranelift_codegen::ir::{
     AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, condcodes::IntCC, types::I64,
@@ -17,24 +18,14 @@ use mech_engine::native_artifact::{
 
 type Result<T> = super::Result<T>;
 
-pub(in crate::native_artifact::program::thin) struct OutlinedFunctions {
-    pub entries: Vec<Option<FuncId>>,
-    pub stack_bytes: u64,
-    pub code_bytes: u64,
-}
-
 pub(in crate::native_artifact::program::thin) fn compile<M: Module>(
     module: &mut M,
     plan: &NativeProgramArtifactPlan,
     limits: NativeCompileLimits,
-) -> Result<OutlinedFunctions> {
-    let mut outlined = OutlinedFunctions {
-        entries: Vec::with_capacity(plan.blocks().len()),
-        stack_bytes: 0,
-        code_bytes: 0,
-    };
+    bodies: &mut MachineBodies,
+) -> Result<Vec<Option<FuncId>>> {
     let mut blocks = plan.blocks().len() as u64;
-    for (site, block) in plan.blocks().iter().enumerate() {
+    for block in plan.blocks() {
         if let NativeIterationAction::RecursiveScalar { function, .. } = block.action() {
             blocks = blocks
                 .checked_add(function.blocks().len() as u64)
@@ -44,28 +35,18 @@ pub(in crate::native_artifact::program::thin) fn compile<M: Module>(
                 blocks,
                 limits.max_nodes,
             )?;
-            let (entry, stack, code) = definition(module, site, function)?;
-            outlined.entries.push(Some(entry));
-            outlined.stack_bytes = outlined.stack_bytes.max(stack);
-            outlined.code_bytes = outlined
-                .code_bytes
-                .checked_add(code)
-                .ok_or_else(|| backend("recursive scalar code size overflows"))?;
-            limit(
-                "recursive scalar stack bytes",
-                outlined.stack_bytes,
-                limits.max_stack_bytes,
-            )?;
-            limit(
-                "recursive scalar code bytes",
-                outlined.code_bytes,
-                limits.max_code_bytes,
-            )?;
-        } else {
-            outlined.entries.push(None);
         }
     }
-    Ok(outlined)
+    plan.blocks()
+        .iter()
+        .enumerate()
+        .map(|(site, block)| match block.action() {
+            NativeIterationAction::RecursiveScalar { function, .. } => {
+                definition(module, site, function, bodies).map(Some)
+            }
+            _ => Ok(None),
+        })
+        .collect()
 }
 
 fn is_tail_site(function: &NativeScalarRecursion, first: usize) -> bool {
@@ -113,7 +94,8 @@ fn definition<M: Module>(
     module: &mut M,
     site: usize,
     function: &NativeScalarRecursion,
-) -> Result<(FuncId, u64, u64)> {
+    bodies: &mut MachineBodies,
+) -> Result<FuncId> {
     let mut signature = module.make_signature();
     signature
         .params
@@ -266,12 +248,9 @@ fn definition<M: Module>(
     }
     b.seal_all_blocks();
     b.finalize();
-    module.define_function(id, &mut context).map_err(backend)?;
-    let code = context
-        .compiled_code()
-        .ok_or_else(|| backend("recursive scalar machine code missing"))?;
-    let stack = compiled_stack_bytes(&code.buffer)?
-        .checked_mul(function.recursion_limit() as u64 + 1)
-        .ok_or_else(|| backend("recursive scalar stack bound overflows"))?;
-    Ok((id, stack, u64::from(code.code_info().total_size)))
+    let depth = (function.recursion_limit() as u64)
+        .checked_add(1)
+        .ok_or_else(|| backend("recursive scalar depth overflows"))?;
+    bodies.compile(module, id, &mut context, Activation::Recursive(depth))?;
+    Ok(id)
 }

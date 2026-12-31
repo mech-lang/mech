@@ -1,0 +1,7 @@
++> @input := cli/stdin
++> @output := cli/stdout
+octal-digits(value<u64>) => digits<u64> :=
+  digits := (value < 8)? | true => value | false => octal-digits(value / 8) * 10 + value % 8.
+input := @input/text
+value := octal-digits(input_length)
+@output/line <- value<string>

@@ -138,27 +138,7 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
 }
 
-#[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
-type RawFrames = BTreeMap<String, (u64, u64, u64)>;
-
-#[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
-thread_local! {
-    static FRAMES: std::cell::RefCell<Option<RawFrames>> = const { std::cell::RefCell::new(None) };
-}
-
 impl PreparedObject {
-    /// Capture the original Cranelift frame offset, required alignment and
-    /// instruction extent before any resource summary is published.
-    #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
-    pub(in crate::native_artifact::program) fn with_raw_frames<T>(
-        compile: impl FnOnce() -> T,
-    ) -> (T, RawFrames) {
-        FRAMES.with(|frames| {
-            assert!(frames.replace(Some(BTreeMap::new())).is_none());
-            (compile(), frames.take().unwrap())
-        })
-    }
-
     pub(in crate::native_artifact::program) fn new(
         object: ObjectModule,
         compiler_inputs: &CompilationInputs,
@@ -906,15 +886,7 @@ impl Module for PreparedObject {
         }
         let buffer = &context.compiled_code().unwrap().buffer;
         #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
-        FRAMES.with(|frames| {
-            if let Some(records) = &mut *frames.borrow_mut() {
-                let name = self.declarations.get_function_decl(id).name.clone().unwrap();
-                let offset = u64::from(buffer.frame_layout().unwrap().frame_to_fp_offset);
-                let align = u64::from(buffer.alignment).max(self.isa().symbol_alignment());
-                let len = buffer.data().len() as u64;
-                assert!(records.insert(name, (offset, align, len)).is_none());
-            }
-        });
+        super::super::footprint::raw_frames::record(self, id, context);
         let mut bytes = buffer.data().into();
         if checked_root
             && context.func.aarch64_branch_on_zero

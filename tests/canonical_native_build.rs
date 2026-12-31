@@ -3513,18 +3513,7 @@ fn public_thin_host_validates_mapped_adjacent_bytes() {
     let source = root.join("adjacent.mec");
     fs::write(
         &source,
-        r#"+> text/*
-+> @input := cli/stdin
-+> @output := cli/stdout
-
-offsets := {"b": 0, "g": 1, "r": 2, "y": 3, "~": 4}
-route := "b" + join(lines(@input/text), "")
-waypoints := [offsets{color} | color <- route]
-n := waypoints_length
-crossings := [i | i <- 1..=n, i > 1, waypoints[i] <= waypoints[i - 1]]_length
-distance := 5 * crossings + waypoints[-1]
-@output/line <- distance<string>
-"#,
+        include_str!("../hosts/gpu/tests/fixtures/native/thin-adjacent-bytes.mec"),
     )
     .unwrap();
 

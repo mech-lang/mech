@@ -1,0 +1,15 @@
++> sequence
++> table
++> text
++> @stream := cli/stdin
++> @out := cli/stdout
+parsed<[u64?]> := text/lines(@stream/text)
+items := [value | value<u64> <- parsed]
+distinct<{u64}> := items
+labels<[u64]> := distinct
+frequencies := [sequence/length([item | item <- items, item == label]) | label <- labels]
+records := | label<u64> frequency<u64> | labels frequencies |
+positions := records_sort-indices([(.frequency, :asc), (.label, :desc)])
+selected := labels[positions[1..=2]]
+product := selected[1] * selected[2] + 7u64
+@out/line <- product<string>

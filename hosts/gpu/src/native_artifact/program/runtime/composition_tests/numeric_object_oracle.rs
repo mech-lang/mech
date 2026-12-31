@@ -3,13 +3,9 @@
 //! no recursion and no writable stack arguments.
 use crate::native_artifact::{
     NativeCompileError, NativeCompileLimits, emit_compact_numeric_object_with_limits,
-    program::compact::PreparedObject,
+    program::footprint::raw_frames::{self, Observed, Trace},
 };
-use cranelift_object::object::{
-    File, Object, ObjectSection, ObjectSymbol, RelocationFlags, RelocationTarget,
-    macho::ARM64_RELOC_BRANCH26,
-};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const ORDINARY: &str = "mech_compact_closed_v2";
 const DIRECT: &str = "mech_compact_f64_into_v1";
@@ -19,82 +15,22 @@ const REPLAY: &str = "mech_compact_closed_dynamic";
 #[derive(Debug, Eq, PartialEq)]
 struct Usage {
     entries: BTreeMap<String, u64>,
+    frames: BTreeMap<String, u64>,
     text: u64,
     unpadded: u64,
 }
 
-fn measure(bytes: &[u8], raw: &BTreeMap<String, (u64, u64, u64)>, wide: bool) -> Usage {
-    let object = File::parse(bytes).unwrap();
-    let section = object.section_by_name("__text").unwrap();
-    let text = section.data().unwrap();
-    let mut symbols = BTreeMap::new();
-    let mut roots = BTreeSet::new();
-    for sym in object
-        .symbols()
-        .filter(|s| s.section_index() == Some(section.index()))
-    {
-        let name = sym.name().unwrap().strip_prefix('_').unwrap().to_owned();
-        if sym.is_global() {
-            roots.insert(name.clone());
-        }
-        assert!(
-            symbols
-                .insert(sym.address() - section.address(), name)
-                .is_none()
-        );
-    }
-    let mut end = 0u64;
-    let mut unpadded = 0u64;
-    let mut frames = BTreeMap::new();
-    for (&offset, name) in &symbols {
-        let (locals, align, len) = raw[name];
-        // Mach-O has no symbol lengths. Check placement against the actual
-        // compiled lengths, including padding before the following function.
-        assert_eq!(offset, end.next_multiple_of(align));
-        end = offset + len;
-        unpadded += len;
-        let body = &text[offset as usize..end as usize];
-        // The frame offset begins below the saved fp/lr pair. Check for
-        // stp x29, x30, [sp, #-16]! after any pointer authentication.
-        assert!(
-            body.chunks_exact(4)
-                .take(2)
-                .any(|word| word == 0xa9bf7bfdu32.to_le_bytes())
-        );
-        frames.insert(name.clone(), locals + 16);
-        eprintln!(
-            "numeric symbol={name} offset={offset} len={len} align={align} sp_to_fp={locals}"
-        );
-    }
-    assert_eq!(end, section.size());
-    let mut calls = BTreeMap::<String, BTreeSet<String>>::new();
-    for (at, reloc) in section.relocations() {
-        let RelocationTarget::Symbol(id) = reloc.target() else {
-            continue;
-        };
-        let symbol = object.symbol_by_index(id).unwrap();
-        if symbol.section_index() != Some(section.index()) {
-            continue;
-        }
-        assert!(matches!(
-            reloc.flags(),
-            RelocationFlags::MachO {
-                r_type: ARM64_RELOC_BRANCH26,
-                ..
-            }
-        ));
-        let (start, caller) = symbols.range(..=at).last().unwrap();
-        assert!(at + 4 <= start + raw[caller].2);
-        // Only BL transfers here. The saved return address belongs to the
-        // callee prologue, with no additional push at the call site.
-        let branch = u32::from_le_bytes(text[at as usize..at as usize + 4].try_into().unwrap());
-        assert_eq!(branch >> 26, 0b100101);
-        let target = symbol.name().unwrap().strip_prefix('_').unwrap();
-        assert!(roots.contains(caller) && !roots.contains(target));
-        calls
-            .entry(caller.clone())
-            .or_default()
-            .insert(target.to_owned());
+fn measure(bytes: &[u8], raw: &Trace, wide: bool) -> Usage {
+    let Observed {
+        roots,
+        calls,
+        frames,
+        text,
+        unpadded,
+    } = raw_frames::read(bytes, raw);
+    for (caller, targets) in &calls {
+        assert!(roots.contains(caller));
+        assert!(targets.is_disjoint(&roots));
     }
     assert!(calls[ORDINARY].contains(MATH) && calls[ORDINARY].contains(REPLAY));
     assert!(calls[DIRECT].contains(MATH) && !calls[DIRECT].contains(REPLAY));
@@ -118,7 +54,8 @@ fn measure(bytes: &[u8], raw: &BTreeMap<String, (u64, u64, u64)>, wide: bool) ->
     }
     Usage {
         entries,
-        text: end,
+        frames,
+        text,
         unpadded,
     }
 }
@@ -155,7 +92,7 @@ fn public_product_limits_cover_emitted_symbols_and_compiled_frames() {
         let mut first = None;
         for image in super::artifacts(source) {
             let compile = |limits| {
-                PreparedObject::with_raw_frames(|| {
+                raw_frames::capture(|| {
                     emit_compact_numeric_object_with_limits(
                         &image,
                         &catalog,
@@ -181,8 +118,8 @@ fn public_product_limits_cover_emitted_symbols_and_compiled_frames() {
             cases.push(("code_bytes", code, usage.unpadded));
             if wide {
                 // Permit the wrapper but exclude even the smaller arithmetic body.
-                let cap = raw[MATH].0 + 16 - 1;
-                assert!(raw[ORDINARY].0 + 16 <= cap);
+                let cap = usage.frames[MATH] - 1;
+                assert!(usage.frames[ORDINARY] <= cap);
                 cases.push(("stack_bytes", stack, cap));
             }
             if let Some(previous) = first.replace(usage) {

@@ -1,14 +1,11 @@
 //! Compile the standalone text lowering for a host-captured String.
-use super::{
-    Step, emit,
-    emit::borrowed::{Scan, WordProgram},
-    lower, optimize,
-};
+use super::{Step, emit, emit::borrowed::WordProgram, lower, optimize};
 use crate::native_artifact::program::codegen::cfg_cleanup;
 use crate::native_artifact::{
     NativeCompileError, NativeCompileLimits, NativeJitStrategy, NativeProgramLimitMode,
     codegen::backend::jit_with_symbols,
-    compiler::{backend, compiled_stack_bytes, host_supported, limit},
+    compiler::{backend, host_supported},
+    program::footprint::{Activation, MachineBodies},
 };
 use cranelift_module::{Linkage, Module};
 use mech_core::snapshot::{SnapshotValidationContext, ValueDataDraft, ValueDraft};
@@ -95,6 +92,15 @@ impl Drop for TextCode {
 }
 
 impl HostedTextJit {
+    #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+    pub(super) fn emitted_address(&self, name: &str) -> usize {
+        let module = self._module.0.as_ref().unwrap();
+        let Some(cranelift_module::FuncOrDataId::Func(id)) = module.get_name(name) else {
+            panic!("missing emitted function {name}");
+        };
+        module.get_finalized_function(id).addr()
+    }
+
     /// Until the fused region reports finite work counters it is selected
     /// solely for explicitly unrestricted invocations. Other configurations
     /// continue through the managed JIT.
@@ -114,7 +120,6 @@ impl HostedTextJit {
         .into_iter()
         .all(|limit| limit == u64::MAX)
     }
-
 
     pub fn compile_if_supported(
         artifact: &ProgramArtifact,
@@ -143,12 +148,16 @@ impl HostedTextJit {
             && let Some(steps) = captured_word_steps(&plan)
             && let Some(word) = WordProgram::derive(&steps)
         {
-            if let Ok(entry) = compile_captured_word(module, &word, limits) {
-                return Ok(Some(Self {
-                    _module: code_owner,
-                    entry,
-                    revision: plan.program_revision(),
-                }));
+            match compile_captured_word(module, &word, limits) {
+                Ok(entry) => {
+                    return Ok(Some(Self {
+                        _module: code_owner,
+                        entry,
+                        revision: plan.program_revision(),
+                    }));
+                }
+                Err(error @ NativeCompileError::StackMetadata { .. }) => return Err(error),
+                Err(_) => {}
             }
             // An optional specialization can fail on a particular target.
             // Restart with a clean module for the general control lowering.
@@ -156,22 +165,20 @@ impl HostedTextJit {
         }
         let module = code_owner.0.as_mut().expect("text code owner");
         let mut context = module.make_context();
-        let (emission, child_stack, child_bytes) = {
-            let children = emit::recursive_scalar::compile(module, &plan, limits)?;
-            let Ok(emission) = emit::define(
-                module,
-                &mut context,
-                emit::Program::Control {
-                    plan: &plan,
-                    input,
-                    result,
-                    max_stack_bytes: limits.max_stack_bytes,
-                    recursive_entries: &children.entries,
-                },
-            ) else {
-                return Ok(None);
-            };
-            (emission, children.stack_bytes, children.code_bytes)
+        let mut bodies = MachineBodies::default();
+        let children = emit::recursive_scalar::compile(module, &plan, limits, &mut bodies)?;
+        let Ok(emission) = emit::define(
+            module,
+            &mut context,
+            emit::Program::Control {
+                plan: &plan,
+                input,
+                result,
+                max_stack_bytes: limits.max_stack_bytes,
+                recursive_entries: &children,
+            },
+        ) else {
+            return Ok(None);
         };
         simplify_text_control(&mut context, module.isa())?;
         if low_latency {
@@ -187,28 +194,7 @@ impl HostedTextJit {
                 context.domtree.clear();
             }
         }
-        module
-            .define_function(emission.entry, &mut context)
-            .map_err(backend)?;
-        let code = context
-            .compiled_code()
-            .ok_or_else(|| backend("text entry has no machine code"))?;
-        let stack = compiled_stack_bytes(&code.buffer)?
-            .checked_add(child_stack)
-            .ok_or_else(|| backend("text entry stack bound overflows"))?;
-        let bytes = u64::from(code.code_info().total_size)
-            .checked_add(child_bytes)
-            .ok_or_else(|| backend("text entry code size overflows"))?;
-        limit(
-            "compiled text entry stack bytes",
-            stack,
-            limits.max_stack_bytes,
-        )?;
-        limit(
-            "compiled text entry code bytes",
-            bytes,
-            limits.max_code_bytes,
-        )?;
+        bodies.compile(module, emission.entry, &mut context, Activation::Ordinary)?;
         // Resolve private imports against the same table used by the
         // linker. A helper without a hosted implementation can fall back.
         if module.declarations().get_functions().any(|(_, function)| {
@@ -219,7 +205,7 @@ impl HostedTextJit {
         }) {
             return Ok(None);
         }
-        module.finalize_definitions().map_err(backend)?;
+        finalize(module, bodies, limits)?;
         let address = module.get_finalized_function(emission.entry);
         let entry = if emission.direct_line {
             JitEntry::Line {
@@ -290,33 +276,27 @@ impl HostedTextJit {
     }
 }
 
+fn finalize(
+    module: &mut cranelift_jit::JITModule,
+    bodies: MachineBodies,
+    limits: NativeCompileLimits,
+) -> Result<(), NativeCompileError> {
+    bodies.measure()?.footprint.admit(
+        limits,
+        "compiled text entry stack bytes",
+        "compiled text entry code bytes",
+    )?;
+    module.finalize_definitions().map_err(backend)
+}
+
 fn compile_captured_word(
     module: &mut cranelift_jit::JITModule,
     word: &WordProgram<'_>,
     limits: NativeCompileLimits,
 ) -> Result<JitEntry, NativeCompileError> {
-    let (fast, mut stack, mut bytes) = word.define(module, Scan::Fast { read_only: true })?;
-    let retry = if word.needs_joined_retry() {
-        let (id, retry_stack, retry_bytes) = word.define(module, Scan::JoinedLines)?;
-        stack = stack.max(retry_stack);
-        bytes = bytes
-            .checked_add(retry_bytes)
-            .ok_or_else(|| backend("text entry code size overflows"))?;
-        Some(id)
-    } else {
-        None
-    };
-    limit(
-        "compiled text entry stack bytes",
-        stack,
-        limits.max_stack_bytes,
-    )?;
-    limit(
-        "compiled text entry code bytes",
-        bytes,
-        limits.max_code_bytes,
-    )?;
-    module.finalize_definitions().map_err(backend)?;
+    let mut bodies = MachineBodies::default();
+    let (fast, retry) = word.define_entries(module, &mut bodies, true)?;
+    finalize(module, bodies, limits)?;
     let address = |id| {
         // SAFETY: WordProgram verified the projected input and emitted both
         // functions with the checked read-only byte ABI on this target.
