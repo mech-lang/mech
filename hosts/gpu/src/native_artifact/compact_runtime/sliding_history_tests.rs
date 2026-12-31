@@ -276,3 +276,279 @@ fn feedback_prefers_the_source_on_ties_and_never_crosses_calls() {
     assert_eq!(Forecast::choose(7, 0).unwrap().1, 7);
     assert!(Forecast::choose(u64::MAX, 0).is_none());
 }
+
+// Observe completed worker launches independently of installed history pages
+// and successful scans. The consumer owns every update, including joins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Usage {
+    pub workers: usize,
+    pub storage_refusals: usize,
+    pub spawn_refusals: usize,
+    pub installed: usize,
+    pub serial_fills: usize,
+    pub floor_misses: usize,
+    pub apply_refusals: usize,
+    pub applied: usize,
+    pub groups: usize,
+    pub tokens: usize,
+}
+
+thread_local! { static USAGE: Cell<Usage> = Cell::new(Usage::default()); }
+
+pub(super) fn observe(record: impl FnOnce(&mut Usage)) {
+    USAGE.with(|slot| {
+        let mut usage = slot.get();
+        record(&mut usage);
+        slot.set(usage);
+    });
+}
+
+#[test]
+fn repeated_prepared_scans_distinguish_workers_installs_and_live_progress() {
+    use super::super::OwnerStorage;
+    use std::time::{Duration, Instant};
+
+    const TILE: usize = 512;
+    const BASE: usize = 2 * TILE;
+    const THROUGH: usize = BASE + TILE;
+    const DATA: [u8; 6 * TILE + INPUT_RESERVE] = [3; 6 * TILE + INPUT_RESERVE];
+    const PLAN: groups::Plan<'static> = groups::Plan {
+        fields: RelativeFields::new(8, 24).unwrap(),
+        minimum: 3,
+        widths: &[305; 9],
+        distances: &[351; 2 * TILE],
+        cap: 16,
+        guard: 8,
+    };
+    extern "C" fn sample(_: *const u8, _: usize) -> u64 {
+        3
+    }
+    unsafe extern "C" fn matched(_: *const u64, reply: *mut u64) -> NativeStatus {
+        // SAFETY: the probe ABI supplies two writable results. Eight equal
+        // bytes at distance one are valid throughout this uniform page.
+        unsafe { reply.cast::<[u64; 2]>().write([(8 << 16) | 1, 0]) };
+        NativeStatus {
+            status: 0,
+            origin: 0,
+        }
+    }
+
+    let queries = groups::Queries {
+        primary: matched,
+        lazy: matched,
+        sample,
+        plan: PLAN,
+        feedback: true,
+    };
+    let layout = HistoryLayout::new(BASE, 3 * BASE, 2).unwrap();
+    let data = DATA;
+    let mut heads = vec![0u16; layout.row];
+    let mut links = vec![0u16; layout.row];
+    let fill = [
+        BASE,
+        THROUGH,
+        heads.as_mut_ptr() as usize,
+        layout.row,
+        1,
+        layout.row,
+        links.as_mut_ptr() as usize,
+        layout.row,
+        1,
+        layout.row,
+        data.as_ptr() as usize,
+        data.len(),
+        1,
+        data.len(),
+        0,
+        0,
+        layout.row,
+        layout.row,
+    ];
+    let budget = ManagedMemoryBudget::new(1 << 22);
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    let baseline = budget.used_bytes();
+    let success = Usage {
+        workers: 2,
+        installed: 1,
+        applied: 1,
+        groups: 1,
+        tokens: 4,
+        ..Default::default()
+    };
+    for (case, expected) in [
+        ("fresh", success),
+        (
+            "storage",
+            Usage {
+                storage_refusals: 1,
+                serial_fills: 1,
+                ..Default::default()
+            },
+        ),
+        (
+            "spawn",
+            Usage {
+                spawn_refusals: 1,
+                serial_fills: 1,
+                ..Default::default()
+            },
+        ),
+        (
+            "floor",
+            Usage {
+                workers: 2,
+                installed: 1,
+                floor_misses: 1,
+                ..Default::default()
+            },
+        ),
+        (
+            "boundary",
+            Usage {
+                workers: 2,
+                installed: 1,
+                apply_refusals: 1,
+                ..Default::default()
+            },
+        ),
+        ("retry", success),
+        ("reuse", success),
+        (
+            "two-groups",
+            Usage {
+                groups: 2,
+                tokens: 8,
+                ..success
+            },
+        ),
+    ] {
+        USAGE.with(|usage| usage.set(Usage::default()));
+        let tokens = heap.allocate(16, 8, 8, true).unwrap().map(|v| v as usize);
+        let counts = heap.allocate(352, 4, 4, true).unwrap().map(|v| v as usize);
+        // SAFETY: both fresh owner records are live on the same heap.
+        // Generated code retains one reference for each live scan row.
+        unsafe {
+            (*(tokens[5] as *mut Owner)).references = 1;
+            (*(counts[5] as *mut Owner)).references = 1;
+        }
+        let held = (case == "storage").then(|| {
+            budget
+                .reserve_capacity(budget.limit_bytes() - budget.used_bytes())
+                .unwrap()
+        });
+        DENY_SPAWN.with(|slot| slot.set((case == "spawn").then_some(0)));
+        let before = budget.used_bytes();
+        let addr = ptr::from_mut(&mut heap).cast::<c_void>();
+        let mut reply = [u64::MAX; 3];
+        with_windows(
+            layout,
+            &data,
+            &budget,
+            noop_history_fill,
+            Some(queries),
+            |window| {
+                // Only this test waits. Production consumers must remain free
+                // to take a serial fill immediately when a page is unavailable.
+                if expected.installed != 0 {
+                    let deadline = Instant::now() + Duration::from_secs(30);
+                    while window.page(BASE / TILE).is_none() {
+                        assert!(Instant::now() < deadline, "no prepared history page");
+                        thread::yield_now();
+                    }
+                }
+                let _activation = Activation(
+                    ACTIVE.with(|active| active.replace((addr, ptr::from_mut(window).cast()))),
+                );
+                let mut scratch = 0;
+                // SAFETY: the scope owns the live heap token, input and two
+                // disjoint exclusive rows until all workers have joined.
+                let status = unsafe {
+                    mech_compact_sliding_history_fill(
+                        addr,
+                        fill.as_ptr().cast(),
+                        &mut scratch,
+                        noop_history_fill,
+                    )
+                };
+                assert_eq!(status.status, 0);
+                let floor = if case == "floor" { 4 } else { 3 };
+                // SAFETY: the input is immutable throughout the pin and apply.
+                let pin = unsafe {
+                    mech_compact_pin_prepared_matches(
+                        addr,
+                        data.as_ptr(),
+                        data.len(),
+                        THROUGH,
+                        BASE,
+                        floor,
+                    )
+                };
+                if pin.is_null() {
+                    return;
+                }
+                // An exact upper boundary excludes the first eight-byte match.
+                let limit = BASE
+                    + match case {
+                        "boundary" => 8,
+                        "two-groups" => 65,
+                        _ => 33,
+                    };
+                let packet = [
+                    data.as_ptr() as usize,
+                    data.len(),
+                    THROUGH,
+                    BASE,
+                    BASE,
+                    limit,
+                    floor as usize,
+                    tokens[0],
+                    0,
+                    tokens[2],
+                    tokens[5],
+                    counts[0],
+                    352,
+                    counts[2],
+                    counts[5],
+                    0,
+                ];
+                // SAFETY: both owners are live on this heap, initialized with
+                // zeroes and disjoint from the pinned input and reply.
+                let applied = unsafe {
+                    mech_compact_apply_prepared_matches(addr, packet.as_ptr(), reply.as_mut_ptr())
+                };
+                assert_eq!(applied, expected.applied as u64);
+            },
+        )
+        .unwrap();
+        DENY_SPAWN.with(|slot| slot.set(None));
+        let usage = USAGE.with(Cell::get);
+        println!("history {case} {usage:?}");
+        assert_eq!(usage, expected);
+        assert_eq!(
+            reply,
+            if usage.applied == 0 {
+                [u64::MAX; 3]
+            } else {
+                let tokens = usage.tokens as u64;
+                [BASE as u64 + 8 * tokens, tokens, tokens]
+            }
+        );
+        // SAFETY: zeroed owned rows remain live after the worker joins.
+        let frequencies = unsafe { slice::from_raw_parts(counts[0] as *const u32, 352) };
+        for (lane, &value) in frequencies.iter().enumerate() {
+            let expected = if matches!(lane, 305 | 351) {
+                usage.tokens
+            } else {
+                0
+            };
+            assert_eq!(value as usize, expected);
+        }
+        assert_eq!(budget.used_bytes(), before);
+        drop(held);
+        heap.discard_private();
+        assert_eq!(budget.used_bytes(), baseline);
+    }
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 0);
+}

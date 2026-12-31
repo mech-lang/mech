@@ -243,6 +243,8 @@ impl<'a> PageView<'a> {
         }
         let start = state.position;
         while let Some(next) = self.one(scan, state, tokens, frequencies) {
+            #[cfg(test)]
+            super::tests::observe(|audit| audit.groups += 1);
             state = next;
         }
         (state.position != start).then_some(state)
