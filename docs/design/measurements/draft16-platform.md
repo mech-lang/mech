@@ -4,21 +4,23 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `7e6ff08499` · December 31, 2026 · combined native checks
+**Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
 
-**Now** · Checked native execution and compression (#1073). The full
-DEFLATE encoder passes the source checks for all 83 loops, 653 effects
-and 1,817 row transfers. These counts cover one encoder. They do not
-measure the rest of the compiler.
+**Now** · Checked native execution and compression ([#1073](https://github.com/mech-lang/mech/issues/1073)).
+The [recovery merge](#recovered-checked-execution) preserves the published
+tracking updates. The full encoder has source proofs for 83 loops, 653
+effects and 1,817 row transfers. All 62 focused native tests passed.
+Eight of ten linked and inventory tests passed.
 
-**Current blocker** · The last full probe reached native code generation
-and stopped at matrix read 5163. Its address still needs verification
-before the compiler can publish the encoder. The linked destination
-and compressor checks are separate from source admission.
+**Current blockers** · The library probe passed the old check at site
+5163 and stopped at read 3424. The nested collection test reported
+1,432 bytes against 1,464 expected. The assembled encoder failed
+native lowering with `WitnessTypeMismatch` on both artifact forms.
 
-**Next** · Check the selected matrix address against the live row and
-selector. Compare the linked calls, budget refusals, repeated charges
-and history reuse in both artifact forms. Repeat both compressors.
+**Next** · Verify the selected ordinal and row extent at read 3424,
+check the child owner allocation at the point of refusal, and resolve
+the assembled encoder's type witness. Repeat the linked tests and
+both compressors from source and decoded bytecode.
 
 **Where** · All six layers are together on
 `codex/v0.4-compiler-integration`. The active code is in
@@ -60,7 +62,7 @@ The original language percentage covers only item 3.
 
 ### Evidence by milestone
 
-See [the latest native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
+See [recovered checked execution](#recovered-checked-execution) and the [earlier native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
 
 [Combined compiler `65acc3e996`](https://github.com/mech-lang/mech/tree/65acc3e99668bfc08d334561a5b7f8fa0999484f)
 passed the same 1,608 engine library tests and 453 integration tests.
@@ -145,6 +147,24 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Recovered checked execution
+
+[Merge `6b043e1a21`](https://github.com/mech-lang/mech/commit/6b043e1a210a590225ce4ab3549b55c94285009e)
+retains [the published tracker](https://github.com/mech-lang/mech/commit/0b91351a6a614560b2546c3d9af762cabadedd26)
+and all eight commits through [`69678d73e0`](https://github.com/mech-lang/mech/commit/69678d73e0811bd3d68d676d70425333268d961f).
+Its tree is `8389e08bad3709a1ed2b021bff11526023b20b24`. Only the tracking
+documents differ from the recovered code. The following results are
+from the recovered revision.
+
+| Check | Result |
+| --- | --- |
+| Selected reads, operand proofs, guard ranges, row layouts, UTF-8 and loops | 62 passed |
+| Linked and inventory suite | 8 passed, 2 failed |
+| Invocation and append | Both forms charged 147 work per scalar call. Denied append freed all 1,368 infrastructure bytes. Dropping the retained output released its six bytes. |
+| Filtered children | The child growth refusal occurred 32 bytes earlier than expected. |
+| Assembled encoder | Both forms stopped at node 0 before the admission inventory. |
+| Library encoder | The compiler could prove at least 547 initialized elements at site 3424. It could not reestablish the selected offset and four-byte extent together. |
 
 ### Checked encoder and borrowed output
 
