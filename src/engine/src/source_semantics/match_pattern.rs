@@ -4,12 +4,25 @@ use super::*;
 use crate::draft16::{CheckError, CheckResult, Kind, Module};
 use crate::{CollectionPattern, MatchPatternValue as Value};
 
+type Layout = CollectionPattern<SchemaDraft, Value<Box<(SchemaDraft, ValueDataDraft)>>>;
+
+impl ScalarLiteral {
+    pub(crate) fn boolean(value: bool) -> Self {
+        Self {
+            value: LiteralPayload::Bool(value),
+            actual: BuiltinSchema::Bool,
+            storage: BuiltinSchema::Bool,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedPattern {
     anchor: SourceSemanticAnchor,
     subject: Kind,
     schema: SchemaDraft,
-    layout: CollectionPattern<SchemaDraft, Value<Box<(SchemaDraft, ValueDataDraft)>>>,
+    layout: Layout,
+    condition: Option<Box<crate::draft16::Expr>>,
     bindings: Vec<(String, Kind)>,
     samples: Vec<(crate::draft16::Expr, Kind)>,
 }
@@ -57,6 +70,7 @@ impl CheckedPattern {
         node: &SyntaxNode,
         subject: &Kind,
         activation: bool,
+        guard: Option<&crate::draft16::Expr>,
         mut sample: impl FnMut(&SyntaxNode, &Kind) -> CheckResult<crate::draft16::Expr>,
     ) -> CheckResult<Self> {
         let anchor = SourceSemanticAnchor::for_node(node);
@@ -150,44 +164,43 @@ impl CheckedPattern {
         if bindings.len() != slots.len() {
             return Err(invalid());
         }
-        let mut checked = Self {
+        // Before erasure, visit comparisons as well as binders. Rebuild the
+        // dense lexical indices in encounter order so an extra operand never
+        // changes the meaning of a later backreference.
+        let mut layout = layout;
+        let mut projections = Projections {
+            module,
+            node,
+            physical: bindings,
+            slots: Vec::new(),
+            bindings: Vec::new(),
+            comparisons: Vec::new(),
+        };
+        projections.visit(&mut layout, Some(subject))?;
+        let mut condition = None;
+        for (left, right) in projections.comparisons.into_iter().rev() {
+            condition = Some(Box::new(crate::draft16::Arm::equality_guard(
+                node,
+                &projections.bindings[left].0,
+                &projections.bindings[right].0,
+                condition
+                    .map(|expr: Box<_>| *expr)
+                    .or_else(|| guard.cloned()),
+            )));
+        }
+        Ok(Self {
             anchor,
             subject: subject.clone(),
             schema,
             layout,
-            bindings,
+            bindings: projections.bindings,
             samples,
-        };
-        // A physical schema does not encode the unit of a numeric lane.
-        // Follow the checked ordinal path through tuples and sum types.
-        // The physical binding remains authoritative for graph layout.
-        for i in 0..checked.bindings.len() {
-            if let Some(path) = checked.binding_path(i)
-                // Direct binders include the implicit present case of an
-                // option. Keep their checked, already unwrapped subject.
-                && !path.is_empty()
-                && let Some(field) = path
-                    .into_iter()
-                    .try_fold(subject, |mut kind, index| {
-                        // Presence is transparent in the pattern layout.
-                        // A tuple field or enum ordinal consumes a path step.
-                        while let Kind::Option(inner) = kind {
-                            kind = inner.as_ref();
-                        }
-                        match kind {
-                            Kind::Tuple(items) => items.get(index),
-                            Kind::Enum { key, .. } => module.types.enum_fields.get(key)?.get(index)?.as_ref(),
-                            _ => None,
-                        }
-                    })
-                // A typed pattern can narrow a dynamic payload. Its checked
-                // projection is stronger than the declared wildcard.
-                && !matches!(field, Kind::Any)
-            {
-                checked.bindings[i].1.clone_from(field);
-            }
-        }
-        Ok(checked)
+            condition,
+        })
+    }
+
+    pub(crate) fn condition(&self) -> Option<&crate::draft16::Expr> {
+        self.condition.as_deref()
     }
 
     pub(crate) fn samples(&self) -> &[(crate::draft16::Expr, Kind)] {
@@ -211,6 +224,122 @@ impl CheckedPattern {
             Value::Literal(data) => coverage_literal(&data.1),
             _ => None,
         })
+    }
+}
+
+struct Projections<'a> {
+    module: &'a Module,
+    node: &'a SyntaxNode,
+    physical: Vec<(String, Kind)>,
+    slots: Vec<usize>,
+    bindings: Vec<(String, Kind)>,
+    comparisons: Vec<(usize, usize)>,
+}
+
+impl Projections<'_> {
+    fn visit(&mut self, pattern: &mut Layout, semantic: Option<&Kind>) -> CheckResult<()> {
+        use CollectionPattern as P;
+        let mut field = semantic;
+        while let Some(Kind::Option(inner)) = field {
+            field = Some(inner);
+        }
+        match pattern {
+            P::Bind { local, .. } => {
+                let (name, physical) = self
+                    .physical
+                    .get(*local as usize)
+                    .ok_or("missing pattern binding")?;
+                let kind = match semantic {
+                    Some(Kind::Matrix(element, _)) if let Kind::Matrix(_, axes) = physical => {
+                        Kind::Matrix(element.clone(), axes.clone())
+                    }
+                    Some(Kind::Option(_)) if !matches!(physical, Kind::Option(_)) => {
+                        field.unwrap_or(physical).clone()
+                    }
+                    Some(Kind::Any | Kind::Dynamic) | None => physical.clone(),
+                    Some(k) => k.clone(),
+                };
+                self.slots.push(self.bindings.len());
+                *local = self.bindings.len() as u32;
+                self.bindings.push((name.clone(), kind));
+            }
+            P::Equal(Value::Binding(index)) => {
+                let left = *self
+                    .slots
+                    .get(*index as usize)
+                    .ok_or("missing repeated pattern binding")?;
+                *index = left as u32;
+                if let Some(right) = semantic {
+                    let prior = &self.bindings[left].1;
+                    if let (Kind::Numeric(a), Kind::Numeric(b)) = (prior, right) {
+                        if a.unit != b.unit {
+                            // A comparison may require unit scaling. Use the same
+                            // checked comparison as an explicit equality guard.
+                            let local = self.bindings.len();
+                            self.comparisons.push((left, local));
+                            self.bindings
+                                .push((format!("$pattern-{local}"), right.clone()));
+                            *pattern = P::Bind {
+                                local: local as u32,
+                                schema: CheckedPattern::payload(right, self.node)?,
+                            };
+                        }
+                    } else if prior != right && !matches!(right, Kind::Any | Kind::Dynamic) {
+                        return Err(CheckError::new(
+                            "source-semantics/incompatible-match-pattern",
+                            "repeated binding has incompatible semantic kinds or units",
+                        )
+                        .at(self.node));
+                    }
+                }
+            }
+            P::Enum {
+                ordinal,
+                payload: Some(child),
+            } => {
+                let inner = match field {
+                    Some(Kind::Enum { key, .. }) => self
+                        .module
+                        .types
+                        .enum_fields
+                        .get(key)
+                        .and_then(|fields| fields.get(*ordinal as usize))
+                        .and_then(Option::as_ref),
+                    _ => None,
+                };
+                self.visit(child, inner)?;
+            }
+            P::Tuple(items) => {
+                for (i, p) in items.iter_mut().enumerate() {
+                    let inner = match field {
+                        Some(Kind::Tuple(items)) => items.get(i),
+                        _ => None,
+                    };
+                    self.visit(p, inner)?;
+                }
+            }
+            P::Array {
+                prefix,
+                rest,
+                suffix,
+            } => {
+                let inner = match field {
+                    Some(Kind::Matrix(element, _)) => Some(element.as_ref()),
+                    _ => None,
+                };
+                for p in prefix.iter_mut() {
+                    self.visit(p, inner)?;
+                }
+                if let Some(p) = rest {
+                    self.visit(p, field)?;
+                }
+                for p in suffix.iter_mut() {
+                    self.visit(p, inner)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
