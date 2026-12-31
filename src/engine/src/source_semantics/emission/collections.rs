@@ -279,7 +279,6 @@ impl Emitter<'_> {
                             projection,
                             Destination::Initializer,
                         )
-                        .map(Some)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 let edge = self.builder.pack_set(values, self.syntax)?;
@@ -611,17 +610,16 @@ impl Emitter<'_> {
                     for row in rows {
                         let mut values = Vec::with_capacity(row.len());
                         for cell in row {
-                            values.push(Some(self.value(
+                            values.push(self.value(
                                 module,
                                 cell,
                                 element,
                                 Destination::Initializer,
-                            )?));
+                            )?);
                         }
                         cells.push(values);
                     }
-                    self.builder
-                        .assemble_matrix(cells, Some(&schema), false, self.syntax)?
+                    self.builder.assemble_matrix(cells, &schema, self.syntax)?
                 };
                 let produced = Kind::Matrix(
                     element.clone(),

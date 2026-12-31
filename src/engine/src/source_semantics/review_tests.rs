@@ -883,7 +883,7 @@ fn generated_operations_cannot_infer_an_undeclared_peer() {
             BuiltinSchema::F64,
             ValueDataDraft::F64(F64Bits::from_f64(1.0)),
         );
-        let peer_value = builder.pack_set(vec![Some(one)], signal.syntax()).unwrap();
+        let peer_value = builder.pack_set(vec![one], signal.syntax()).unwrap();
         let inputs = if reversed {
             vec![peer_value, signal_value]
         } else {
@@ -894,5 +894,48 @@ fn generated_operations_cannot_infer_an_undeclared_peer() {
             .err()
             .expect("helper inferred a missing input schema");
         assert_eq!(error.code, "source-semantics/unresolved-call-kind");
+    }
+}
+
+#[test]
+fn composite_packers_cannot_retype_an_unresolved_member() {
+    for part in ["set", "key", "value"] {
+        for reversed in [false, true] {
+            let signal: ExpressionSyntax = parse("signal");
+            let node = signal.syntax();
+            let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(node));
+            let input = builder.input_for_name("signal".into(), node).unwrap();
+            let one = builder.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
+            let two = builder.constant(BuiltinSchema::U64, ValueDataDraft::U64(2));
+            let [a, b] = if reversed { [one, input] } else { [input, one] };
+            let error = match part {
+                "set" => builder.pack_set(vec![a, b], node),
+                "key" => builder.pack_map(vec![(a, one), (b, two)], node),
+                "value" => builder.pack_map(vec![(one, a), (two, b)], node),
+                _ => unreachable!(),
+            }
+            .err()
+            .expect("inferred an unchecked member from its neighbor");
+            let role = if part == "set" {
+                "set-element"
+            } else if part == "key" {
+                "map-key"
+            } else {
+                "map-value"
+            };
+            let failure = if reversed {
+                "incompatible"
+            } else {
+                "unresolved"
+            };
+            assert_eq!(
+                error.code,
+                format!("source-semantics/{failure}-{role}-kind")
+            );
+            assert!(matches!(
+                builder.schema_draft(input).unwrap().body,
+                SchemaBody::Dynamic
+            ));
+        }
     }
 }

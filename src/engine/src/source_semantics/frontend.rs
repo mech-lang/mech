@@ -6652,9 +6652,8 @@ impl SemanticBuilder {
 
     fn assemble_matrix(
         &mut self,
-        values: Vec<Vec<Option<PendingValue>>>,
-        element: Option<&SchemaDraft>,
-        has_matrix_blocks: bool,
+        values: Vec<Vec<PendingValue>>,
+        element: &SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let Some(first) = values.first() else {
@@ -6671,20 +6670,21 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        // A row whose cells already have the requested optional schema is
-        // an ordinary homogeneous row. A runtime None is still a typed cell.
-        // Only missing cells or payloads needing injection require assembly
-        // with an expected option kind.
-        if values.iter().flatten().any(Option::is_none)
-            || (!has_matrix_blocks
-                && element.is_some_and(|expected| {
-                    matches!(expected.body, SchemaBody::Option(_))
-                        && values.iter().flatten().flatten().any(|&value| {
-                            !self.schema_draft(value).is_ok_and(|actual| actual == expected)
-                        })
-                }))
+        // Absence already has a checked payload kind. A block may still
+        // need physical injection of its lanes into that optional storage.
+        let inject = matches!(element.body, SchemaBody::Option(_))
+            && values.iter().flatten().any(|&value| {
+                !self
+                    .schema_draft(value)
+                    .is_ok_and(|actual| actual == element)
+            });
+        if inject
+            && !values.iter().flatten().any(|&value| {
+                self.schema_draft(value)
+                    .is_ok_and(|schema| matches!(schema.body, SchemaBody::Matrix { .. }))
+            })
         {
-            return self.optional_matrix(values, syntax, element);
+            return self.optional_matrix(values, syntax, element.clone());
         }
 
         // A rectangular matrix made entirely from already typed scalar
@@ -6692,14 +6692,14 @@ impl SemanticBuilder {
         // manufacturing runtime concatenation nodes and preserves the same
         // initializer ownership used by state and native artifact consumers.
         if self.function_catalog.is_some()
-            && !has_matrix_blocks
+            && !inject
             && values.iter().all(|row| row.len() == first.len())
             && values
                 .iter()
                 .flatten()
-                .all(|value| matches!(value, Some(PendingValue::Constant(_))))
+                .all(|value| matches!(value, PendingValue::Constant(_)))
         {
-            let first_value = values[0][0].expect("constant matrix entry");
+            let first_value = values[0][0];
             let PendingValue::Constant(first_constant) = first_value else {
                 unreachable!("constant matrix checked above")
             };
@@ -6707,8 +6707,7 @@ impl SemanticBuilder {
             if element_schema.dimension_parameters.is_empty()
                 && !matches!(element_schema.body, SchemaBody::Matrix { .. })
                 && values.iter().flatten().all(|value| {
-                    let PendingValue::Constant(index) = value.expect("constant matrix entry")
-                    else {
+                    let PendingValue::Constant(index) = *value else {
                         return false;
                     };
                     self.constants[index].schema == element_schema
@@ -6720,8 +6719,7 @@ impl SemanticBuilder {
                 let mut data = Vec::with_capacity(values.len() * first.len());
                 for row in &values {
                     for value in row {
-                        let PendingValue::Constant(index) = value.expect("constant matrix entry")
-                        else {
+                        let PendingValue::Constant(index) = *value else {
                             unreachable!("constant matrix checked above")
                         };
                         data.push(self.constants[index].data.clone());
@@ -6745,11 +6743,12 @@ impl SemanticBuilder {
         }
 
         let mut rows = Vec::with_capacity(values.len());
-        for row in values {
-            let row = row
-                .into_iter()
-                .map(|value| value.expect("absence handled above"))
-                .collect::<Vec<_>>();
+        for mut row in values {
+            if inject {
+                for value in &mut row {
+                    *value = self.conform_matrix_block(*value, element, syntax, false)?;
+                }
+            }
             let Some((inputs, output)) =
                 self.resolve_maintained_call(HORIZONTAL_CONCAT, row, syntax)?
             else {
@@ -6782,125 +6781,10 @@ impl SemanticBuilder {
 
     fn optional_matrix(
         &mut self,
-        values: Vec<Vec<Option<PendingValue>>>,
+        values: Vec<Vec<PendingValue>>,
         syntax: &SyntaxNode,
-        expected: Option<&SchemaDraft>,
+        option: SchemaDraft,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let option = match expected {
-            Some(expected) if matches!(expected.body, SchemaBody::Option(_)) => expected.clone(),
-            _ => {
-                let element = self
-                    .first_concrete_schema(values.iter().flatten().filter_map(|value| *value))?
-                    .ok_or_else(|| SourceSemanticError {
-                        code: "source-semantics/unresolved-matrix-element-kind",
-                        message:
-                            "matrix literals require a present value with a concrete element kind"
-                                .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    })?;
-                let mut element = match &element.body {
-                    SchemaBody::Matrix {
-                        element: payload, ..
-                    } => schema_component(&element, payload),
-                    _ => element,
-                };
-                if !matches!(element.body, SchemaBody::Option(_)) {
-                    element.body = SchemaBody::Option(Box::new(element.body));
-                }
-                element
-            }
-        };
-        if values
-            .iter()
-            .flatten()
-            .filter_map(|value| *value)
-            .any(|value| {
-                self.schema_draft(value)
-                    .is_ok_and(|schema| matches!(schema.body, SchemaBody::Matrix { .. }))
-            })
-        {
-            let mut rows = Vec::new();
-            for row in values {
-                let mut inputs = Vec::new();
-                for value in row {
-                    let value = match value {
-                        None => self.constant_draft(
-                            option.clone(),
-                            ValueDataDraft::Option(OptionDraft {
-                                present: false,
-                                value: None,
-                            }),
-                        ),
-                        Some(value) => {
-                            let actual = self.schema_draft_of(value)?.into_owned();
-                            let target = match actual.body {
-                                SchemaBody::Matrix { dimensions, .. } => {
-                                    let mut parameters = actual.dimension_parameters.into_vec();
-                                    let element = embed_schema_draft(
-                                        &option,
-                                        &mut parameters,
-                                        SourceSemanticAnchor::for_node(syntax),
-                                    )?;
-                                    SchemaDraft {
-                                        dimension_parameters: parameters.into_boxed_slice(),
-                                        body: SchemaBody::Matrix {
-                                            element: Box::new(element),
-                                            dimensions,
-                                        },
-                                    }
-                                }
-                                _ => option.clone(),
-                            };
-                            self.conform_schema_draft(
-                                value,
-                                &target,
-                                syntax,
-                                "source-semantics/incompatible-matrix-element-kind",
-                                "optional matrix blocks require one exact element kind",
-                            )?
-                        }
-                    };
-                    inputs.push(value);
-                }
-                let (inputs, output) = self
-                    .resolve_maintained_call("matrix/horzcat", inputs, syntax)?
-                    .ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            "horizontal matrix concatenation has no maintained type declaration"
-                                .to_owned(),
-                        )
-                    })?;
-                rows.push(self.emit_with_schema_draft(
-                    "matrix/horzcat",
-                    inputs,
-                    output,
-                    syntax,
-                    "matrix-row",
-                    None,
-                ));
-            }
-            if rows.len() == 1 {
-                return Ok(rows[0]);
-            }
-            let (inputs, output) = self
-                .resolve_maintained_call("matrix/vertcat", rows, syntax)?
-                .ok_or_else(|| {
-                    internal(
-                        SourceSemanticAnchor::for_node(syntax),
-                        "vertical matrix concatenation has no maintained type declaration"
-                            .to_owned(),
-                    )
-                })?;
-            return Ok(self.emit_with_schema_draft(
-                "matrix/vertcat",
-                inputs,
-                output,
-                syntax,
-                "matrix",
-                None,
-            ));
-        }
         let mut inputs = Vec::new();
         let mut row_width = None;
         for row in &values {
@@ -6915,22 +6799,13 @@ impl SemanticBuilder {
                 });
             }
             for value in row {
-                inputs.push(match value {
-                    Some(value) => self.conform_schema_draft(
-                        *value,
-                        &option,
-                        syntax,
-                        "source-semantics/incompatible-matrix-element-kind",
-                        "optional matrix elements require one exact scalar kind",
-                    )?,
-                    None => self.constant_draft(
-                        option.clone(),
-                        ValueDataDraft::Option(OptionDraft {
-                            present: false,
-                            value: None,
-                        }),
-                    ),
-                });
+                inputs.push(self.conform_schema_draft(
+                    *value,
+                    &option,
+                    syntax,
+                    "source-semantics/incompatible-matrix-element-kind",
+                    "optional matrix elements require one exact scalar kind",
+                )?);
             }
         }
         let columns = row_width.expect("nonempty optional matrix has a row width");
@@ -7059,36 +6934,41 @@ impl SemanticBuilder {
 
     fn pack_map(
         &mut self,
-        mut entries: Vec<(PendingValue, PendingValue)>,
+        entries: Vec<(PendingValue, PendingValue)>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let cardinality = entries.len() as u64;
-        let key_schema = self
-            .first_concrete_schema(entries.iter().map(|(key, _)| *key))?
+        // Checked keys and values arrive converted. Preserve their live
+        // dimension bindings without assigning a schema to another input.
+        let key_schema = entries
+            .first()
+            .map(|(key, _)| self.schema_draft(*key))
+            .transpose()?
+            .filter(|s| !matches!(s.body, SchemaBody::Dynamic))
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-map-key-kind",
                 message: "map literals require a concrete key kind".to_owned(),
                 anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
-        let value_schema = self
-            .first_concrete_schema(entries.iter().map(|(_, value)| *value))?
+        let value_schema = entries
+            .first()
+            .map(|(_, value)| self.schema_draft(*value))
+            .transpose()?
+            .filter(|s| !matches!(s.body, SchemaBody::Dynamic))
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-map-value-kind",
                 message: "map literals require a concrete value kind".to_owned(),
                 anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
-
-        for (key, value) in &mut entries {
-            *key = self.conform_dynamic_to_schema(*key, &key_schema, syntax)?;
-            *value = self.conform_dynamic_to_schema(*value, &value_schema, syntax)?;
-            if self.schema_draft_of(*key)? != key_schema {
+        for (key, value) in &entries {
+            if self.schema_draft(*key)? != key_schema {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-map-key-kind",
                     message: "map literal keys require one exact kind".to_owned(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
-            if self.schema_draft_of(*value)? != value_schema {
+            if self.schema_draft(*value)? != value_schema {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-map-value-kind",
                     message: "map literal values require one exact kind".to_owned(),
@@ -7099,12 +6979,12 @@ impl SemanticBuilder {
         require_keyable_map_key(&key_schema.body, &key_schema.dimension_parameters, syntax)?;
         let mut parameters = Vec::new();
         let key = embed_schema_draft(
-            &key_schema,
+            key_schema,
             &mut parameters,
             SourceSemanticAnchor::for_node(syntax),
         )?;
         let value = embed_schema_draft(
-            &value_schema,
+            value_schema,
             &mut parameters,
             SourceSemanticAnchor::for_node(syntax),
         )?;
@@ -7247,48 +7127,29 @@ impl SemanticBuilder {
 
     fn pack_set(
         &mut self,
-        values: Vec<Option<PendingValue>>,
+        mut inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut element = self
-            .first_concrete_schema(values.iter().filter_map(|value| *value))?
+        // An absent key is an ordinary typed optional, including on a live turn.
+        let element = inputs
+            .first()
+            .map(|&input| self.schema_draft(input))
+            .transpose()?
+            .filter(|s| !matches!(s.body, SchemaBody::Dynamic))
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-set-element-kind",
                 message: "set literals require a concrete present element kind".to_owned(),
                 anchor: SourceSemanticAnchor::for_node(syntax),
-            })?;
-        let absent = values.iter().any(Option::is_none);
-        if absent && !matches!(element.body, SchemaBody::Option(_)) {
-            element.body = SchemaBody::Option(Box::new(element.body));
-        }
-        let mut inputs = Vec::new();
-        for value in values {
-            let input = match (value, absent) {
-                (Some(value), true) => self.conform_schema_draft(
-                    value,
-                    &element,
-                    syntax,
-                    "source-semantics/incompatible-set-element-kind",
-                    "optional set elements require one exact kind",
-                )?,
-                (None, true) => self.constant_draft(
-                    element.clone(),
-                    ValueDataDraft::Option(OptionDraft {
-                        present: false,
-                        value: None,
-                    }),
-                ),
-                (Some(value), false) => self.conform_dynamic_to_schema(value, &element, syntax)?,
-                (None, false) => unreachable!("absence selects an optional element"),
-            };
-            if self.schema_draft_of(input)? != element {
+            })?
+            .clone();
+        for &input in &inputs {
+            if self.schema_draft(input)? != &element {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-set-element-kind",
                     message: "set literal elements require one exact kind".to_owned(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
-            inputs.push(input);
         }
         require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
         let cardinality = if crate::artifact::is_u64_row_key(&element.body) {
