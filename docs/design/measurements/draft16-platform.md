@@ -4,22 +4,29 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `9ecf8eb4c7` · December 30, 2026 · core and syntax only
+**Tested compiler** · `f4f1cb518e` · December 30, 2026 · focused engine tests
 
-**Now** · All six layers are together on `codex/v0.4-compiler-integration`.
-Three local tests are failing during work on checked execution (#1073).
-These results come from an experimental build based on `6d6bbadf67`.
+**Now** · Checked native execution and compression (#1073). All six
+layers are on `codex/v0.4-compiler-integration`. The common checker now
+preserves the selected matrix width in records and tuples. Independent
+native buffers keep their own layouts when another match has varying widths.
 
-- The block scan passes five initial cases from source and decoded code.
-  Reusing the cache requests 1,051,689 units of comparison work against
-  the 1,000,000 limit. Trace the repeated work before changing the compiler.
-- The native checker cannot prove the nested Huffman loop makes progress.
-- The Level 6 compressor stops where two branches return records with
-  different matrix shapes. Preserve the checked shape of every field.
+Three failures remain in a local compression experiment based on
+`0a74bdc5d0`. These results include unpublished native changes.
 
-**Next** · Run both compressors through the public compiler, check the
-decoded programs against the same inputs and verify that exhausting a
-budget leaves the previous output intact.
+- **Block scan** · Five initial cases, cache reuse and the boundary case
+  agree between source and decoded execution. The full block requests
+  1,008,039,688 compute units against a limit of 1,000,000,000.
+- **Huffman** · The checker proves tree construction on the original source.
+  It still needs to prove the code-length loop. The test stops before
+  the decoded program and the negative controls.
+- **Level 6** · The compiler gets past the record shape mismatch, then
+  exhausts its call specialization budget. The round trip remains unverified.
+
+**Next** · Trace the repeated work in the block scan, verify how the
+code-length loop gets its initial counts and bound Level 6 expansion.
+Keep the existing limits. Rerun both compressors with the public compiler
+and decoded programs, including refusal before publication.
 
 ### Remaining work
 
@@ -30,6 +37,7 @@ budget leaves the previous output intact.
 2. **Native backend and CI** · #1055. Resolve the nine failures recorded on
    #1030. Run all 76 cases on the combined build. Check native code
    generation policy, formatting, checkout and distribution in hosted CI.
+   Resolve the 20 map test failures in the native engine profile separately.
 3. **Core type system** · #1034. Finish C-0603 by checking conversions,
    witnesses, ownership and provider access together before use. Verify
    the same decisions through the public clients.
@@ -48,6 +56,19 @@ budget leaves the previous output intact.
    land the combined compiler on `integration/v0.4`.
 
 ### Evidence by milestone
+
+At `f4f1cb518e`, all 413 tests in five engine integration suites
+passed. These covered activations (10), document state (171), collections
+(13), source semantics (218) and type contracts (1). The engine library
+had 1,585 passes and 20 failures. They concern borrowed record maps (7),
+string matrix keys (7) and map keys (6). The same 20 tests failed at
+`0a74bdc5d0` in this profile. All earlier library and document tests
+were present with unchanged outcomes. Four new checks passed, covering
+selected widths after decoding, incompatible arms, shared dimensions
+and independent buffer layouts. These counts are separate from #1055.
+The [test command and revisions](#checked-shapes-and-native-buffers)
+identify the exact scope.
+
 
 At `9ecf8eb4c7`, 506 core tests and 619 syntax tests passed. The core
 build without the standard library passed. This focused run covers the
@@ -95,6 +116,28 @@ all 22 temporal and 12 activation cases.
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### Checked shapes and native buffers
+
+The [combined source](https://github.com/mech-lang/mech/tree/f4f1cb518e9ea021351405a9799f0b1629cda46b)
+includes the [#1030 change](https://github.com/mech-lang/mech/commit/85c26de4bd7a3f51af79b7abd9e02ff394397c01).
+The source tree is `a951695c04e59b39e6939da775dd7205c410f458`.
+Run the following from the combined checkout.
+
+```sh
+cargo test --offline --locked -p mech-engine \
+  --features full_compiler,serde,native-artifact,sequence_buffers,mech-core/full \
+  --lib --test canonical_document_state --test activation_resident \
+  --test canonical_source_collections --test canonical_source_semantics \
+  --test canonical_type_contract --no-fail-fast -- --test-threads=2
+```
+
+The comparison at [the previous candidate](https://github.com/mech-lang/mech/tree/0a74bdc5d027ca60564b032b83db15e44c8d97a3)
+used the same feature set with `--lib --test canonical_document_state`.
+It had 1,583 library passes, 20 failures and 169 document passes.
+The new document tests exercise live widths of 2, 3 and 2 in order and
+reject incompatible closed shapes and element types. Neither run
+qualifies standalone execution, hardware or the full temporal ledger.
 
 ### Scope of the compact compiler comparison
 
