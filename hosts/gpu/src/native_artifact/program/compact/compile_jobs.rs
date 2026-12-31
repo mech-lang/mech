@@ -497,6 +497,7 @@ enum Event {
     AnonymousData(DataId, bool, bool),
     DefineFunction(FuncId, u64, Vec<u8>, Vec<ModuleReloc>),
     DefineData(DataId, DataDescription),
+    Frame(FuncId, Result<u64, NativeCompileError>),
     Summary(FuncId, Result<FunctionFacts, NativeCompileError>),
 }
 
@@ -590,6 +591,7 @@ impl RecordedModule {
                         .define_function_bytes(id, alignment, &bytes, &relocs)
                         .map_err(backend)?;
                 }
+                Event::Frame(id, frame) => module.published_frame(id, frame),
                 Event::Summary(id, facts) => module.published_summary(id, facts),
                 Event::DefineData(id, description) => {
                     module.define_data(id, &description).map_err(backend)?;
@@ -609,6 +611,9 @@ impl ResourceModule for RecordedModule {
     }
     fn production_sites(&self) -> Option<&std::sync::Arc<super::checked_entry::provenance::LoopSites>> {
         self.production_sites.as_ref()
+    }
+    fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
+        self.events.push(Event::Frame(id, frame));
     }
     fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
         self.events.push(Event::Summary(id, s));
@@ -683,6 +688,7 @@ impl Module for RecordedModule {
     ) -> ModuleResult<()> {
         let code = context.compile(self.isa.as_ref(), control)?;
         let alignment = code.buffer.alignment as u64;
+        let frame = crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer);
         let relocs = context
             .compiled_code()
             .unwrap()
@@ -697,6 +703,7 @@ impl Module for RecordedModule {
         let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
         self.events
             .push(Event::DefineFunction(id, alignment, bytes, relocs));
+        self.published_frame(id, frame);
         Ok(())
     }
     fn define_function_bytes(

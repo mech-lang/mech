@@ -213,15 +213,14 @@ impl Measurements<'_> {
         }
     }
 
-    pub(super) fn object(&mut self, product: &ObjectProduct) {
+    pub(super) fn object(&mut self, product: &ObjectProduct) -> u64 {
+        // ObjectProduct has one symbol per retained definition and excludes
+        // discarded candidates. Include final layout padding and inline data.
+        let code: u64 = product.functions.values().flatten()
+            .filter(|(_, defined)| *defined)
+            .map(|(id, _)| product.object.symbol(*id).size)
+            .sum();
         if let Some(report) = &mut self.0 {
-            let code: u64 = product
-                .functions
-                .values()
-                .flatten()
-                .filter(|(_, defined)| *defined)
-                .map(|(id, _)| product.object.symbol(*id).size)
-                .sum();
             let constants: u64 = product
                 .data_objects
                 .values()
@@ -235,6 +234,7 @@ impl Measurements<'_> {
                 "scope": "emitted function symbols including inline literals; compact module constant data symbols",
             }));
         }
+        code
     }
 
     pub(super) fn object_bytes(&mut self, bytes: usize) {

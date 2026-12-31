@@ -420,6 +420,7 @@ impl MachineFunction {
                 &relocs,
             )
             .map_err(backend)?;
+        module.published_frame(function, crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer));
         if let Some(s) = summary {
             module.published_summary(function, s);
         }

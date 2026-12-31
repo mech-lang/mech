@@ -1,4 +1,5 @@
 //! Share proved literal call setup without cloning the checked allocation policy.
+use super::checked_entry::resources::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
     AbiParam, Function, InstBuilder, InstructionData, Opcode, Value, ValueDef, types,
@@ -195,7 +196,7 @@ pub(super) fn reuse_in_loops<M: Module>(
     Ok(calls.len())
 }
 
-pub(super) fn specialize<M: Module>(
+pub(super) fn specialize<M: ResourceModule>(
     module: &mut M,
     f: &mut Function,
 ) -> Result<usize, NativeCompileError> {
@@ -281,6 +282,8 @@ pub(super) fn specialize<M: Module>(
                 }],
             )
             .map_err(backend)?;
+        // The tail branch keeps the caller’s stack pointer.
+        module.published_frame(stub, Ok(0));
         let import = module.declare_func_in_func(stub, f);
         imports.insert((stride, zeroed), import);
     }

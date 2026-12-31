@@ -1,4 +1,5 @@
 //! Share the checked entry's repeated argument setup for checked heap calls.
+use super::checked_entry::resources::ResourceModule;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
@@ -299,7 +300,7 @@ impl ReleaseStubs {
         Ok(Some(Self { heap_slot, heap_store, stubs }))
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
         frame: &cranelift_codegen::MachBufferFrameLayout,
@@ -367,6 +368,8 @@ impl ReleaseStubs {
                     }],
                 )
                 .map_err(backend)?;
+            // The tail branch keeps the caller’s stack pointer.
+            module.published_frame(stub.function, Ok(0));
         }
         Ok(())
     }

@@ -11,9 +11,13 @@ use cranelift_object::{ObjectModule, ObjectProduct};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::phase_layout;
+use crate::native_artifact::NativeCompileError;
+#[path = "object_stack.rs"]
+mod stack;
 
 struct Text {
     alignment: u64,
+    frame: Option<Result<u64, NativeCompileError>>,
     bytes: Box<[u8]>,
     relocs: Vec<ModuleReloc>,
 }
@@ -709,6 +713,11 @@ fn relocate(
 }
 
 impl super::checked_entry::resources::ResourceModule for PreparedObject {
+    fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
+        if let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) {
+            text.frame = Some(frame);
+        }
+    }
     fn checked_resources(&self) -> bool {
         self.summaries.is_some()
     }
@@ -889,6 +898,7 @@ impl Module for PreparedObject {
             FuncOrDataId::Func(id),
             Body::Text(Text {
                 alignment: u64::from(buffer.alignment),
+                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
                 bytes,
                 relocs,
             }),
@@ -906,6 +916,7 @@ impl Module for PreparedObject {
             FuncOrDataId::Func(id),
             Body::Text(Text {
                 alignment,
+                frame: None,
                 bytes: bytes.into(),
                 relocs: relocs.to_vec(),
             }),

@@ -740,23 +740,13 @@ pub fn emit_compact_numeric_object_with_limits(
     shapes: impl IntoIterator<Item = (String, [u64; 2])>,
     limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
-    let check = |dimension, required, limit| {
-        if required > limit {
-            Err(NativeCompileError::Limit { dimension, required, limit })
-        } else { Ok(()) }
-    };
-    check("nodes", artifact.nodes().len() as u64, limits.max_nodes)?;
-    check("inputs", artifact.inputs().len() as u64, limits.max_inputs)?;
-    check("outputs", artifact.outputs().len() as u64, limits.max_outputs)?;
+    use crate::native_artifact::compiler::limit;
+    limit("nodes", artifact.nodes().len() as u64, limits.max_nodes)?;
+    limit("inputs", artifact.inputs().len() as u64, limits.max_inputs)?;
+    limit("outputs", artifact.outputs().len() as u64, limits.max_outputs)?;
     let configuration = NativeCompilerConfiguration::capture(std::iter::empty())
         .with_matrix_input_shapes(shapes);
-    let (object, metadata) =
-        emit_compact_with_inputs(artifact, catalog, false, &configuration.0, None, limits)?;
-    for (key, limit) in [("stack_bytes", limits.max_stack_bytes), ("code_bytes", limits.max_code_bytes)] {
-        let bytes = metadata[key].as_u64().ok_or_else(|| backend("missing compact resource usage"))?;
-        check(key, bytes, limit)?;
-    }
-    Ok((object, metadata))
+    emit_compact_with_inputs(artifact, catalog, false, &configuration.0, None, limits)
 }
 
 fn emit_compact_with_inputs(
@@ -930,15 +920,15 @@ fn compile_compact(
         lowered.plan().blocks().len(),
         lowered.plan().values().len()
     );
+    let plan = lowered.plan();
+    crate::native_artifact::codegen::control::preflight_counts(
+        plan.blocks().len(),
+        plan.transport_input_count(),
+        plan.transport_output_count(),
+        plan.values().len(),
+        limits,
+    )?;
     let mut checked = if let Some((symbol, capacity_aware)) = symbol {
-        let plan = lowered.plan();
-        crate::native_artifact::codegen::control::preflight_counts(
-            plan.blocks().len(),
-            plan.transport_input_count(),
-            plan.transport_output_count(),
-            plan.values().len(),
-            limits,
-        )?;
         let mut nested_tables = None;
         let facts = plan.facts();
         let frames = checked_entry::BufferFrames::new();
@@ -1018,6 +1008,7 @@ fn compile_compact(
             compiler_inputs,
             selected_profiles,
             measurements,
+            limits,
             checked.as_mut(),
         );
         measurements.finish_attempt(&result);
@@ -1052,6 +1043,7 @@ fn emit_prepared_compact_object(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
+    limits: NativeCompileLimits,
     mut checked: Option<&mut CheckedDefinition>,
 ) -> Result<CompactEmission, NativeCompileError> {
     let route_work = measurements.route_collector();
@@ -1110,7 +1102,8 @@ fn emit_prepared_compact_object(
         }
     });
     measurements.record_route_work(route_work.as_ref());
-    let metadata = metadata?;
+    let mut metadata = metadata?;
+    let stack = checked.is_none().then(|| module.retained_stack()).transpose()?;
     let checked = checked
         .map(|definition| {
             definition.finish(
@@ -1137,7 +1130,16 @@ fn emit_prepared_compact_object(
     let product = measurements
         .stage("object_finalization", || module.finish())
         .map_err(backend)?;
-    measurements.object(&product);
+    let code_bytes = measurements.object(&product);
+    if let Some((stack_bytes, entries)) = stack {
+        use crate::native_artifact::compiler::limit;
+        let usage = NativeCodeFootprint { stack_bytes, code_bytes };
+        limit("stack_bytes", usage.stack_bytes, limits.max_stack_bytes)?;
+        limit("code_bytes", usage.code_bytes, limits.max_code_bytes)?;
+        metadata["stack_bytes"] = usage.stack_bytes.into();
+        metadata["code_bytes"] = usage.code_bytes.into();
+        metadata["entry_stack_bytes"] = serde_json::json!(entries);
+    }
     let bytes = measurements
         .stage("object_serialization", || product.emit())
         .map_err(backend)?;
