@@ -268,7 +268,7 @@ impl CheckedDefinition {
                         return Err(invalid("prepared production return changed the certified row"));
                     }
                     let mut sites = match &entry.source {
-                        production_entry::Source::Scan(scan) => Some(scan.sites(actions, plan)?),
+                        production_entry::Source::Scan(scan) => Some(scan.sites(actions, plan, layout)?),
                         production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan())?),
                         production_entry::Source::Join(..) => None,
                     };

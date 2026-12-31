@@ -1,14 +1,21 @@
-//! Match each source row transfer to its current concrete alternatives and
-//! managed frame lane. Physical owner and capacity are selected later.
+//! Bind source row transfers to typed field paths in the compact layout.
+//! The selected recipe must preserve each whole descriptor. The owner
+//! flow separately decides which transfers retain, move or release it.
 use super::{
     Action, Bounds, Branch, CompactPortKind, Loop, Place, Primitive, RowExtent, RowFact,
     RowVersion, Scalar, Shape, Site, SourceValue as Value, Term, admission, scan_rows,
     scan_values::Transport,
 };
+use crate::native_artifact::program::compact::{
+    checked_entry::invalid,
+    layout::{ARRAY_OWNER, ARRAY_WORDS, Layout, LayoutKind},
+    recipes::Recipe,
+};
+use crate::native_artifact::NativeCompileError;
 use mech_core::SchemaBody;
 use mech_engine::native_artifact::{
-    NativeBufferFrameField as LayoutField, NativeBufferFrameLane as Lane, NativeBufferFrames,
-    NativeMatchOrigin, NativeStructuralStep,
+    NativeAggregateWord as Word, NativeMatchOrigin, NativeScalarAggregateAction as Aggregate,
+    NativeStructuralStep,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +61,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct At {
     pub role: Transfer,
     pub requested_source: Option<Field>,
     pub destination: Field,
-    pub managed: Option<usize>,
+    pub descriptor_offsets: Option<[usize; 2]>,
     pub from: Option<Proof>,
     pub unresolved: Option<Missing>,
 }
@@ -86,6 +93,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Missing {
 }
 
 struct Collector<'a, 's, 'p> {
+    layout: Option<Layout>,
     values: Transport<'s, 'p>,
     bounds: Option<&'a mut Bounds>,
     known: &'a BTreeMap<u32, RowFact>,
@@ -110,6 +118,7 @@ pub(super) fn derive(
         })
         .collect();
     let mut collector = Collector {
+        layout: Layout::derive(plan).ok(),
         values: Transport::new(shape),
         bounds,
         known,
@@ -311,12 +320,7 @@ impl Ledger {
         let (frame, ordinal) = shape.data_projection(output)?;
         let source = RowVersion { value: frame, at: site };
         let result = RowVersion { value: output, at: site };
-        let rows = if scan_rows::kind(shape, output).is_some() {
-            1
-        } else {
-            let frames = shape.frames?;
-            managed_fields(frames, frames.fields(output)?)?
-        };
+        let rows = fields(shape, output).len();
         if rows == 0 {
             return None;
         }
@@ -342,6 +346,56 @@ impl Ledger {
         (paths.len() == rows).then_some(Projection { source, ordinal, result, rows })
     }
 
+    pub(in crate::native_artifact::program::compact::checked_entry) fn verify_selected(
+        &self,
+        layout: &Layout,
+        actions: &[Recipe],
+    ) -> Result<(), NativeCompileError> {
+        for transfer in &self.transfers {
+            let source = transfer.requested_source.as_ref()
+                .ok_or_else(|| invalid("checked row transfer has no source"))?;
+            let destination = &transfer.destination;
+            let offsets = descriptor_offsets(layout, source, destination)
+                .ok_or_else(|| invalid("selected row transfer has no typed descriptor"))?;
+            if Some(offsets) != transfer.descriptor_offsets || transfer.from.is_none() {
+                return Err(invalid("selected row descriptor differs from the checked field"));
+            }
+            let [from, to] = offsets;
+            let (input, result) = (source.current.value, destination.current.value);
+            let recipe = actions.get(transfer.site as usize)
+                .ok_or_else(|| invalid("checked row transfer has no selected operation"))?;
+            let matches = match (transfer.role, recipe) {
+                (Transfer::Pack, Recipe::Aggregate(Aggregate::Pack { output, words })) => {
+                    *output == result && (0..ARRAY_WORDS).all(|i| {
+                        matches!(words.get(to + i), Some(Word::Field(v, offset))
+                            if *v == input && *offset == from + i)
+                    })
+                }
+                (Transfer::Projection, Recipe::Aggregate(Aggregate::Project {
+                    source, offset, output, guards,
+                })) => {
+                    (*source, *output) == (input, result) && guards.is_empty()
+                        && offset.checked_add(to) == Some(from)
+                }
+                (Transfer::Copy, Recipe::Aggregate(Aggregate::Copy { source, output })) => {
+                    (*source, *output) == (input, result) && from == to
+                }
+                (Transfer::RowView, Recipe::Buffer {
+                    operation: Primitive::MatrixConversion, operands, output,
+                }) => operands.as_ref() == [input] && *output == result && from == to,
+                // Tail geometry fixes the seed, backedge and return. The
+                // separate exit copy is checked above like any other copy.
+                (Transfer::Seed | Transfer::Backedge | Transfer::Return, Recipe::None) => from == to,
+                (Transfer::Publish, _) => input == result && from == to,
+                _ => false,
+            };
+            if !matches {
+                return Err(invalid("selected operation changes a checked row transfer"));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn unresolved_sites(&self) -> impl Iterator<Item = Site> + '_ {
         self.transfers
             .iter()
@@ -349,16 +403,26 @@ impl Ledger {
     }
 }
 
-fn managed_fields(frames: &NativeBufferFrames, fields: &[LayoutField]) -> Option<usize> {
-    fields.iter().try_fold(0_usize, |total, &field| {
-        let count = match field.lane() {
-            Lane::Scalar { .. } => 0,
-            Lane::Managed { .. } => 1,
-            Lane::Composite { .. } => managed_fields(frames, frames.children(field)?)?,
-            Lane::Tagged { .. } => return None,
+// Row extents can be widened at a join. The compact descriptor still
+// carries both dimensions. Require an exact element and owner lane at
+// both field paths rather than inferring an owner from the word count.
+fn descriptor_offsets(layout: &Layout, source: &Field, destination: &Field) -> Option<[usize; 2]> {
+    let offset = |field: &Field| {
+        let root = layout.types.get(field.current.value.get() as usize)?;
+        let (at, row) = root.at_path(&field.path).ok()?;
+        let LayoutKind::Array { element } = &row.kind else { return None };
+        let LayoutKind::Scalar { bytes, signed: false, float: false } = element.kind else {
+            return None;
         };
-        total.checked_add(count)
-    })
+        (u64::from(bytes) == field.element_bytes
+            && row.words == ARRAY_WORDS
+            && row.owners == [ARRAY_OWNER]
+            && root.owners.contains(&at.checked_add(ARRAY_OWNER)?)
+            && at.checked_add(ARRAY_WORDS)? <= root.words)
+            .then_some(at)
+    };
+    (source.element_bytes == destination.element_bytes)
+        .then_some([offset(source)?, offset(destination)?])
 }
 
 fn place(value: Value, fields: &[usize], at: Site) -> Place {
@@ -430,10 +494,12 @@ impl Collector<'_, '_, '_> {
         let requested_source = source
             .as_ref()
             .map(|place| coordinate(place.value, place.at, place.fields.clone(), kind));
-        let slot = slot(shape, result, &destination.path);
+        let offsets = self.layout.as_ref().and_then(|layout| {
+            descriptor_offsets(layout, requested_source.as_ref()?, &destination)
+        });
         let proof = if let Some(reason) = missing {
             Err(reason)
-        } else if let (Some(source), Some(_)) = (source, slot) {
+        } else if let (Some(source), Some(_)) = (source, offsets) {
             self.prove(kind, source)
         } else {
             Err(Missing::FrameLayout)
@@ -448,7 +514,7 @@ impl Collector<'_, '_, '_> {
             role,
             requested_source,
             destination,
-            managed: slot.flatten(),
+            descriptor_offsets: offsets,
             from,
             unresolved,
         });
@@ -495,26 +561,6 @@ impl Collector<'_, '_, '_> {
             extent: proof.extent,
             alternatives: proof.alternatives,
         })
-    }
-}
-
-/// Direct rows have their own slot. Aggregate rows must match a managed frame
-/// lane at the exact canonical field path, including nested record paths.
-fn slot(shape: &Shape<'_, '_>, value: Value, path: &[usize]) -> Option<Option<usize>> {
-    let Some((&first, rest)) = path.split_first() else {
-        return scan_rows::kind(shape, value).map(|_| None);
-    };
-    let frames = shape.frames?;
-    let mut field = *frames.fields(value)?.get(first)?;
-    for &next in rest {
-        if !matches!(field.lane(), Lane::Composite { .. }) {
-            return None;
-        }
-        field = *frames.children(field)?.get(next)?;
-    }
-    match field.lane() {
-        Lane::Managed { at } => Some(Some(at)),
-        _ => None,
     }
 }
 

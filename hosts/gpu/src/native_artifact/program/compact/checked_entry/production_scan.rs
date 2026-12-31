@@ -73,7 +73,9 @@ impl ScanCertificate {
         &self,
         actions: &[Recipe],
         plan: &NativeProgramArtifactPlan,
+        layout: &super::super::layout::Layout,
     ) -> Result<LoopSites, NativeCompileError> {
+        self.inventory.ownership.frames.verify_selected(layout, actions)?;
         for obligation in &self.inventory.ownership.buffer_calls {
             verify_buffer_recipe(actions, obligation.site, obligation.source, obligation.payload, obligation.result)?;
         }
