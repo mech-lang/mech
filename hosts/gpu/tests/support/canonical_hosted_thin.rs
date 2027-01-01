@@ -5,6 +5,50 @@ use mech_gpu::native_artifact::{
     emit_thin_program_object_with_limits,
 };
 
+fn thin_imports(
+    object: &mech_gpu::native_artifact::ThinProgramObject,
+) -> std::collections::BTreeSet<&str> {
+    use cranelift_object::object::{File, Object, ObjectSymbol};
+    let file = File::parse(object.object.as_slice()).unwrap();
+    file.symbols()
+        .filter(|symbol| symbol.is_undefined())
+        .filter_map(|symbol| symbol.name().ok())
+        .map(|name| name.trim_start_matches('_'))
+        .filter(|name| name.starts_with("mech_thin_"))
+        .collect()
+}
+
+// The selector operations below consume the generic table sort. Check the
+// object independently of the reported arena size. Each publication on the
+// ordinary path appends one immutable handle. On an index hit a zeroed
+// buffer replaces the unique result, without an extra publication.
+fn assert_inventory_layout(
+    object: &mech_gpu::native_artifact::ThinProgramObject,
+    selection: &[&str],
+    lines: usize,
+) {
+    let imports = thin_imports(object);
+    let common = [
+        "stdin_text",
+        "present_u64",
+        "unique_u64",
+        "zeroed", // The counts vector.
+        "table_u64",
+        "sort_indices",
+    ];
+    for &helper in common.iter().chain(selection).chain(&["at", "stdout_word"]) {
+        assert!(
+            imports.contains(format!("mech_thin_{helper}").as_str()),
+            "missing thin helper {helper} in {imports:?}"
+        );
+    }
+    assert!(!imports.contains("mech_thin_ranked_histogram"));
+    assert!(!imports.contains("mech_thin_decimal_histogram"));
+    assert!(object.byte_entry.is_none() && !object.direct_line);
+    assert_eq!(object.value_slots, common.len() + selection.len());
+    assert_eq!(object.output_lines, lines);
+}
+
 const INVENTORY: &str = "\
 +> sequence
 +> table
@@ -41,7 +85,8 @@ fn standalone_accepts_typed_count_sort_and_checked_arithmetic_on_original_and_de
             )
             .unwrap();
             assert!(!object.object.is_empty());
-            assert_eq!((object.value_slots, object.output_lines), (2, 1));
+            // positions[range], then labels[selected positions].
+            assert_inventory_layout(&object, &["range", "gather", "gather"], 1);
             let limit = NativeCompileLimits {
                 max_code_bytes: 0,
                 ..Default::default()
@@ -166,7 +211,8 @@ descend(seen<{u64}>, n<u64>) => total<u64> :=
     | false => descend(all, n - 1).
 
 seed<{u64}> := {}
-n := parse-u64(@input/text)
+numbers := [word | word<u64> <- [parse-u64(@input/text)]]
+n := numbers[1]
 answer := descend(seed, n)
 @output/line <- answer<string>
 "#;
@@ -189,6 +235,22 @@ answer := descend(seed, n)
                 let (mut host, trace) = runtime(input, true);
                 execute(&mut host, &artifact, &jit, limits(), &memory).unwrap();
                 assert_eq!(trace.lock().unwrap().output, expected);
+                assert_eq!(memory.used_bytes(), 0);
+                host.shutdown().unwrap();
+            }
+            if source == sets {
+                // Absence cannot silently turn into a valid recursion depth.
+                let (mut host, trace) = runtime(b"bad", true);
+                assert!(matches!(
+                    execute(&mut host, &artifact, &jit, limits(), &memory),
+                    Err(
+                        mech_runtime::CanonicalNativeResourceRunError::BeforeCommit {
+                            phase: "native execution",
+                            ..
+                        }
+                    )
+                ));
+                assert_eq!(trace.lock().unwrap().deliveries, 0);
                 assert_eq!(memory.used_bytes(), 0);
                 host.shutdown().unwrap();
             }
@@ -236,7 +298,12 @@ fn standalone_emits_dynamic_ranges_and_each_ordered_stdout_line() {
             NativeCompileLimits::default(),
         )
         .unwrap();
-        assert_eq!((object.value_slots, object.output_lines), (10, 2));
+        // Gather the ranked column, then select each pair independently.
+        assert_inventory_layout(
+            &object,
+            &["gather", "range", "gather", "range", "gather"],
+            2,
+        );
     }
 }
 
@@ -582,7 +649,8 @@ outer(row<workspace>, turns<u64>) => result<u64> :=
     | false => next[1u64] + next[4u64].
 
 seed<workspace> := [0u64 2u64 0u64 3u64]
-answer := outer(seed, parse-u64(@input/text))
+numbers := [word | word<u64> <- [parse-u64(@input/text)]]
+answer := outer(seed, numbers[1])
 @output/line <- answer<string>
 "#;
     let aliased = r#"+> number/parse-u64
@@ -602,7 +670,8 @@ walk(row<workspace>, i<u64>, n<u64>) => answer<u64> :=
     | false => old + b.
 
 seed<workspace> := [0u64 0u64 0u64 0u64 0u64 0u64 0u64 0u64]
-n := parse-u64(@input/text)
+numbers := [word | word<u64> <- [parse-u64(@input/text)]]
+n := numbers[1]
 answer := walk(seed, 0, n)
 @output/line <- answer<string>
 "#;
@@ -639,7 +708,8 @@ sum-from(row<row>, i<u64>, end<u64>, sum<u64>) => result<u64> :=
     | true => sum-from(row, i + 1, end, sum + row[i])
     | * => sum.
 
-n := parse-u64(@input/text)
+numbers := [word | word<u64> <- [parse-u64(@input/text)]]
+n := numbers[1]
 start<row> := [0u64 | i <- 1u64..=n]
 filled := fill(start, 1, n)
 answer := sum-from(filled, 1, n, 0)
@@ -686,7 +756,7 @@ fn standalone_unwraps_and_destructures_tuple_rows_in_generators() {
 +> @output := cli/stdout
 
 parts := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "-")]]
-links := [(parse-u64(left), parse-u64(right)) | (left, right) <- parts]
+links := [(a, b) | (left, right) <- parts, a<u64> <- [parse-u64(left)], b<u64> <- [parse-u64(right)]]
 labels := {b | (a, b) <- links, a != b}
 answer := sum(labels<[u64]>)
 @output/line <- answer<string>
@@ -707,31 +777,46 @@ fn standalone_reuses_pair_projection_sets_and_private_membership() {
 +> @input := cli/stdin
 +> @output := cli/stdout
 
-n := parse-u64(@input/text)
-pairs := [(key, key + 1) | key <- 1u64..=n]
+numbers := [word | word<u64> <- [parse-u64(@input/text)]]
+n := numbers[1]
+pairs := [(key, key + 1u64) | key <- 1u64..=n]
 
-peers(key<u64>) => found<{u64}> :=
+peers(pairs<[(u64,u64)]:1,_>, key<u64>) => found<{u64}> :=
   found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
 
-spread(frontier<{u64}>, seen<{u64}>) => result<u64> :=
-  nearby := {next | value <- frontier, adjacent := peers(value), next <- adjacent}
+spread(pairs<[(u64,u64)]:1,_>, frontier<{u64}>, seen<{u64}>) => result<u64> :=
+  nearby := {next | value <- frontier, adjacent := peers(pairs, value), next <- adjacent}
   remainder := nearby ∖ seen
   expanded := seen ∪ remainder
   result := (remainder_size == 0)?
     | true => sum(frontier<[u64]>)
-    | * => spread(remainder, expanded).
+    | * => spread(pairs, remainder, expanded).
 
 start := {key | key <- 1u64..=n, key == 1}
-answer := spread(start, start)
+answer := spread(pairs, start, start)
 @output/line <- answer<string>
 "#;
-    let (variants, catalog) = artifacts(source);
-    for artifact in variants {
-        let object = emit_thin_program_object_with_limits(
-            &artifact, &catalog, NativeCompileLimits::default(),
-        ).unwrap();
-        for symbol in ["mech_thin_flow_expand_pair_frontier", "mech_thin_flow_seed_membership"] {
-            assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol.as_bytes()));
+    // A fresh relation on the next visit cannot reuse the seed index.
+    let changed = source.replace(
+        "spread(pairs, remainder, expanded)",
+        "spread([(a, b + 1u64) | (a, b) <- pairs], remainder, expanded)",
+    );
+    for (program, unchanged) in [(source, true), (changed.as_str(), false)] {
+        let (variants, catalog) = artifacts(program);
+        for artifact in variants {
+            let object = emit_thin_program_object_with_limits(
+                &artifact,
+                &catalog,
+                NativeCompileLimits::default(),
+            )
+            .unwrap();
+            let imports = thin_imports(&object);
+            assert_eq!(
+                imports.contains("mech_thin_flow_expand_pair_frontier"),
+                unchanged,
+                "{imports:?}"
+            );
+            assert!(imports.contains("mech_thin_flow_seed_membership"));
         }
     }
 }
@@ -745,8 +830,8 @@ fn standalone_fuses_split_rows_with_numeric_pair_and_label_consumers() {
 +> @output := cli/stdout
 
 rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
-pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), word <- split(replace(right, ";", " ")), b := parse-u64(word)]
-origins := {parse-u64(left) | (left, right) <- rows}
+pairs := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], word <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(word)]]
+origins := {n | (left, right) <- rows, n<u64> <- [parse-u64(left)]}
 targets := {b | (a, b) <- pairs}
 labels := origins ∪ targets
 answer := sum(labels<[u64]>)
@@ -757,8 +842,7 @@ answer := sum(labels<[u64]>)
         let object = emit_thin_program_object_with_limits(
             &artifact, &catalog, NativeCompileLimits::default(),
         ).unwrap();
-        let symbol = b"mech_thin_flow_parse_flat_pairs";
-        assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol));
+        assert!(thin_imports(&object).contains("mech_thin_flow_parse_flat_pairs"));
     }
 }
 
@@ -771,23 +855,43 @@ fn standalone_builds_delimited_pair_indexes_and_filters_their_counts() {
 +> @output := cli/stdout
 
 rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
-pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), word <- split(replace(right, ";", " ")), b := parse-u64(word)]
+pairs := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], word <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(word)]]
 
-peers(key<u64>) => found<{u64}> :=
+peers(pairs<[(u64,u64)]:1,_>, key<u64>) => found<{u64}> :=
   found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
 
-labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- pairs}
-leaves := {key | key <- labels, adjacent := peers(key), adjacent_size < 2}
+labels := {n | (left, right) <- rows, n<u64> <- [parse-u64(left)]} ∪ {b | (a, b) <- pairs}
+leaves := {key | key <- labels, adjacent := peers(pairs, key), adjacent_size < 2}
 answer := sum(leaves<[u64]>)
 @output/line <- answer<string>
 "#;
-    let (variants, catalog) = artifacts(source);
-    for artifact in variants {
-        let object = emit_thin_program_object_with_limits(
-            &artifact, &catalog, NativeCompileLimits::default(),
-        ).unwrap();
-        for symbol in ["mech_thin_flow_parse_indexed_pairs", "mech_thin_flow_filter_pair_counts"] {
-            assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol.as_bytes()));
+    // The packed index is private to the count filter. A separate
+    // projection requires the ordinary index and must keep its neighbors.
+    let observed = source.replace(
+        "answer := sum(leaves<[u64]>)",
+        "degrees := [adjacent_size | key <- labels, adjacent := peers(pairs, key)]\nanswer := sum(leaves<[u64]>) + sum(degrees)",
+    );
+    for (program, packed) in [(source, true), (observed.as_str(), false)] {
+        let (variants, catalog) = artifacts(program);
+        for artifact in variants {
+            let object = emit_thin_program_object_with_limits(
+                &artifact,
+                &catalog,
+                NativeCompileLimits::default(),
+            )
+            .unwrap();
+            let imports = thin_imports(&object);
+            assert_eq!(
+                imports.contains("mech_thin_flow_parse_packed_pairs"),
+                packed,
+                "{imports:?}"
+            );
+            assert_eq!(
+                imports.contains("mech_thin_flow_parse_indexed_pairs"),
+                !packed,
+                "{imports:?}"
+            );
+            assert!(imports.contains("mech_thin_flow_filter_pair_counts"));
         }
     }
 }

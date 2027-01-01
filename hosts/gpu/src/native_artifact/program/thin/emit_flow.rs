@@ -432,7 +432,7 @@ pub(super) fn emit(
     let ascii_projections = map_projections(facts);
     let first_elements = first_elements(facts, &mut body.b, &uniform_words, &ascii_projections);
     let ascii_byte_rows = ascii_byte_rows(facts, &ascii_projections, &stable_word_views);
-    let pair_indices = pair_index::Indices::derive(facts, &mut body.b);
+    let pair_indices = pair_index::Indices::derive(facts, &invariant_lanes, &mut body.b);
     let (canonical_set_builders, tagged_set_unions) = library::canonical_set_builders(facts, &pair_indices);
     let split_words = split_words::Splits::derive(facts);
     let pair_text = pair_text::derive(facts, &split_words);
