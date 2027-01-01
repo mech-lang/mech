@@ -36,23 +36,69 @@ pub(in crate::native_artifact) mod collection_reductions;
 pub(in crate::native_artifact) mod visit_predecessors;
 pub(in crate::native_artifact) mod worker_values;
 
-/// Canonical arguments are source operands or parent-piece owner pins. Numeric
-/// SSA/reconciliation words never install managed owners in this bank.
-pub(in crate::native_artifact) fn call_value_bound(
+#[derive(Default, Clone, Copy)]
+pub(in crate::native_artifact) struct ArgumentStorage {
+    pub managed_values: usize,
+    pub scratch_words: usize,
+}
+
+/// Numeric home words have no managed owner. A window needs two live
+/// owners but five words to pass them and their bounds.
+pub(in crate::native_artifact) fn argument_storage(
     plan: &NativeProgramArtifactPlan,
-    compositions: &composition::Layout,
-    window_owners: bool,
-) -> usize {
-    plan.blocks()
+    composed: ArgumentStorage,
+    windows: bool,
+    borrowed: &borrowed::Layout,
+    owners: Option<&mech_engine::native_artifact::NativeMapOwnerWords>,
+    tails: &tail::Layout,
+    parallel: &parallel::Layout,
+    collections: &[word_collections::Region],
+    epilogue: usize,
+) -> ArgumentStorage {
+    let arity = plan
+        .blocks()
         .iter()
         .filter_map(|block| match block.action() {
             NativeIterationAction::LibraryCall { operands, .. } => Some(operands.len()),
             _ => None,
         })
         .max()
-        .unwrap_or(0)
-        .max(compositions.argument_values())
-        .max(if window_owners { 2 } else { 0 })
+        .unwrap_or(0);
+    let managed_values = arity
+        .max(composed.managed_values)
+        .max(if windows { 2 } else { 0 });
+    let mut scratch_words = arity
+        .max(composed.scratch_words)
+        .max(if windows { 5 } else { 0 })
+        .max(
+            borrowed
+                .regions
+                .iter()
+                .map(|r| r.capture_words())
+                .max()
+                .unwrap_or(0),
+        )
+        .max(owners.map_or(0, map_owner::initial_words))
+        .max(usize::from(!parallel.regions.is_empty()))
+        .max(if collections.is_empty() { 0 } else { 3 })
+        .max(epilogue);
+    for region in &tails.regions {
+        scratch_words = scratch_words.max(4);
+        if let Some(proof) = &region.numeric {
+            scratch_words = scratch_words.max(if proof.writes() {
+                proof.write_argument_words()
+            } else {
+                proof.words + 2
+            });
+        }
+        if let Some(capture) = &region.captures {
+            scratch_words = scratch_words.max(capture.words() + 2);
+        }
+    }
+    ArgumentStorage {
+        managed_values,
+        scratch_words,
+    }
 }
 
 /// Recomputed both on source preparation and independent build-image loading.
@@ -433,74 +479,15 @@ impl PreparedNativeProgram {
         // Programs without owner candidates keep no second copy of their
         // existing scalar slot/action/constant inventories in the descriptor.
         let map_owner_words = (!map_owner_words.regions().is_empty()).then_some(map_owner_words);
-        let call_arity = plan
-            .blocks()
-            .iter()
-            .filter_map(|block| match block.action() {
-                NativeIterationAction::LibraryCall { operands, .. } => Some(operands.len()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
-        let max_call_values = call_value_bound(
-            &plan,
-            &compositions,
+        let ArgumentStorage {
+            managed_values: max_call_values,
+            scratch_words: max_library_inputs,
+        } = argument_storage(
+            &plan, compositions.argument_storage(),
             !window_regions.is_empty() || !string_map_regions.is_empty(),
+            &borrowed_strings, map_owner_words.as_ref(), &closed_tails, &parallel,
+            &word_collections, numeric_binary.epilogue_arguments(),
         );
-        let max_library_inputs = call_arity
-            .max(
-                if window_regions.is_empty() && string_map_regions.is_empty() {
-                    0
-                } else {
-                    5
-                },
-            )
-            .max(
-                borrowed_strings
-                    .regions
-                    .iter()
-                    .map(|r| r.capture_words())
-                    .max()
-                    .unwrap_or(0),
-            )
-            .max(
-                map_owner_words
-                    .as_ref()
-                    .map_or(0, native::program::prepare::map_owner::initial_words),
-            )
-            .max(
-                closed_tails
-                    .regions
-                    .iter()
-                    .filter_map(|r| r.numeric.as_ref())
-                    .map(|p| {
-                        if p.writes() {
-                            p.write_argument_words()
-                        } else {
-                            p.words + 2
-                        }
-                    })
-                    .max()
-                    .unwrap_or(0),
-            )
-            .max(usize::from(!parallel.regions.is_empty()))
-            .max(
-                closed_tails
-                    .regions
-                    .iter()
-                    .filter_map(|region| region.captures.as_ref())
-                    .map(|proof| proof.words() + 2)
-                    .max()
-                    .unwrap_or(0),
-            )
-            .max(if closed_tails.regions.is_empty() {
-                0
-            } else {
-                4
-            })
-            .max(compositions.argument_words())
-            .max(if word_collections.is_empty() { 0 } else { 3 })
-            .max(numeric_binary.epilogue_arguments());
         let types: Box<[_]> = plan
             .values()
             .iter()

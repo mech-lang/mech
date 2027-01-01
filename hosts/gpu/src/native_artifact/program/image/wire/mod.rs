@@ -877,21 +877,28 @@ fn decode_inner<
             )
         }
     };
-    if w.max_library_inputs < numeric_binary.epilogue_arguments() {
+    let epilogue = numeric_binary.epilogue_arguments();
+    if w.max_library_inputs < epilogue {
         return Err("restored product epilogue arguments exceed admitted backing".into());
     }
-    if w.max_library_inputs < compositions.argument_words() {
+    let composed = compositions.argument_storage();
+    if w.max_library_inputs < composed.scratch_words {
         return Err("restored parent native argument bank is too small".into());
     }
-    // The managed prefix is not serialized permission. Reconstruct it from
-    // source calls, checked parent pieces and source-derived window candidates.
-    let max_call_values = native::program::prepare::call_value_bound(
-        &plan,
-        &compositions,
+    // Rebuild both minima. Older images can have extra scratch capacity,
+    // which must never become permission to install extra owner pins.
+    let required = native::program::prepare::argument_storage(
+        &plan, composed,
         !plan.window_regions().is_empty() || !plan.string_map_regions().is_empty(),
+        &borrowed_strings, map_owner_words.as_ref(), &closed_tails, &w.parallel,
+        &word_collections, epilogue,
     );
+    let max_call_values = required.managed_values;
     if max_call_values > w.max_library_inputs {
         return Err("restored canonical arguments exceed admitted backing".into());
+    }
+    if required.scratch_words > w.max_library_inputs {
+        return Err("restored argument scratch bank is too small".into());
     }
     // Independent images cannot invent or suppress a worker import. This also
     // rechecks all region sites/captures, including branches and cold exits.

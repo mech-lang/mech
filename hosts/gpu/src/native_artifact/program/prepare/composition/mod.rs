@@ -101,35 +101,18 @@ impl Layout {
         let parent = self.parents.get(parent)?;
         Some((parent, parent.children.get(child)?))
     }
-    pub(in crate::native_artifact) fn argument_words(&self) -> usize {
-        self.regions
-            .iter()
-            .map(|&(p, s)| {
-                let segment = &self.parents[p].segments[s];
-                segment
-                    .numeric
-                    .as_ref()
-                    .unwrap()
-                    .words
-                    .max(segment.frame_plan.as_ref().unwrap().sources.len())
-            })
-            .max()
-            .unwrap_or(0)
-    }
-    /// Canonical owner pins use source ordinals, not numeric word homes.
-    pub(in crate::native_artifact) fn argument_values(&self) -> usize {
-        self.regions
-            .iter()
-            .map(|&(p, s)| {
-                self.parents[p].segments[s]
-                    .frame_plan
-                    .as_ref()
-                    .unwrap()
-                    .sources
-                    .len()
-            })
-            .max()
-            .unwrap_or(0)
+    /// Frame sources pin managed values. Reconciliation also needs the
+    /// numeric segment's raw homes, which never install additional owners.
+    pub(in crate::native_artifact) fn argument_storage(&self) -> super::ArgumentStorage {
+        let mut storage = super::ArgumentStorage::default();
+        for &(parent, segment) in &self.regions {
+            let segment = &self.parents[parent].segments[segment];
+            let pins = segment.frame_plan.as_ref().unwrap().sources.len();
+            let words = segment.numeric.as_ref().unwrap().words;
+            storage.managed_values = storage.managed_values.max(pins);
+            storage.scratch_words = storage.scratch_words.max(pins).max(words);
+        }
+        storage
     }
     /// Source preparation and independently validated image loading use this
     /// same pure derivation. No serialized candidate inventory is accepted.

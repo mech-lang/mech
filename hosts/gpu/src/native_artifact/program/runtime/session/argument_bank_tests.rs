@@ -19,6 +19,29 @@ fn native_argument_bank_numeric_words_do_not_inflate_managed_values() {
             mode.compilation(),
         )
         .unwrap();
+        // A larger legacy scratch bank is compatible, but there must be
+        // room for all numeric reconciliation words even with few operands.
+        let mut image: serde_json::Value = serde_json::from_slice(
+            &jit.descriptor().encode_build_owned_image().unwrap(),
+        ).unwrap();
+        let required = jit.descriptor().metadata().max_library_inputs;
+        let pins = jit.descriptor().metadata().max_call_values;
+        assert!(required > pins);
+        for words in [required - 1, required, required + 1] {
+            image["descriptor"]["max_library_inputs"] = words.into();
+            let bytes = serde_json::to_vec(&image).unwrap();
+            // SAFETY: isolated reader fixture, no calls to emitted code.
+            let restored = unsafe {
+                crate::native_artifact::NativeProgramDescriptor::decode_build_owned_image(
+                    &bytes, &mech_stdlib::source_catalog(),
+                )
+            };
+            assert_eq!(restored.is_ok(), words >= required, "capacity {words}/{required}");
+            if let Ok(descriptor) = restored {
+                assert_eq!(descriptor.metadata().max_call_values, pins);
+                assert_eq!(descriptor.metadata().max_library_inputs, words);
+            }
+        }
         for restored in [false, true] {
             let restored_descriptor = restored.then(|| {
                 crate::native_artifact::program::runtime::tests::restore_admitted_helper_descriptor(
@@ -54,7 +77,7 @@ fn native_argument_bank_numeric_words_do_not_inflate_managed_values() {
                 .max()
                 .unwrap();
             assert!(metadata.max_library_inputs > maximum_values);
-            let maximum_values = maximum_values.max(metadata.compositions.argument_values());
+            let maximum_values = maximum_values.max(metadata.compositions.argument_storage().managed_values);
             assert_eq!(metadata.max_call_values, maximum_values);
             let memory = mode.memory_budget();
             let prepared = Prepared::new(descriptor, mode.execution(), &memory).unwrap();
