@@ -26,7 +26,7 @@ fn numeric_phase_map_source_proof_keeps_exact_shapes_and_cold_range_boundaries()
             )
             .unwrap();
             let m = jit.descriptor().metadata();
-            let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
+            let maps = matrix_maps::from_layout(&m.plan, &m.numeric_maps);
             assert_eq!(
                 maps.len(),
                 usize::from(expected.is_some()),
@@ -75,7 +75,7 @@ fn numeric_phase_map_source_proof_binds_training_map_to_its_exact_state_field() 
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
+        let maps = matrix_maps::from_layout(&m.plan, &m.numeric_maps);
         assert_eq!(maps.len(), 1);
         assert_eq!(maps[0].count, 40);
         assert_eq!(maps[0].extents, [40, 1]);
@@ -158,7 +158,7 @@ fn numeric_phase_map_source_proof_rejects_state_swaps_and_conflicting_destinatio
             )
             .unwrap();
             let m = jit.descriptor().metadata();
-            let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
+            let maps = matrix_maps::from_layout(&m.plan, &m.numeric_maps);
             assert_eq!(maps.len(), 1);
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) =
                 &m.plan.iterations()[0]
@@ -191,7 +191,7 @@ fn numeric_phase_map_source_proof_funds_original_factories_and_rejects_missing_s
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
+        let maps = matrix_maps::from_layout(&m.plan, &m.numeric_maps);
         let map = &maps[0];
         let bound = map.budget(&m.plan, &m.calls, &m.visits).unwrap();
         assert_eq!(bound.schema_bytes, m.observation_schema_bytes);
@@ -994,7 +994,7 @@ fn numeric_phase_map_source_proof_keeps_rectangles_nested_folds_and_complete_out
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
+        let maps = matrix_maps::from_layout(&m.plan, &m.numeric_maps);
         let maps = maps
             .iter()
             .filter(|r| {

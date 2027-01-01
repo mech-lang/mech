@@ -12,6 +12,9 @@ pub(in crate::native_artifact) struct Rectangle {
     pub inner_element: u32,
     pub range_prepare: u32,
     pub transpose: u32,
+    // Source-only evidence. The stable image contains the exact elided values.
+    #[serde(skip)]
+    pub finite_site: Option<u32>,
     pub bounds: Bounds,
     pub elided_values: Vec<u32>,
 }
@@ -24,17 +27,27 @@ pub(in crate::native_artifact) enum Bounds {
     Current { operands: [u32; 2] },
 }
 impl Rectangle {
-    /// A checked transpose and its private result belong to the same
-    /// region. Keep the original site for scalar replay and admission.
-    pub fn finite_site(&self, plan: &Plan, region: &Region) -> Option<u32> {
-        let Action::LibraryCall { output, .. } = plan.blocks()[self.transpose as usize].action()
+    /// Bound images omit derived sites. Rebind the sole direct read against
+    /// the plan, without taking check identity or permission from the image.
+    pub(super) fn rebind(&mut self, facts: &Facts<'_>) -> Option<()> {
+        let plan = facts.plan();
+        let Action::LibraryCall { template, output, .. } = plan.blocks().get(self.transpose as usize)?.action()
         else { return None };
-        region.sites.iter().copied().find(|&site| matches!(
-            plan.blocks()[site as usize].action(),
-            Action::LibraryCall { template, operands, .. }
-                if template.primitive() == Primitive::MatrixRequireFinite
-                    && operands.as_ref() == [*output]
-        ))
+        if template.primitive() != Primitive::MatrixTranspose {
+            return None;
+        }
+        let [Read::Action(site)] = facts.read_roles(*output).ok()? else { return None };
+        match plan.blocks().get(*site as usize)?.action() {
+            Action::CollectionPush { value, .. } if value == output => self.finite_site = None,
+            _ => {
+                let checked = transposes::finite_result(facts, *output, *site, |v| v == *output)?;
+                if self.elided_values.last().copied() != Some(checked.get()) {
+                    return None;
+                }
+                self.finite_site = Some(*site);
+            }
+        }
+        Some(())
     }
 
     pub fn fixed(&self) -> Option<[u64; 3]> {
@@ -253,21 +266,17 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
                 only_read(facts, inner_definition.output(), site)?;
                 transpose = Some((site, *output));
             }
-            Action::LibraryCall { template, operands, output }
-                if !pushed
-                    && finite.is_none()
-                    && template.primitive() == Primitive::MatrixRequireFinite
-                    && transpose.is_some_and(|(_, value)| operands.as_ref() == [value])
-                    && template.inputs().first() == Some(template.output()) =>
-            {
-                only_read(facts, operands[0], site)?;
-                finite = Some(*output);
+            Action::LibraryCall { .. } if !pushed && finite.is_none() => {
+                let (_, raw) = transpose?;
+                let output = transposes::finite_result(facts, raw, site, |v| v == raw)?;
+                only_read(facts, raw, site)?;
+                finite = Some((site, output));
             }
             Action::CollectionPush { collection, value }
                 if *collection == id as u32
                     && !pushed
                     && site == outer.push()
-                    && transpose.is_some_and(|(_, output)| finite.unwrap_or(output) == *value) =>
+                    && transpose.is_some_and(|(_, output)| finite.map_or(output, |(_, checked)| checked) == *value) =>
             {
                 only_read(facts, *value, site)?;
                 pushed = true;
@@ -289,7 +298,6 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
     if kind(outer.output()).is_none()
         || kind(outer.output()) != kind(inner_definition.output())
         || kind(outer.output()) != kind(transposed)
-        || (finite.is_some() && kind(transposed) != Some(NativeScalarKind::F64))
     {
         return None;
     }
@@ -360,7 +368,7 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
     region.captures.retain(|&v| v != element.get());
     region.sites = sites.into_iter().collect();
     let mut elided_values = vec![inner.output, transposed.get(), cursor.semantic_output().get()];
-    if let Some(checked) = finite {
+    if let Some((_, checked)) = finite {
         elided_values.push(checked.get());
     }
     region.rectangle = Some(Rectangle {
@@ -369,6 +377,7 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
         inner_element: inner.element,
         range_prepare: cursor.prepare(),
         transpose,
+        finite_site: finite.map(|(site, _)| site),
         bounds,
         elided_values,
     });

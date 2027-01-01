@@ -99,12 +99,11 @@ fn range(
 
 pub(in crate::native_artifact) const SCRATCH_LIMIT: u64 = 65_536;
 
-pub(super) fn candidate(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool) -> Option<MatrixMap> {
-    inspect(facts, region, guarded, |_, _| {})
+pub(super) fn candidate(plan: &Plan, region: &Region, guarded: bool) -> Option<MatrixMap> {
+    inspect(plan, region, guarded, |_, _| {})
 }
 
-fn inspect(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
-    let plan = facts.plan();
+fn inspect(plan: &Plan, region: &Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
     if !region.range || region.reduction.is_some() {
         return None;
     }
@@ -201,7 +200,7 @@ fn inspect(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool, mut g
         mech_core::shape_for_resolved_extents(&template.inputs()[0], &[1, count]).ok()?;
         mech_core::shape_for_resolved_extents(template.output(), &[count, 1]).ok()?;
         // Without a closed chain leave the next instruction on the ordinary path.
-        let _ = t.checked_completion(facts);
+        t.complete_phase();
         completion.extend(&t.continuation);
         (*t.continuation.last()?, t.output, [count, 1])
     } else {
@@ -274,10 +273,10 @@ fn inspect(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool, mut g
 }
 
 pub(in crate::native_artifact) fn from_layout(
-    facts: &NativeProgramFacts<'_>,
+    plan: &Plan,
     layout: &Layout,
 ) -> Vec<MatrixMap> {
-    layout.regions.iter().filter_map(|r| candidate(facts, r, false)).collect()
+    layout.regions.iter().filter_map(|r| candidate(plan, r, false)).collect()
 }
 
 /// Reconstruct destination identities from the canonical next-state fields.
@@ -432,12 +431,11 @@ pub(in crate::native_artifact) struct Replacement {
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn diagnostics(plan: &Plan, layout: &Layout) -> serde_json::Value {
     use serde_json::json;
-    let facts = plan.facts();
     let candidates = layout.regions.iter().filter(|r| r.range && r.reduction.is_none()).map(|r| {
         let mut row = json!({"candidate":"phase matrix map", "iteration": r.iteration,
             "body_sites":r.body.len(), "nested":r.nested.len(), "scratch_limit":SCRATCH_LIMIT});
         let mut geometry = None;
-        let proved = inspect(&facts, r, true, |shape, bytes| geometry = Some((shape,bytes)));
+        let proved = inspect(plan, r, true, |shape, bytes| geometry = Some((shape,bytes)));
         if let Some((shape, bytes)) = geometry {
             row["extents"] = json!(shape);
             row["payload_bytes"] = json!(bytes);

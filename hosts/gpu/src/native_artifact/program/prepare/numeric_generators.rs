@@ -149,7 +149,7 @@ impl Layout {
             return Ok(Self::default());
         }
         facts.validate_current_visits()?;
-        let maps = numeric_phase::matrix_maps::from_layout(facts, numeric_maps);
+        let maps = numeric_phase::matrix_maps::from_layout(plan, numeric_maps);
         let mut result = Self::default();
         for (id, _) in roots {
             match candidate(facts, numeric_maps, frames, aggregates, tails, &maps, binary, id as u32) {

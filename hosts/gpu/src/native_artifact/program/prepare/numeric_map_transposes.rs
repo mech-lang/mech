@@ -10,41 +10,62 @@ pub(in crate::native_artifact) struct Transpose {
     pub transpose: u32,
     pub output: u32,
     pub elided_values: Vec<u32>,
+    #[serde(skip)]
+    checked: Option<Box<Checked>>,
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Checked {
+    path: Vec<u32>,
+    intermediate: BTreeSet<u32>,
+    output: Value,
+}
+/// Both map forms bind the original, fallible operation. Only an ordinary
+/// row may name the operand through a separately proved copy chain.
+pub(super) fn finite_result(
+    facts: &Facts<'_>,
+    raw: Value,
+    site: u32,
+    accepts: impl FnOnce(Value) -> bool,
+) -> Option<Value> {
+    let plan = facts.plan();
+    let schema = plan.values().get(raw.get() as usize)?.definition();
+    let Action::LibraryCall { template, operands, output } = plan.blocks().get(site as usize)?.action()
+    else { return None };
+    let [input] = operands.as_ref() else { return None };
+    if template.primitive() != Primitive::MatrixRequireFinite
+        || !accepts(*input)
+        || kind(schema.body())? != NativeScalarKind::F64
+        || template.inputs() != std::slice::from_ref(schema)
+        || template.output() != schema
+        || plan.values().get(input.get() as usize)?.definition() != schema
+        || plan.values().get(output.get() as usize)?.definition() != schema
+        || facts.definition_sites(raw.get()).ok()?.len() != 1
+        || facts.definition_sites(output.get()).ok()?.len() != 1
+    {
+        return None;
+    }
+    Some(*output)
+}
+
 impl Transpose {
     /// A standalone transpose stops at its raw result. Only a complete phase
     /// can take responsibility for the following fallible source operation.
-    pub fn checked_completion(&mut self, facts: &Facts<'_>) -> Option<()> {
+    fn checked_completion(&self, facts: &Facts<'_>) -> Option<Checked> {
         let plan = facts.plan();
         let block = plan.blocks().get(self.transpose as usize)?;
         let Action::LibraryCall { template, output: raw, .. } = block.action() else {
             return None;
         };
         let schema = template.output();
-        if kind(schema.body())? != NativeScalarKind::F64
-            || raw.get() != self.output
-            || plan.values()[raw.get() as usize].definition() != schema
-            || facts.definition_sites(raw.get()).ok()?.len() != 1
+        if raw.get() != self.output || plan.values()[raw.get() as usize].definition() != schema
         {
             return None;
         }
         let mut copies = BTreeSet::new();
         let mut intermediate = BTreeSet::new();
         let check = reductions::sole_user(plan, facts, *raw, &mut copies, &mut intermediate)?;
-        let Action::LibraryCall { template, operands, output } = plan.blocks()[check as usize].action()
-        else {
-            return None;
-        };
-        if template.primitive() != Primitive::MatrixRequireFinite
-            || template.inputs() != std::slice::from_ref(schema)
-            || template.output() != schema
-            || operands.len() != 1
-            || !intermediate.contains(&operands[0].get())
-            || plan.values()[output.get() as usize].definition() != schema
-            || facts.definition_sites(output.get()).ok()?.len() != 1
-        {
-            return None;
-        }
+        let output = finite_result(facts, *raw, check, |v| intermediate.contains(&v.get()))?;
         let Terminator::Scalar(Term::Jump(next)) = block.terminator() else {
             return None;
         };
@@ -60,10 +81,19 @@ impl Transpose {
         if !copies.is_empty() {
             return None;
         }
-        self.continuation.extend(path);
-        self.elided_values.extend(intermediate);
-        self.output = output.get();
-        Some(())
+        Some(Checked { path, intermediate, output })
+    }
+
+    pub(super) fn bind(&mut self, facts: &Facts<'_>) {
+        self.checked = self.checked_completion(facts).map(Box::new);
+    }
+
+    pub fn complete_phase(&mut self) {
+        if let Some(checked) = self.checked.take() {
+            self.continuation.extend(checked.path);
+            self.elided_values.extend(checked.intermediate);
+            self.output = checked.output.get();
+        }
     }
 
     pub fn finite_site(&self) -> Option<u32> {
@@ -135,13 +165,16 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Transpos
     if !copies.iter().all(|site| continuation.contains(site)) {
         return None;
     }
-    Some(Transpose {
+    let mut result = Transpose {
+        checked: None,
         finish,
         continuation,
         transpose,
         output: output.get(),
         elided_values: elided.into_iter().collect(),
-    })
+    };
+    result.bind(facts);
+    Some(result)
 }
 pub(super) fn extend(facts: &Facts<'_>, layout: &mut Layout) {
     let plan = facts.plan();

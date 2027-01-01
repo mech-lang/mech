@@ -1716,9 +1716,11 @@ fn compact_visit_work_rejects_wrong_lengths_shapes_versions_duplicates_and_bound
 #[test]
 fn native_rectangular_numeric_maps_current_bounds_are_rederived_and_reject_changed_images() {
     use serde::Deserialize;
-    let source = "first := first<u64>\nlast := last<u64>\ndata := values<[u64]:1,4>\n[[data[i] + j | i <- first..=last]' | j <- items<[u64]>]\n";
+    let source = "lo := first<u64>\nhi := last<u64>\ndata := values<[u64]:1,4>\n[[data[i] + j | i <- lo..=hi]' | j <- items<[u64]>]\n";
     let catalog = mech_stdlib::source_catalog();
-    for artifact in artifacts(source) {
+    let checked = source.replace("values<[u64]", "values<[f64]").replace("data[i] + j", "data[i] + 0.25");
+    for (finite, artifact) in [source, &checked].into_iter().enumerate()
+        .flat_map(|(finite, text)| artifacts(text).map(|artifact| (finite != 0, artifact))) {
         let object = emit_program_object(&artifact, &catalog).unwrap();
         let expected = &object.descriptor().metadata().numeric_maps;
         let at = expected
@@ -1740,6 +1742,10 @@ fn native_rectangular_numeric_maps_current_bounds_are_rederived_and_reject_chang
         .unwrap();
         let image = serde_json::Value::deserialize(&mut reader).unwrap();
         reader.end().unwrap();
+        let rectangle = expected.regions[at].rectangle.as_ref().unwrap();
+        let record = &image["descriptor"]["numeric_maps"]["regions"][at]["rectangle"];
+        assert!(record.get("finite_site").is_none());
+        assert_eq!(rectangle.finite_site.is_some(), finite);
         for bound in [false, true] {
             // SAFETY: genuine metadata and binding from this exact checked
             // Object; these reader tests do not invoke any native entry.
@@ -1761,7 +1767,7 @@ fn native_rectangular_numeric_maps_current_bounds_are_rederived_and_reject_chang
             .unwrap();
             assert_eq!(&restored.metadata().numeric_maps, expected);
         }
-        for mutation in 0..8 {
+        for mutation in 0..10 {
             let mut changed = image.clone();
             let rectangle = &mut changed["descriptor"]["numeric_maps"]["regions"][at]["rectangle"];
             match mutation {
@@ -1775,6 +1781,8 @@ fn native_rectangular_numeric_maps_current_bounds_are_rederived_and_reject_chang
                 5 => rectangle["bounds"]["Current"]["rows"] = 4.into(),
                 6 => rectangle["bounds"]["Current"]["operands"] = serde_json::json!([]),
                 7 => rectangle["elided_values"] = serde_json::json!([]),
+                8 => rectangle["finite_site"] = 1.into(),
+                9 => rectangle["transpose"] = rectangle["range_prepare"].clone(),
                 _ => unreachable!(),
             }
             let encoded = mech_engine::native_artifact::encode_native_metadata_image(

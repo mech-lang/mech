@@ -83,7 +83,7 @@ impl MatrixMap {
             }
             let range = calls.get(rectangle.range_prepare as usize)?.as_ref()?;
             let transpose = calls.get(rectangle.transpose as usize)?.as_ref()?;
-            if let Some(site) = rectangle.finite_site(plan, &self.region) {
+            if let Some(site) = rectangle.finite_site {
                 let guard = calls.get(site as usize)?.as_ref()?;
                 if guard.template().inputs() != std::slice::from_ref(transpose.template().output())
                     || guard.template().output() != transpose.template().output()

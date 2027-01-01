@@ -101,7 +101,7 @@ pub(super) fn bound(
         .as_ref()?;
     let mut bytes = range.binding_metadata_bytes();
     let mut work = range.binding_work();
-    let finite = rectangle.finite_site(&metadata.plan, region);
+    let finite = rectangle.finite_site;
     if let Some(site) = finite {
         let guard = metadata.calls.get(site as usize)?.as_ref()?;
         let source = metadata.calls.get(rectangle.transpose as usize)?.as_ref()?;

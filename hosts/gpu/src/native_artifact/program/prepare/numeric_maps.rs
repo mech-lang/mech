@@ -264,6 +264,20 @@ fn ordered_body(
     (order.len() == edges.len() && order.first() == Some(&first)).then_some(order)
 }
 impl Layout {
+    /// Only source inventories are consumed here. Completed phase copies
+    /// already carry their extended continuation in the original wire fields.
+    pub fn rebind_completions(&mut self, facts: &Facts<'_>) -> Result<(), &'static str> {
+        for region in &mut self.regions {
+            if let Some(rectangle) = &mut region.rectangle {
+                rectangle.rebind(facts).ok_or("numeric rectangle lost its transpose result")?;
+            }
+            if let Some(transpose) = &mut region.transpose {
+                transpose.bind(facts);
+            }
+        }
+        Ok(())
+    }
+
     pub fn at_header(&self, site: usize) -> Option<&Region> {
         self.regions.get(self.headers.get(site).copied().flatten()?)
     }

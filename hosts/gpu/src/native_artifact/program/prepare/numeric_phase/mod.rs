@@ -405,7 +405,7 @@ impl Forest {
                 if region.reduction.is_some() {
                     candidates.extend(Reduction::from_region(plan, region));
                 } else {
-                    map_candidates.extend(matrix_maps::candidate(facts, region, guarded_shapes));
+                    map_candidates.extend(matrix_maps::candidate(plan, region, guarded_shapes));
                 }
             }
         }

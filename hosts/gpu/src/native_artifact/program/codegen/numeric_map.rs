@@ -814,7 +814,7 @@ fn emit_selected(
                 }
                 Action::CollectionPush { value, .. } => {
                     let result = word_at(b, &words, value.get())?;
-                    if region.rectangle.as_ref().and_then(|r| r.finite_site(plan, region)).is_some() {
+                    if region.rectangle.as_ref().and_then(|r| r.finite_site).is_some() {
                         // The cell stream is private. A decline replays the
                         // complete source row in its original failure order.
                         primitive(b, mech_engine::native_artifact::NativeScalarOp::F64RequireFinite, &[result], miss);

@@ -59,7 +59,7 @@ fn diagnose_numeric_child_composition() {
         "numeric_maps":&m.numeric_maps,
         "numeric_generators":crate::native_artifact::program::prepare::numeric_generators::Layout::derive(&m.plan.facts(),&m.numeric_maps,&m.buffer_frames,&m.scalar_aggregates,&m.closed_tails,&m.numeric_binary).unwrap(),
         "funded_numeric_generators": &m.numeric_generators,
-        "phase_maps":matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps),
+        "phase_maps":matrix_maps::from_layout(&m.plan, &m.numeric_maps),
         "selected_numeric_regions":m.closed_tails.regions.iter().filter(|r|r.numeric.is_some()).map(|r|r.iteration).collect::<Vec<_>>()});
     std::fs::write(
         folder.join("deriche-plan.json"),

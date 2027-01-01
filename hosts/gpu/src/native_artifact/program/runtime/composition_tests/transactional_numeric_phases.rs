@@ -452,7 +452,7 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
                     .buffer_frames
                     .numeric_prefix_projection(&metadata.plan, tail.carrier())
                     .unwrap();
-                let maps = matrix_maps::from_layout(&metadata.plan.facts(), &metadata.numeric_maps);
+                let maps = matrix_maps::from_layout(&metadata.plan, &metadata.numeric_maps);
                 assert!(
                     matrix_maps::destinations(
                         &metadata.plan.facts(),

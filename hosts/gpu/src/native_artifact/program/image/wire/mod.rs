@@ -545,6 +545,9 @@ fn decode_inner<
     if (image.version >= 7) != w.numeric_maps.is_some() {
         return Err("native descriptor version differs from numeric map inventory".into());
     }
+    if let Some(layout) = &mut w.numeric_maps {
+        layout.rebind_completions(&facts).map_err(str::to_owned)?;
+    }
     let numeric_maps = match w.numeric_maps {
         Some(layout) if OBJECT_BOUND => layout,
         image => {
