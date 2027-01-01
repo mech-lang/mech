@@ -590,3 +590,136 @@ fn borrowed_map_keys_publication_rejects_foreign_factory_and_account_and_keeps_l
         assert_eq!((m.used_bytes(), m.retained_snapshot_nodes()), (0, 0));
     }
 }
+
+#[cfg(feature = "convert")]
+#[test]
+fn borrowed_map_keys_open_only_at_the_bound_conversion_on_original_and_decoded_plans() {
+    for artifact in artifacts(
+        r#"
++> map
++> sequence
+renumber(keys<[string]>, at<u64>, end<u64>, index<{string:u64}>) => (out<{string:u64}>) :=
+  more := at < end
+  next := (more? | true => map/insert(index, keys[at + 1u64], at) | false => index)
+  out := (more? | true => renumber(keys, at + 1u64, end, next) | false => index).
+seed := dictionary<{string:u64}>
+keys := map/keys(seed)
+end := sequence/length(keys)
+renumber(keys,0u64,end,seed)
+"#,
+    ) {
+        let calls = prepared(&artifact);
+        let keys = calls
+            .iter()
+            .find(|c| c.template.primitive() == Primitive::StringMapKeys)
+            .unwrap();
+        let opening = calls
+            .iter()
+            .find(|c| c.template.primitive() == Primitive::MatrixConversion)
+            .unwrap();
+        let element = calls
+            .iter()
+            .find(|c| c.supports_string_matrix_key_loan())
+            .unwrap();
+        let other = prepared(&artifact);
+        let stale = other
+            .iter()
+            .find(|c| c.template.primitive() == Primitive::MatrixConversion)
+            .unwrap();
+        let memory = ManagedMemoryBudget::new(64 << 20);
+        let work = NativeLibraryWorkBudget::new(u64::MAX, u64::MAX, &memory).unwrap();
+        let source = seed(&artifact, keys, &["a".into(), "東京".into()], &memory);
+        let original = ordinary(keys, &source, limits(), &work).unwrap();
+        let converted = ordinary(opening, &original, limits(), &work).unwrap();
+        assert_ne!(original.schema_key(), converted.schema_key());
+        assert!(
+            keys.try_borrowed_map_keys(
+                element,
+                &source,
+                limits(),
+                &work,
+                ResourceDemand::default()
+            )
+            .unwrap()
+            .is_none()
+        );
+        let NativeBorrowedMapKeysChoice::View(mut view) = keys
+            .borrowed_map_keys_for_consumer(
+                element,
+                Some(opening),
+                &source,
+                limits(),
+                &work,
+                ResourceDemand::default(),
+            )
+            .unwrap()
+        else {
+            panic!("expected a selected key loan")
+        };
+        assert_eq!(view.schema_key(), original.schema_key());
+        let before = work.used();
+        assert!(
+            stale
+                .open_borrowed_map_keys(&mut view, limits(), &work, ResourceDemand::default())
+                .is_err()
+        );
+        assert_eq!(work.used(), before);
+        assert!(
+            opening
+                .borrowed_map_keys_opening_limits(&view)
+                .unwrap()
+                .is_none()
+        );
+        let mut denied = limits();
+        denied.max_output_elements = Some(1);
+        assert!(
+            opening
+                .open_borrowed_map_keys(&mut view, denied, &work, ResourceDemand::default())
+                .is_err()
+        );
+        assert_eq!(view.schema_key(), original.schema_key());
+        let before = work.used();
+        opening
+            .open_borrowed_map_keys(&mut view, limits(), &work, ResourceDemand::default())
+            .unwrap();
+        let spent = work.used().0 - before.0;
+        assert!(spent > 0);
+        let remaining = opening
+            .borrowed_map_keys_opening_limits(&view)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            remaining.max_compute_work.unwrap() + spent,
+            limits().max_compute_work.unwrap()
+        );
+        assert_eq!(view.schema_key(), converted.schema_key());
+        assert_eq!(view.shape(), converted.shape());
+        let mut meter = ResidentBudgetMeter::for_closed_analysis(u64::MAX, u64::MAX);
+        assert_eq!(
+            view.logical_footprint(),
+            budget::measure_borrowed_canonical_value_footprint(
+                &mut meter,
+                &converted,
+                artifact.schemas()
+            )
+            .unwrap()
+        );
+        assert!(
+            opening
+                .open_borrowed_map_keys(&mut view, limits(), &work, ResourceDemand::default())
+                .is_err()
+        );
+        let restored = keys.materialize_borrowed_map_keys(view, &work).unwrap();
+        let replayed = ordinary(opening, &restored, remaining, &work).unwrap();
+        assert_eq!(replayed.schema_key(), converted.schema_key());
+        assert_eq!(replayed.shape(), converted.shape());
+        assert_eq!(
+            replayed
+                .canonical_snapshot_bytes(artifact.schemas())
+                .unwrap(),
+            converted
+                .canonical_snapshot_bytes(artifact.schemas())
+                .unwrap()
+        );
+    }
+}

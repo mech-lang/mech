@@ -13,8 +13,8 @@ renumber(keys<[string]>,at<u64>,end<u64>,index<{string:u64}>) => (out<{string:u6
   more := at < end
   next := (more? | true => map/insert(index,keys[at + 1u64],at) | false => index)
   out := (more? | true => renumber(keys,at + 1u64,end,next) | false => index).
-tags := tags<[string]>
-histogram := map/histogram(tags)
+words := tags<[string]>
+histogram := map/histogram(words)
 keys := map/keys(histogram)
 end := sequence/length(keys)
 index := renumber(keys,0u64,end,histogram)
@@ -23,11 +23,11 @@ fn source(queries: bool) -> String {
     format!(
         "{DECLARATIONS}{}\nids := [index{{tag}} | tag <- {}]\nids\n",
         if queries {
-            "queries := queries<[string]>"
+            "requested := queries<[string]>"
         } else {
             ""
         },
-        if queries { "queries" } else { "tags" }
+        if queries { "requested" } else { "words" }
     )
 }
 #[derive(Clone, Copy, Default, Debug)]
@@ -390,18 +390,18 @@ fn generic_dictionary_images_rederive_exact_native_sources_and_public_escapes_st
 }
 
 fn guarded_source(inverted: bool, failing_bypass: bool) -> String {
-    let lookup = "[index{tag} | tag <- tags]";
+    let lookup = "[index{tag} | tag <- words]";
     let bypass = if failing_bypass {
-        "[1u64 / divisor<u64> | tag <- tags]"
+        "[1u64 / divisor<u64> | tag <- words]"
     } else {
-        "[0u64 | tag <- tags]"
+        "[0u64 | tag <- words]"
     };
     let (yes, no) = if inverted {
         (bypass, lookup)
     } else {
         (lookup, bypass)
     };
-    source(false).replace("ids := [index{tag} | tag <- tags]\nids\n",&format!(
+    source(false).replace("ids := [index{tag} | tag <- words]\nids\n",&format!(
         "allowed := (end >= 3u64) && (end <= 64u64)\nids := (allowed? | true => {yes} | false => {no})\nids\n"
     ))
 }

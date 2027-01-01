@@ -10,9 +10,23 @@ pub struct NativeBorrowedMapKeys {
     schema_key: SchemaKey,
     shape: ShapeInstance,
     logical: ValueFootprint,
+    source_key: SchemaKey,
     source_factory: std::sync::Arc<()>,
+    #[cfg(all(feature = "map_ops", feature = "convert"))]
+    opening: Option<Opening>,
+
     source_limits: MemoryBudgetLimits,
     source_spent: (u64, u64),
+}
+
+/// The selected conversion keeps its own call allowance. A late
+/// materialization can spend only the unconsumed part of that visit.
+#[cfg(all(feature = "map_ops", feature = "convert"))]
+#[derive(Debug)]
+struct Opening {
+    factory: std::sync::Arc<()>,
+    payload: u64,
+    remaining: Option<MemoryBudgetLimits>,
 }
 
 #[derive(Debug)]
@@ -34,13 +48,22 @@ impl NativePreparedLibraryCall {
         if work.has_active_call_limit()? {
             return Ok(None);
         }
-        self.try_borrowed_map_keys_in_call(element, source, limits, work, coexistence, work.used())
+        self.try_borrowed_map_keys_in_call(
+            element,
+            None,
+            source,
+            limits,
+            work,
+            coexistence,
+            work.used(),
+        )
     }
 
     #[cfg(feature = "map_ops")]
     fn try_borrowed_map_keys_in_call(
         &self,
         element: &NativePreparedLibraryCall,
+        opening: Option<&NativePreparedLibraryCall>,
         source: &Value,
         limits: MemoryBudgetLimits,
         work: &NativeLibraryWorkBudget,
@@ -50,9 +73,37 @@ impl NativePreparedLibraryCall {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
         if self.template.primitive() != Primitive::StringMapKeys
             || !element.supports_string_matrix_key_loan()
-            || element.input_keys.first() != Some(&self.output_key)
             || element.template.program_revision() != self.template.program_revision()
         {
+            return Ok(None);
+        }
+        let parameters = self.template.output().dimension_parameters().len();
+        let (target, parameters) = match opening {
+            None => (self.output_key, parameters),
+            Some(call) => {
+                #[cfg(not(feature = "convert"))]
+                {
+                    let _ = call;
+                    return Ok(None);
+                }
+                #[cfg(feature = "convert")]
+                {
+                    if call.template.program_revision() != self.template.program_revision()
+                        || call.input_keys.as_ref() != [self.output_key]
+                        || !call
+                            .template
+                            .opens_row(self.template.output(), call.template.output())
+                    {
+                        return Ok(None);
+                    }
+                    (
+                        call.output_key,
+                        parameters.max(call.template.output().dimension_parameters().len()),
+                    )
+                }
+            }
+        };
+        if element.input_keys.first() != Some(&target) {
             return Ok(None);
         }
         work.with_call_limits(
@@ -83,7 +134,6 @@ impl NativePreparedLibraryCall {
                 let source_nodes = source
                     .memory_budget_retained_nodes(&memory)
                     .ok_or(InvokeError::UnadmittedValue)?;
-                let parameters = self.template.output().dimension_parameters().len();
                 let shape_bytes = add(
                     (parameters as u64)
                         .checked_mul(32)
@@ -220,7 +270,14 @@ impl NativePreparedLibraryCall {
                     schema_key: self.output_key,
                     shape,
                     logical,
+                    source_key: self.output_key,
                     source_factory: self.cache_identity.clone(),
+                    #[cfg(feature = "convert")]
+                    opening: opening.map(|call| Opening {
+                        factory: call.cache_identity.clone(),
+                        payload,
+                        remaining: None,
+                    }),
                     source_limits: limits,
                     source_spent: {
                         let used = work.used();
@@ -250,6 +307,21 @@ impl NativePreparedLibraryCall {
         work: &NativeLibraryWorkBudget,
         coexistence: ResourceDemand,
     ) -> Result<NativeBorrowedMapKeysChoice, InvokeError> {
+        self.borrowed_map_keys_for_consumer(element, None, source, limits, work, coexistence)
+    }
+
+    /// Bind the loan to both selected factories before the producer
+    /// visit. The optional opening is charged at its own site, never here.
+    #[cfg(feature = "map_ops")]
+    pub fn borrowed_map_keys_for_consumer(
+        &self,
+        element: &NativePreparedLibraryCall,
+        opening: Option<&NativePreparedLibraryCall>,
+        source: &Value,
+        limits: MemoryBudgetLimits,
+        work: &NativeLibraryWorkBudget,
+        coexistence: ResourceDemand,
+    ) -> Result<NativeBorrowedMapKeysChoice, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
         if self.template.primitive() != Primitive::StringMapKeys {
             return Err(InvokeError::InvalidInput);
@@ -265,6 +337,7 @@ impl NativePreparedLibraryCall {
                 if !enclosing
                     && let Some(view) = self.try_borrowed_map_keys_in_call(
                         element,
+                        opening,
                         source,
                         limits,
                         work,
@@ -283,6 +356,114 @@ impl NativePreparedLibraryCall {
         )?
     }
 
+    /// Visit exactly the checked opening on the live loan. Neither a
+    /// length constraint nor a different element type is a row opening.
+    #[cfg(all(feature = "map_ops", feature = "convert"))]
+    pub fn open_borrowed_map_keys(
+        &self,
+        keys: &mut NativeBorrowedMapKeys,
+        limits: MemoryBudgetLimits,
+        work: &NativeLibraryWorkBudget,
+        coexistence: ResourceDemand,
+    ) -> Result<(), InvokeError> {
+        let node = self.template.origin().node();
+        finite_limits(node, limits).map_err(InvokeError::Binding)?;
+        let Some(opening) = keys.opening.as_mut() else {
+            return Err(InvokeError::InvalidInput);
+        };
+        if !std::sync::Arc::ptr_eq(&opening.factory, &self.cache_identity)
+            || opening.remaining.is_some()
+            || self.input_keys.as_ref() != [keys.schema_key]
+        {
+            return Err(InvokeError::InvalidInput);
+        }
+        let mech_core::ResolvedOperationContract::Declared(contract) = self.template.contract()
+        else {
+            return Err(InvokeError::InvalidInput);
+        };
+        if contract.inputs[0].schema != keys.schema {
+            return Err(InvokeError::InvalidInput);
+        }
+        let before = work.used();
+        let (shape, logical) = work.with_call_limits(
+            limits.max_compute_work.unwrap(),
+            limits.max_comparison_work.unwrap(),
+            || {
+                keys.loan.current(&keys.loan.owner, work)?;
+                let memory = work.memory_budget();
+                let bytes = keys
+                    .loan
+                    .owner
+                    .memory_budget_retained_bytes(&memory)
+                    .ok_or(InvokeError::UnadmittedValue)?;
+                let nodes = keys
+                    .loan
+                    .owner
+                    .memory_budget_retained_nodes(&memory)
+                    .ok_or(InvokeError::UnadmittedValue)?;
+                let ctx = NativeProjectionIndexContext::new(work, limits, coexistence)
+                    .with_added_capacity(
+                        add(bytes, keys.loan.metadata_bytes)?,
+                        add(nodes, keys.loan.metadata_nodes)?,
+                    )?;
+                ctx.check_capacity(0, 0)?;
+                ctx.charge(add(add(self.lookup_work, self.binding_work)?, 128)?, 0)?;
+                let count = keys.loan.cells.len() as u64;
+                let shape =
+                    mech_core::shape_for_resolved_extents(self.template.output(), &[1, count])
+                        .map_err(|_| InvokeError::InvalidInput)?;
+                let logical = crate::intrinsics::map_ops::prospective(
+                    crate::intrinsics::map_ops::Operation::Keys,
+                    count,
+                    opening.payload,
+                    shape.parameter_values().len(),
+                )
+                .map_err(|_| InvokeError::InvalidInput)?;
+                cap_error(
+                    node,
+                    ResourceDemand {
+                        output_elements: add(coexistence.output_elements, count)?,
+                        cloned_bytes: add(coexistence.cloned_bytes, opening.payload)?,
+                        ..ResourceDemand::default()
+                    },
+                    logical.retained_bytes,
+                    limits,
+                )?;
+                Ok::<_, InvokeError>((shape, logical))
+            },
+        )??;
+        let after = work.used();
+        let mut left = limits;
+        for (cap, start, end) in [
+            (&mut left.max_compute_work, before.0, after.0),
+            (&mut left.max_comparison_work, before.1, after.1),
+        ] {
+            *cap = Some(
+                end.checked_sub(start)
+                    .and_then(|used| cap.and_then(|max| max.checked_sub(used)))
+                    .ok_or(InvokeError::InvalidInput)?,
+            );
+        }
+        opening.remaining = Some(left);
+        keys.schema = contract.outputs[0].schema;
+        keys.schema_key = self.output_key;
+        keys.shape = shape;
+        keys.logical = logical;
+        Ok(())
+    }
+
+    #[cfg(all(feature = "map_ops", feature = "convert"))]
+    pub fn borrowed_map_keys_opening_limits(
+        &self,
+        keys: &NativeBorrowedMapKeys,
+    ) -> Result<Option<MemoryBudgetLimits>, InvokeError> {
+        let opening = keys.opening.as_ref().ok_or(InvokeError::InvalidInput)?;
+        if !std::sync::Arc::ptr_eq(&opening.factory, &self.cache_identity) {
+            return Err(InvokeError::InvalidInput);
+        }
+        Ok(opening.remaining)
+    }
+
     /// Materialize a previously admitted logical output, not a second source
     /// visit. Consumption is one-shot. All original logical caps remain, and
     /// only the original producer's unspent relative work allowance is usable.
@@ -296,7 +477,7 @@ impl NativePreparedLibraryCall {
         keys.loan.current(&keys.loan.owner, work)?;
         if self.template.primitive() != Primitive::StringMapKeys
             || !std::sync::Arc::ptr_eq(&self.cache_identity, &keys.source_factory)
-            || self.output_key != keys.schema_key
+            || self.output_key != keys.source_key
         {
             return Err(InvokeError::InvalidInput);
         }
@@ -336,7 +517,10 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        if !self.supports_matrix_length() || self.input_keys.first() != Some(&keys.schema_key) {
+        if !self.supports_matrix_length()
+            || (self.input_keys.first() != Some(&keys.schema_key)
+                && self.input_keys.first() != Some(&keys.source_key))
+        {
             return Err(InvokeError::InvalidInput);
         }
         work.with_call_limits(

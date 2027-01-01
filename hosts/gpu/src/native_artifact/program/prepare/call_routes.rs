@@ -11,6 +11,7 @@ pub(in crate::native_artifact) enum LibraryCallRoute {
     BufferFrame,
     BorrowedMapKeysFrame,
     BorrowedMapKeysLength,
+    BorrowedMapKeysOpening,
     UnsignedBuffer,
     RecordScalarField,
     UnsignedMatrixLength,
@@ -40,6 +41,9 @@ pub(in crate::native_artifact) fn derive(
             }
             if keys.frame(site).is_some() {
                 return LibraryCallRoute::BorrowedMapKeysFrame;
+            }
+            if keys.opening(site).is_some() {
+                return LibraryCallRoute::BorrowedMapKeysOpening;
             }
             if keys.length(site).is_some() {
                 return LibraryCallRoute::BorrowedMapKeysLength;

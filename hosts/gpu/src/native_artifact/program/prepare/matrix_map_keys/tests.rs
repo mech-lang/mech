@@ -51,8 +51,7 @@ fn derive(artifact: &mech_engine::ProgramArtifact) -> Layout {
     )
     .unwrap();
     let facts = plan.facts();
-    Layout::derive(&facts, Some(&facts.buffer_frame_owner_layouts().unwrap().1))
-    .unwrap()
+    Layout::derive(&facts, Some(&facts.buffer_frame_owner_layouts().unwrap().1)).unwrap()
 }
 
 #[test]
@@ -98,13 +97,50 @@ update(keys<[string]>, first<u64>, last<u64>, index<{string:u64}>)
     assert!(derive(&artifact(source)).regions.is_empty());
 }
 
+// benchmarks#19 at fe16a02fef. The adaptive and ordinary functions
+// each contain an interning call. The ordinary function occurs under
+// both the vocabulary guard and the byte-preparation guard. Check all
+// three physical regions, including the two separate fallback owners.
+pub(in crate::native_artifact::program::prepare) fn retained_source(name: &str) -> String {
+    use sha2::Digest;
+    let text = std::fs::read_to_string(std::env::var(name).unwrap()).unwrap();
+    assert_eq!(
+        crate::native_artifact::identity::hex(&sha2::Sha256::digest(text.as_bytes())),
+        "6a3022a0385efd1bf3dcdc9a76409607d20237260b21bf6745416d84da3d027a",
+        "expected suite/applications/related-post-gen.mec from benchmarks#19"
+    );
+    assert_eq!(text.matches("index := intern-unique(").count(), 2);
+    assert_eq!(
+        text.matches("| false => related-with-tags(offsets, tags)")
+            .count(),
+        2
+    );
+    text
+}
+
 #[test]
 #[ignore = "requires retained benchmark source explicitly supplied by caller"]
 fn matrix_map_keys_selects_actual_current_related_post_source() {
-    let source =
-        std::fs::read_to_string(std::env::var("MECH_MATRIX_KEY_BENCH_SOURCE").unwrap()).unwrap();
-    let layout = derive(&artifact(&source));
-    assert_eq!(layout.regions.len(), 2, "{layout:?}");
-    let r = layout.regions.iter().find(|r| r.producer == 61).unwrap();
-    assert_eq!((r.producer, r.consumer, r.source.get()), (61, 62, 66));
+    let source = crate::native_artifact::program::prepare::matrix_map_keys::tests::retained_source(
+        "MECH_MATRIX_KEY_BENCH_SOURCE",
+    );
+    let original = artifact(&source);
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(
+        &mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap(),
+    )
+    .unwrap();
+    let layout = derive(&original);
+    assert_eq!(layout, derive(&decoded));
+    assert_eq!(
+        layout
+            .regions
+            .iter()
+            .map(|r| (r.owner, r.producer, r.consumer, r.source.get()))
+            .collect::<Vec<_>>(),
+        [
+            (0, 63, 64, 60),
+            (1, 3498, 3499, 2197),
+            (2, 4158, 4159, 2574)
+        ]
+    );
 }

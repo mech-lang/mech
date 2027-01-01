@@ -94,7 +94,7 @@ mod tests {
         let s = renumber("at + 1u64", "at", "at + 1u64", "histogram");
         let declarations = s.split("\nbuild(").next().unwrap();
         format!(
-            "{declarations}\ntags := tags<[string]>\nhistogram := map/histogram(tags)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,0u64,end,histogram)\nids := [index{{tag}} | tag <- tags]\nids\n"
+            "{declarations}\nwords := tags<[string]>\nhistogram := map/histogram(words)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,0u64,end,histogram)\nids := [index{{tag}} | tag <- words]\nids\n"
         )
     }
     fn derive(a: &mech_engine::ProgramArtifact) -> Layout {
@@ -118,7 +118,7 @@ mod tests {
         for (text, eligible) in [
             (original.clone(), true),
             (
-                original.replace("index := renumber(keys,", "index := renumber(tags,"),
+                original.replace("index := renumber(keys,", "index := renumber(words,"),
                 false,
             ),
             (
@@ -140,9 +140,10 @@ mod tests {
     #[ignore = "requires caller-pinned full source"]
     fn borrowed_dictionary_values_actual_source_selects_two_generic_seed_key_sets() {
         std::thread::Builder::new().stack_size(32*1024*1024).spawn(|| {
-            let s=std::fs::read_to_string(std::env::var("MECH_BORROWED_DICTIONARY_SOURCE").unwrap()).unwrap();
+            let s=crate::native_artifact::program::prepare::matrix_map_keys::tests::retained_source("MECH_BORROWED_DICTIONARY_SOURCE");
             let a=artifact(&s);let b=mech_engine::decode_program_artifact_bytecode_v1(&mech_engine::encode_program_artifact_bytecode_v1(&a).unwrap()).unwrap();
-            let x=derive(&a);assert_eq!(x.regions.len(),2,"{x:?}");assert_eq!(x,derive(&b));
+            let x=derive(&a);assert_eq!(x.regions.iter().map(|r|(r.owner,r.initialize,r.cell,r.insert)).collect::<Vec<_>>(),
+        [(0,47,63,64), (1,3482,3498,3499), (2,4142,4158,4159)]);assert_eq!(x,derive(&b));
             println!("{}",serde_json::json!({"borrowed_dictionary_value_candidates":x,"runtime_connected":false,"timing_eligible":false}));
         }).unwrap().join().unwrap();
     }

@@ -203,11 +203,14 @@ fn fixed_key_native_loops_execute_without_per_key_helpers_and_preserve_aliases()
 }
 #[test]
 fn fixed_key_native_loops_preserve_bounds_origin_atomic_output_and_retry() {
+    // A literal outside the selector domain fails during checking. Use
+    // the live ordinal (zero on entry) so all four failures reach the
+    // selected native lookup and exercise its original error and retry.
     for selector in [
-        "0u64",
+        "at",
         "at + 2u64",
-        "4294967296u64",
-        "18446744073709551615u64",
+        "at + 4294967296u64",
+        "at + 18446744073709551615u64",
     ] {
         let text = source(true).replace("keys[at + 1u64]", &format!("keys[{selector}]"));
         for artifact in artifacts(&text) {

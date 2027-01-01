@@ -158,6 +158,13 @@ pub(in crate::native_artifact::program::runtime) fn run(
 ) {
     let image = restored.then(|| super::super::tests::restore_admitted_helper_descriptor(jit));
     let descriptor = image.as_ref().unwrap_or_else(|| jit.descriptor());
+    // The observer runs across an extern "C" boundary. Fail the test here
+    // if the expected optimization disappeared, before installing the hook.
+    let metadata = descriptor.metadata();
+    let [proof] = metadata.borrowed_map_keys.regions.as_slice() else {
+        panic!("expected one borrowed map key region");
+    };
+    assert!(metadata.matrix_map_keys.producer(proof.cells[0]).is_some());
     FAULT.with(|v| v.set(fault));
     COUNTS.with(|v| v.set([0; 4]));
     let entry = jit.test_checked_entry();
@@ -278,7 +285,7 @@ fn borrowed_map_keys_execute_and_materialize_after_later_owner_refusal() {
 fn borrowed_map_keys_later_length_survives_insertion_owner_publication() {
     let declarations = SOURCE.split("\nbuild(").next().unwrap();
     let source = format!(
-        "{declarations}\ntags := tags<[string]>\nfirst := sequence/length(tags) % 2u64\nhistogram := map/histogram(tags)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,first,end,histogram)\nlast := sequence/length(keys)\n(index,last)\n"
+        "{declarations}\nwords := tags<[string]>\nfirst := sequence/length(words) % 2u64\nhistogram := map/histogram(words)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,first,end,histogram)\nlast := sequence/length(keys)\n(index,last)\n"
     );
     for a in artifacts(&source) {
         let catalog = mech_stdlib::source_catalog();

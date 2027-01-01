@@ -18,6 +18,10 @@ pub(in crate::native_artifact) struct PrivateFrameUse {
 pub(in crate::native_artifact) struct Region {
     pub producer: usize,
     pub snapshot: NativeMatchValue,
+    /// The original result and the selected, cell-preserving opening
+    /// (if any) have separate logical homes and checked visits.
+    pub original: NativeMatchValue,
+    pub opening: Option<usize>,
     pub output: NativeMatchValue,
     pub lengths: Vec<usize>,
     pub cells: Vec<usize>,
@@ -30,6 +34,9 @@ pub(in crate::native_artifact) struct Layout {
 impl Layout {
     pub fn producer(&self, site: usize) -> Option<&Region> {
         self.regions.iter().find(|r| r.producer == site)
+    }
+    pub fn opening(&self, site: usize) -> Option<&Region> {
+        self.regions.iter().find(|r| r.opening == Some(site))
     }
     pub fn length(&self, site: usize) -> Option<&Region> {
         self.regions.iter().find(|r| r.lengths.contains(&site))
@@ -78,92 +85,130 @@ impl Layout {
             let mut region = Region {
                 producer,
                 snapshot,
+                original: *output,
+                opening: None,
                 output: *output,
                 lengths: Vec::new(),
                 cells: Vec::new(),
                 private_frames: Vec::new(),
             };
             let mut supported = true;
+            // A live length can still read the original row. Only the
+            // selected conversion may change the home used by the key
+            // consumer. A second writer or a constrained target declines.
             for role in facts.read_roles(*output)? {
-                let Read::Action(site) = role else {
-                    supported = false;
-                    break;
-                };
-                let site = *site as usize;
-                if plan.activation_boundary() == Some(site as u32) {
-                    supported = false;
-                    break;
-                }
-                if cells
-                    .producer(site)
-                    .is_some_and(|(_, cell)| cell.source == *output)
+                if let Read::Action(site) = *role
+                    && matches!(plan.blocks()[site as usize].action(), A::LibraryCall { .. })
+                    && let Some((source, target)) = plan.array_copy(site as usize)
+                    && source == *output
                 {
-                    region.cells.push(site);
-                    continue;
-                }
-                if let A::LibraryCall {
-                    template, operands, ..
-                } = plan.blocks()[site].action()
-                    && template.primitive() == P::SequenceLength
-                    && operands.as_ref() == [*output]
-                {
-                    region.lengths.push(site);
-                    continue;
-                }
-                let Some(action) = frames.action(site) else {
-                    supported = false;
-                    break;
-                };
-                let Frame::Pack { output: frame } = action.operation() else {
-                    supported = false;
-                    break;
-                };
-                let A::LibraryCall { operands, .. } = plan.blocks()[site].action() else {
-                    supported = false;
-                    break;
-                };
-                let fields = operands
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, value)| **value == *output)
-                    .map(|(ordinal, _)| ordinal)
-                    .collect::<Vec<_>>();
-                let [field] = fields.as_slice() else {
-                    supported = false;
-                    break;
-                };
-                let [definition] = facts.definition_sites(frame.get())? else {
-                    supported = false;
-                    break;
-                };
-                if definition.site() != Some(site as u32) {
-                    supported = false;
-                    break;
-                }
-                // The only supported frame uses project OTHER fields. The
-                // logical borrowed field still participates in pack shape and
-                // footprint admission; it is never physically read or escaped.
-                for role in facts.read_roles(*frame)? {
-                    let Read::Action(reader) = role else {
-                        supported = false;
-                        break;
-                    };
-                    if !matches!(frames.action(*reader as usize).map(|a| a.operation()),
-                        Some(Frame::Project { source, ordinal, .. }) if source == frame && ordinal != field)
+                    if region.opening.is_some()
+                        || !matches!(facts.definition_sites(target.get())?, [d] if d.site() == Some(site))
+                        || !facts.strictly_dominates(producer as u32, site)?
                     {
                         supported = false;
                         break;
                     }
+                    region.opening = Some(site as usize);
+                    region.output = target;
+                }
+            }
+            if !supported {
+                continue;
+            }
+            let homes = [Some(region.original), region.opening.map(|_| region.output)];
+            for home in homes.into_iter().flatten() {
+                for role in facts.read_roles(home)? {
+                    let Read::Action(site) = role else {
+                        supported = false;
+                        break;
+                    };
+                    let site = *site as usize;
+                    if plan.activation_boundary() == Some(site as u32) {
+                        supported = false;
+                        break;
+                    }
+                    if let A::LibraryCall {
+                        template, operands, ..
+                    } = plan.blocks()[site].action()
+                        && template.primitive() == P::SequenceLength
+                        && operands.as_ref() == [home]
+                    {
+                        region.lengths.push(site);
+                        continue;
+                    }
+                    if home != region.output {
+                        if region.opening == Some(site) {
+                            continue;
+                        }
+                        supported = false;
+                        break;
+                    }
+                    if cells
+                        .producer(site)
+                        .is_some_and(|(_, cell)| cell.source == home)
+                    {
+                        region.cells.push(site);
+                        continue;
+                    }
+                    let Some(action) = frames.action(site) else {
+                        supported = false;
+                        break;
+                    };
+                    let Frame::Pack { output: frame } = action.operation() else {
+                        supported = false;
+                        break;
+                    };
+                    let A::LibraryCall { operands, .. } = plan.blocks()[site].action() else {
+                        supported = false;
+                        break;
+                    };
+                    let fields = operands
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, value)| **value == home)
+                        .map(|(ordinal, _)| ordinal)
+                        .collect::<Vec<_>>();
+                    let [field] = fields.as_slice() else {
+                        supported = false;
+                        break;
+                    };
+                    let [definition] = facts.definition_sites(frame.get())? else {
+                        supported = false;
+                        break;
+                    };
+                    if definition.site() != Some(site as u32) {
+                        supported = false;
+                        break;
+                    }
+                    // The only supported frame uses project OTHER fields. The
+                    // logical borrowed field still participates in pack shape and
+                    // footprint admission; it is never physically read or escaped.
+                    for role in facts.read_roles(*frame)? {
+                        let Read::Action(reader) = role else {
+                            supported = false;
+                            break;
+                        };
+                        if !matches!(frames.action(*reader as usize).map(|a| a.operation()),
+                        Some(Frame::Project { source, ordinal, .. }) if source == frame && ordinal != field)
+                        {
+                            supported = false;
+                            break;
+                        }
+                    }
+                    if !supported {
+                        break;
+                    }
+                    region.private_frames.push(PrivateFrameUse {
+                        pack: site,
+                        output: *frame,
+                        field: *field,
+                        retires_snapshot_handle: action.retire().contains(&snapshot),
+                    });
                 }
                 if !supported {
                     break;
                 }
-                region.private_frames.push(PrivateFrameUse {
-                    pack: site,
-                    output: *frame,
-                    field: *field,
-                    retires_snapshot_handle: action.retire().contains(&snapshot),
-                });
             }
             if supported && region.cells.len() == 1 {
                 layout.regions.push(region);
@@ -202,7 +247,7 @@ mod tests {
         // exercises complete uses, not an unrelated eligibility miss.
         let declarations = original.split("\nbuild(").next().unwrap();
         let top = format!(
-            "{declarations}\ntags := tags<[string]>\nfirst := sequence/length(tags)\nhistogram := map/histogram(tags)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,first,end,histogram)\nindex\n"
+            "{declarations}\nwords := tags<[string]>\nfirst := sequence/length(words)\nhistogram := map/histogram(words)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,first,end,histogram)\nindex\n"
         );
         let positive = derive(&top);
         assert_eq!(positive.regions.len(), 1, "{positive:?}");
@@ -213,25 +258,35 @@ mod tests {
     #[ignore = "requires retained benchmark source explicitly supplied by caller"]
     fn borrowed_map_keys_actual_source_pins_snapshot_across_original_handle_retirement() {
         let source =
-            std::fs::read_to_string(std::env::var("MECH_MATRIX_KEY_BENCH_SOURCE").unwrap())
-                .unwrap();
+            crate::native_artifact::program::prepare::matrix_map_keys::tests::retained_source(
+                "MECH_MATRIX_KEY_BENCH_SOURCE",
+            );
         let layout = derive(&source);
-        let region = layout
-            .regions
-            .iter()
-            .find(|r| r.cells.contains(&61))
-            .unwrap();
-        assert_eq!(
-            (region.producer, region.snapshot.get(), region.output.get()),
-            (38, 65, 66)
-        );
-        assert_eq!(region.lengths, [39]);
-        assert!(
-            region
-                .private_frames
-                .iter()
-                .any(|f| f.pack == 40 && f.field == 0 && f.retires_snapshot_handle)
-        );
+        assert_eq!(layout.regions.len(), 3);
+        for (r, (producer, snapshot, original, output, cell)) in layout.regions.iter().zip([
+            (39, 57, 58, 60, 63),
+            (3474, 2194, 2195, 2197, 3498),
+            (4134, 2571, 2572, 2574, 4158),
+        ]) {
+            assert_eq!(
+                (
+                    r.producer,
+                    r.snapshot.get(),
+                    r.original.get(),
+                    r.output.get()
+                ),
+                (producer, snapshot, original, output)
+            );
+            assert_eq!(r.cells, [cell]);
+            assert_eq!(r.lengths, [producer + 1]);
+            assert_eq!(r.opening, Some(producer + 2));
+            assert!(
+                r.private_frames
+                    .iter()
+                    .any(|f| f.pack == producer + 3 && f.field == 0)
+            );
+        }
+        assert!(layout.regions[0].private_frames[0].retires_snapshot_handle);
         println!("{layout:?}");
     }
 }

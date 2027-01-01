@@ -13,12 +13,12 @@ renumber(keys<[string]>,at<u64>,end<u64>,index<{string:u64}>) => (out<{string:u6
   more := at < end
   next := (more? | true => map/insert(index,keys[at + 1u64],at) | false => index)
   out := (more? | true => renumber(keys,at + 1u64,end,next) | false => index).
-tags := tags<[string]>
-histogram := map/histogram(tags)
+words := tags<[string]>
+histogram := map/histogram(words)
 keys := map/keys(histogram)
 end := sequence/length(keys)
 index := renumber(keys,0u64,end,histogram)
-ids := [index{tag} | tag <- tags]
+ids := [index{tag} | tag <- words]
 "#;
 pub(super) fn source(alias: bool) -> String {
     format!(

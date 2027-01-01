@@ -18,6 +18,9 @@ impl Invocation<'_, '_, '_> {
             LibraryCallRoute::NumericComposite => {
                 Ok(self.numeric_composite_call(site, words)?.then_some(None))
             }
+            LibraryCallRoute::BorrowedMapKeysOpening => Ok(self
+                .borrowed_keys_opening_call(site, words)?
+                .then_some(None)),
             LibraryCallRoute::BorrowedMapKeysLength => {
                 Ok(self.borrowed_keys_length_call(site, words)?.map(Some))
             }

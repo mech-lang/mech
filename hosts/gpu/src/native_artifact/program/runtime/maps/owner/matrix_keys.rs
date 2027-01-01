@@ -12,6 +12,7 @@ use mech_engine::native_artifact::{NativeStringMatrixKeyLoan, NativeStringMatrix
 #[derive(Default)]
 pub(super) struct Lane {
     pub(super) view: Option<mech_engine::native_artifact::NativeBorrowedMapKeys>,
+    pub(super) original_handle: Option<NativeValueHandle>,
     pub(super) view_handle: Option<NativeValueHandle>,
     pub(super) handle: Option<NativeValueHandle>,
     loan: Option<NativeStringMatrixKeyLoan>,
@@ -33,9 +34,11 @@ impl Lane {
     }
     pub(super) fn clear(&mut self) {
         let view = self.view.take();
+        let original_handle = self.original_handle;
         let view_handle = self.view_handle;
         *self = Self::default();
         self.view = view;
+        self.original_handle = original_handle;
         self.view_handle = view_handle;
     }
 }

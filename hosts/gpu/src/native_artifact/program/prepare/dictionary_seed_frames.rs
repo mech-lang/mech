@@ -147,8 +147,8 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
     use crate::native_artifact::program::prepare::matrix_map_keys::tests::artifact;
+    use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
     fn source() -> String {
         let declarations = super::super::matrix_map_keys::tests::source(
             "at + 1u64",
@@ -158,7 +158,7 @@ mod tests {
         );
         let declarations = declarations.split("\nbuild(").next().unwrap();
         format!(
-            "{declarations}\ntags := tags<[string]>\nhistogram := map/histogram(tags)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,0u64,end,histogram)\nindex\n"
+            "{declarations}\nwords := tags<[string]>\nhistogram := map/histogram(words)\nkeys := map/keys(histogram)\nend := sequence/length(keys)\nindex := renumber(keys,0u64,end,histogram)\nindex\n"
         )
     }
     fn lower(a: &mech_engine::ProgramArtifact) -> Plan {
@@ -219,20 +219,29 @@ mod tests {
     #[test]
     #[ignore = "requires caller-pinned retained benchmark source"]
     fn dictionary_seed_frames_actual_source_has_two_generic_nonempty_seed_packs() {
-        let text = std::fs::read_to_string(std::env::var("MECH_MATRIX_KEY_BENCH_SOURCE").unwrap())
-            .unwrap();
+        let text =
+            crate::native_artifact::program::prepare::matrix_map_keys::tests::retained_source(
+                "MECH_MATRIX_KEY_BENCH_SOURCE",
+            );
         let plan = lower(&artifact(&text));
         let proof = Layout::derive(&plan.facts(), &owners(&plan)).unwrap();
-        assert_eq!(proof.regions.len(), 2, "{proof:#?}");
-        let first = proof.regions.iter().find(|p| p.seed.get() == 72).unwrap();
         assert_eq!(
-            (
-                first.owner,
-                first.producer,
-                first.initialize,
-                first.map_ordinal
-            ),
-            (0, 44, 45, 2)
+            proof
+                .regions
+                .iter()
+                .map(|r| (
+                    r.owner,
+                    r.producer,
+                    r.initialize,
+                    r.seed.get(),
+                    r.map_ordinal
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (0, 46, 47, 65, 2),
+                (1, 3481, 3482, 2202, 2),
+                (2, 4141, 4142, 2579, 2)
+            ]
         );
         println!("native dictionary seed applicability: {proof:#?}");
     }
