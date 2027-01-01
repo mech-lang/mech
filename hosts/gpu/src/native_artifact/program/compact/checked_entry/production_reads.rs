@@ -620,10 +620,8 @@ fn verify(
         .ok_or("lost its current initialized length")?;
     let rows = operands.root(words.rows).ok_or("lost its current row count")?;
     let columns = operands.root(words.columns).ok_or("lost its current column count")?;
-    let selector = match selected {
-        Some((context, index)) => index.selected(context, &mut operands),
-        None => operands.index_word(words.selector, 12),
-    }.ok_or("lost its selected ordinal")?;
+    let selector = operands.read_index(words.selector, selected)
+        .ok_or("lost its selected ordinal")?;
     let zero_based = Operand::add(selector.clone(), Operand::Constant(-1));
 
     let cfg = &control.cfg;
@@ -980,6 +978,20 @@ impl Operands<'_> {
         };
         self.roots.insert(value, operand.clone());
         Some(operand)
+    }
+
+    // Both scalar reads and packs retain the expression verified before
+    // selection. An optimized guard and load can agree on a wrong index.
+    // Rebind only the original leaves, never infer a new base from the load.
+    fn read_index(
+        &mut self,
+        word: ir::Value,
+        selected: Option<(&Context, &IndexFormula)>,
+    ) -> Option<Operand> {
+        match selected {
+            Some((context, index)) => index.selected(context, self),
+            None => self.index_word(word, 12),
+        }
     }
 
     fn index_word(&mut self, base: ir::Value, depth: u8) -> Option<Operand> {

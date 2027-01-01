@@ -262,6 +262,17 @@ impl Operand {
                 opcode: Opcode::Select | Opcode::SelectSpectreGuard,
                 args: [condition, yes, no],
             } => {
+                // Selection can rematerialize the same opaque index on a
+                // different edge. Its predicate and both ordered arms must
+                // still be the identical SSA operands of a tracked root.
+                for (&word, origin) in roots {
+                    if *origin == Self::CurrentWord(word)
+                        && let ValueDef::Result(other, 0) = function.dfg.value_def(word)
+                        && function.dfg.insts[other] == function.dfg.insts[inst]
+                    {
+                        return Some(origin.clone());
+                    }
+                }
                 let on_true = scalar(yes)?;
                 let on_false = scalar(no)?;
                 if on_true == on_false {
