@@ -15,6 +15,15 @@ thread_local! {
     pub(crate) static TEST_EMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+#[cfg(test)]
+fn observe_lowering() -> crate::draft16::decision_probes::Guard {
+    crate::draft16::decision_probes::lowering()
+}
+
+#[cfg(not(test))]
+#[inline]
+fn observe_lowering() {}
+
 #[derive(Clone)]
 enum Operand<'a> {
     // Static magnitude evidence belongs to this exact immutable binding.
@@ -529,8 +538,7 @@ impl CanonicalSourceFrontend {
                 .ordered_dependencies(&emitted)
                 .map_err(|e| internal(anchor, e))?;
         }
-        #[cfg(test)]
-        let _guard = crate::draft16::decision_probes::lowering();
+        let _guard = observe_lowering();
         let verified = program.verify_checked(|site, message| {
             internal(
                 site.map(SourceSemanticAnchor::for_node).unwrap_or(anchor),

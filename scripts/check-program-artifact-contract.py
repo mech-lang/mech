@@ -22,7 +22,7 @@ ENGINE_CONTRACTS = {
 
 
 def struct_body(source: str, name: str) -> str | None:
-    match = re.search(rf"pub struct {re.escape(name)}\s*\{{(?P<body>.*?)\n\}}", source, re.S)
+    match = re.search(rf"pub(?:\(crate\))? struct {re.escape(name)}\s*\{{(?P<body>.*?)\n\}}", source, re.S)
     return None if match is None else match.group("body")
 
 
@@ -64,8 +64,30 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
     if body is None:
         return ["ProgramArtifact declaration is missing"]
     durable_fields = list(manifest["artifact_fields"])
-    if "requirements: super::ApplicationRequirementTable" in body:
-        durable_fields.insert(durable_fields.index("contracts") + 1, "requirements")
+    graph = struct_body(source, "ProgramArtifactDraft") or ""
+    semantics = struct_body(source, "ArtifactSemantics") or ""
+    graph_fields = manifest.get("graph_fields", [])
+    semantic_fields = manifest.get("semantic_fields", [])
+    for name, inventory, declaration in (
+        ("graph", graph_fields, graph), ("semantics", semantic_fields, semantics)
+    ):
+        if declared_fields(declaration) != inventory:
+            failures.append(f"{name} fields changed: expected {inventory}, found {declared_fields(declaration)}")
+    if "graph" in durable_fields:
+        if durable_fields != ["revision", "graph", "semantics"]:
+            failures.append("durable ProgramArtifact wrapper must contain only revision, graph and semantics")
+        if semantic_fields != ["source_nominal_declarations", *ENGINE_CONTRACTS]:
+            failures.append("semantic fields must contain exactly the source declarations and canonical contracts")
+        for name, ty in (("revision", "ProgramRevision"), ("graph", "ProgramArtifactDraft"),
+                         ("semantics", "ArtifactSemantics")):
+            if not re.search(rf"^\s*{name}:\s*{ty},", body, re.M):
+                failures.append(f"ProgramArtifact lost its {name} binding to {ty}")
+        if "requirements: super::ApplicationRequirementTable" not in graph:
+            failures.append("ProgramArtifactDraft must carry requirements")
+        if not re.search(r"pub\(crate\) struct ArtifactSemantics\b", source) or re.search(
+            r"^\s*pub\s+\w+\s*:", semantics, re.M
+        ):
+            failures.append("ArtifactSemantics must remain internal")
     sidecars = list(manifest.get("artifact_internal_sidecars", []))
     expected = durable_fields + [sidecar["field"] for sidecar in sidecars]
     actual = declared_fields(body)
@@ -73,14 +95,19 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
         failures.append(f"ProgramArtifact fields changed: expected {expected}, found {actual}")
     if public_fields(body):
         failures.append("finalized ProgramArtifact fields must be private")
-    for field in durable_fields:
+    for field in ["revision", *graph_fields, *semantic_fields]:
         if field in ENGINE_CONTRACTS:
             signature = f"pub(crate) fn {field}(&self) -> &{ENGINE_CONTRACTS[field]}"
-            if (function_body(source, signature) or "").strip() != f"&self.{field}":
+            if (function_body(source, signature) or "").strip() != f"&self.semantics.{field}":
                 failures.append(f"ProgramArtifact requires a private borrowed accessor for {field}")
             continue
         if re.search(rf"pub\s+(?:const\s+)?fn\s+{re.escape(field)}\s*\(&self\)", source) is None:
             failures.append(f"ProgramArtifact read-only accessor {field}() is missing")
+        if field != "revision":
+            location = "graph" if field in graph_fields else "semantics"
+            method = re.search(rf"pub\s+(?:const\s+)?fn\s+{field}\s*\(&self\)", source)
+            if method and (function_body(source, method.group()) or "").strip() != f"&self.{location}.{field}":
+                failures.append(f"ProgramArtifact must borrow {location}.{field}")
     for sidecar in sidecars:
         accessor = sidecar["read_accessor"]
         visibility = sidecar.get("read_visibility", "public")
@@ -92,18 +119,21 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
             failures.append(
                 f"ProgramArtifact internal sidecar accessor {accessor}() is missing"
             )
-    if re.search(r"pub\s+(?:const\s+)?fn\s+\w+_mut\s*\(", source):
+    public_impl = function_body(source, "impl ProgramArtifact ") or ""
+    if re.search(r"pub(?:\([^)]*\))?\s+(?:const\s+)?fn\s+\w+_mut\s*\(", source) or re.search(
+        r"\)\s*->\s*&(?:'\w+\s+)?mut\b", public_impl
+    ):
         failures.append("finalized ProgramArtifact exposes a mutable accessor")
     for token in manifest["forbidden_artifact_tokens"]:
-        if token in body:
+        if any(token in section for section in (body, graph, semantics)):
             failures.append(f"ProgramArtifact contains forbidden runtime token {token}")
-    prefix = source[: source.index("pub struct ProgramArtifact")]
+    prefix = source[: source.index("pub struct ProgramArtifact {")]
     derive = prefix.rsplit("#[derive", 1)[-1]
     if "Deserialize" in derive:
         failures.append("ProgramArtifact must not derive unchecked Deserialize")
     node = struct_body(source, "NodeDeclaration") or ""
     operation = struct_body(source, "OperationNodeBody") or ""
-    if "requirements" in durable_fields and not (
+    if "requirements" in graph_fields and not (
         "body: ExecutableNodeBody" in node
         and "Operation(OperationNodeBody)" in source
         and "requirement: Option<ApplicationRequirementId>" in operation
@@ -115,14 +145,50 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
     return failures
 
 
-def validate_semantic_contracts(manifest: dict[str, object], encoding: str) -> list[str]:
+def validate_semantic_contracts(manifest: dict[str, object], model: str, encoding: str) -> list[str]:
     failures: list[str] = []
-    preparation = function_body(encoding, "fn program_artifact_revision(") or ""
-    revision = function_body(encoding, "fn revision(") or ""
-    for field in ENGINE_CONTRACTS:
-        if field not in manifest["artifact_fields"]:
-            failures.append(f"durable contract {field} must be listed in artifact_fields")
-        if f"{field}: artifact.{field}()" not in preparation or f"in draft.{field} {{" not in revision:
+    finalize = function_body(compiler_code(model), "fn finalize_with(") or ""
+    revision = function_body(compiler_code(encoding), "fn program_revision(") or ""
+    ordered = (
+        "super::validation::validate(&self)?",
+        "self.validate_identities(&semantics.slot_units, &semantics.opaque_outputs)?",
+        "self.validate_samples(&semantics.sample_producers)?",
+        "self.validate_selectors(&semantics.callback_selectors, &semantics.slot_units)?",
+        "let revision = super::encoding::program_revision(&self, &semantics)?",
+        "Ok(ProgramArtifact { revision, graph: self, semantics,",
+    )
+    rest = re.sub(r"\s+", "", finalize)
+    for check in ordered:
+        _, matched, rest = rest.partition(re.sub(r"\s+", "", check))
+        if not matched:
+            failures.append(f"finalize_with must bind validated graph and semantics through {check}")
+            break
+    if any(field["field"] in revision for field in manifest["artifact_internal_sidecars"]):
+        failures.append("artifact sidecars cannot participate in ProgramRevision")
+    if "ProgramRevision::from_bytes(writer.hash.finalize().into())" not in revision:
+        failures.append("program_revision must finish the canonical writer")
+    mappings = {
+        "slot_units": ("slot, key", "u32(slot.get())", "bytes(&key.key())"),
+        "opaque_outputs": ("output, key", "u32(output.get())", "bytes(key)"),
+        "sample_producers": ("slot, requirement", "u32(slot.get())",
+                             "string(&requirement.producer.0)", "string(&requirement.producer.1)"),
+        "callback_selectors": ("slot, selector", "u32(slot.get())", "string(&selector.name)",
+                               "bytes(&selector.contract)", "u64(selector.targets.len() as u64)",
+                               "string(module)", "string(name)"),
+    }
+    samples = function_body(revision, "if !semantics.sample_producers.is_empty()") or ""
+    if samples.count("in &semantics.sample_producers") != 2 or not all(
+        key in samples for key in ("requirement.at_use", "requirement.activation", "requirement.compositions")
+    ):
+        failures.append("ProgramRevision must encode sample_producers observation scopes")
+    for field, (pair, *writes) in mappings.items():
+        if field not in manifest["semantic_fields"]:
+            failures.append(f"durable contract {field} must be listed in semantic_fields")
+        block = function_body(revision, f"if !semantics.{field}.is_empty()") or ""
+        loop = function_body(block, f"for ({pair}) in &semantics.{field}") or ""
+        if f"writer.u64(semantics.{field}.len() as u64)" not in block or any(
+            f"writer.{write};" not in loop for write in writes
+        ):
             failures.append(f"ProgramRevision must include {field}")
     return failures
 
@@ -222,7 +288,7 @@ def validate_shared_owners(source: str, *owners: str) -> list[str]:
             failures.append(f"expected one shared implementation of {owner}")
             continue
         gate = r"#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*\]\s*(?:#\s*\[[^\]]*\]\s*)*"
-        if re.search(gate + re.escape(owner), code) or re.search(r"\bcfg(?:_attr|!)?\s*\(", body):
+        if re.search(gate + r"(?:pub(?:\([^)]*\))?\s+)?" + re.escape(owner), code) or re.search(r"\bcfg(?:_attr|!)?\s*\(", body):
             failures.append(f"canonical compilation in {owner} must be independent of build features")
     return failures
 
@@ -805,7 +871,7 @@ def run(root: Path = ROOT) -> list[str]:
     encoding = (root / "src/engine/src/artifact/encoding.rs").read_text()
     snapshot_data = (root / "src/core/src/snapshot/data.rs").read_text()
     failures.extend(validate_model(model, manifest))
-    failures.extend(validate_semantic_contracts(manifest, encoding))
+    failures.extend(validate_semantic_contracts(manifest, model, encoding))
     failures.extend(validate_source_compiler(compiler))
     failures.extend(validate_reified_kind_canonicality(snapshot_data))
     failures.extend(validate_bytecode_sections(sections, manifest["bytecode_sections"]))

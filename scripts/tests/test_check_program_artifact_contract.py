@@ -559,14 +559,55 @@ fn structurally_valid_noncanonical_dimensions_are_rejected() {}
                 method = f"pub(crate) fn {field}("
                 for changed in (
                     model.replace(method, f"pub fn {field}("),
-                    model.replace(f"&self.{field}", "&self.other"),
+                    model.replace(f"&self.semantics.{field}", "&self.semantics.other"),
                 ):
                     self.assertTrue(any(field in f for f in CHECKER.validate_model(changed, manifest)))
-                omitted = encoding.replace(f"artifact.{field}()", "&Default::default()")
-                skipped = encoding.replace(f"in draft.{field} {{", "in empty {")
-                for changed in (omitted, skipped):
-                    failures = CHECKER.validate_semantic_contracts(manifest, changed)
+                payload = {
+                    "slot_units": "writer.bytes(&key.key());",
+                    "sample_producers": "writer.string(&requirement.producer.1);",
+                    "opaque_outputs": "writer.bytes(key);",
+                    "callback_selectors": "writer.bytes(&selector.contract);",
+                }[field]
+                for changed in (
+                    encoding.replace(f"in &semantics.{field} {{", "in empty {"),
+                    encoding.replace(payload, "// " + payload),
+                ):
+                    self.assertNotEqual(changed, encoding)
+                    failures = CHECKER.validate_semantic_contracts(manifest, model, changed)
                     self.assertTrue(any(field in f for f in failures), failures)
+
+    def test_validated_graph_and_semantics_reach_the_same_revision(self) -> None:
+        manifest = json.loads(CHECKER.MANIFEST.read_text())
+        model = (ROOT / "src/engine/src/artifact/model.rs").read_text()
+        encoding = (ROOT / "src/engine/src/artifact/encoding.rs").read_text()
+        for before, after in (
+            ("pub requirements: super::ApplicationRequirementTable,", ""),
+            ("graph: ProgramArtifactDraft,", "pub graph: ProgramArtifactDraft,"),
+            ("pub schemas: SchemaTable,", "pub schemas: SchemaTable,\n    cache: RuntimeCache,"),
+            ("pub(crate) slot_units: SlotUnitKeys,", "pub slot_units: SlotUnitKeys,"),
+            ("&self.graph.requirements", "&self.graph.constants"),
+        ):
+            with self.subTest(before=before):
+                changed = model.replace(before, after)
+                self.assertNotEqual(changed, model)
+                self.assertTrue(CHECKER.validate_model(changed, manifest))
+        for before, after in (
+            ("program_revision(&self, &semantics)", "program_revision(&self, &other)"),
+            ("self.validate_samples(&semantics.sample_producers)?", ""),
+            ("graph: self,", "graph: other,"),
+        ):
+            with self.subTest(before=before):
+                changed = model.replace(before, after)
+                self.assertNotEqual(changed, model)
+                self.assertTrue(CHECKER.validate_semantic_contracts(manifest, changed, encoding))
+
+    def test_shared_owners_reject_gated_body_and_declaration(self) -> None:
+        for code in (
+            '#[cfg(test)] pub(super) fn shared() { compile() }',
+            'fn shared() { #[cfg(feature = "alt")] compile() }',
+            'fn shared() { if cfg!(test) { compile() } }',
+        ):
+            self.assertTrue(CHECKER.validate_shared_owners(code, "fn shared("), code)
 
     def test_internal_cache_accessor_keeps_its_declared_visibility(self) -> None:
         manifest = {

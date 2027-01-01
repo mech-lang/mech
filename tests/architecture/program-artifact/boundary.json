@@ -18,21 +18,8 @@
   ],
   "artifact_fields": [
     "revision",
-    "schemas",
-    "constants",
-    "contracts",
-    "inputs",
-    "slots",
-    "nodes",
-    "bindings",
-    "outputs",
-    "constraints",
-    "compute_regions",
-    "source_nominal_declarations",
-    "slot_units",
-    "sample_producers",
-    "opaque_outputs",
-    "callback_selectors"
+    "graph",
+    "semantics"
   ],
   "artifact_internal_sidecars": [
     {
@@ -54,5 +41,25 @@
     "LayoutGeneration",
     "SlotIndex",
     "Ref<"
+  ],
+  "graph_fields": [
+    "schemas",
+    "constants",
+    "contracts",
+    "requirements",
+    "inputs",
+    "slots",
+    "nodes",
+    "bindings",
+    "outputs",
+    "constraints",
+    "compute_regions"
+  ],
+  "semantic_fields": [
+    "source_nominal_declarations",
+    "slot_units",
+    "sample_producers",
+    "opaque_outputs",
+    "callback_selectors"
   ]
 }

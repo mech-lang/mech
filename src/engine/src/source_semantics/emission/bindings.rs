@@ -4,6 +4,20 @@ use super::*;
 
 type Result<T, E = SourceSemanticError> = std::result::Result<T, E>;
 
+#[inline]
+fn observe_statement(_statement: &Statement, _edge: PendingValue) {
+    #[cfg(test)]
+    match &_statement.form {
+        Form::Update { checked, .. } if checked.get().is_some() => {
+            crate::draft16::decision_probes::operation(checked, _edge.test_emission());
+        }
+        Form::Define { .. } => {
+            crate::draft16::decision_probes::received(&_statement.checked, _edge.test_emission());
+        }
+        _ => {}
+    }
+}
+
 enum BindingSite {
     Local,
     Document(Option<PendingValue>),
@@ -116,10 +130,7 @@ impl<'a> Bindings<'a> {
                 let next = graph
                     .builder
                     .retained_storage(next, kind, Some(state), syntax)?;
-                #[cfg(test)]
-                if checked.get().is_some() {
-                    crate::draft16::decision_probes::operation(checked, next.test_emission());
-                }
+                observe_statement(statement, next);
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
                 return Ok(Some(Operand::Value(next, kind, None)));
@@ -189,10 +200,7 @@ impl Emitter<'_> {
         } else {
             edge
         };
-        #[cfg(test)]
-        if matches!(statement.form, Form::Define { .. }) {
-            crate::draft16::decision_probes::received(&statement.checked, edge.test_emission());
-        }
+        observe_statement(statement, edge);
         Ok(Operand::binding(edge, checked))
     }
 
@@ -286,10 +294,7 @@ impl Emitter<'_> {
                     checked.get().map(Box::as_ref),
                     stmt.checked.get().map(|receiver| &receiver.kind),
                 )?;
-                #[cfg(test)]
-                if checked.get().is_some() {
-                    crate::draft16::decision_probes::operation(checked, edge.test_emission());
-                }
+                observe_statement(stmt, edge);
                 return Ok((Some(name), Operand::Value(edge, kind, None)));
             }
             Form::Assert(label, expr) => {
